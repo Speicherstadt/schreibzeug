@@ -96,6 +96,7 @@ const engineOf = (
     askRelay();
   });
   const fonts = {
+    CallbackObj: { _callback: null as unknown },
     checkTextLight: (codes: number[]) => [...textOf(codes)].some((char) => flags.missingFonts.includes(char)),
     loadFonts: () => {
       log.push("Schriften laden");

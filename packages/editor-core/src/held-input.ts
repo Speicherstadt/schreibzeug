@@ -18,9 +18,10 @@
  * Bildschirmtastaturen wie sonst.
  */
 
-import type { SearchApi } from "./engine-types";
 import { isCopy, isCutOrPaste } from "./held-clipboard";
-import { holdCommands, type MovingApi } from "./held-commands";
+import { type HeldSearchApi, holdCommands, type MovingApi } from "./held-commands";
+import { holdFormulaBar } from "./held-formula-bar";
+import { again, isComposingKey, isModifier, mayWrite } from "./held-keys";
 import { holdPresses } from "./held-presses";
 import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
 
@@ -42,7 +43,7 @@ export type HeldInputApi = {
   isViewMode: boolean;
   /** Schreibt Text am Cursor, als Codepoints. */
   asc_enterText(codes: number[]): void;
-} & Pick<SearchApi, "asc_findText" | "asc_replaceText" | "asc_endFindText">;
+};
 
 /** common/libfont/character.js: sucht zu Zeichen die Schrift und lädt sie. */
 export type HeldInputFonts = {
@@ -50,15 +51,20 @@ export type HeldInputFonts = {
     FontPickerByCharacter: {
       checkTextLight(codes: number[], isCodes: true): boolean;
       loadFonts(context: null, callback: () => void): void;
+      /** Was die Engine nach dem Laden selbst nachholt, etwa den Text der Formelleiste. */
+      CallbackObj: { _callback: unknown };
     };
   };
 };
 
 type Api = HeldInputApi &
+  HeldSearchApi &
   MovingApi &
   RelayApi & {
     getFocusElement(): HTMLElement;
-    Copy(): boolean | undefined;
+    /** Text und Präsentation; in der Tabelle heißt es `asc_Copy`. */
+    Copy?(): boolean | undefined;
+    asc_Copy?(): boolean | undefined;
     asc_registerCallback(name: "asc_onStartAction" | "asc_onEndAction", callback: () => void): void;
   };
 
@@ -73,7 +79,7 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
 /** Text, den der Browser ins Eingabefeld geschrieben hat, und wie viele Zeichen er dafür löschte. */
 type Written = { removed: number; text: string };
 
-type Held =
+export type Held =
   | { type: "key"; event: KeyboardEvent }
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
   /** Ein Wort, das schon vor der Sperre angefangen war und in ihr fertig wurde; `value` steht dann im Feld. */
@@ -82,10 +88,12 @@ type Held =
   /** Ein Befehl oder Klick, der die Auswahl versetzt. */
   | { type: "command"; run: () => void };
 
-type Queue = {
+export type Queue = {
   /** Ob eine Eingabe jetzt warten muss. */
   isHolding: () => boolean;
-  /** Ob etwas wartet, das noch an die Engine geht. */
+  /** Ob die Engine gerade alles annimmt. */
+  isOpen: () => boolean;
+  /** Ob etwas wartet, das noch an die Engine geht; nicht mehr, während es das tut. */
   hasWaiting: () => boolean;
   /** Was im Eingabefeld steht, sobald die Engine das wartende Wort bekommt; null, wenn keins wartet. */
   composed: () => string | null;
@@ -98,17 +106,6 @@ type Queue = {
 /** Für `onInput` der Engine, die von einem Ereignis nur den Namen und diese beiden Methoden braucht. */
 const inputEvent = (type: string) => ({ type, preventDefault: () => {}, stopPropagation: () => {} });
 
-/** Umschalttasten allein: Sie bewirken nichts, und jede Taste danach nennt sie selbst. */
-const isModifier = ({ key }: KeyboardEvent) => ["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(key);
-
-/** Ob der Browser zu der Taste Text schreiben kann; Strg+Alt ist unter Windows AltGr. */
-const mayWrite = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
-  [...key].length === 1 && !metaKey && (!ctrlKey || altKey);
-
-/** Tasten einer Eingabemethode oder Bildschirmtastatur; was sie bedeuten, sagt erst die Komposition. */
-const isComposingKey = (event: KeyboardEvent) =>
-  event.isComposing || event.key === "Process" || event.key === "Unidentified" || event.key === "Dead";
-
 /** Was sich von `before` zu `after` geändert hat; alles ab der ersten anderen Stelle gilt als neu. */
 const changeOf = (before: string, after: string): Written => {
   const [old, now] = [[...before], [...after]];
@@ -116,23 +113,6 @@ const changeOf = (before: string, after: string): Written => {
   const kept = different === -1 ? old.length : different;
   return { removed: old.length - kept, text: now.slice(kept).join("") };
 };
-
-/** Dieselbe Taste noch einmal: Ein Ereignis, das schon lief, lässt sich nicht erneut auslösen. */
-const again = (type: "keydown" | "keyup", event: KeyboardEvent) =>
-  new KeyboardEvent(type, {
-    key: event.key,
-    code: event.code,
-    keyCode: event.keyCode,
-    which: event.which,
-    location: event.location,
-    ctrlKey: event.ctrlKey,
-    shiftKey: event.shiftKey,
-    altKey: event.altKey,
-    metaKey: event.metaKey,
-    modifierAltGraph: event.getModifierState("AltGraph"),
-    bubbles: true,
-    cancelable: true,
-  });
 
 /**
  * Nimmt aus dem Eingabefeld, was der Browser gerade hineingeschrieben hat; danach steht dort wieder,
@@ -154,8 +134,15 @@ const takeText = (input: TextInput, field: HTMLElement, known: string): Written 
  * Lässt die Engine ihr Eingabefeld nicht fokussieren, wenn der Fokus inzwischen woanders ist: Sie tut
  * es nach Enter und vielen anderen Tasten (common/text_input2.js clear).
  */
-const keepingFocus = (win: InputWindow, field: HTMLElement, run: () => void): void => {
-  const isElsewhere = !win.document.hasFocus() || win.document.activeElement !== field;
+const keepingFocus = (
+  win: InputWindow,
+  field: HTMLElement,
+  bar: HTMLElement | null | undefined,
+  run: () => void,
+): void => {
+  const { activeElement } = win.document;
+  // Aus der Formelleiste holt sie ihn nach Enter zu Recht zurück.
+  const isElsewhere = !win.document.hasFocus() || (activeElement !== field && activeElement !== bar);
   if (isElsewhere) field.focus = () => {};
   try {
     run();
@@ -202,7 +189,8 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
       input.onInput(inputEvent("compositionend"));
       return true;
     case "copy":
-      api.Copy();
+      if (api.Copy) api.Copy();
+      else api.asc_Copy?.();
       return true;
     case "command":
       held.run();
@@ -210,7 +198,7 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
   }
 };
 
-const createQueue = (win: InputWindow, api: Api): Queue => {
+const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queue => {
   const queue: Held[] = [];
   const state = { composing: false, replaying: false };
   /**
@@ -224,7 +212,7 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
     if (!input || state.composing || state.replaying) return;
     state.replaying = true;
     try {
-      keepingFocus(win, api.getFocusElement(), () => {
+      keepingFocus(win, api.getFocusElement(), bar, () => {
         // Enter, Einfügen oder neue Zeichen sperren selbst wieder; der Rest wartet auf dessen Ende.
         while (queue.length > 0 && !isBlocked()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
@@ -252,8 +240,9 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
   api.asc_registerCallback("asc_onEndAction", () => queueMicrotask(flush));
 
   return {
+    isOpen: () => !state.replaying && !isClosed() && queue.length === 0 && !isBlocked(),
     isHolding: () => !state.replaying && !isClosed() && (queue.length > 0 || isBlocked()),
-    hasWaiting: () => queue.length > 0 && !isClosed(),
+    hasWaiting: () => !state.replaying && queue.length > 0 && !isClosed(),
     composed: () => queue.find((held) => held.type === "composed")?.value ?? null,
     push: (held) => queue.push(held),
     write: (change) => {
@@ -270,12 +259,16 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
   };
 };
 
-/** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt. */
-export const holdInput = (win: InputWindow, api: Api): void => {
-  const queue = createQueue(win, api);
+/** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt; `bar` ist ihre Formelleiste, wenn sie eine hat. */
+export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null): void => {
+  const queue = createQueue(win, api, bar);
   const state = { composing: false };
   const runLater = (run: () => void) => queue.push({ type: "command", run });
-  holdCommands(api, queue.hasWaiting, runLater);
+  /** Text, den die Engine selbst zurückhält, bis eine Schrift da ist: ein Wort einer Eingabemethode, die Formelleiste. */
+  const isLoadingText = () =>
+    queue.isHolding() && Boolean(win.AscFonts.FontPickerByCharacter.CallbackObj._callback);
+  const hasWaiting = () => queue.hasWaiting() || isLoadingText();
+  holdCommands(api, hasWaiting, runLater);
   /** Was die Engine vom Text im Eingabefeld kennt oder mit „composed“ noch bekommt. */
   const known = (input: TextInput) => queue.composed() ?? input.Text;
 
@@ -327,6 +320,20 @@ export const holdInput = (win: InputWindow, api: Api): void => {
       queue.push({ type: "composed", value: input.getAreaValue() });
     else queue.write(takeText(input, api.getFocusElement(), known(input)));
   });
+  // Fehlt dem Text eine Schrift, ließe ihn die Engine so lange im Eingabefeld stehen, und wer in der Zeit woanders
+  // hinklickt, verliert ihn. Deshalb wartet er hier wie alles, was danach kommt.
+  win.addEventListener(
+    "input",
+    (event) => {
+      const input = win.AscCommon.g_inputContext;
+      if (!input || event.target !== api.getFocusElement() || state.composing || !queue.isOpen()) return;
+      const { text } = changeOf(input.Text, input.getAreaValue());
+      if (!asksForFonts(win, {}, codesOf(text))) return;
+      event.stopImmediatePropagation();
+      queue.write(takeText(input, api.getFocusElement(), input.Text));
+    },
+    true,
+  );
   intercept("input", (_event, input) => {
     if (!state.composing) queue.write(takeText(input, api.getFocusElement(), known(input)));
   });
@@ -335,5 +342,6 @@ export const holdInput = (win: InputWindow, api: Api): void => {
   // Engine (common/clipboard_base.js _private_onpaste), und das sieht die Person sofort.
   intercept("cut", (event) => event.preventDefault());
   intercept("paste", (event) => event.preventDefault());
-  holdPresses(win, queue.hasWaiting, runLater);
+  holdPresses(win, hasWaiting, runLater);
+  if (bar) holdFormulaBar(win, queue, bar, isLoadingText);
 };

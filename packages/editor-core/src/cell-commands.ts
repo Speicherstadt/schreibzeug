@@ -3,6 +3,7 @@ import type { NumberFormat, SheetState } from "./cell-state";
 import type { TextColor } from "./colors";
 import type { CellEngineApi, CellWindow, EngineColor } from "./engine-types";
 import { type AlignConstants, fromAlign } from "./events";
+import { afterHeldInput } from "./held-commands";
 import type { Align } from "./state";
 
 export type CellCommands = {
@@ -105,11 +106,12 @@ export const nextSheetName = (taken: string[]): string => {
 export const createSheetCommands = (api: CellEngineApi, getState: () => SheetState): SheetCommands => {
   const names = () => getState().sheets.map((sheet) => sheet.name);
   return {
-    show: (index) => api.asc_showWorksheet(index),
-    add: () => {
-      api.asc_closeCellEditor();
-      api.asc_addWorksheet(nextSheetName(names()));
-    },
+    show: (index) => afterHeldInput(api, () => api.asc_showWorksheet(index)),
+    add: () =>
+      afterHeldInput(api, () => {
+        api.asc_closeCellEditor();
+        api.asc_addWorksheet(nextSheetName(names()));
+      }),
     rename: (name) => {
       const active = getState().activeSheet;
       const others = names().filter((_, index) => index !== active);

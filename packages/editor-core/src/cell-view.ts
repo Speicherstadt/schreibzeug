@@ -1,4 +1,5 @@
 import type { CellEngineApi, CellFindOptions, CellWindow, ClipboardWindow } from "./engine-types";
+import { afterHeldInput, hasHeldInput } from "./held-commands";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
 
@@ -64,9 +65,15 @@ export const createCellSearchCommands = (
     api.asc_replaceText(options);
   };
   return {
-    find: ({ text, matchCase, wholeWords }, forward) => {
+    find(query, forward) {
+      const { text, matchCase, wholeWords } = query;
       if (!text) {
         noMatches();
+        return 0;
+      }
+      if (hasHeldInput(api)) {
+        // Wie viele Treffer es gibt, meldet die Engine dann mit asc_onSetSearchCurrent.
+        afterHeldInput(api, () => this.find(query, forward));
         return 0;
       }
       api.asc_closeCellEditor();

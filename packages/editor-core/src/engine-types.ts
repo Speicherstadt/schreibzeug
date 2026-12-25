@@ -770,7 +770,7 @@ export type EngineBuilderApi = {
 };
 
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi, CutApi {
+export interface CellEngineApi extends EngineApiBase<CellEventArgs>, HeldInputApi, CommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */
@@ -825,6 +825,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   /** The number of matches; selects the next (or previous) one. */
   asc_findText(options: CellFindOptions): number | null;
   asc_replaceText(options: CellFindOptions): void;
+  asc_endFindText(): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
@@ -892,7 +893,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
 }
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
-export interface CellWindow extends EngineWindow {
+export interface CellWindow extends EngineWindow, HeldInputFonts {
   AscCommonExcel: {
     /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
     getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
