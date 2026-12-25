@@ -230,7 +230,7 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
   joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
   someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
-  person who gave it. The channel for editing together gives up after three tries ([Losing the
+  person who gave it. The channel for editing together gives up after some 90 seconds ([Losing the
   connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
   change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
