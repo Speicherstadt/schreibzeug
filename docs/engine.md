@@ -745,10 +745,11 @@ in a session get it is described under [Collaboration](collaboration.md#saving).
 
 In the text editor the engine leaves the new picture selected, as after a click on one. Typing then only
 took the selection away and dropped the letter, in a text box all of them (`common/Drawings/CommonController.js`
-`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter and
-line, page and column breaks go on there; a section break does nothing while a picture is selected
-(`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
-picture, where the engine puts them.
+`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter,
+line, page and column breaks, text from an input method and what is pasted go on there; a section break does
+nothing while a picture is selected (`word/Editor/Document.js` `AddSectionBreak`). A paragraph pasted behind a
+picture joins the one it is in, and the engine then selected that picture as if it had been pasted
+(`common/wordcopypaste.js` `_selectShapesBeforeInsert`); it does so now only if a picture came with it.
 
 ### Pasted and dropped images { #pasted-images }
 
@@ -1243,7 +1244,7 @@ E2E specs run the real engine in Chromium:
 
 | Spec | What it covers |
 |---|---|
-| `e2e/word-picture.spec.ts` | typing next to a selected picture |
+| `e2e/word-picture.spec.ts`, `e2e/word-picture-input.spec.ts` | typing next to a selected picture, input methods and pasting there |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
