@@ -520,10 +520,10 @@ on. Nothing typed is shared before the field is left. A field someone else holds
 removing its page, still refuses input.
 
 When two people fill in the same field at the same moment, everyone ends up with the value that reached the
-relay last. The engine alone would show each of them the other's value for good: it applies what arrives over
-the own value that is still on its way. `editor-core` sets the own value again after changes that arrived
-before the relay confirmed it (`unSaveLock`); they come before it in the relay's log. That also holds for a
-value brought back by “undo”, but not for a field that person is typing into again: there it would replace what
+relay last. The engine alone would show each of them the other's value for good: before it sends, it applies
+what others have sent, also over the own value that is not sent yet. Only one person sends at a time
+([Collaboration](collaboration.md#one-saves-at-a-time)), so the own value comes after all of that in the relay's log, and
+`editor-core` sets it again, except in a field that person is typing into again: there it would replace what
 they have typed. Of a group of options only the last one chosen stays checked. If the options' values are
 numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list and check
 another option; `editor-core` compares the values first.

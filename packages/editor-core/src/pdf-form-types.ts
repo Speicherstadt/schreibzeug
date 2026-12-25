@@ -60,10 +60,4 @@ export interface PdfCollaborativeEditing {
   m_aChanges: Array<{ Apply_Data(): void }>;
   /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
   Apply_OtherChanges(): void;
-  /** common/collaborativeHistory.js: bekommt die eigenen Änderungen, wenn sie ans Relay gehen. */
-  CoHistory: {
-    AddOwnChanges(changes: PdfChange[], deleteIndex: number | null): void;
-    /** Nimmt den letzten eigenen gesendeten Schritt zurück und sendet das; gibt zurück, was es sendet. */
-    UndoOwnPoint(): PdfChange[];
-  };
 }

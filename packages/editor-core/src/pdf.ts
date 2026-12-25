@@ -345,7 +345,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     fillFormsWithoutWaiting(win, api.getPDFDoc());
-    keepRelayOrder(win, api);
+    keepRelayOrder(win, api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

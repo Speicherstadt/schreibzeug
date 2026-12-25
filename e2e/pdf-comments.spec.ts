@@ -69,7 +69,7 @@ const leaveField = (page: Page) =>
     expect((await fieldState(page)).open).toBeNull();
   }).toPass();
 
-/** Tippt in „name“; jede Taste wartet auf die Sperre vom Relay (pdf-together.spec.ts typeIntoField). */
+/** Tippt in „name“; jede Taste wartet, bis die letzte im Feld steht (pdf-page.ts typeIntoField). */
 const typeIntoName = async (page: Page, before: string, text: string) => {
   for (const [index, key] of [...text].entries()) {
     await page.keyboard.type(key);

@@ -61,121 +61,76 @@ describe("keepRelayOrder", () => {
   /** Ein Feld und eine Engine, die Fremdes einspielt wie common/CollaborativeEditingBase.js. */
   const engine = ({ isForm = true } = {}) => {
     const field = { value: "", IsForm: () => isForm, IsNeedCommit: () => true };
-    const doc = { activeForm: null as object | null };
-    const History = { Points: [] as object[], Index: -1, SavedIndex: null as number | null };
-    const together = {
-      m_aChanges: [] as Array<{ Apply_Data(): void }>,
-      CoHistory: { AddOwnChanges: () => {}, UndoOwnPoint: () => [new Property(field, "")] },
-      Apply_OtherChanges() {
-        for (const change of this.m_aChanges) change.Apply_Data();
-        this.m_aChanges = [];
+    const doc = {
+      activeForm: null as object | null,
+      History: { Points: [] as object[], Index: -1, SavedIndex: null as number | null },
+      CollaborativeEditing: {
+        m_aChanges: [] as Array<{ Apply_Data(): void }>,
+        Apply_OtherChanges() {
+          for (const change of this.m_aChanges) change.Apply_Data();
+          this.m_aChanges = [];
+        },
       },
     };
-    const api = {
-      getPDFDoc: () => Object.assign(doc, { CollaborativeEditing: together, History }),
-      CoAuthoringApi: { callback_OnUnSaveLock: () => {} },
-    };
-    keepRelayOrder({ AscDFH: { CChangesBaseProperty: Property } } as never, api as never);
+    const { History: history, CollaborativeEditing: together } = doc;
+    keepRelayOrder({ AscDFH: { CChangesBaseProperty: Property } } as never, doc as never);
     return {
       field,
       fill: (value: string) => {
         const change = new Property(field, value);
         change.Redo();
-        History.Points.push({ Items: [{ Data: change }] });
-        History.Index += 1;
+        history.Points.push({ Items: [{ Data: change }] });
+        history.Index += 1;
       },
       undo: (value: string) => {
         field.value = value;
-        History.Index -= 1;
+        history.Index -= 1;
       },
       send: () => {
-        const own = (History.Points as Array<{ Items: Array<{ Data: unknown }> }>)
-          .slice((History.SavedIndex ?? -1) + 1)
-          .flatMap(({ Items }) => Items.map(({ Data }) => Data));
-        History.SavedIndex = History.Index;
-        together.CoHistory.AddOwnChanges(...([own, null] as never as []));
-      },
-      undoSent: () => {
-        for (const change of together.CoHistory.UndoOwnPoint()) change.Redo();
+        history.SavedIndex = history.Index;
       },
       typeInto: (value: string) => {
         doc.activeForm = field;
         field.value = value;
       },
-      confirm: () => api.CoAuthoringApi.callback_OnUnSaveLock(),
-      receive: (value: string) =>
-        together.m_aChanges.push({ Apply_Data: () => new Property(field, value).Redo() }),
-      apply: () => together.Apply_OtherChanges(),
+      receive: (value: string) => {
+        together.m_aChanges.push({ Apply_Data: () => new Property(field, value).Redo() });
+        together.Apply_OtherChanges();
+      },
     };
   };
 
-  it("keeps the own value while it is on its way, sent or not", () => {
-    const { field, fill, send, receive, apply } = engine();
+  it("keeps the own value over someone else's until it is sent, then takes theirs", () => {
+    const { field, fill, send, receive } = engine();
     fill("Anna");
     receive("Ben");
-    apply();
     expect(field.value).toBe("Anna");
     send();
     receive("Berta");
-    apply();
-    expect(field.value).toBe("Anna");
-  });
-
-  it("keeps the own value over one that came before the confirmation and is applied after it", () => {
-    const { field, fill, send, confirm, receive, apply } = engine();
-    fill("Anna");
-    send();
-    receive("Ben");
-    confirm();
-    apply();
-    expect(field.value).toBe("Anna");
-  });
-
-  it("takes a value that comes after the confirmation, also together with an earlier one", () => {
-    const { field, fill, send, confirm, receive, apply } = engine();
-    fill("Anna");
-    send();
-    receive("Ben");
-    confirm();
-    receive("Berta");
-    apply();
     expect(field.value).toBe("Berta");
   });
 
   it("does not bring back what has been undone before it was sent", () => {
-    const { field, fill, undo, receive, apply } = engine();
+    const { field, fill, undo, receive } = engine();
     fill("Anna");
     undo("");
     receive("Ben");
-    apply();
     expect(field.value).toBe("Ben");
   });
 
-  it("keeps what an undo of a sent value left behind, until the relay has it", () => {
-    const { field, fill, send, confirm, undoSent, receive, apply } = engine();
-    fill("Anna");
-    send();
-    confirm();
-    undoSent();
-    receive("Ben");
-    apply();
-    expect(field.value).toBe("");
-  });
-
   it("does not set a value again over what is being typed into its field", () => {
-    const { field, fill, send, typeInto, apply } = engine();
+    const { field, fill, typeInto, receive } = engine();
     fill("Anna");
-    send();
     typeInto("Anna Berger");
-    apply();
-    expect(field.value).toBe("Anna Berger");
+    // Das Fremde ersetzt es noch selbst (#514); der eigene alte Wert soll nicht dazukommen.
+    receive("Ben");
+    expect(field.value).toBe("Ben");
   });
 
   it("leaves everything but form fields to the engine", () => {
-    const { field, fill, receive, apply } = engine({ isForm: false });
+    const { field, fill, receive } = engine({ isForm: false });
     fill("Anna");
     receive("Ben");
-    apply();
     expect(field.value).toBe("Ben");
   });
 });

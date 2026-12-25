@@ -238,8 +238,6 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */
   asc_SelectionCut(): void;
   WordControl: ResizeApi["WordControl"];
-  /** common/docscoapi.js: Das Relay hat die gesendeten Änderungen ans Protokoll gehängt (`unSaveLock`). */
-  CoAuthoringApi: EngineApiBase<PdfEventArgs>["CoAuthoringApi"] & { callback_OnUnSaveLock(): void };
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */

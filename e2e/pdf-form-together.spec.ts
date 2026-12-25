@@ -210,10 +210,14 @@ test("what is typed into a field again stays when someone else changes another o
   const { ben, errors } = await openTogether(page, browser, testInfo, 800);
   await click(page, "name");
   await page.keyboard.type("Anna");
-  await page.keyboard.press("Tab");
-  await click(page, "name");
-  await page.keyboard.press("End");
-  await Promise.all([page.keyboard.type(" Berger aus Kiel", { delay: 100 }), click(ben, "ja")]);
+  // Bens Klick kommt an, bevor Annas erster Wert gesendet ist, und sie tippt schon weiter.
+  const writesOn = async () => {
+    await page.keyboard.press("Tab");
+    await click(page, "name");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Berger aus Kiel", { delay: 100 });
+  };
+  await Promise.all([writesOn(), click(ben, "ja")]);
   await page.keyboard.press("Tab");
   for (const who of [page, ben])
     await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Anna Berger aus Kiel", an: ["ja=Yes"] });

@@ -1,5 +1,5 @@
 import type { PdfChange } from "./pdf-form-types";
-import type { PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
+import type { PdfDocument, PdfWindow } from "./pdf-types";
 
 /**
  * Formularfelder zu zweit ausfüllen, ohne auf das Relay zu warten.
@@ -35,56 +35,28 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
 
 /**
  * Füllen zwei Personen dasselbe Feld im selben Moment aus, gilt bei allen der Wert, den das Relay zuletzt
- * bekam. Die Engine setzt fremde Werte, sobald sie ankommen; ohne die Sperre stünde bei jeder der beiden
- * dauerhaft der Wert der anderen, denn im Protokoll des Relays kommt der eigene, der noch unterwegs ist,
- * erst danach. Hier gilt der eigene danach wieder. Die Reihenfolge ist aus der Verbindung ablesbar: Was vor
- * der Bestätigung (`unSaveLock`) ankommt, steht im Protokoll vor den eigenen Änderungen, was nach ihr
- * ankommt, dahinter (apps/server src/collab/session.ts saveChanges).
+ * bekam. Vor dem Senden spielt die Engine ein, was andere inzwischen gesendet haben (word/api.js
+ * _onSaveCallbackInner), und das Relay lässt immer nur eine Person senden (apps/server
+ * src/collab/save-lock.ts): Was hier noch nicht gesendet ist, steht im Protokoll also hinter allem, was
+ * ankommt. Die Engine setzte trotzdem den fremden Wert, und beide sahen dauerhaft Verschiedenes. Hier
+ * gilt der eigene danach wieder.
  */
-export const keepRelayOrder = (win: PdfWindow, api: PdfEngineApi): void => {
-  const doc = api.getPDFDoc();
+export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History: history } = doc;
-  const state: { sent: PdfChange[] } = { sent: [] };
   const isFormValue = (change: PdfChange) =>
     change instanceof win.AscDFH.CChangesBaseProperty && change.Class?.IsForm?.() === true;
   /** Den Wert zu setzen ersetzte, was jemand inzwischen weiter ins Feld tippt; das gilt beim Verlassen. */
   const isTypedInto = ({ Class: field }: PdfChange) =>
     field === doc.activeForm && doc.activeForm?.IsNeedCommit();
-  const setAgain = (changes: PdfChange[]) => {
-    const values = changes.filter(isFormValue).map((value) => ({
-      Apply_Data: () => {
-        if (!isTypedInto(value)) value.Redo();
-      },
-    }));
-    together.m_aChanges.push(...values);
-  };
   /** Was beim nächsten Speichern mitgeht (pdf/src/CollaborativeEditing.js Send_Changes). */
   const unsent = () =>
     history.Points.slice((history.SavedIndex ?? -1) + 1, history.Index + 1).flatMap(({ Items }) =>
       Items.map(({ Data }) => Data),
     );
-
-  const addOwn = together.CoHistory.AddOwnChanges;
-  together.CoHistory.AddOwnChanges = function (changes, deleteIndex) {
-    state.sent = changes;
-    addOwn.call(this, changes, deleteIndex);
-  };
-  // „Rückgängig“ sendet selbst, ohne AddOwnChanges.
-  const undoOwn = together.CoHistory.UndoOwnPoint;
-  together.CoHistory.UndoOwnPoint = function () {
-    state.sent = undoOwn.call(this);
-    return state.sent;
-  };
-  const confirmed = api.CoAuthoringApi.callback_OnUnSaveLock;
-  api.CoAuthoringApi.callback_OnUnSaveLock = function () {
-    // Was schon da ist und noch nicht eingespielt, kam vor der Bestätigung.
-    if (together.m_aChanges.length > 0) setAgain(state.sent);
-    state.sent = [];
-    confirmed.call(this);
-  };
   const applyOthers = together.Apply_OtherChanges;
   together.Apply_OtherChanges = function () {
-    setAgain([...state.sent, ...unsent()]);
+    const own = unsent().filter((change) => isFormValue(change) && !isTypedInto(change));
+    this.m_aChanges.push(...own.map((change) => ({ Apply_Data: () => change.Redo() })));
     applyOthers.call(this);
   };
 };
