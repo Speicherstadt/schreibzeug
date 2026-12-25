@@ -161,13 +161,15 @@ opened. Closing it puts the focus on the row it was about, or else on the first 
 failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
 its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
 that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
-succeeds then, nothing opens and the line above the list says that it was created. When an entry is gone, the focus goes on to the next row, after a failed copy too.
+succeeds then, nothing opens and the line above the list says that it was created. When an entry is gone, the focus
+goes on to the next row, after a failed copy too.
 
 If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
 sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),
 and the list loads again to show what holds. While the dialog for a new entry or for renaming is open, it says so
 there; a move says so in its dialog and above the list, because the dialog may go with its row. If the server refuses a
-second try in that dialog, the alert above the list goes.
+second try into the same folder, the alert above the list goes. *Make a copy* and the file's name in the editor say
+it too (`sending` in the same file).
 
 An alert that appears above the list while a dialog is open is put in again when the dialog closes, because a screen
 reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the

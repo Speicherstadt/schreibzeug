@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { fieldProps, type InputError, sendingFailed } from "../api/input-error";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useLeaveToDocument } from "../ui/return-focus";
@@ -62,7 +63,12 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
       // `shown`: Ein früherer Versuch kann denselben Namen schon gespeichert haben.
       if (mine !== attempt.current || next === shown.current) return;
       const { message, input } = sendingFailed(failure);
-      onError({ message: m.file_title_failed({ reason: message }), input });
+      onError({
+        message: wasLost(failure)
+          ? m.node_actions_rename_unsure({ name })
+          : m.file_title_failed({ reason: message }),
+        input,
+      });
     }
   };
   return (

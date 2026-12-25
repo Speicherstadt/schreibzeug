@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
+import { sending, wasLost } from "../api/lost";
 import { NameDialog } from "../files/name-dialog";
 import { NEW_FILES } from "../files/new-files";
 import { ShareDialog } from "../files/share-dialog";
@@ -62,10 +63,11 @@ export const useFileActions = ({
 
   const createNew = async (format: BlankFormat, name: string) => {
     const parentId = node && node.role !== "view" ? node.parentId : null;
-    const created = await commands.createBlank(parentId, name, format).catch((error: unknown) => {
+    const create = (into: string | null) => sending(() => commands.createBlank(into, name, format));
+    const created = await create(parentId).catch((error: unknown) => {
       // The folder may be one the user cannot add to (a file shared on its own): use their own files.
       if (parentId !== null && isApiFailure(error) && (error.status === 403 || error.status === 404))
-        return commands.createBlank(null, name, format);
+        return create(null);
       throw error;
     });
     await refreshFiles(queryClient);
@@ -78,13 +80,17 @@ export const useFileActions = ({
       if (!node) return;
       // Leeren, damit derselbe Fehler beim nächsten Mal eine neue Meldung ist und angesagt wird.
       sayFailure(null);
-      void commands.copy(node.id).then(
+      void sending(() => commands.copy(node.id)).then(
         async (copy) => {
           await refreshFiles(queryClient);
           openCreated(copy.id);
         },
         (error: unknown) =>
-          sayFailure(m.node_actions_copy_failed({ name: node.name, reason: messageOf(error) })),
+          sayFailure(
+            wasLost(error)
+              ? m.node_actions_copy_unsure({ name: node.name })
+              : m.node_actions_copy_failed({ name: node.name, reason: messageOf(error) }),
+          ),
       );
     },
     failure,
@@ -98,7 +104,11 @@ export const useFileActions = ({
   const onRename =
     node && node.role !== "view"
       ? async (name: string) => {
-          await commands.update(node.id, { name });
+          await sending(() => commands.update(node.id, { name })).catch((error: unknown) => {
+            // Vielleicht heißt sie schon so: Dann rückt der Name nach, und die Meldung geht (file-title.tsx).
+            if (wasLost(error)) void refreshFiles(queryClient);
+            throw error;
+          });
           await refreshFiles(queryClient);
         }
       : undefined;
