@@ -180,26 +180,30 @@ const slideBinding: EditorBinding<
         ),
         (shown) => dispatch({ type: "notes", value: shown }),
       ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentData(null),
-        Date.now,
-        // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
-        // Im Inhalt, nicht über die Präsentation: Ist eine ganze Tabellenzelle markiert, ginge es in
-        // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
-        () => {
-          const presentation = api.WordControl.m_oLogicDocument;
-          const controller = presentation.GetCurrentController();
-          // Sind mehrere Zellen markiert, gibt es keinen Inhalt (common/Drawings/Format/GraphicFrame.js
-          // getDocContent); die Tabelle setzt den Cursor dann ans Ende der letzten markierten.
-          const content = controller?.getTargetDocContent() ?? controller?.getTargetDocContent(false, true);
-          if (!content?.IsTextSelectionUse()) return;
-          content.MoveCursorRight(false, false);
-          presentation.Document_UpdateSelectionState();
-        },
-      ),
+      comments: {
+        ...createCommentCommands(
+          api,
+          () => store.get().comments,
+          options.user,
+          () => new win.Asc.asc_CCommentData(null),
+          Date.now,
+          // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
+          // Im Inhalt, nicht über die Präsentation: Ist eine ganze Tabellenzelle markiert, ginge es in
+          // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
+          () => {
+            const presentation = api.WordControl.m_oLogicDocument;
+            const controller = presentation.GetCurrentController();
+            // Sind mehrere Zellen markiert, gibt es keinen Inhalt (common/Drawings/Format/GraphicFrame.js
+            // getDocContent); die Tabelle setzt den Cursor dann ans Ende der letzten markierten.
+            const content = controller?.getTargetDocContent() ?? controller?.getTargetDocContent(false, true);
+            if (!content?.IsTextSelectionUse()) return;
+            content.MoveCursorRight(false, false);
+            presentation.Document_UpdateSelectionState();
+          },
+        ),
+        // asc_selectComment tut hier nichts (slide/Editor/Format/Presentation.js SelectComment).
+        select: (id) => api.asc_showComment(id),
+      },
       view: createViewCommands(api, win),
       search: createSearchCommands(
         api,

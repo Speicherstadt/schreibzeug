@@ -248,8 +248,12 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   (`lock-answer.ts`) and only then says what it did. If the connection breaks before the answer, the engine
   may leave the change in; so the job checks whether the engine really took it back. If nobody answers
   within 20 seconds in a shared document, the error says that it is open and to look at the outline first.
-  In a spreadsheet a script asks for no locks: `set_cells` also
-  overwrites a cell someone else has locked.
+  In a spreadsheet a script asks for no locks, so `set_cells` first gets
+  the lock for its range as the engine's own commands do (`cell-lock.ts`). If someone is typing in one of the
+  cells, it changes nothing and says so: filling only the free cells would leave the assistant to find
+  out which ones are missing. The relay can grant overlapping ranges to two people at once (#390), so the job
+  also checks the other locks it knows when the answer comes. The person's editor does not: someone who begins
+  to type just after the job got its lock can still end up with other values.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
@@ -333,6 +337,9 @@ approval, cells outside the sheet, a replacement that changes nothing, signs of 
 line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, a job
 taken back or a tab disconnected before the approval, a tab that comes back after a break, and a job the
 client cancels after a break or while the tab connects again.
+`e2e/mcp-cells-together.spec.ts` sets cells while someone else types in one of them, before and during the job,
+and has two assistants set the same cells at once; both editors show the same afterwards. Cells are free
+again once the sheet refused a formula.
 `e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes

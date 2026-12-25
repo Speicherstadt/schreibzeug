@@ -133,6 +133,14 @@ export const createFile = async (page: Page, kind: keyof typeof NAME_LABELS, nam
 
 export const createDocument = (page: Page, name: string) => createFile(page, "Dokument", name);
 
+/** An entry of a menu: an action, a switch, or one of a choice (ui/menu.tsx). */
+export const menuEntry = (menu: Locator, name: string, exact = false): Locator =>
+  menu
+    .getByRole("menuitem", { name, exact })
+    .or(menu.getByRole("menuitemcheckbox", { name, exact }))
+    .or(menu.getByRole("menuitemradio", { name, exact }))
+    .first();
+
 /** Waits until the editor has opened the document, and fails with the engine's errors if it did not. */
 export const expectEditorReady = async (page: Page, errors: string[]) => {
   const status = page.getByTestId("editor-status");
