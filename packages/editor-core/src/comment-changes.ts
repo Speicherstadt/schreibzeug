@@ -3,13 +3,16 @@
  * überträgt immer den ganzen Kommentar davor und danach und setzt ihn ein: Antworteten zwei im selben Moment,
  * blieb nur eine Antwort, und „Rückgängig“ nahm auch die späteren Antworten anderer weg. Beide Stände stehen
  * in der Änderung, auch in der von anderen; daraus ergibt sich, was dazukam und was wegfiel.
+ *
+ * Damit am Ende bei allen dasselbe steht, zählt die Reihenfolge am Relay: Eine Änderung von anderen kommt unter
+ * die eigenen, die noch nicht gesendet sind. Nach der Uhrzeit ginge es nicht, die Uhren gehen verschieden.
  */
 
 /** Wie die Engine einen Kommentar überträgt: word und slide/Editor `CCommentData`, cell `asc_CCommentData`. */
 export type CommentData = object;
 
 /** Unter welchen Namen die Felder stehen, die hier gelesen werden. */
-type Fields = { replies: string; id: string; userId: string; text: string; time: string; ooTime: string };
+type Fields = { replies: string; id: string; userId: string; text: string };
 
 /** word/Editor/Comments.js (auch im PDF) und slide/Editor/Format/Comments.js `CCommentData`. */
 const DOCUMENT_FIELDS: Fields = {
@@ -17,23 +20,12 @@ const DOCUMENT_FIELDS: Fields = {
   id: "m_sUserData",
   userId: "m_sUserId",
   text: "m_sText",
-  time: "m_sTime",
-  ooTime: "m_sOOTime",
 };
 /** cell/model/CellComment.js `asc_CCommentData`. */
-const CELL_FIELDS: Fields = {
-  replies: "aReplies",
-  id: "m_sUserData",
-  userId: "sUserId",
-  text: "sText",
-  time: "sTime",
-  ooTime: "sOOTime",
-};
+const CELL_FIELDS: Fields = { replies: "aReplies", id: "m_sUserData", userId: "sUserId", text: "sText" };
 
 const read = (data: CommentData, field: string): unknown => (data as Record<string, unknown>)[field];
 const repliesOf = (data: CommentData, fields: Fields) => (read(data, fields.replies) ?? []) as CommentData[];
-const timeOf = (reply: CommentData, fields: Fields) =>
-  Number(read(reply, fields.ooTime) || read(reply, fields.time)) || 0;
 
 /**
  * Die Antworten nach dem, woran man sie wiedererkennt: im PDF an ihrer Kennung, sonst an Person und Text, bei
@@ -53,46 +45,28 @@ const repliesByKey = (data: CommentData, fields: Fields): Map<string, CommentDat
   );
 };
 
-/**
- * Setzt eine Antwort vor die erste spätere, bei gleicher Zeit nach ihrem Schlüssel, damit die Reihenfolge bei
- * allen dieselbe ist.
- */
-const insertByTime = (
-  replies: [string, CommentData][],
-  [key, reply]: [string, CommentData],
-  fields: Fields,
-): [string, CommentData][] => {
-  const time = timeOf(reply, fields);
-  const later = replies.findIndex(([otherKey, other]) => {
-    const otherTime = timeOf(other, fields);
-    return otherTime > time || (otherTime === time && otherKey > key);
-  });
-  const at = later < 0 ? replies.length : later;
-  return [...replies.slice(0, at), [key, reply], ...replies.slice(at)];
-};
+/** Ein Schritt mit beiden Ständen. */
+type Step = { from: CommentData; to: CommentData };
+const reversed = ({ from, to }: Step): Step => ({ from: to, to: from });
 
-/** `current` mit dem, was sich zwischen `from` und `to` geändert hat. */
-const withChange = (
-  current: CommentData,
-  from: CommentData,
-  to: CommentData,
-  fields: Fields,
-): CommentData => {
-  const [before, after, now] = [from, to, current].map((data) => repliesByKey(data, fields)) as [
-    Map<string, CommentData>,
-    Map<string, CommentData>,
-    Map<string, CommentData>,
-  ];
+/** `current` mit dem, was sich in dem Schritt geändert hat; neue Antworten kommen ans Ende. */
+const withStep = (current: CommentData, { from, to }: Step, fields: Fields): CommentData => {
+  const [before, after] = [repliesByKey(from, fields), repliesByKey(to, fields)];
+  const now = repliesByKey(current, fields);
   const kept = [...now].filter(([key]) => after.has(key) || !before.has(key));
   const added = [...after].filter(([key]) => !before.has(key) && !now.has(key));
   const changed = Object.entries(to).filter(
     ([field, value]) => typeof value !== "function" && value !== read(from, field),
   );
   return Object.assign(Object.create(Object.getPrototypeOf(current)), current, Object.fromEntries(changed), {
-    [fields.replies]: added
-      .reduce((replies, entry) => insertByTime(replies, entry, fields), kept)
-      .map(([, reply]) => reply),
+    [fields.replies]: [...kept, ...added].map(([, reply]) => reply),
   });
+};
+
+/** Wie `withStep`, aber unter den eigenen Schritten, die noch nicht gesendet sind. */
+const withStepBelow = (current: CommentData, step: Step, unsent: Step[], fields: Fields): CommentData => {
+  const sent = unsent.reduceRight((data, own) => withStep(data, reversed(own), fields), current);
+  return unsent.reduce((data, own) => withStep(data, own, fields), withStep(sent, step, fields));
 };
 
 type ChangeApi = { asc_changeComment(...args: never[]): void };
@@ -150,12 +124,18 @@ const mergeChanges = (
 ): void => {
   const change = changesFactory[type]?.prototype;
   if (!change) return;
-  // Von zwei Änderungen am selben Kommentar behielte die Engine nur die eigene (common/CollaborativeEditingBase.js
-  // private_AddOverallChange). In der Präsentation steht die Klasse auch für andere Arten von Änderungen.
-  const isReplacing = ({ Type, Old, New }: PropertyChange) => Type === type && Old && New;
+  /** Zu einer Änderung von anderen die eigenen am selben Kommentar, die noch nicht gesendet sind. */
+  const unsent = new WeakMap<PropertyChange, Step[]>();
   const merge = change.Merge;
+  // Damit fragt die Engine vor dem Einspielen für jede eigene, ob die fremde daneben gilt; am selben Kommentar
+  // behielte sie nur die eigene (common/CollaborativeEditingBase.js private_AddOverallChange). In der
+  // Präsentation steht die Klasse auch für andere Arten von Änderungen. Ohne `New` ist es im PDF ein Löschen: Das
+  // fremde gilt, nach dem eigenen gilt keine fremde Änderung mehr.
   change.Merge = function (own) {
-    return isReplacing(this) && isReplacing(own) ? true : merge.call(this, own);
+    const isSame = this.Type === type && own.Type === type && this.Class === own.Class;
+    if (!isSame || !this.Old || !own.Old || !own.New) return merge.call(this, own);
+    unsent.set(this, [...(unsent.get(this) ?? []), { from: own.Old, to: own.New }]);
+    return true;
   };
   for (const [method, from, to] of [
     ["Undo", "New", "Old"],
@@ -168,7 +148,9 @@ const mergeChanges = (
       const current = currentOf(this.Class);
       // Inzwischen gelöscht; im PDF legte die Engine den Kommentar sonst neu an.
       if (!current) return;
-      const merged = withChange(current, before, after, DOCUMENT_FIELDS);
+      const step = { from: before, to: after };
+      const merged = withStepBelow(current, step, unsent.get(this) ?? [], DOCUMENT_FIELDS);
+      unsent.delete(this);
       this[to] = merged;
       try {
         run.call(this);
@@ -229,7 +211,15 @@ export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow, 
 
 /** cell/model/UndoRedo.js `UndoRedoData_FromTo`. */
 type CellChange = { from?: CommentData; to?: CommentData };
+/** cell/model/Workbook.js DeserializeHistory. */
+type CellWorkbook = {
+  /** Ob gerade Änderungen von anderen eingespielt werden. */
+  bCollaborativeChanges: boolean;
+  /** Die eigenen, die beim nächsten Senden mitgehen. */
+  aCollaborativeActions: { Class: unknown; Type: number; Data: CellChange }[][];
+};
 type CellCommentator = {
+  model: { workbook: CellWorkbook };
   findComment(id: unknown): CommentData | null;
   isLockedComment(comment: CommentData, answer: (isGranted: boolean) => void): void;
   Undo(type: number, data: CellChange): void;
@@ -238,14 +228,27 @@ type CellCommentator = {
 
 export type CellCommentWindow = {
   AscCH: { historyitem_Comment_Change: number };
-  AscCommonExcel: { CCellCommentator: { prototype: CellCommentator } };
+  AscCommonExcel: { CCellCommentator: { prototype: CellCommentator }; g_oUndoRedoComment: unknown };
 };
 
-/** Tabelle: Sie wendet Änderungen an Kommentaren selbst an (cell/model/CellComment.js Undo, Redo). */
-export const mergeCellCommentChanges = (
+/**
+ * Die eigenen Schritte an diesem Kommentar, die noch nicht gesendet sind, solange Änderungen von anderen
+ * eingespielt werden.
+ */
+const unsentInCell = (
+  { bCollaborativeChanges, aCollaborativeActions }: CellWorkbook,
   { AscCH, AscCommonExcel }: CellCommentWindow,
-  api: ChangeApi,
-): void => {
+  id: unknown,
+): Step[] =>
+  (bCollaborativeChanges ? aCollaborativeActions : []).flat().flatMap(({ Class, Type, Data }) => {
+    const isChange = Class === AscCommonExcel.g_oUndoRedoComment && Type === AscCH.historyitem_Comment_Change;
+    if (!isChange || !Data.from || !Data.to || read(Data.to, "nId") !== id) return [];
+    return [{ from: Data.from, to: Data.to }];
+  });
+
+/** Tabelle: Sie wendet Änderungen an Kommentaren selbst an (cell/model/CellComment.js Undo, Redo). */
+export const mergeCellCommentChanges = (win: CellCommentWindow, api: ChangeApi): void => {
+  const { AscCH, AscCommonExcel } = win;
   const commentator = AscCommonExcel.CCellCommentator.prototype;
   changeWithoutLock(
     api,
@@ -261,9 +264,12 @@ export const mergeCellCommentChanges = (
     commentator[method] = function (type, data) {
       const [before, after] = [data[from], data[to]];
       const isChange = type === AscCH.historyitem_Comment_Change && before && after;
-      const current = isChange ? this.findComment(read(after, "nId")) : null;
+      const id = isChange && read(after, "nId");
+      const current = isChange ? this.findComment(id) : null;
       if (!before || !after || !current) return run.call(this, type, data);
-      run.call(this, type, { ...data, [to]: withChange(current, before, after, CELL_FIELDS) });
+      const unsent = unsentInCell(this.model.workbook, win, id);
+      const merged = withStepBelow(current, { from: before, to: after }, unsent, CELL_FIELDS);
+      run.call(this, type, { ...data, [to]: merged });
     };
   }
 };
