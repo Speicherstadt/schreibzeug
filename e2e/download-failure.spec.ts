@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import { collectErrors, createFile, openDocument, openOwnFolder, upload } from "./app";
 import { violations } from "./axe";
 import { engineFrame } from "./engine-failure";
 
@@ -80,6 +80,29 @@ test("a failed CSV download says why", async ({ page }, testInfo) => {
   await chooseWithKeys(page, "Als CSV herunterladen");
   await expect(failure(page)).toHaveText(`Die Datei ließ sich nicht herunterladen: ${REASON}`);
   await expect(engineInput(page)).toBeFocused();
+});
+
+test("a note says it again when the download fails again, for the whole time", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Notiz");
+  // Notizen laden ohne Engine und ohne Warten herunter; hier scheitert der Browser.
+  await page.evaluate((reason) => {
+    URL.createObjectURL = () => {
+      throw new Error(reason);
+    };
+  }, REASON);
+  const button = page.getByRole("button", { name: "Herunterladen", exact: true });
+  await page.clock.install();
+  await button.press("Enter");
+  await expect(failure(page)).toBeVisible();
+  await failure(page).evaluate((line) => line.setAttribute("data-first", ""));
+  await page.clock.runFor(10_000);
+  await button.press("Enter");
+  await expect(failure(page)).not.toHaveAttribute("data-first", "");
+  await page.clock.runFor(10_000);
+  await expect(failure(page)).toBeVisible();
+  await page.clock.runFor(6_000);
+  await expect(failure(page)).toHaveCount(0);
 });
 
 test("on a phone the message fits, light and dark", async ({ page }, testInfo) => {
