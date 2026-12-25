@@ -680,8 +680,8 @@ two ways (`apps/web/src/editor/print-pages.ts`):
   PDF made of images there; “Download as PDF” returns the real one.
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
-Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
+Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save`
+only sends the changes and stores no file; see [Saving](collaboration.md#saving)) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 

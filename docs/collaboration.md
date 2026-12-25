@@ -294,14 +294,18 @@ Before it takes the copy, a save lets the engine send what the relay does not ha
 waits for the `unSaveLock`. While someone edits alone, the engine on its own sends only one to two
 seconds after the last key; a version saved before that would hold changes the log does not count
 yet, and the same content would be saved again right after. A PDF field being typed into is taken over
-first, as saving does anyway. The save does not wait if the connection is lost, if the engine cannot
-send right now (`_saveCheck`: a slide show is running, say, or a shape is being dragged in a
-spreadsheet), or while someone is typing into a cell, which sending would close.
+first, as saving does anyway. The save does not wait if the connection is lost, if the session is over for
+this editor ([Losing the connection](#losing-the-connection)), or while someone is typing into a cell,
+which sending would close. If the engine cannot send right now (`_saveCheck`: a slide show is running, say,
+or a shape is being dragged in a spreadsheet), it waits only for changes of others, as described below.
 
 Making the copy of a PDF ends typing into a field. So a save also makes one before it sends, and keeps
 that one, with what it held then, if someone is typing into a field again afterwards
-(`copyAfterSending`). Leaving the editor ends the session, and the server would refuse a copy still
-waiting; so “Back” and “File → Close” wait for a running save, and a second click leaves at once.
+(`copyAfterSending`).
+
+Leaving the editor ends the session, and the server would refuse a copy that is still waiting. So every
+way out within the app, the browser's back button included, waits for a running save, ten seconds at
+most (`use-leave-after-save.ts`).
 
 What others change meanwhile is in the log before the engine has applied it. So the save also waits
 until it has (`_haveOtherChanges`), and then names in `x-schreibzeug-session-save` only the changes its
@@ -421,11 +425,12 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
-much typed again, with a redo, right after saving by hand, while a save is running and with two
-people.
+much typed again, with a redo, right after saving by hand, before the engine was allowed to send, while
+a save is running and with two people.
 `e2e/save-once.spec.ts` counts the versions after a job of the assistant and after typing and saving
-at once, and checks that nothing is lost when someone keeps typing, the relay does not answer, or
-someone else's change arrives during the save or while a cell is open.
+at once, and checks that nothing is lost when someone keeps typing, also into the next PDF field or
+cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the
+save or while a cell is open.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
