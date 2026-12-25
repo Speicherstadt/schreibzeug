@@ -14,25 +14,30 @@ import { boundedUnzip, MAX_UNZIPPED_BYTES } from "./unzip";
 
 const STYLES = "styles.xml";
 const DOCUMENT = "word/document.xml";
-const LAYOUT = /<style:page-layout [^>]*?style:name="([^"]*)"[^>]*(?<!\/)>[\s\S]*?<\/style:page-layout>/g;
-const MASTER_PAGE = /<style:master-page [^>]*>/g;
+// Kein Ausdruck läuft über das nächste `<` oder das nächste Format hinaus: Sonst brauchte eine kleine bösartige
+// Datei beim Öffnen Minuten, und so lange stünde die Seite.
+const LAYOUT =
+  /<style:page-layout(?: [^<>]*)?(?<!\/)>(?:(?!<style:page-layout[ >])[\s\S])*?<\/style:page-layout>/g;
+const MASTER_PAGE = /<style:master-page [^<>]*>/g;
 const SECTION = /<w:sectPr(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/w:sectPr>)/g;
 const TITLE_PAGE = /<w:titlePg(?![^>]* w:val="(?:0|false|off)")/;
 const SECTION_CHANGE = /<w:sectPrChange[\s\S]*?<\/w:sectPrChange>/g;
 const FIRST_PAGE = /<style:(header|footer)-first(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/style:\1-first>)/g;
-/** Die Seitenvorlagen von x2t: eine je Abschnitt in ihrer Reihenfolge und „Standard“, der letzte. */
+/** Die Seitenvorlagen von x2t: eine je Abschnitt in ihrer Reihenfolge, auch ohne Inhalt, und „Standard“, der letzte. */
 const SECTION_PAGE =
-  /<style:master-page [^>]*style:name="(MasterPage\d+|Standard)"[^>]*>[\s\S]*?<\/style:master-page>/g;
+  /<style:master-page [^>]*style:name="(MasterPage\d+|Standard)"[^>]*(?:\/>|(?<!\/)>[\s\S]*?<\/style:master-page>)/g;
+const nameOf = (layout: string) =>
+  / style:name="([^"]*)"/.exec(/^<[^>]*>/.exec(layout)?.[0] ?? "")?.[1] ?? "";
 const layoutOf = (masterPage: string) => / style:page-layout-name="([^"]*)"/.exec(masterPage)?.[1];
 
 /** `styles.xml`, in der jede Seitenvorlage ein eigenes Seitenformat hat, eine Kopie des gemeinsamen. */
 const separateLayouts = (styles: string): string => {
-  const layouts = new Map([...styles.matchAll(LAYOUT)].map(([xml, name = ""]) => [name, xml]));
+  const layouts = new Map([...styles.matchAll(LAYOUT)].map(([xml]) => [nameOf(xml), xml]));
   const longest = Math.max(0, ...[...layouts.values()].map((xml) => xml.length));
   // Die Datei kann von Fremden kommen: Tausende Vorlagen mit einem riesigen Format sind keine echte.
   if (longest * [...styles.matchAll(MASTER_PAGE)].length > MAX_UNZIPPED_BYTES) return styles;
-  const freeName = (name: string, at: number): string =>
-    layouts.has(`${name}-${at}`) ? freeName(name, at + 1) : `${name}-${at}`;
+  // Länger als jeder vorhandene Name, also noch frei.
+  const digits = Math.max(0, ...[...layouts.keys()].map((name) => name.length));
   const used = new Set<string>();
   const copies: string[] = [];
   const separated = styles.replace(MASTER_PAGE, (masterPage) => {
@@ -43,11 +48,9 @@ const separateLayouts = (styles: string): string => {
       used.add(name);
       return masterPage;
     }
-    const copy = freeName(name, copies.length + 2);
-    const copied = layout.replace(` style:name="${name}"`, ` style:name="${copy}"`);
-    layouts.set(copy, copied);
-    copies.push(copied);
-    return masterPage.replace(` style:page-layout-name="${name}"`, ` style:page-layout-name="${copy}"`);
+    const copy = `kopie${String(copies.length + 1).padStart(digits, "0")}`;
+    copies.push(layout.replace(` style:name="${name}"`, () => ` style:name="${copy}"`));
+    return masterPage.replace(` style:page-layout-name="${name}"`, () => ` style:page-layout-name="${copy}"`);
   });
   return copies.length === 0
     ? styles

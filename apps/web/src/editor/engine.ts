@@ -48,13 +48,20 @@ const convertToOdt =
 /** A converter (x2t in a worker) from the engine the app was built with. */
 export const newConverter = (): Converter => {
   const converter = createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike);
+  const closed = new AbortController();
   return {
     ...converter,
+    terminate: () => {
+      closed.abort();
+      converter.terminate();
+    },
     convert: async (bytes, from, to, media, csvDelimiter) => {
       const prepared = PREPARATIONS[from]?.(bytes) ?? bytes;
       const direct = () => converter.convert(prepared, from, to, media, csvDelimiter);
       const converted = await (from === "bin" && to === "odt"
         ? convertToOdt(converter.convert)(prepared, from, to, media).catch((error) => {
+            // Ein neuer Versuch startete einen Worker, den niemand mehr beendet.
+            if (closed.signal.aborted) throw error;
             // Lieber ohne die Kopfzeilen einzelner Abschnitte gespeichert als gar nicht.
             console.warn("The .odt could not keep the headers of every section.", error);
             return direct();

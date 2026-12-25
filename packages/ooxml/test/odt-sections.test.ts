@@ -19,16 +19,16 @@ describe("separateOdtSections", () => {
     const pages = page("Standard", "A") + page("Zwei", "A") + page("Drei", "B") + page("Vier", "A");
     expect(separated(styles(layout("A") + layout("B"), pages))).toBe(
       styles(
-        layout("A") + layout("B") + layout("A-2") + layout("A-3"),
-        page("Standard", "A") + page("Zwei", "A-2") + page("Drei", "B") + page("Vier", "A-3"),
+        layout("A") + layout("B") + layout("kopie1") + layout("kopie2"),
+        page("Standard", "A") + page("Zwei", "kopie1") + page("Drei", "B") + page("Vier", "kopie2"),
       ),
     );
   });
 
   it("takes no name that is there already", () => {
-    const pages = page("Standard", "A") + page("Zwei", "A") + page("Drei", "A-2");
+    const pages = page("Standard", "A") + page("Zwei", "A") + page("Drei", "kopie1");
     const names = [
-      ...separated(styles(layout("A") + layout("A-2"), pages)).matchAll(
+      ...separated(styles(layout("A") + layout("kopie1"), pages)).matchAll(
         /<style:page-layout style:name="([^"]*)"/g,
       ),
     ];
