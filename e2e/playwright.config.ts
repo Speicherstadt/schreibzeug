@@ -12,7 +12,8 @@ const serverPort = 3100;
 /**
  * Vite für die Tests, ohne V8s schnelle Aufrufe in C++: Mit ihnen stürzte Node in der CI ab („Lazy deopt after a
  * fast API call with return value is unsupported“, in `Buffer.byteLength` zu einer großen Antwort), und jeder Test
- * danach schlug fehl. Als Argument, denn in NODE_OPTIONS lehnt Node die Option ab.
+ * danach schlug fehl. Als Argument, denn in NODE_OPTIONS lehnt Node die Option ab. Ab Node 26.14.0 ist der Fehler
+ * behoben (nodejs/node#67136); hat das Playwright-Image der CI diese Version, kann die Option weg.
  */
 const vite = "node --no-turbo-fast-api-calls node_modules/vite/bin/vite.js";
 
