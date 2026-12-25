@@ -541,8 +541,8 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
 };
 
 /** Lehnt ab, was eine Engine auf einem alten Stand sendet: Sie muss das Dokument neu öffnen (save-lock.ts `refuseSave`). */
-const refuse = (session: Session, user: string): Step => ({
-  session: { ...session, saveLock: refuseSave(session.saveLock, user) },
+const refuse = (session: Session, user: string, held?: number): Step => ({
+  session: { ...session, saveLock: refuseSave(session.saveLock, user, held) },
   out: [self(MODIFIED)],
 });
 
@@ -563,9 +563,11 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
   // Hat inzwischen jemand anderes gespeichert, bleibt es: Meist nannte sie nur das Ende ihrer eigenen
   // Änderungen (GetDeleteIndex) und macht weiter. Nahm sie aber etwas zurück, das jemand anderes schon hat,
   // liefen die Kopien auseinander: Wer bearbeitet, übergeht eine Kürzung (word/api.js onChangesIndex).
+  // Ihre zählt dann als leer, wie bei `sendAway`.
   const overtaken = dropped.some(({ user }) => user !== participant.id);
   const shared = overtaken || session.participants.some((p) => !p.view && p !== participant);
-  if (shared && dropped.some(({ user }) => user === participant.id)) return refuse(session, participant.id);
+  if (shared && dropped.some(({ user }) => user === participant.id))
+    return refuse(session, participant.id, 0);
   const kept = overtaken ? session : cut;
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
