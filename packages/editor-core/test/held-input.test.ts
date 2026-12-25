@@ -665,6 +665,14 @@ describe("holdInput", () => {
       expect(engine.log).toEqual(["Text Wort", "Text 你"]);
     });
 
+    it("hands over text that came without a key, such as dictation, once it is free", () => {
+      engine.setTaken(true);
+      engine.change("Wort");
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["Text Wort"]);
+    });
+
     it("goes on looking while others' changes arrive in between", async () => {
       engine.setTaken(true);
       engine.press("a", "a");
@@ -731,6 +739,20 @@ describe("holdInput", () => {
         await Promise.resolve();
       }
       expect(engine.log).toEqual([...Array(11).fill("Enter"), "b", "Text b"]);
+    });
+
+    it("counts refusals for each key the person presses anew", async () => {
+      await refusedWith("12-lock", true);
+      for (let i = 0; i < 12; i++) {
+        refuseNext("");
+        await Promise.resolve();
+        engine.log.length = 0;
+        engine.press("Enter");
+        refuseNext("12-lock");
+        await Promise.resolve();
+        expect(engine.log).toEqual(["Enter", "Enter"]);
+      }
+      engine.api.isViewMode = true;
     });
 
     it("does not press it twice if the engine kept it, or if nobody answered", async () => {

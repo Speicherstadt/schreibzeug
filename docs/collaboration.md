@@ -345,12 +345,13 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
 
-In someone else's paragraph the person can still move the cursor, select, copy, save and undo; only what
-would change the text waits (`locked-text.ts`). The engine does not tell when the paragraph is free again, so
-this is checked every 40 ms. The lock usually lasts well under a second, and about 4 seconds with a second of delay
-each way. If the other person's connection breaks without anyone noticing, it can last for minutes. So after 10
-seconds the editor frees the paragraph in this copy, and the text goes in. If the other person's change still
-arrives later, both copies end up the same.
+In someone else's paragraph the person can still move the cursor, select, copy, save and undo; only what would
+change the text waits (`locked-text.ts`). Enter at the end of that paragraph goes through, as the engine needs no
+lock there. Backspace at the start of a paragraph and Delete at its end wait for the neighbour, too. The engine
+does not tell when the paragraph is free again, so this is checked every 40 ms. The lock usually lasts well under a
+second, and about 4 seconds with a second of delay each way. If the other person's connection breaks without anyone
+noticing, it can last for minutes. So after 10 seconds the editor frees the paragraph in this copy, and the text
+goes in. If the other person's change still arrives later, both copies end up the same.
 
 If two people ask for the same paragraph at once, the relay refuses one of them, and that engine takes the key
 back. The key is then pressed again as soon as the paragraph is free, before anything typed after it, at most

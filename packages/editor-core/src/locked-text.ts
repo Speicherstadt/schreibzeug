@@ -13,10 +13,20 @@ import { isCommand, letterOf } from "./held-clipboard";
 /** common/editorscommon.js CLock */
 type Lock = { Is_Locked(): boolean; Set_Type(type: number, redraw: boolean): void };
 type Lockable = { Lock?: Lock };
+type Neighbour = Lockable & { IsParagraph?(): boolean };
+
+/** word/Editor/Paragraph.js */
+type Paragraph = Lockable & {
+  IsCursorAtBegin?(): boolean;
+  IsCursorAtEnd?(): boolean;
+  Get_DocumentPrev?(): Neighbour | null;
+  Get_DocumentNext?(): Neighbour | null;
+};
 
 /** word/Editor/Document.js oder slide/Editor/Format/Presentation.js */
 type LogicDocument = {
-  GetCurrentParagraph?(ignoreSelection: false, asArray: true): Lockable[];
+  IsSelectionUse?(): boolean;
+  GetCurrentParagraph?(ignoreSelection: false, asArray: true): Paragraph[];
   GetCurrentSlide?(): { deleteLock?: Lockable } | null;
   GetCurrentController?(): {
     selectedObjects: Lockable[];
@@ -49,13 +59,28 @@ const EDITING_KEYS = ["Enter", "Backspace", "Delete", "Tab", "Process", "Unident
 const isEditing = (event: KeyboardEvent) =>
   EDITING_KEYS.includes(event.key) || isFormat(event) || ([...event.key].length === 1 && !isCommand(event));
 
+/**
+ * Welche Absätze die Engine am Cursor für eine Taste prüft (word/Editor/Paragraph.js Document_Is_SelectionLocked):
+ * Rücktaste und Entf am Rand verbinden zwei. Enter am Ende braucht in einem fremden Absatz keine Sperre
+ * (word/Editor/Document.js controller_IsSelectionLocked), bekäme sie nach der Freigabe aber nicht.
+ */
+const checkedFor = (paragraph: Paragraph, key: string): Lockable[] => {
+  if (key === "Enter" && paragraph.IsCursorAtEnd?.()) return [];
+  const neighbour =
+    (key === "Backspace" && paragraph.IsCursorAtBegin?.() && paragraph.Get_DocumentPrev?.()) ||
+    (key === "Delete" && paragraph.IsCursorAtEnd?.() && paragraph.Get_DocumentNext?.());
+  return neighbour && neighbour.IsParagraph?.() ? [neighbour, paragraph] : [paragraph];
+};
+
 /** Die fremden Sperren, wegen denen die Engine die Eingabe jetzt verwürfe. */
 const locksAgainst = (api: LockedTextApi, input: Input): Lock[] => {
   const text = api.WordControl?.m_oLogicDocument as LogicDocument | null | undefined;
   if (!text) return [];
   if (!text.GetCurrentSlide) {
     if (input !== "text" && !isEditing(input)) return [];
-    return foreign(text.GetCurrentParagraph?.(false, true) ?? []);
+    const paragraphs = text.GetCurrentParagraph?.(false, true) ?? [];
+    const [cursorIn] = text.IsSelectionUse?.() ? [] : paragraphs;
+    return foreign(cursorIn && input !== "text" ? checkedFor(cursorIn, input.key) : paragraphs);
   }
   if (input === "text" || !isFormat(input)) return [];
   const controller = text.GetCurrentController?.();

@@ -36,3 +36,43 @@ it("knows when nothing or only the slide is taken, or no text is edited", () => 
   expect(isTextLocked(slideWith({ box: true, cursor: false }), bold)).toBe(false);
   expect(isTextLocked({}, bold)).toBe(false);
 });
+
+/** Der Cursor in einem Absatz zwischen zwei anderen; gesperrt ist, wer genannt ist. */
+const textWith = (
+  taken: "here" | "previous" | "next",
+  { atBegin = false, atEnd = false, selected = false },
+) => {
+  const paragraph = (name: string) => ({ ...lockable(taken === name), IsParagraph: () => true });
+  return {
+    WordControl: {
+      m_oLogicDocument: {
+        IsSelectionUse: () => selected,
+        GetCurrentParagraph: () => [
+          {
+            ...paragraph("here"),
+            IsCursorAtBegin: () => atBegin,
+            IsCursorAtEnd: () => atEnd,
+            Get_DocumentPrev: () => paragraph("previous"),
+            Get_DocumentNext: () => paragraph("next"),
+          },
+        ],
+      },
+    },
+  };
+};
+
+it("lets Enter through at the end of someone else's paragraph, where the engine needs no lock", () => {
+  expect(isTextLocked(textWith("here", { atEnd: true }), key("Enter"))).toBe(false);
+  expect(isTextLocked(textWith("here", { atEnd: true }), "text")).toBe(true);
+  expect(isTextLocked(textWith("here", {}), key("Enter"))).toBe(true);
+  expect(isTextLocked(textWith("here", { atEnd: true, selected: true }), key("Enter"))).toBe(true);
+});
+
+it("looks at the paragraph that Backspace or Delete would join as well", () => {
+  expect(isTextLocked(textWith("previous", { atBegin: true }), key("Backspace"))).toBe(true);
+  expect(isTextLocked(textWith("previous", {}), key("Backspace"))).toBe(false);
+  expect(isTextLocked(textWith("previous", { atBegin: true, selected: true }), key("Backspace"))).toBe(false);
+  expect(isTextLocked(textWith("next", { atEnd: true }), key("Delete"))).toBe(true);
+  expect(isTextLocked(textWith("next", {}), key("Delete"))).toBe(false);
+  expect(isTextLocked(textWith("next", { atEnd: true }), "text")).toBe(false);
+});

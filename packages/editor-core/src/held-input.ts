@@ -26,6 +26,7 @@ import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { holdCommands, type MovingApi } from "./held-commands";
 import { holdPresses } from "./held-presses";
 import { freeText, type Input, isTextLocked, type LockedTextApi, watchLockedText } from "./locked-text";
+import { createRefusedKeys, type RefusedKey } from "./refused-key";
 import { followRelayLock, type GlobalLock, type RelayApi, type StepHistory } from "./relay-lock";
 
 /** common/text_input2.js: das Eingabefeld der Engine und was sie von seinem Text schon kennt. */
@@ -80,8 +81,7 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
 type Written = { removed: number; text: string };
 
 type Held =
-  /** `isDue`: Nach einer Absage kommt die Taste nur wieder, wenn die Engine sie zurückgenommen hat. */
-  | { type: "key"; event: KeyboardEvent; isDue?: () => boolean }
+  | { type: "key"; event: KeyboardEvent; isDue?: RefusedKey["isDue"] }
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
   /** Ein Wort, das schon vor der Sperre angefangen war und in ihr fertig wurde; `value` steht dann im Feld. */
   | { type: "composed"; value: string; fontsAsked?: boolean }
@@ -225,17 +225,9 @@ const inputOf = (held?: Held): Input | null => {
   return held?.type === "text" || held?.type === "composed" ? "text" : null;
 };
 
-/** So oft kommt eine abgelehnte Taste wieder; sonst liefe sie im Kreis, etwa wenn die andere Person hängt. */
-const MAX_REFUSALS = 10;
-
 const createQueue = (win: InputWindow, api: Api): Queue => {
   const queue: Held[] = [];
-  const state = {
-    composing: false,
-    replaying: false,
-    pressed: null as KeyboardEvent | null,
-    refusals: 0,
-  };
+  const state = { composing: false, replaying: false, retrying: false };
   /**
    * Nur ansehen lässt auch die ausgefallene Engine, und ohne Verbindung sagt die Statuszeile, dass
    * nichts ankommt: Dann wartet nichts, sonst erschiene viel später, was längst vergessen ist.
@@ -257,7 +249,7 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
         while (queue.length > 0 && !isBlocked() && !stuckInput()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
-          if (!("isDue" in held)) state.refusals = 0;
+          state.retrying = "isDue" in held;
           if (!replay(win, api, input, held)) queue.unshift(held);
         }
       });
@@ -276,15 +268,11 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
     if (input) freeText(api, input);
   });
   const look = () => watch(isBlocked() ? null : stuckInput() !== null, queue[0]);
+  // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
+  const refused = createRefusedKeys((key) => !mayWrite(key.event) && queue.unshift(key));
   const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush, {
-    asking: () => state.pressed,
+    ...refused,
     history: () => win.AscCommon.History,
-    onRefuse: (event, isUndone) => {
-      state.refusals += 1;
-      // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
-      if (!mayWrite(event) && state.refusals <= MAX_REFUSALS)
-        queue.unshift({ type: "key", event, isDue: isUndone });
-    },
   });
   const isBlocked = () => api.isLongAction() || isWaiting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
@@ -300,13 +288,7 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
       !state.replaying &&
       !isClosed() &&
       (queue.length > 0 || isBlocked() || (input !== undefined && isTextLocked(api, input))),
-    pressing: (event) => {
-      state.pressed = event;
-      // Fragt sie das Relay, dann sofort; danach fragt etwas anderes, etwa ein Knopf.
-      setTimeout(() => {
-        if (state.pressed === event) state.pressed = null;
-      });
-    },
+    pressing: (event) => refused.pressing(event, !(state.replaying && state.retrying)),
     hasWaiting: () => queue.length > 0 && !isClosed(),
     composed: () => queue.find((held) => held.type === "composed")?.value ?? null,
     push: (held) => {
@@ -318,6 +300,7 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
       if (last?.type === "key" && mayWrite(last.event))
         queue.splice(-1, 1, { type: "text", key: last.event, ...change });
       else if (change.removed || change.text) queue.push({ type: "text", ...change });
+      look();
     },
     setComposing: (isComposing) => {
       state.composing = isComposing;

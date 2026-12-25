@@ -872,3 +872,30 @@ test("a lock that stays does not keep the text for ever, and both copies end up 
   relay.ben?.release("isSaveLock");
   await expectText(page, ben, ["Anna hier und da Hallo Schreibzeug"]);
 });
+
+test("at the edge of a paragraph the other person formats, Enter goes through and Backspace waits (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    relay.ben = await holdMessages(each);
+  });
+  // Ben formatiert nur den ersten Absatz und kann noch nicht speichern.
+  relay.ben?.hold("isSaveLock");
+  await ben.keyboard.press("Control+Home");
+  await ben.keyboard.press("Shift+End");
+  await ben.keyboard.press("Control+b");
+  await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("neu");
+  await expect.poll(async () => (await paragraphs(page)).slice(0, 2)).toEqual(["Hallo Schreibzeug", "neu"]);
+  // Die Rücktaste am Anfang verbände die Zeile mit Bens Absatz.
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("X");
+  expect((await paragraphs(page)).slice(0, 2)).toEqual(["Hallo Schreibzeug", "neu"]);
+  relay.ben?.release("isSaveLock");
+  await expectText(page, ben, ["Hallo SchreibzeugXneu"]);
+});
