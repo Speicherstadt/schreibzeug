@@ -1,8 +1,9 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
-import { fieldState, pagePoint } from "./pdf-page";
+import { collectErrors, openAs, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
+import { fieldState, openField, pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /**
  * Strg+S, während ein Wort noch unbestätigt (unterstrichen) ist, etwa mit einer Eingabemethode für
@@ -80,3 +81,22 @@ test("saves an unconfirmed word in a text box on the page", async ({ page }, tes
   expect(texts).toEqual(["Hallo Anna"]);
   expect(engineErrors()).toEqual([]);
 });
+
+// Zu zweit schreibt die Engine das Wort auf einem anderen Weg ins Feld als allein.
+for (const isConfirmed of [false, true])
+  test(`with two people, ${isConfirmed ? "a confirmed" : "an unconfirmed"} word in a form field reaches the file and the other person`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const engineErrors = await openFormular(page, testInfo);
+    const ben = await openAs(browser, page.url(), testInfo);
+    await page.bringToFront();
+    await openField(page, { name: "name", at: [240, 716] });
+    const word = await compose(page, "Anna");
+    if (isConfirmed) await word.confirm();
+    await expect.poll(async () => (await fieldState(page, "name")).text).toBe("Anna");
+    await saveWithKeys(page);
+    expect(await storedName(page)).toBe("Anna");
+    await expect.poll(async () => (await fieldState(ben.page, "name")).text).toBe("Anna");
+    expect([...engineErrors(), ...ben.errors.filter((line) => line.includes("[engine]"))]).toEqual([]);
+  });

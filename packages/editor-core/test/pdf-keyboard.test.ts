@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   finishWordBeforeSave,
   finishWordOnTouch,
+  keepComposedWord,
   openKeyboardInFields,
   takeInputOutOfCanvas,
 } from "../src/pdf-keyboard";
@@ -129,6 +130,38 @@ describe("finishWordBeforeSave", () => {
     finishWordBeforeSave(win as never, renderer);
     expect(renderer.Save()).toBe(changes);
     expect(calls).toEqual(["apiCompositeEnd", "Save"]);
+  });
+});
+
+describe("keepComposedWord", () => {
+  const composing = (activeForm: object | null) => {
+    const api = {
+      hasEnded: false,
+      End_CompositeInput() {
+        this.hasEnded = true;
+      },
+      getPDFDoc: () => ({ activeForm }),
+    };
+    keepComposedWord(api as never);
+    api.End_CompositeInput();
+    return api;
+  };
+  const field = (isOpen: boolean) => {
+    const calls: boolean[] = [];
+    return { calls, IsInForm: () => isOpen, SetNeedCommit: (isNeeded: boolean) => calls.push(isNeeded) };
+  };
+
+  it("marks the word in an open form field to be taken over when leaving it", () => {
+    const open = field(true);
+    expect(composing(open).hasEnded).toBe(true);
+    expect(open.calls).toEqual([true]);
+  });
+
+  it("only ends the input outside a form field", () => {
+    const left = field(false);
+    expect(composing(left).hasEnded).toBe(true);
+    expect(left.calls).toEqual([]);
+    expect(composing(null).hasEnded).toBe(true);
   });
 });
 

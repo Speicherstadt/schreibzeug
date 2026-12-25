@@ -18,6 +18,7 @@ import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-h
 import {
   finishWordBeforeSave,
   finishWordOnTouch,
+  keepComposedWord,
   openKeyboardInFields,
   takeInputOutOfCanvas,
 } from "./pdf-keyboard";
@@ -346,6 +347,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
     finishWordBeforeSave(win, api.getDocumentRenderer());
+    keepComposedWord(api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();

@@ -205,6 +205,7 @@ export interface PdfDocument {
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    SetNeedCommit(isNeeded: boolean): void;
   } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
@@ -256,6 +257,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
+  /** Beendet die Eingabe eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
+  End_CompositeInput(): void;
   getCountPages(): number;
   getCurrentPage(): number;
   goToPage(page: number): void;
