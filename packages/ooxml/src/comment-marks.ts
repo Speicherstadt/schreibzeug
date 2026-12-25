@@ -39,6 +39,8 @@ type Insertion = { at: number; text: string };
 /**
  * Was fehlt, damit jeder Kommentar mit Verweis einen Anfang und ein Ende hat. Steht ein Kommentar mehrfach da,
  * etwa aus einer Vorlage mit Schleife, zählt der erste Verweis: An zwei Paaren stürzt die Engine beim Tippen ab.
+ * Fehlt eine der Marken, gilt der Kommentar der Stelle der anderen (ISO/IEC 29500-1, 17.13.4.3 und 17.13.4.4),
+ * fehlen beide, der des Verweises (17.13.4.5).
  */
 const missingMarks = (xml: string): Insertion[] => {
   const starts = new Map<string, number>();
@@ -57,7 +59,7 @@ const missingMarks = (xml: string): Insertion[] => {
     const [start, end] = [starts.get(id), ends.get(id)];
     const [startTag, endTag] = [`<w:commentRangeStart w:id="${id}"/>`, `<w:commentRangeEnd w:id="${id}"/>`];
     if (start !== undefined && end !== undefined) return [];
-    if (start !== undefined) return [{ at: Math.max(start, run), text: endTag }];
+    if (start !== undefined) return [{ at: start, text: endTag }];
     if (end !== undefined) return [{ at: end, text: startTag }];
     return [{ at: run, text: startTag + endTag }];
   });
