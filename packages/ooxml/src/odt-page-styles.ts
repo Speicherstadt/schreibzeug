@@ -57,10 +57,11 @@ export const canReturnToPageStyle = (content: string, styles: string): boolean =
       unquoted(nextName(attributes)),
     ]),
   );
-  // Ohne Angabe beginnt der Text mit „Standard“, so heißt sie in LibreOffice immer; dorthin geht x2t auch bei einem
-  // Umbruch, wenn auf eine Vorlage keine folgt.
-  const first = following.has("Standard") ? "Standard" : ([...following.keys()][0] ?? "");
-  const nextOf = (page: string) => following.get(page) || first;
+  // Ohne Angabe beginnt x2t mit der ersten der Datei. Folgt auf eine Vorlage keine, geht es bei einem Umbruch zu
+  // „Standard“; so heißt sie in LibreOffice immer.
+  const first = [...following.keys()][0] ?? "";
+  const fallback = following.has("Standard") ? "Standard" : first;
+  const nextOf = (page: string) => following.get(page) || fallback;
 
   const frames: string[] = [];
   const last: string[] = [];
@@ -78,7 +79,7 @@ export const canReturnToPageStyle = (content: string, styles: string): boolean =
       if (page && page !== last[0]) return true;
       continue;
     }
-    const end = lastFrom(nextOf, page || first);
+    const end = lastFrom(nextOf, page && following.has(page) ? page : first);
     if (end === undefined) return true;
     last.push(end);
   }
