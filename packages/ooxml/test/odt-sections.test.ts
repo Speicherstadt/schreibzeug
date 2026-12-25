@@ -163,7 +163,7 @@ describe("withoutEmptyFirstPages", () => {
   const first = "<style:header-first><text:p/></style:header-first><style:footer-first/>";
   const page = (name: string, inner: string) =>
     `<style:master-page style:name="${name}"><style:header>K</style:header>${inner}</style:master-page>`;
-  const cleaned = (xml: string, firstPages: boolean[]) =>
+  const cleaned = (xml: string, firstPages: (boolean | undefined)[]) =>
     read(withoutEmptyFirstPages(pack("styles.xml", xml), firstPages), "styles.xml");
 
   it("removes them from sections without a first page of their own", () => {
