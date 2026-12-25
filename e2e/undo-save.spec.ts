@@ -17,7 +17,7 @@ import {
   upload,
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
-import { isInField } from "./pdf-page";
+import { click, isInField } from "./pdf-page";
 import { goTo } from "./sheet";
 import { test } from "./test";
 
@@ -352,6 +352,24 @@ for (const editor of [word, sheet, slides, pdf]) {
     expect(engineErrors([...errors, ...ben.errors])).toEqual([]);
   });
 }
+
+test("PDF, wer nach dem Rückgängig dazukommt, während ein Feld offen ist, hat dasselbe Dokument", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { errors, fileId } = await typedAndStored(pdf, page, testInfo);
+  const ben = await joinRightAfterUndo(page, browser, testInfo, async (joined) => {
+    // Das Feld „name“, wie in `pdf.type`. Ist es offen, schreibt die Engine in einen eigenen Verlauf.
+    await expect(async () => {
+      await click(page, [240, 716]);
+      expect(await isInField(page)).toBe(true);
+    }).toPass();
+    await joined();
+  });
+  for (const copy of await copiesOf([page, ben.page], () => pdf.stored(page, fileId)))
+    expect(copy).not.toContain("Weg");
+  expect(engineErrors([...errors, ...ben.errors])).toEqual([]);
+});
 
 test("Wer nach dem Rückgängig kurz die Verbindung verliert, nimmt es trotzdem zurück, bevor jemand dazukommt", async ({
   page,
