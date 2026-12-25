@@ -68,3 +68,45 @@ export const typeIntoField = async (page: Page, name: string, text: string, befo
       .toMatchObject({ text: before + text.slice(0, index + 1), waiting: false });
   }
 };
+
+type PdfPoint = readonly [x: number, y: number];
+
+/** Ein Formularfeld: sein Name und ein Punkt darin, in PDF-Punkten. */
+export type Field = { name: string; at: PdfPoint };
+
+/** Solange die Engine noch zeichnet, geht ein Klick verloren; das gilt für die ganze Seite, nicht für ein Feld. */
+export const click = async (page: Page, [x, y]: PdfPoint) => {
+  await expect.poll(async () => (await fieldState(page, "")).clickable).toBe(true);
+  const at = await pagePoint(page, x, y);
+  await page.mouse.click(at.x, at.y);
+};
+
+/**
+ * Klickt, bis das Feld offen ist. Fehlt der Engine beim ersten Klick noch die Schrift des Felds, holt sie
+ * ihn später nach und verliert ihn dabei manchmal (pdf/src/document.js OnMouseDown, checkFieldFont), auch
+ * ohne dass jemand kopiert. Tasten davor träfen kein Feld.
+ */
+export const openField = (page: Page, { name, at }: Field) =>
+  expect(async () => {
+    await click(page, at);
+    await expect
+      .poll(() => fieldState(page, name), { timeout: 2_000 })
+      .toMatchObject({ open: true, focused: true, clickable: true, waiting: false });
+  }).toPass({ timeout: 15_000 });
+
+/**
+ * Klickt die Anmerkung an dieser Stelle an (pdf/src/document.js mouseDownAnnot); ginge der Klick
+ * verloren, bewiese der Test nichts. Der Zeiger ist vorher da: Eine Schwärzung zeichnet die Engine neu,
+ * sobald er auf ihr steht (pdf/src/annotations/highlights.js SetHovered).
+ */
+export const clickMark = async (page: Page, [x, y]: PdfPoint) => {
+  const at = await pagePoint(page, x, y);
+  await page.mouse.move(at.x, at.y);
+  await click(page, [x, y]);
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  const isClicked = () => {
+    type Api = { getPDFDoc(): { mouseDownAnnot: object | null } };
+    return (window as unknown as { Asc: { editor: Api } }).Asc.editor.getPDFDoc().mouseDownAnnot !== null;
+  };
+  await expect.poll(() => frame?.evaluate(isClicked)).toBe(true);
+};

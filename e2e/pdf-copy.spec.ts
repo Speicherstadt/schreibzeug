@@ -12,7 +12,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
-import { fieldState, pagePoint, typeIntoField } from "./pdf-page";
+import { click, clickMark, type Field, fieldState, openField, pagePoint, typeIntoField } from "./pdf-page";
 
 /**
  * Kopieren und Ausschneiden im PDF (packages/editor-core/src/pdf-copy.ts, #406 und #426). Greift der
@@ -37,30 +37,10 @@ const openFormular = async (page: Page, testInfo: TestInfo) => {
   await openPdf(page, formular, "formular.pdf");
 };
 
-type Field = { name: string; at: readonly [number, number] };
-
 /** Die Felder in formular.pdf (test-files/make.ts), in PDF-Punkten. */
 const NAME: Field = { name: "name", at: [240, 716] };
-
-/** Solange die Engine noch zeichnet, geht ein Klick verloren. */
-const click = async (page: Page, [x, y]: readonly [number, number]) => {
-  await expect.poll(async () => (await fieldState(page, NAME.name)).clickable).toBe(true);
-  const at = await pagePoint(page, x, y);
-  await page.mouse.click(at.x, at.y);
-};
-
-/**
- * Klickt, bis das Feld offen ist. Fehlt der Engine beim ersten Klick noch die Schrift des Felds, holt sie
- * ihn später nach und verliert ihn dabei manchmal (pdf/src/document.js OnMouseDown, checkFieldFont), auch
- * ohne dass jemand kopiert. Tasten davor träfen kein Feld.
- */
-const openField = (page: Page, { name, at }: Field) =>
-  expect(async () => {
-    await click(page, at);
-    await expect
-      .poll(() => fieldState(page, name), { timeout: 2_000 })
-      .toMatchObject({ open: true, focused: true, clickable: true, waiting: false });
-  }).toPass({ timeout: 15_000 });
+/** Ein Punkt auf der ersten Zeile, die openMarked markiert. */
+const FIRST_LINE = [150, 766] as const;
 
 /** Markiert die letzten Zeichen im offenen Feld. */
 const markLast = async (page: Page, { name }: Field, text: string) => {
@@ -283,26 +263,9 @@ const writeNote = async (page: Page, text: string) => {
   await expect(page.getByRole("article").getByText(text)).toBeVisible();
 };
 
-/**
- * Klickt die Anmerkung auf der ersten Zeile an (pdf/src/document.js mouseDownAnnot); ginge der Klick
- * verloren, bewiese der Test nichts. Der Zeiger ist vorher da: Eine Schwärzung zeichnet die Engine neu,
- * sobald er auf ihr steht (pdf/src/annotations/highlights.js SetHovered).
- */
-const clickMark = async (page: Page) => {
-  const at = await pagePoint(page, 150, 766);
-  await page.mouse.move(at.x, at.y);
-  await click(page, [150, 766]);
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  const isClicked = () => {
-    type Api = { getPDFDoc(): { mouseDownAnnot: object | null } };
-    return (window as unknown as { Asc: { editor: Api } }).Asc.editor.getPDFDoc().mouseDownAnnot !== null;
-  };
-  await expect.poll(() => frame?.evaluate(isClicked)).toBe(true);
-};
-
 const noteAfter = async (page: Page, key: "c" | "x") => {
   const fileId = openFileId(page);
-  await clickMark(page);
+  await clickMark(page, FIRST_LINE);
   await page.keyboard.press(`Control+${key}`);
   await writeNote(page, "Danach");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
@@ -379,7 +342,7 @@ test("a note written after copying a mark reaches the other person and can be un
   const { page: other } = await openAs(browser, page.url(), testInfo);
   await other.getByRole("button", { name: "Kommentare", exact: true }).click();
   await page.bringToFront();
-  await clickMark(page);
+  await clickMark(page, FIRST_LINE);
   await page.keyboard.press("Control+c");
   await writeNote(page, "Danach");
   await expect(other.getByRole("article").getByText("Danach")).toBeVisible();

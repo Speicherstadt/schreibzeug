@@ -11,7 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
-import { fieldState, pagePoint, typeIntoField } from "./pdf-page";
+import { clickMark, fieldState, openField, pagePoint, typeIntoField } from "./pdf-page";
 
 /**
  * Kopieren im PDF in jedem Browser (otherBrowserSpecs in playwright.config.ts). Firefox und WebKit kennen
@@ -64,16 +64,9 @@ const storedNotes = async (page: Page) => {
 const tool = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
 
-/** Solange die Engine noch zeichnet, geht ein Klick verloren. */
-const click = async (page: Page, x: number, y: number) => {
-  await expect.poll(async () => (await fieldState(page, "name")).clickable).toBe(true);
-  const at = await pagePoint(page, x, y);
-  await page.mouse.click(at.x, at.y);
-};
-
 /** „Anna Berger“ steht im Feld „name“, „Berger“ ist markiert. */
 const markInName = async (page: Page) => {
-  await click(page, 240, 716);
+  await openField(page, { name: "name", at: [240, 716] });
   await typeIntoField(page, "name", "Anna Berger");
   for (const _ of "Berger") await page.keyboard.press("Shift+ArrowLeft");
   await expect.poll(async () => (await fieldState(page, "name")).selected.trim()).toBe("Berger");
@@ -115,7 +108,7 @@ test("a note written after Strg+C on a highlight is saved", async ({ page }, tes
   // Frisch geöffnet: Eine Änderung aus derselben Sitzung würde die Notiz mitspeichern.
   await page.reload();
   await expectEditorReady(page, errors);
-  await click(page, 150, 766);
+  await clickMark(page, [150, 766]);
   await page.keyboard.press("ControlOrMeta+c");
   await tool(page, "Notiz").click();
   await page.getByLabel("Notiz zur Seite").fill("Danach");
