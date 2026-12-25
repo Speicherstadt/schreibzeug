@@ -135,7 +135,8 @@ const useMove = (node: FileNode, onClose: () => void) => {
     { waitForLists: false },
   );
   const shown = useShown();
-  const [wasUnsure, setWasUnsure] = useState(false);
+  /** Wohin der Eintrag vielleicht schon verschoben ist. */
+  const [unsure, setUnsure] = useState<readonly (string | null)[]>([]);
   const moveTo = (parentId: string | null, place: string) => {
     move.mutateAsync([parentId]).then(
       () => {
@@ -147,11 +148,13 @@ const useMove = (node: FileNode, onClose: () => void) => {
         // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
         // Ging nur die Antwort verloren, geht die Zeile vielleicht mit der neuen Liste: Dann steht es an beiden Stellen.
         const isOpen = shown.current;
-        if (wasLost(error)) setWasUnsure(true);
+        if (wasLost(error)) setUnsure([...unsure, parentId]);
         else if (isApiFailure(error)) {
-          // Die Absage gilt auch für den Versuch davor. Ohne Netz ging dieser nicht hinaus, und es bleibt offen.
-          setWasUnsure(false);
-          table.refused(node.id);
+          // Die Absage gilt auch für die Versuche davor in denselben Ordner. Die in andere können gewirkt haben, und ohne
+          // Netz ging dieser nicht hinaus: Dann bleibt es offen.
+          const open = unsure.filter((into) => into !== parentId);
+          setUnsure(open);
+          if (open.length === 0) table.refused(node.id);
         }
         if (!isGone(error) && !wasLost(error) && isOpen) return;
         if (wasLost(error) && table.list === "folder") table.leaving(node.id);
@@ -160,7 +163,7 @@ const useMove = (node: FileNode, onClose: () => void) => {
       },
     );
   };
-  const isUnsure = wasLost(move.error) || (wasUnsure && !isApiFailure(move.error));
+  const isUnsure = wasLost(move.error) || (unsure.length > 0 && !isApiFailure(move.error));
   return { move, moveTo, isUnsure };
 };
 
