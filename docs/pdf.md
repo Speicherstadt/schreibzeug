@@ -584,6 +584,13 @@ anything between them (`pdf/src/document.js` `InsertContent`) and mostly loses H
 - **In a single-line field and a text box** the engine turns each into a space.
 - **While fonts load** the engine takes no keys, so Tab cannot send the text into the next field.
 
+The engine enters typed or pasted text only once its font is there (`common/text_input2.js` `checkTextInput`,
+`word/api.js` `pre_Paste`). Saving leaves the field, and text that came later found none and was lost, while the
+status said "Gespeichert". So saving, downloading and printing first wait for the font while a field or text box is
+open (`textArrived` in `src/pdf-typing.ts`). If it does not come within 30 seconds, they fail with a message instead:
+the field stays open and still gets its text. A font that fails to load is given up after three attempts, and the text
+is entered without it. Clicking into another field during the wait still puts the text there (#631).
+
 ## Together { #together }
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens
@@ -769,6 +776,8 @@ engine draws, waits for the relay or has no connection.
 with two people, and with two people also a confirmed one. `e2e/pdf-composed-word.spec.ts` replaces a
 value with such a word, exceeds the length of a field, cancels the word, and writes one
 after the undo of a note.
+`e2e/pdf-save-fonts.spec.ts` saves while the font of typed or pasted text still loads, in a form field and a
+text box, alone and with two people, and with a font that does not load.
 `e2e/pdf-lines.spec.ts` types across the first line break in a field and the
 first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
 Ctrl+F and goes from match to match.

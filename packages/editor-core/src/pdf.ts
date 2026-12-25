@@ -49,7 +49,7 @@ import {
 } from "./pdf-state";
 import { keepTyped } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
-import { canWriteWhereTapped, isTyping, preloadTypingFonts } from "./pdf-typing";
+import { canWriteWhereTapped, isTyping, preloadTypingFonts, textArrived } from "./pdf-typing";
 import { undoOwnAppend } from "./pdf-undo-append";
 import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
@@ -386,6 +386,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
+  inputArrived: textArrived,
   saveFile: savePdf,
   copyBeforeSending: ({ win, api, options, withMedia }) => ({
     copy: () => copyPdf(api, options, withMedia),

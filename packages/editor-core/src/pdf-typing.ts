@@ -1,5 +1,6 @@
 /** Ob im PDF gerade jemand schreibt oder nach einem Tipp schreiben kann. */
 
+import { type EngineTexts, textsOf } from "./engine-texts";
 import type { PdfTool } from "./pdf-state";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 
@@ -57,4 +58,29 @@ export const TYPED_CHARACTERS =
 export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
   win.AscFonts.FontPickerByCharacter.getFontsByString(TYPED_CHARACTERS);
   api.getPDFDoc().checkFonts([], () => {});
+};
+
+/** So lange wartet ein Speichern höchstens auf die Schrift; 9 MB brauchen bei 16 Mbit/s etwa 5 s. */
+const FONT_LIMIT_MS = 30_000;
+
+/** So oft sieht auch die Engine nach (common/GlobalLoaders.js check_loaded_list). */
+const FONT_POLL_MS = 50;
+
+/**
+ * Wartet, bis im offenen Feld steht, was gerade hineinkam (#655). Fehlt noch eine Schrift, lädt die Engine sie und
+ * trägt erst danach ein, was getippt (common/text_input2.js checkTextInput) oder eingefügt ist (word/api.js
+ * pre_Paste), im selben Schritt, in dem `isWorking` endet. Speichern verlässt das Feld (`isTyping`), und der Text
+ * fände dann keins mehr. Kommt die Schrift nicht rechtzeitig, scheitert das Speichern, statt ihn zu verlieren:
+ * Das Feld bleibt offen und bekommt ihn noch.
+ */
+export const textArrived = async (
+  win: PdfWindow,
+  api: PdfEngineApi,
+  options: { texts?: EngineTexts },
+): Promise<void> => {
+  const end = Date.now() + FONT_LIMIT_MS;
+  while (!win.closed && isTyping(win, api) && api.FontLoader.isWorking()) {
+    if (Date.now() >= end) throw new Error(textsOf(options).fontStillLoading);
+    await new Promise((resolve) => setTimeout(resolve, FONT_POLL_MS));
+  }
 };

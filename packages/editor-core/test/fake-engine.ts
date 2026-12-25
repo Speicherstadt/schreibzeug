@@ -194,6 +194,7 @@ export const createFakeEngine = (): FakeEngine => {
         modified: false,
         unsent: false,
         numbering: null,
+        FontLoader: { isWorking: () => false },
         AddImageUrl: (urls) => {
           calls.push(["AddImageUrl", urls]);
         },

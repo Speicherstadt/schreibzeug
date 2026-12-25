@@ -262,6 +262,8 @@ export type EditorBinding<
    * sofort auf; was dort wartet, verfällt beim Ausfall (held-input.ts).
    */
   endInput?: (api: Api) => void;
+  /** Wartet vor jeder Kopie auf Eingegebenes, das die Engine noch nicht eingetragen hat (pdf-typing.ts). */
+  inputArrived?: (win: W, api: Api, options: OpenOptions) => Promise<void>;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -388,12 +390,14 @@ const fileExport =
     options: OpenOptions,
     win: EngineWindow,
     withMedia: WithMedia,
+    arrived: (() => Promise<void>) | undefined,
     saveFile: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>,
     pdfA:
       | ((api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>)
       | undefined,
   ): NonNullable<OpenedDocument<CoreState>["exportPdf"]> =>
   async (pdfa = false) => {
+    await arrived?.();
     if (!pdfa) return saveFile(api, options, withMedia);
     if (!pdfA) throw new Error("This editor makes no PDF/A of a PDF.");
     const fonts = await engineFonts(win);
@@ -573,10 +577,22 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
 /** Die Kopien zum Speichern und zum Herunterladen, mit dem Text des offenen Felds (cell-saving.ts). */
 const copiesOf = <Held, Csv>(
   input: OpenInput | undefined,
-  { held, file, csv, ...sending }: Parameters<typeof copyAfterSending<Held>>[0] & { csv: () => Csv },
+  {
+    held,
+    file,
+    csv,
+    arrived,
+    ...sending
+  }: Parameters<typeof copyAfterSending<Held>>[0] & {
+    csv: () => Csv;
+    arrived: (() => Promise<void>) | undefined;
+  },
 ) => ({
-  save: ({ auto = false } = {}) =>
-    copyAfterSending({ ...sending, ...withOpenInput(input?.copying, auto, { held, file }) }),
+  save: async ({ auto = false } = {}) => {
+    // Ohne Grund zu warten beginnt die Kopie sofort, mit dem Stand von jetzt.
+    if (arrived) await arrived();
+    return copyAfterSending({ ...sending, ...withOpenInput(input?.copying, auto, { held, file }) });
+  },
   exportAs: async () => readWithText(input, csv),
 });
 
@@ -676,6 +692,8 @@ export const openDocument = <
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
       const { channel } = options.collaboration ?? {};
+      const { inputArrived } = binding;
+      const arrived = inputArrived && (() => inputArrived(win, api, options));
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
@@ -684,6 +702,7 @@ export const openDocument = <
           held: () => heldBy(channel, store.get().session, base),
           file: () => fileOf(api, binding, options, file, withMedia),
           csv: () => csvOf(api, binding.sheetText, "semicolon"),
+          arrived,
           send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
           early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
         }),
@@ -694,7 +713,7 @@ export const openDocument = <
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
         exportPdf:
           saveFile && file.format === "pdf"
-            ? fileExport(api, options, win, withMedia, saveFile, binding.pdfA)
+            ? fileExport(api, options, win, withMedia, arrived, saveFile, binding.pdfA)
             : pdfExport(win, api, binding.printCommands, options.renderPdf, withMedia),
         insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),

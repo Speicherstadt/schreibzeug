@@ -93,6 +93,7 @@ export const engineTexts = (kind: EditorKind): EngineTexts => ({
     m.engine_texts_pivot_value_name({ summary: pivotSummaryName(summary), field }),
   signatureEmpty: m.engine_texts_signature_empty(),
   signatureNoPage: m.engine_texts_signature_no_page(),
+  fontStillLoading: m.engine_texts_font_still_loading(),
   mailMergeNoRecipients: m.engine_texts_mail_merge_no_recipients(),
   mailMergeFailed: m.engine_texts_mail_merge_failed(),
 });

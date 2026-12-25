@@ -365,6 +365,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.
    */
   AddImageUrl(urls: string[]): void;
+  /** common/GlobalLoaders.js: ob gerade Schriften laden, auf die etwas wartet. */
+  FontLoader: { isWorking(): boolean };
   /** common/GlobalLoaders.js `CGlobalImageLoader`: every image by its URL; Status is 0 while it loads. */
   ImageLoader?: { map_image_index: Record<string, { Status: number } | undefined> };
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */

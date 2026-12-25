@@ -1171,6 +1171,7 @@
   "engine_texts_pivot_value_name": "{summary} of {field}",
   "engine_texts_signature_empty": "The signature is empty.",
   "engine_texts_signature_no_page": "There is no page for the signature.",
+  "engine_texts_font_still_loading": "The font for the text just entered is still loading. Please save again in a moment.",
   "engine_texts_mail_merge_no_recipients": "No recipients are loaded.",
   "engine_texts_mail_merge_failed": "The mail merge could not be put together.",
   "engine_texts_text_phrase_find": "Find",

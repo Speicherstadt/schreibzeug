@@ -10,6 +10,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Several font sizes selected**: "Schrift vergrößern" and "Schrift verkleinern" change each size on its
   own in text documents and presentations, in steps (11, 12, 14 …), and the toolbar shows "–". Before, all
   of the text got the same size.
+- **PDFs, saving right after typing**: text you type or paste in a script whose font still loads, such as
+  Chinese, Japanese or Korean, is no longer lost when you save at once. Saving waits for it; if the font
+  does not come within half a minute, the editor says that the file is not saved.
 
 ## 0.1.40 – 2026-12-25
 
