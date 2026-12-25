@@ -114,6 +114,38 @@ describe("the turns of an account", () => {
     expect(sleeps).toEqual([]);
   });
 
+  it("keep the order in which they came, also after a reconnect: the old connection first", async () => {
+    const wakes: Array<() => void> = [];
+    const clock = { ms: 0 };
+    const take = createTurns({
+      now: () => clock.ms,
+      sleep: (ms) => new Promise((resolve) => wakes.push(() => resolve(void (clock.ms += ms)))),
+    });
+    const done: string[] = [];
+    const add = (connectionId: string, name: string, cost: number) =>
+      take({
+        account: "anna",
+        connectionId,
+        size: 1,
+        work: () => {
+          clock.ms += cost;
+          done.push(name);
+        },
+      });
+    add("old", "paste", 2_000);
+    await settle();
+    // Die Engine nimmt etwas zurück, die Verbindung reißt ab, und sie meldet sich auf einer neuen wieder an.
+    add("old", "undo", 1);
+    add("new", "auth", 1);
+    await settle();
+    // Welcher Timer zuerst abläuft, ist Zufall: Hier ist es immer der jüngste.
+    while (wakes.length > 0) {
+      wakes.pop()?.();
+      await settle();
+    }
+    expect(done).toEqual(["paste", "undo", "auth"]);
+  });
+
   it("take no more once too much is waiting, but still the end of the connection", async () => {
     const { take, works } = setup();
     const done: string[] = [];
