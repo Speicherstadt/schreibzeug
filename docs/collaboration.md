@@ -49,7 +49,7 @@ get the log (`src/collab/joining.ts`).
   a save that comes in parts starts the 20 seconds again, as in DocsCoServer, but after 45 seconds in all
   (`JOIN_LIMIT_MS`) the others get in anyway: their editor gives up opening after 60.
 - An editor that is late (a sleeping computer, say) stays in the session, but until it answers
-  it gets none of the others' changes, only who is there and how much is saved: its engine would count its `deleteIndex` from the new end of the log, and
+  it gets none of the others' changes, only who was let in when the wait ended and how much is saved. Its engine would count its `deleteIndex` from the new end of the log, and
   nobody could tell what it takes back. The relay keeps nothing aside for it, only where in the log it
   is behind, so a silence of hours costs no memory beyond the log and its upper limit. With its
   answer it gets what it missed and goes on. It has to go, with `drop`, if the copies would differ
@@ -208,8 +208,9 @@ gets `drop`, any other gets error 4004.
 The refused engine has received the others' changes but never applies them. Its editor counts them all the
 same and saves what is left once ([Losing the connection](#losing-the-connection)), so the relay remembers how much of the log the copy
 really holds (`refuseSave`): if it lacks a change, that save gets 409 while others are editing or once a
-saved version holds the change, and otherwise the session keeps waiting with the changes the copy lacks. If the engine loses the connection and comes back, it is refused
-again.
+saved version holds the change, and otherwise the session keeps waiting with the changes the copy lacks. After a refused
+`unLockDocument` the copy counts as holding nothing, as for a late engine. If the engine loses the connection and comes
+back, it is refused again.
 
 A few rare cases go unnoticed, as they did without the lock:
 
