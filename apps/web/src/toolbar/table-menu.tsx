@@ -4,9 +4,13 @@ import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { type MenuItem, MenuList } from "../ui/menu";
-import { popoverPanel, usePopover } from "../ui/use-popover";
+import { keepInWindow, popoverPanel, usePopover } from "../ui/use-popover";
 
 const GRID = { columns: 8, rows: 6 };
+
+/** In forced colours the browser's focus ring has the colour of the filled cell; there it lies inside, in the text's. */
+const CHOSEN =
+  "border-[var(--docx)] bg-[var(--docx-muted)] forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-4 forced-colors:focus-visible:outline-[HighlightText]";
 
 type Size = { columns: number; rows: number };
 
@@ -17,7 +21,7 @@ export const SizeGrid = ({ onPick }: { onPick: (size: Size) => void }) => {
     <div className="flex flex-col gap-2">
       <div
         className="grid gap-0.5"
-        style={{ gridTemplateColumns: `repeat(${GRID.columns}, 1.25rem)` }}
+        style={{ gridTemplateColumns: `repeat(${GRID.columns}, minmax(0, 1.25rem))` }}
         onPointerLeave={() => setHover({ columns: 1, rows: 1 })}
       >
         {Array.from({ length: GRID.rows }, (_, row) =>
@@ -32,7 +36,7 @@ export const SizeGrid = ({ onPick }: { onPick: (size: Size) => void }) => {
                 onPointerEnter={() => setHover(size)}
                 onFocus={() => setHover(size)}
                 onClick={() => onPick(size)}
-                className={`size-5 rounded-sm border ${inside ? "border-[var(--docx)] bg-[var(--docx-muted)]" : "border-[var(--border)] bg-[var(--background)]"}`}
+                className={`h-5 w-full rounded-sm border ${inside ? CHOSEN : "border-[var(--border)] bg-[var(--background)]"}`}
               />
             );
           }),
@@ -87,7 +91,7 @@ export const TableMenu = ({ inTable, disabled, commands }: TableMenuProps) => {
         <Table size={16} />
       </Button>
       {open && (
-        <div data-panel className={popoverPanel}>
+        <div ref={keepInWindow} data-panel className={popoverPanel}>
           {inTable ? (
             <MenuList
               label={m.table_menu_edit_table()}

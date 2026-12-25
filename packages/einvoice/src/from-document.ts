@@ -1,7 +1,8 @@
 import { columnsOf, linesFromTable, real } from "./document-lines";
 import { type DraftParty, type DraftSeller, isIban, type UncheckedDraft } from "./draft";
-import { addDays, DATE_PATTERN, parseDate, parseMoney, parseRate } from "./german";
-import type { BasisPoints, Cents } from "./types";
+import { addDays, DATE_PATTERN, parseDate, parseMoney } from "./german";
+import { statedRate } from "./stated-rate";
+import type { Cents } from "./types";
 
 /*
  * What a Word invoice says, read from its text for the e-invoice dialog to start from. The patterns
@@ -36,7 +37,11 @@ const first = <I, T>(items: I[], read: (item: I) => T | undefined): T | undefine
 
 const after = (pattern: RegExp) => (text: string) => real(pattern.exec(text)?.[1]);
 
-const NUMBER = /Rechnungs(?:nummer|nr\.?|-Nr\.?)\s*:?\s*([^\s·|,;]+)/i;
+/**
+ * Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. Der
+ * Leerraum nach dem Doppelpunkt zählt nur mit ihm, sonst dauert die Suche in langen Lücken zu lange.
+ */
+const NUMBER = /Rechnungs(?:-?nummer|nr\.?|-Nr\.?)\s*(?::\s*)?([^\s·|,;\d]{0,20}\d[^\s·|,;]*)/i;
 const NUMBER_IN_HEADING = /^Rechnung\s+(?:Nr\.?\s*)?([A-Z0-9][\w\-/]*\d[\w\-/]*)\s*$/i;
 const dateAfter = (label: string) => new RegExp(`${label}\\s*:?\\s*${DATE_PATTERN.source}`, "i");
 const SERVICE = new RegExp(
@@ -49,24 +54,11 @@ const DUE = new RegExp(
   "i",
 );
 const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
-/** Umsatzsteuer als eigenes Wort, nicht die USt-IdNr. */
-const VAT = "(?<!\\p{L})(?:Umsatzsteuer|USt|MwSt|Mehrwertsteuer)(?!-?\\s?Id)\\.?";
-/** Ein Satz bis 99,99 mit seinem Prozentzeichen, nie ab der Mitte einer Zahl ("7.0 %" ist nicht 0 %). */
-const PERCENT = "(?<![\\d.,])(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*%";
-/** "2 % Skonto" ist kein Steuersatz, in "7 % Skonto 2 %" gehört der Nachlass dagegen zur zweiten Zahl. */
-const NOT_VAT = "(?!\\s*(?:Skonto|\\p{L}*rabatt|Nachlass|Anzahlung)(?![^%\\d,;]{0,15}[\\d.,]{1,5}\\s?%))";
-/** "Umsatzsteuer: 7 %", "USt (7 %)", "USt · 7 %" (Tabelle), "Mehrwertsteuer von 7 %", "7 % gesetzl. USt". */
-const TAX_RATE = new RegExp(
-  `${VAT}(?:-(?:Satz|Betrag))?[\\s:(·]*(?:(?:in\\s+Höhe\\s+)?von\\s+|derzeit\\s+)?${PERCENT}${NOT_VAT}|${PERCENT}[\\s(]*(?:gesetzl(?:\\.|iche[rn]?)\\s*)?${VAT}`,
-  "giu",
-);
-/** Umsatzsteuer und nicht weit davon ein Prozentzeichen, das kein Nachlass ist: ein Satz, lesbar oder nicht. */
-const NAMED_RATE = new RegExp(`${VAT}[^%]{0,30}%${NOT_VAT}|%${NOT_VAT}[^%]{0,30}${VAT}`, "iu");
 const SMALL_BUSINESS = /§\s*19\s*UStG|Kleinunternehmer/i;
-const TOTAL = /Rechnungsbetrag|Gesamtbetrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
+const TOTAL = /Rechnungsbetrag|Gesamt-?betrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
 /** After a space only digits go on ("DE 123 456 789"), so the next word is not taken along. */
 const VAT_ID = /USt-?Id(?:\.|-)?(?:Nr\.?)?\s*:?\s*([A-Z]{2}\s?[\dA-Z]+(?:\s\d[\dA-Z]*)*)/i;
-const TAX_NUMBER = /Steuer(?:nummer|-?Nr\.?)\s*:?\s*(\d[\d/ ]{7,}\d)/i;
+const TAX_NUMBER = /Steuer(?:-?nummer|-?Nr\.?)\s*:?\s*(\d[\d/ ]{7,}\d)/i;
 const IBAN = /IBAN\s*:?\s*([A-Z]{2}\d{2}(?:\s?[A-Z\d]){11,30})/i;
 const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
@@ -166,19 +158,6 @@ const party = <T extends DraftParty>(base: T, found: FoundAddress | undefined): 
   city: real(found?.city) ?? base.city,
 });
 
-/**
- * Der Steuersatz, den das Dokument nennt: 19 %, wenn es keinen nennt; offen, wenn es mehrere sind oder er
- * sich nicht lesen lässt, damit keine Position still einen falschen bekommt.
- */
-const statedRate = (texts: string[]): BasisPoints | undefined => {
-  const found = texts.flatMap((text) =>
-    [...text.matchAll(TAX_RATE)].map((match) => parseRate(match[1] ?? match[2] ?? "")),
-  );
-  const [rate, ...others] = new Set(found);
-  if (rate === undefined) return texts.some((text) => NAMED_RATE.test(text)) ? undefined : 1900;
-  return others.length === 0 ? rate : undefined;
-};
-
 /** The invoice the document's text describes, as far as it can be read. */
 export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
   const paragraphs = document.body.flatMap((block) =>
@@ -194,7 +173,7 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
   ];
 
   const issueDate =
-    first(all, (text) => parseDate(dateAfter("Rechnungsdatum").exec(text)?.[1] ?? "")) ??
+    first(all, (text) => parseDate(dateAfter("Rechnungs-?datum").exec(text)?.[1] ?? "")) ??
     first(all, (text) => parseDate(dateAfter("(?:^|\\s)Datum").exec(text)?.[1] ?? ""));
   const service = first(all, (text) => SERVICE.exec(text) ?? undefined);
   const serviceFrom = service ? parseDate(service[1] ?? "") : undefined;
@@ -206,7 +185,9 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
 
   const smallBusiness = all.some((text) => SMALL_BUSINESS.test(text));
   // Bei § 19 steht im Dokument kein Satz; wer im Dialog doch Umsatzsteuer wählt, gibt ihn an.
-  const taxRate = smallBusiness ? undefined : statedRate(all);
+  const taxRate = smallBusiness
+    ? undefined
+    : statedRate([...document.headers, ...document.body, ...document.footers]);
 
   const tables = document.body.flatMap((block) => (block.type === "table" ? [block.rows] : []));
   const lines =

@@ -11,7 +11,8 @@ import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
-import { clipboardItems, zoomGroups } from "./common-menus";
+import { choiceOf } from "../ui/menu-choice";
+import { clipboardItems, findItem, zoomGroups } from "./common-menus";
 
 /** What the menus of a PDF work with; null while it opens. */
 export type PdfMenuContext = {
@@ -20,6 +21,7 @@ export type PdfMenuContext = {
   pages: PageCommands | null;
   view: ViewCommands | null;
   onClipboardRefused: (action: ClipboardAction) => void;
+  onFind: () => void;
   /** Opens the comments with the field for a new note on the page in view. */
   onAddNote: () => void;
   /** Puts a text box on the page in view and lets the person type into it. */
@@ -133,12 +135,13 @@ export const pdfMenus = (context: PdfMenuContext): Menu[] => {
           },
         ],
         clipboardItems(view, context.onClipboardRefused),
+        [findItem(context.onFind, off)],
       ],
     },
     {
       label: m.common_view(),
       groups: [
-        [
+        choiceOf(m.pdf_menus_tool(), [
           {
             label: m.pdf_menus_select(),
             checked: tool === "select",
@@ -151,7 +154,7 @@ export const pdfMenus = (context: PdfMenuContext): Menu[] => {
             disabled: off,
             onSelect: run((c) => c.setTool("hand")),
           },
-        ],
+        ]),
         ...zoomGroups(view, document.zoom),
       ],
     },
@@ -171,12 +174,15 @@ export const pdfMenus = (context: PdfMenuContext): Menu[] => {
             ? [{ label: m.pdf_menus_request_signatures(), onSelect: context.onRequestSignatures }]
             : []),
         ],
-        ANNOTATION_TOOLS.map(({ tool: entry, label }) => ({
-          label,
-          checked: tool === entry,
-          disabled: off,
-          onSelect: run((c) => toggleTool(c, tool, entry)),
-        })),
+        choiceOf(
+          m.pdf_menus_tool(),
+          ANNOTATION_TOOLS.map(({ tool: entry, label }) => ({
+            label,
+            checked: tool === entry,
+            disabled: off,
+            onSelect: run((c) => toggleTool(c, tool, entry)),
+          })),
+        ),
       ],
     },
     {

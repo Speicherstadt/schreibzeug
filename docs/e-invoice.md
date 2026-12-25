@@ -39,13 +39,16 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
       unit price if quantity × “Netto” gives exactly “Gesamt”.
     - No quantity and a flat rate count as one.
-    - Where the document names no VAT rate, the dialog starts from 19 %. One it names (“Umsatzsteuer: 7 %”,
-      “USt (7.0 %)”, “MwSt.-Satz 7 %”, “zzgl. 7 % USt”) applies to every line item without a rate of its own.
-      Several different rates, or one with a percent sign that can't be read, stay empty. A rate without a
-      percent sign or without the word for VAT (“7 Prozent MwSt”, “Steuersatz: 7 %”) isn't recognized.
+    - Where the document names no VAT rate, the dialog starts from 19 %. One it names applies to every line
+      item without a rate of its own, but only a German one (19 %, 7 % or 0 %) that is the only one in the whole
+      document, and 7 % or 0 % only if it is clearly the VAT's (“Umsatzsteuer: 7 %”, “USt (7.0 %)”, “zzgl. 7 %
+      USt”). Otherwise the rate stays empty: with several rates, one from another country, “ermäßigt”, another
+      percentage right beside the word for VAT (“Rabatt 10 % (USt 19 %)”), or 7 % that may be something else
+      (“Provision zzgl. USt 7 %”). Asking once too often is better than a wrong rate nobody notices. A discount
+      that says so (“zzgl. MwSt. 2 % Skonto”) doesn't count.
     - A line item's own rate comes from a column such as “USt”: a cell with a percent sign, or a number
-      without “€” under a heading such as “USt %” or “USt-Satz”. Under “USt 19 %” or “USt-Betrag” there are
-      amounts, so the document's rate applies.
+      without “€” under a heading such as “USt %” or “USt-Satz”. Under “USt 19 %”, “Umsatzsteuer” or
+      “USt-Betrag”, numbers without a percent sign are amounts, so the document's rate applies.
     - For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
     - The country isn't read: it starts as Germany, the seller's as remembered.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
@@ -113,7 +116,7 @@ IBAN), the checks, reading documents (the filled-in template, a small business's
 the footer, a document that isn't an invoice), German
 numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
 `packages/ooxml/test/docx-text.test.ts`: paragraphs, tables, nested tables, deleted
-text, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
+text, field codes, non-breaking hyphens and the minus of the font Symbol, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
 filled-in invoice template), checks what the dialog read, completes it, downloads the invoice
 and reads it back; a second test opens a document that isn't an invoice and
 checks what the dialog says is missing. Others make fields wrong and check that these are marked (in

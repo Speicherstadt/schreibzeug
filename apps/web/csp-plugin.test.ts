@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { appPolicy } from "@schreibzeug/server/security-headers";
 import react from "@vitejs/plugin-react";
 import { describe, expect, it } from "vitest";
+import { FOREIGN_PICTURE, refusals } from "../../e2e/csp-reports";
 import { devPolicy } from "./csp-plugin";
 
 /** Die Präambel für React Refresh, wie der Dev-Server sie unter dieser Basis in index.html schreibt. */
@@ -39,5 +40,19 @@ describe("devPolicy", () => {
     expect(devPolicy("/demo/", { reports: "/tmp/reports.jsonl" })).toMatch(
       /; report-uri \/demo\/__csp-report$/,
     );
+  });
+});
+
+describe("refusals", () => {
+  it("leaves out only the foreign picture itself, not a script that asks for it", () => {
+    const report = (directive: string) =>
+      JSON.stringify({
+        "csp-report": {
+          "effective-directive": directive,
+          "blocked-uri": `http://127.0.0.1:9${FOREIGN_PICTURE}`,
+        },
+      });
+    expect(refusals(report("img-src"))).toEqual([]);
+    expect(refusals(report("connect-src"))).toHaveLength(1);
   });
 });

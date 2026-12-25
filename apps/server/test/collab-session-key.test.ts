@@ -1,6 +1,7 @@
 import { collabMessageSchema, type SessionSave } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
 import { createHub } from "../src/collab/hub";
+import { letIn } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const ANNA = { id: "anna", name: "Anna" };
@@ -21,6 +22,7 @@ const setup = () => {
     const messages: Array<Record<string, unknown>> = [];
     const id = (await hub.open(FILE, user, (message) => messages.push(message))) as string;
     hub.message(id, auth(user.id));
+    letIn(hub, FILE);
     return { id, messages, key: messages[0]?.key as string };
   };
   return { hub, join };
@@ -55,7 +57,7 @@ describe("the key of a shared session", () => {
     expect(hub.begin(FILE, bens)).toBe(true);
     hub.stored(FILE, 7, bens);
     expect(hub.session(FILE)?.savedIndex).toBe(3);
-    expect(ben.messages.at(-1)).toEqual({ type: "schreibzeug:saved", index: 3 });
+    expect(ben.messages.at(-1)).toEqual({ type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 });
   });
 
   it("reaches the editor in messages that fit the shared schema, field for field", async () => {
@@ -66,8 +68,8 @@ describe("the key of a shared session", () => {
     const own = messages.filter(({ type }) => String(type).startsWith("schreibzeug:"));
     expect(own).toEqual([
       { type: "schreibzeug:session", baseVersion: 5, key },
-      { type: "schreibzeug:saved", index: 0 },
-      { type: "schreibzeug:saved", index: 1 },
+      { type: "schreibzeug:saved", index: 0, length: 0, cuts: 0 },
+      { type: "schreibzeug:saved", index: 1, length: 1, cuts: 0 },
     ]);
     expect(own.map((message) => collabMessageSchema.parse(message))).toEqual(own);
   });

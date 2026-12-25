@@ -1,6 +1,7 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { addAtPlace } from "./comment-place";
+import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
   cursorLabelSource,
@@ -14,17 +15,20 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
+import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
 import { readListKind } from "./lists";
 import { createMarkingCommands, type MarkingCommands, readHighlight } from "./marking";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createReviewCommands, type ReviewCommands, readRevision, trackingOf } from "./review";
-import { createSearchCommands, type SearchCommands } from "./search";
+import type { SearchCommands } from "./search";
 import {
   connectSpelling,
   limitSpellLanguages,
@@ -32,12 +36,14 @@ import {
   useDedicatedSpellWorker,
 } from "./spelling";
 import {
+  type Comment,
   type EditorEvent,
   type EditorState,
   initialEditorState,
   reduceEditorState,
   type WordEvent,
 } from "./state";
+import { createTextSearchCommands } from "./text-search";
 import {
   type ContextMenuListener,
   contextMenuSource,
@@ -47,7 +53,18 @@ import {
 } from "./view";
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
-import { createMobileViewCommands, type MobileViewCommands, onPages } from "./word-mobile-view";
+import {
+  changeDocumentSizes,
+  changeOnPages,
+  changeTableIndent,
+  createMobileViewCommands,
+  documentFontSize,
+  forgetSizesOnUndo,
+  type MobileViewCommands,
+  onPages,
+  updateFieldsOnPages,
+} from "./word-mobile-view";
+import { typeBehindPictures } from "./word-picture";
 
 export type OpenWordOptions = OpenOptions;
 
@@ -92,6 +109,32 @@ const withListRefresh = (commands: TextCommands, refreshList: () => void): TextC
   toggleList: (kind) => commands.toggleList(kind).then(refreshList),
 });
 
+/** A table takes the widths of its columns from the text as laid out (word/Editor/Table.js, Document.js): on the page. */
+const wordCommands = (
+  win: WordWindow,
+  api: WordEngineApi,
+  state: () => EditorState,
+  refreshList: () => void,
+): TextCommands => {
+  const commands = createTextCommands(api, state, win.AscCommon, createEngineColor(win.Asc.asc_CColor));
+  return {
+    ...withListRefresh(commands, refreshList),
+    insertTable: (columns, rows) => changeOnPages(api, () => commands.insertTable(columns, rows)),
+    addColumn: (where) => changeOnPages(api, () => commands.addColumn(where)),
+    deleteColumn: () => changeOnPages(api, () => commands.deleteColumn()),
+  };
+};
+
+/** The page numbers of a table of contents are those of the pages, which the mobile view does not have. */
+const wordInsertCommands = (win: WordWindow, api: WordEngineApi, focus: () => void): InsertCommands => {
+  const commands = createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focus);
+  return {
+    ...commands,
+    tableOfContents: () => changeOnPages(api, commands.tableOfContents),
+    updateTableOfContents: () => changeOnPages(api, commands.updateTableOfContents),
+  };
+};
+
 /**
  * SetPaintFormat sets the painter without telling (word/api.js); the engine reports only that it
  * is off again (sync_PaintFormatCallback). web-apps keeps the button state itself, and so does this.
@@ -114,6 +157,36 @@ export const spellingFor = (
 ): SpellingCommands => {
   dispatch({ type: "spellCheck", value: options.spellCheck !== false && options.mode !== "view" });
   return connectSpelling(api, onFocusObject, win.Asc.c_oAscTypeSelectElement.SpellCheck, dispatch);
+};
+
+/**
+ * Kommentare wie überall, nur setzt ein neuer den Cursor ans Ende der kommentierten Stelle: Die Engine
+ * lässt sie markiert und markiert ohne Auswahl selbst das Wort am Cursor (word/Editor/Document.js
+ * AddComment → SelectCurrentWord). Wer weitertippt, ersetzte sie samt Kommentar (#306).
+ * api.asc_RemoveSelection verließe dabei ein Textfeld (word/Editor/DrawingsController.js).
+ */
+const createWordComments = (
+  win: WordWindow,
+  api: WordEngineApi,
+  getComments: () => Comment[],
+  user: CommentAuthor,
+): CommentCommands => {
+  const document = () => api.WordControl.m_oLogicDocument;
+  const commands = createCommentCommands(
+    api,
+    getComments,
+    user,
+    () => new win.Asc.asc_CCommentDataWord(null),
+    Date.now,
+    () => {
+      if (document().IsTextSelectionUse()) document().MoveCursorRight(false, false);
+    },
+  );
+  return {
+    ...commands,
+    // Auch dort, wo kein Text steht, behält er seine Stelle (comment-place.ts).
+    add: (text) => addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+  };
 };
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
@@ -154,11 +227,18 @@ const wordBinding: EditorBinding<
       ...mobileConfig(options),
     });
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
-    return api;
+    return beforeOpening(api, () => skipFontsForMeasuring(win));
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
-  events: (win) => stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
+  events: (win, api) => ({
+    ...stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
+    asc_onFontSize: (value) => {
+      if (!Number.isFinite(value)) return null;
+      const size = documentFontSize(win.AscWord.ParaRun, api.WordControl.m_oLogicDocument, value);
+      return size === null ? null : { type: "fontSize", value: size };
+    },
+  }),
   setup: ({ win, api, store, dispatch, options }) => {
     const focusEngine = () => {
       win.focus();
@@ -220,12 +300,12 @@ const wordBinding: EditorBinding<
       headerFooter: win.Asc.c_oAscContextMenuTypes.ChangeHdrFtr,
     });
     return {
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       mobileView: createMobileViewCommands(api, () => ({
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
       })),
-      search: createSearchCommands(
+      search: createTextSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
         () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
@@ -253,29 +333,20 @@ const wordBinding: EditorBinding<
       onLinkRequest: linkRequests.add,
       onLinkOpen: linkOpens.add,
       headerFooter: createHeaderFooterCommands(api, focusEngine),
-      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
-      insert: createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focusEngine),
+      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options), options.expectReply),
+      insert: wordInsertCommands(win, api, focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
-      commands: withListRefresh(
-        createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
-        refreshList,
-      ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
-      ),
+      commands: wordCommands(win, api, store.get, refreshList),
+      comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
   contentReady: (api, win, { shared, spellCheck }) => {
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
-    // The engine's shortcut table stays empty unless the UI fills it, so Strg+K did nothing; web-apps
-    // resets it to the defaults once the editor runs (common/main/lib/controller/Shortcuts.js →
-    // common/apiBase.js asc_resetAllShortcutTypes, word/Editor/Shortcuts.js c_oAscDefaultShortcuts).
-    api.asc_resetAllShortcutTypes();
+    typeBehindPictures(api.WordControl.m_oLogicDocument, api);
+    updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
+    forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);
@@ -283,7 +354,10 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
+      holdInput(win, api);
     }
+    changeDocumentSizes(win.AscWord.Paragraph);
+    changeTableIndent(win.AscWord.CTable);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,
