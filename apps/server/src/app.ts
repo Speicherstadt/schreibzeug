@@ -20,11 +20,14 @@ import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
 import { type AuthEnv, requireSession } from "./session/context";
 import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
+import type { ServerSignature } from "./signing/server-signature";
 import { bindSignInSession, type OpenSockets, openSockets } from "./sockets";
 
 export type AppDeps = FilesDeps & {
   auth: Auth;
   dataDir: string;
+  /** Signiert ein PDF nach jeder Unterschrift einer Person (signing/server-signature.ts). */
+  serverSignature: ServerSignature;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;
   /** Requests from Kontext on someone's behalf (auth/bearer.ts); absent: sessions only. */
