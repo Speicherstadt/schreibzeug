@@ -85,6 +85,11 @@ describe("undoOwnAppend", () => {
     expect(undo()).toEqual([PAGES]);
   });
 
+  it("takes out only the pages when the engine gave a later file the same name", () => {
+    const { undo } = engine(appendOf("Merged_1"), ["Merged_1", "Merged_1"]);
+    expect(undo()).toEqual([PAGES]);
+  });
+
   it("takes out only the pages while someone else is appending", () => {
     const { calls, undo } = engine(appendOf("Merged_0"), ["Merged_0"], { isRefused: true });
     expect(undo()).toEqual([PAGES]);

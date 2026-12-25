@@ -117,3 +117,33 @@ test("a PDF that can no longer be appended is named", async ({ page, browser }, 
   await expect(page.getByText("„510.pdf“ wurde nicht angehängt.")).toBeVisible({ timeout: 20_000 });
   expect(await storedHeights(ben.page)).toEqual([FIRST, 520]);
 });
+
+/** Länger wartet die Engine nicht auf die Antwort des Relays (common/docscoapi.js errorTimeOut). */
+const ANSWER_LIMIT_MS = 10_000;
+
+for (const isLost of [false, true])
+  test(`a PDF is appended although the first answer about the lock ${isLost ? "is lost" : "comes late"}`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const answers: (() => void)[] = [];
+    const net = { holds: true };
+    await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => server.send(message));
+      server.onMessage((message) => {
+        const isAnswer = net.holds && String(message).includes('"getLock"');
+        if (isAnswer) answers.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    await openFirst(page, testInfo);
+    await append(page, [await onePage(testInfo, 510)]);
+    await expect.poll(() => answers.length).toBe(1);
+    await page.waitForTimeout(ANSWER_LIMIT_MS + 500);
+    net.holds = false;
+    if (!isLost) for (const send of answers) send();
+    await expectPages(page, 2);
+    await save(page);
+    expect(await storedHeights(page)).toEqual([FIRST, 510]);
+  });

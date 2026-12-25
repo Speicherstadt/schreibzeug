@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import {
@@ -50,10 +50,15 @@ const storedContent = async (page: Page) => {
 const storedHeights = async (page: Page) =>
   (await PDFDocument.load(await stored(page))).getPages().map((sheet) => sheet.getHeight());
 
-const openTogether = async (page: Page, browser: Parameters<typeof openAs>[0], testInfo: TestInfo) => {
+const openTogether = async (
+  page: Page,
+  browser: Parameters<typeof openAs>[0],
+  testInfo: TestInfo,
+  first?: string,
+) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
-  await upload(page, await onePage(testInfo, FIRST), `${FIRST}.pdf`);
+  await upload(page, first ?? (await onePage(testInfo, FIRST)), `${FIRST}.pdf`);
   await openDocument(page, `${FIRST}.pdf`, errors);
   const ben = await openAs(browser, page.url(), testInfo);
   const both = [page, ben.page];
@@ -127,4 +132,18 @@ test("a PDF appended last leaves nothing in the file once undone", async ({ page
   const content = await storedContent(page);
   expect(content).toContain("Seite520");
   expect(content).not.toContain("Seite510");
+});
+
+test("Ben's PDF stays when the engine gives both the same name", async ({ page, browser }, testInfo) => {
+  // So heißt ein Feld, das mit einem PDF angehängt und gespeichert wurde. Die Engine lässt den Namen dann aus und
+  // vergibt den nächsten zweimal (pdf/src/document.js private_GetNextMergeName).
+  const pdf = await PDFDocument.load(await readFile(await onePage(testInfo, FIRST)));
+  pdf.getForm().createTextField("Name_Merged_0").addToPage(pdf.getPage(0), { x: 50, y: 50 });
+  const first = testInfo.outputPath("feld.pdf");
+  await writeFile(first, await pdf.save({ useObjectStreams: false }));
+  const { ben, append, undo, saveAs } = await openTogether(page, browser, testInfo, first);
+  await append(page, 510, 2);
+  await append(ben, 520, 3);
+  await undo(page, 2);
+  expect(await saveAs(page)).toEqual([FIRST, 520]);
 });
