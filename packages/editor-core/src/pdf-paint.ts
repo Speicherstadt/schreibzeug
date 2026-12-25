@@ -1,6 +1,7 @@
 import type { PdfDocument, PdfViewer } from "./pdf-types";
 
-type PaintedDocument = Pick<PdfDocument, "CollaborativeEditing"> & {
+type PaintedDocument = {
+  CollaborativeEditing: Pick<PdfDocument["CollaborativeEditing"], "Get_GlobalLock">;
   Viewer: Pick<PdfViewer, "afterPaintCallbacks" | "onAfterPaintCallback">;
 };
 
