@@ -43,6 +43,18 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+If one detail of an annotation makes the engine fail, it stops reading, and the list would be missing every
+comment. `src/pdf-unreadable.ts` reads that annotation again without this detail (`pdf/src/document.js`
+`ReadAnnotFromJSON`). Two such details are known: line endings (`LE`) on a polygon, which Table 178 has for
+polylines only, and a link to a page that does not exist. The save leaves both in the file. Some
+of these links already stop the engine before that, while it takes the annotations out of the file; then the list
+stays empty. If that happens only on saving, when the engine compares the file with the document (`pdf/src/viewer.js`
+`Save`), what it read on opening counts. After 1000 annotations read again it gives up, so that a small file cannot
+hold up the tab; the list is empty then, too. A stamp without an appearance that the engine wants to draw anew but cannot (`CreateStampRender`) is
+read without a drawing and stays in the file as it is until someone changes it. The engine writes every other stamp
+without an appearance anew on save, and unless its `OMetadata` has an `InRect`, it loses its place and size there.
+`e2e/pdf-unreadable-details.spec.ts` checks it.
+
 A polygon or polyline without a whole point (`Vertices`, required by Table 178) stops the engine while
 drawing (`pdf/src/annotations/polygon.js`, `polyLine.js` `RefillGeometry`), and the PDF does not open.
 `src/pdf-shapes.ts` gives it one point at the corner of its frame, so that its comment is listed and stays in

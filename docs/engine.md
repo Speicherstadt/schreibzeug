@@ -466,6 +466,19 @@ slide list below the slide (`thumbnails-position: bottom`) and its notes hidden 
 “View → Notes”, the way the mobile presentation editor of web-apps has it
 (`presentationeditor/mobile` `Main.jsx`).
 
+The mobile view scales text and indents, and the engine takes these values for the document's own.
+`editor-core` corrects that in `word-mobile-view.ts`: It has the engine work out the font size once more
+for the page (`documentFontSize`), so the toolbar shows and changes the document's size. Where the engine
+reckons the next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, Backspace at
+the start of a paragraph, and lists), `changeDocumentSizes` has it reckon for the page meanwhile, and
+`changeTableIndent` does the same for a table whose cells are selected.
+Commands that read widths or page numbers off the laid out document (a new table, adding and removing
+columns, the table of contents, F9 on a field) run with the pages laid out, as a PDF does
+(`changeOnPages`). Then the mobile view is laid out again as a whole, or a long document would show its
+start meanwhile. Text such a command took out keeps the sizes of the page, so Undo has it worked out again
+(`forgetSizesOnUndo`). Dragging a column border still takes the width on the screen, and
+a new text box is placed by its edges.
+
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
 (`word/api.js` `sync_ContextMenuCallback`): the point relative to its view element and whether it was in a
 header or footer. `editor-core` adds the position of the view element in the frame
