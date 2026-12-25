@@ -3,30 +3,32 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
+  chooseImage,
   collectErrors,
   createFile,
   expectEditorReady,
   insertImageFromMenu,
   openDocument,
   openFileId,
+  openImageDialog,
   openOwnFolder,
   save,
   storedDocx,
   storedMedia,
   upload,
 } from "./app";
-import { solidBmp } from "./png";
+import { solidBmp, solidPng } from "./png";
 
 /**
- * x2t fragt bei einem BMP auch nach HEIF, und das fehlt in diesem Build (engine/frame/x2t/worker.js,
- * #486).
+ * x2t bricht an jedem BMP ab. Deshalb wandelt der Browser sie in PNG, bevor x2t sie sieht
+ * (apps/web/src/editor/bitmaps.ts, #486).
  */
 
 const bmp = solidBmp(30, 20, [0, 0, 200]);
 
 /**
  * Dasselbe Bild mit 32 Bit, Farbmasken und BITMAPV5HEADER, wie GIMP und ImageMagick es mit Alphakanal
- * schreiben. x2t liest die Masken an der falschen Stelle, das Bild wäre weiß.
+ * schreiben.
  */
 const bmpWithMasks = ((): Uint8Array => {
   const view = new DataView(new ArrayBuffer(14 + 124 + 30 * 20 * 4));
@@ -78,7 +80,7 @@ const writeDocxWith = async (path: string, extension: "bmp" | "heic", bytes: Uin
   await writeFile(path, zipSync(files));
 };
 
-/** Maße und Farbe, wie der Browser sie liest; ein JPEG trifft die Farbe nur ungefähr. */
+/** Maße und Farbe, wie der Browser sie liest. */
 const describePictures = (page: Page, pictures: Uint8Array[]) =>
   page.evaluate(
     (all) =>
@@ -96,19 +98,22 @@ const describePictures = (page: Page, pictures: Uint8Array[]) =>
   );
 const BLUE = [{ width: 30, height: 20, blue: true }];
 
-/** Die Bilder in der gespeicherten Datei; x2t schreibt ein BMP als PNG oder JPEG hinein. */
+/** Die Bilder in der gespeicherten Datei. */
 const storedPictures = async (page: Page) =>
   describePictures(page, await storedMedia(page, openFileId(page)));
 
-/** Die Bilder, die die Engine im offenen Dokument zeigt (common/editorscommon.js DocumentUrls). */
+/**
+ * Die Bilder, die die Engine im offenen Dokument zeigt (common/editorscommon.js DocumentUrls), ohne den
+ * Platzhalter für fehlende (packages/editor-core/src/pasted-images.ts).
+ */
 const shownPictures = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
   const pictures = await frame?.evaluate(async () => {
     const { AscCommon } = window as unknown as {
       AscCommon: { g_oDocumentUrls: { getUrls: () => Record<string, string> } };
     };
-    const urls = Object.entries(AscCommon.g_oDocumentUrls.getUrls()).filter(([name]) =>
-      name.startsWith("media/"),
+    const urls = Object.entries(AscCommon.g_oDocumentUrls.getUrls()).filter(
+      ([name]) => name.startsWith("media/") && !name.endsWith("/missing-picture.png"),
     );
     return Promise.all(
       urls.map(async ([, url]) => [...new Uint8Array(await (await fetch(url)).arrayBuffer())]),
@@ -164,6 +169,169 @@ for (const [name, picture] of [
     expect(await storedPictures(page)).toEqual(BLUE);
   });
 }
+
+/** Dieselbe Datei, in der statt des einen PNG ein BMP liegt. */
+const withBmpInside = (file: Uint8Array, picture: Uint8Array): Uint8Array => {
+  const files = Object.entries(unzipSync(file)).map(([name, content]): [string, Uint8Array] => {
+    if (/\/media\/.*\.png$/.test(name)) return [name.replace(/png$/, "bmp"), picture];
+    if (name.endsWith(".rels"))
+      return [name, strToU8(strFromU8(content).replace(/(media\/[^"]*\.)png/g, "$1bmp"))];
+    if (name !== "[Content_Types].xml") return [name, content];
+    const type = '<Default Extension="bmp" ContentType="image/bmp"/>';
+    return [name, strToU8(strFromU8(content).replace(/(<Types[^>]*>)/, `$1${type}`))];
+  });
+  return zipSync(Object.fromEntries(files.map(([name, content]) => [name, new Uint8Array(content)])));
+};
+
+// Der Konverter hätte ein BMP auf 1200 Bildpunkte verkleinert.
+for (const [kind, ending] of [
+  ["Dokument", "docx"],
+  ["Tabelle", "xlsx"],
+  ["Präsentation", "pptx"],
+] as const)
+  test(`a .${ending} that holds a BMP as large as a screen keeps it in full`, async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, kind, "Vorlage");
+    await expectEditorReady(page, collectErrors(page));
+    await insertImageFromMenu(page, solidPng(192, 108, [0, 0, 200]));
+    await save(page);
+    const path = testInfo.outputPath(`bildschirm.${ending}`);
+    const file = withBmpInside(await storedDocx(page, openFileId(page)), solidBmp(1920, 1080, [0, 0, 200]));
+    await writeFile(path, file);
+    await page.getByRole("button", { name: "Zurück" }).click();
+
+    await upload(page, path, `bildschirm.${ending}`);
+    await openDocument(page, `bildschirm.${ending}`, collectErrors(page));
+    const full = [{ width: 1920, height: 1080, blue: true }];
+    expect(await shownPictures(page)).toEqual(full);
+    // Nur geöffnet, bleibt die Datei, wie sie war.
+    expect(Buffer.from(await storedDocx(page, openFileId(page))).equals(file)).toBe(true);
+    await save(page);
+    expect(await storedPictures(page)).toEqual(full);
+  });
+
+/**
+ * Schwarz-weiß mit 1 Bit und BITMAPV4HEADER, wie ImageMagick es schreibt (`convert bild.png -monochrome
+ * bild.bmp`, 6.9.12): Die Zahl der Farben steht im Kopf. Die zweite Farbe ist hier Blau.
+ */
+const bmpWithV4Header = ((): Uint8Array => {
+  const view = new DataView(new ArrayBuffer(130 + 4 * 20));
+  view.setUint16(0, 0x424d);
+  for (const [at, value] of [
+    [2, view.byteLength],
+    [10, 130],
+    [14, 108],
+    [18, 30],
+    [22, 20],
+    [34, 4 * 20],
+    [46, 2], // Farben in der Tabelle
+    [70, 0x73524742],
+    [126, 0x000000c8], // zweite Farbe: Blau
+  ] as const)
+    view.setUint32(at, value, true);
+  view.setUint16(26, 1, true);
+  view.setUint16(28, 1, true);
+  return new Uint8Array(view.buffer).fill(0xff, 130);
+})();
+
+/** 8 Bit mit Farbtabelle und BITMAPV5HEADER, wie ImageMagick es schreibt: Die Tabelle steht hinter dem Kopf. */
+const bmpWithPaletteAndV5Header = ((): Uint8Array => {
+  const start = 138 + 256 * 4;
+  const view = new DataView(new ArrayBuffer(start + 32 * 20));
+  view.setUint16(0, 0x424d);
+  for (const [at, value] of [
+    [2, view.byteLength],
+    [10, start],
+    [14, 124],
+    [18, 30],
+    [22, 20],
+    [34, 32 * 20],
+    [46, 256],
+    [70, 0x73524742],
+    [138 + 7 * 4, 0x000000c8], // Farbe 7: Blau
+  ] as const)
+    view.setUint32(at, value, true);
+  view.setUint16(26, 1, true);
+  view.setUint16(28, 8, true);
+  return new Uint8Array(view.buffer).fill(7, start);
+})();
+
+for (const [name, picture] of [
+  ["a black and white BMP from ImageMagick", bmpWithV4Header],
+  ["a BMP with a palette and a long header", bmpWithPaletteAndV5Header],
+] as const)
+  test(`${name} keeps its colours when it is saved`, async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Dokument", "Ziel");
+    await expectEditorReady(page, collectErrors(page));
+    await insertImageFromMenu(page, picture);
+    await save(page);
+    expect(await storedPictures(page)).toEqual(BLUE);
+  });
+
+const INCOMPLETE = [
+  ["without a complete header", bmp.slice(0, 30)],
+  ["without all of its pixels", bmp.slice(0, 1000)],
+] as const;
+const REASON = "Ein BMP-Bild ist unvollständig oder zu groß für den Browser.";
+
+for (const [name, picture] of INCOMPLETE) {
+  test(`a .docx with a BMP ${name} is refused when it is opened`, async ({ page }, testInfo) => {
+    const path = testInfo.outputPath("unvollstaendig.docx");
+    await writeDocxWith(path, "bmp", picture);
+    await openOwnFolder(page, testInfo);
+    await upload(page, path, "unvollstaendig.docx");
+    await page.getByRole("link", { name: "unvollstaendig.docx", exact: true }).click();
+    const status = page.getByTestId("editor-status");
+    await expect(status).toHaveAttribute("data-status", "error", { timeout: 30_000 });
+    await expect(page.getByText(REASON)).toBeVisible();
+  });
+
+  test(`a BMP ${name} is not inserted`, async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Dokument", "Ziel");
+    await expectEditorReady(page, collectErrors(page));
+    await chooseImage(page, () => openImageDialog(page), picture);
+    await expect(page.getByText(REASON)).toBeVisible();
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  });
+}
+
+/** Zwei Farben mit 1 Bit, wie der Scan eines großen Plans. */
+const blueBmp = (width: number, height: number): Uint8Array => {
+  const start = 62;
+  const row = Math.ceil(width / 32) * 4;
+  const view = new DataView(new ArrayBuffer(start + row * height));
+  view.setUint16(0, 0x424d);
+  for (const [at, value] of [
+    [2, view.byteLength],
+    [10, start],
+    [14, 40],
+    [18, width],
+    [22, height],
+    [58, 0x000000c8], // zweite Farbe: Blau
+  ] as const)
+    view.setUint32(at, value, true);
+  view.setUint16(26, 1, true);
+  view.setUint16(28, 1, true);
+  return new Uint8Array(view.buffer).fill(0xff, start);
+};
+
+test("a very large BMP is saved in full, and one too large for the browser is not inserted", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Dokument", "Ziel");
+  await expectEditorReady(page, collectErrors(page));
+  await chooseImage(page, () => openImageDialog(page), blueBmp(40_000, 8000));
+  await expect(page.getByText(REASON)).toBeVisible({ timeout: 60_000 });
+
+  await insertImageFromMenu(page, blueBmp(16_384, 16_384));
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert", { timeout: 120_000 });
+  expect(await storedPictures(page)).toEqual([{ width: 16_384, height: 16_384, blue: true }]);
+});
 
 // Öffnete sie, ließe sie sich nie speichern: x2t kann das Bild auch dann nicht lesen.
 test("a .docx with a picture x2t does not know is still refused when it is opened", async ({

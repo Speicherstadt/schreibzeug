@@ -1059,6 +1059,7 @@
   "use_document_save_not_saved": "Nicht gespeichert: {reason}",
   "use_file_actions_create_open": "Anlegen und öffnen",
   "use_insert_image_failed": "Das Bild konnte nicht eingefügt werden: {reason}",
+  "bitmaps_unreadable": "Ein BMP-Bild ist unvollständig oder zu groß für den Browser. Speichere es als PNG.",
   "use_missing_images_disconnected": "Nichts eingefügt: Die Verbindung ist unterbrochen. Füge es noch einmal ein, wenn sie wieder steht.",
   "use_missing_images_foreign": "Bilder von fremden Adressen wurden nicht übernommen. Speichere das Bild und nimm „Einfügen → Bild …“.",
   "use_missing_images_read_only": "Hier lässt sich nichts einfügen: Das Dokument ist nur zum Ansehen offen.",

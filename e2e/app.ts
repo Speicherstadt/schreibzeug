@@ -242,16 +242,15 @@ export const chooseImage = async (page: Page, open: () => Promise<void>, png: Ui
   await input.setInputFiles(file);
 };
 
+/** „Einfügen → Bild …“, das den Dateidialog des Browsers öffnet. */
+export const openImageDialog = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
+};
+
 /** Einfügen → Bild … in the menu bar, with the image given to the browser's file dialog. */
 export const insertImageFromMenu = async (page: Page, png: Uint8Array) => {
-  await chooseImage(
-    page,
-    async () => {
-      await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
-      await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
-    },
-    png,
-  );
+  await chooseImage(page, () => openImageDialog(page), png);
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
 };
 

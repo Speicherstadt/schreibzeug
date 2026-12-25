@@ -1059,6 +1059,7 @@
   "use_document_save_not_saved": "Not saved: {reason}",
   "use_file_actions_create_open": "Create and open",
   "use_insert_image_failed": "Couldn't insert the image: {reason}",
+  "bitmaps_unreadable": "A BMP image is incomplete or too large for the browser. Save it as a PNG.",
   "use_missing_images_disconnected": "Nothing was pasted: the connection is lost. Paste it again once it is back.",
   "use_missing_images_foreign": "Images from other addresses were left out. Save the image and use “Insert → Image…”.",
   "use_missing_images_read_only": "You can't paste here: the document is open for viewing only.",

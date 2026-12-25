@@ -721,11 +721,17 @@ if the document needs it, x2t aborts, nothing is saved and the message says what
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image.
 
-x2t recognises images by their content. For a BMP file it also asks whether it is HEIF, as for a format it does
-not know, and its WebAssembly build has only stubs for HEIF that abort the whole conversion. The worker therefore
-answers for a BMP (`withoutHeif`), and x2t writes it into the file as a PNG or JPEG. A document with an image in a
-format x2t does not know is still refused when it is opened, because it could never be saved.
-`e2e/bmp-pictures.spec.ts` notices if a new x2t names the stubs differently.
+x2t cannot deal with a BMP: its WebAssembly build aborts on every one, and if it did read them, it would shrink
+them to 1200 pixels (core `OOXML/Binary/Presentation/imagemanager.h` `m_lMaxSizeImage`). A PNG it copies as it is, also
+under the name of the BMP, because it recognises images by their content. So the browser turns every BMP into a PNG
+before x2t sees it (`apps/web/src/editor/bitmaps.ts` around the converter, `bmpToPng` in `src/bmp.ts`): in the archive
+of a file that is opened, beside a document that is saved, printed or exported, and before “Insert → Image…” or pasting
+stores it. In an archive only the BMPs are unpacked; the PNGs go behind the other parts, which stay packed as they
+are (`packages/ooxml/src/replace.ts`), so a large document does not block the page. The file on the server changes
+only when it is saved. A BMP that is incomplete or too large for a canvas is not inserted, and a document that holds
+one is refused with that reason. `bmpToPng` checks this itself: of a BMP without all its pixels, WebKitGTK makes an
+empty picture and Firefox, with run-length encoding, a partly black one, and a canvas that is too large can stay empty
+without an error.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
@@ -1214,7 +1220,7 @@ E2E specs run the real engine in Chromium:
 |---|---|
 | `e2e/word-picture.spec.ts` | typing next to a selected picture |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
-| `e2e/bmp-pictures.spec.ts` | inserting a BMP and saving it, opening a .docx that holds one, and refusing a format x2t does not know |
+| `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a format x2t does not know is refused |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |

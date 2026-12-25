@@ -40,60 +40,11 @@ const instantiateX2t = async (imports) => {
   return WebAssembly.instantiateStreaming(response, imports);
 };
 
-// x2t fragt bei einer Bilddatei zuletzt, ob sie HEIF ist, auch wenn es sie schon als BMP erkannt hat (core
-// DesktopEditor/raster/ImageFileFormatChecker.cpp isImageFile: Die BMP-Prüfung steht außerhalb der
-// `else`-Kette, die mit HEIF endet). Dieser Build hat kein libheif, nur Stummel, die alles abbrechen; ein
-// Dokument mit BMP ließ sich deshalb weder öffnen noch speichern. Hier antworten die drei Funktionen hinter
-// der Frage (heif/heif.cpp isHeif) bei einem BMP, dass sie es nicht lesen können. Bei jedem anderen Bild kennt
-// x2t das Format nicht: Dann bricht es weiter ab, denn ein solches Dokument ließe sich zwar öffnen, aber nie
-// speichern.
-//
-// Ein BMP mit Farbmasken und BITMAPV5HEADER liest x2t falsch, das Bild wäre weiß: Es springt hinter den Kopf
-// und sucht die Masken dort (cximage/CxImage/ximabmp.cpp DibReadBitmapInfo). Im Kopf stehen sie da, wo sie auch
-// hinter einem einfachen Kopf mit 40 Byte stünden, also bekommt die Arbeitskopie diese Größe. Der Alphakanal
-// geht dabei verloren.
-const BMP_HEADER_SIZE = 14;
-const BMP_COMPRESSION = 30;
-const V5_HEADER = 124;
-const PLAIN_HEADER = 40;
-const BITFIELDS = 3;
-
-const readBmp = (path) => {
-  const { FS } = self.Module;
-  const file = FS.open(path, "r+");
-  const head = new Uint8Array(BMP_COMPRESSION + 1);
-  FS.read(file, head, 0, head.length, 0);
-  const isBmp = head[0] === 0x42 && head[1] === 0x4d;
-  if (isBmp && head[BMP_HEADER_SIZE] === V5_HEADER && head[BMP_COMPRESSION] === BITFIELDS)
-    FS.write(file, new Uint8Array([PLAIN_HEADER]), 0, 1, BMP_HEADER_SIZE);
-  FS.close(file);
-  return isBmp;
-};
-
-const NO_HEIF = {
-  _heif_context_alloc: () => 0,
-  // Eine Struktur kommt über ihre Adresse zurück, die zuerst übergeben wird. `heif_error` hat drei Felder,
-  // zuerst den Code; alles außer 0 ist ein Fehler (heif.cpp IsError).
-  _heif_context_read_from_file: (error, _context, name) => {
-    if (!readBmp(self.UTF8ToString(name))) return self._heif_context_alloc();
-    self.HEAPU32.fill(0, error >> 2, (error >> 2) + 3);
-    self.HEAPU32[error >> 2] = 1;
-  },
-  _heif_context_free: () => {},
-};
-const mapValues = (object, change) =>
-  Object.fromEntries(Object.entries(object).map(([key, value]) => [key, change(value)]));
-const withoutHeif = (imports) =>
-  mapValues(imports, (functions) => mapValues(functions, (run) => NO_HEIF[run.name] ?? run));
-
 const loadX2t = () => {
   x2tReady ??= new Promise((resolve, reject) => {
     self.Module = {
       instantiateWasm: (imports, receiveInstance) => {
-        instantiateX2t(withoutHeif(imports)).then(
-          ({ instance, module }) => receiveInstance(instance, module),
-          reject,
-        );
+        instantiateX2t(imports).then(({ instance, module }) => receiveInstance(instance, module), reject);
         return {};
       },
       locateFile: (file) => x2tUrl(file),
