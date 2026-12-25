@@ -21,6 +21,12 @@ const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
  * Schriftdateien an und geben sie selbst frei: Was dazwischen getippt wird, fällt sicher hinein.
  */
 
+// Der Browser bleibt für die ganze Datei offen. Ohne das sammelten sich die Editoren der zweiten Person, und
+// jeder Test wäre langsamer als der vorige, bis einer nicht mehr rechtzeitig fertig wird.
+test.afterEach(async ({ browser }) => {
+  for (const context of browser.contexts()) await context.close();
+});
+
 const engineFrame = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
   if (!frame) throw new Error("No engine frame.");

@@ -19,6 +19,7 @@ import { restSlideShortcuts } from "./shortcuts";
 import { createDesignCommands, type DesignCommands, readThemes, readTransition } from "./slide-design";
 import { createSlideShow, hideShowElement, SLIDE_SHOW_ELEMENT, type SlideShow } from "./slide-show";
 import { initialSlideState, reduceSlideState, type SlideEvent, type SlideState } from "./slide-state";
+import { skipThumbnailsWithoutRoom } from "./slide-thumbnails";
 import { limitSpellLanguages, type SpellingCommands, useDedicatedSpellWorker } from "./spelling";
 import type { ListKind } from "./state";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
@@ -184,8 +185,22 @@ const slideBinding: EditorBinding<
         () => store.get().comments,
         options.user,
         () => new win.Asc.asc_CCommentData(null),
+        Date.now,
+        // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
+        // Im Inhalt, nicht über die Präsentation: Ist eine ganze Tabellenzelle markiert, ginge es in
+        // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
+        () => {
+          const presentation = api.WordControl.m_oLogicDocument;
+          const controller = presentation.GetCurrentController();
+          // Sind mehrere Zellen markiert, gibt es keinen Inhalt (common/Drawings/Format/GraphicFrame.js
+          // getDocContent); die Tabelle setzt den Cursor dann ans Ende der letzten markierten.
+          const content = controller?.getTargetDocContent() ?? controller?.getTargetDocContent(false, true);
+          if (!content?.IsTextSelectionUse()) return;
+          content.MoveCursorRight(false, false);
+          presentation.Document_UpdateSelectionState();
+        },
       ),
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       search: createSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
@@ -211,6 +226,7 @@ const slideBinding: EditorBinding<
   contentReady: (api, win, { shared, spellCheck, phone }) => {
     restSlideShortcuts(api, win.Asc);
     if (shared) holdInput(win, api);
+    if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);
     api.SetDrawingFreeze(false);
     smoothTouchScrolling(win, { loop: api.WordControl.paintMessageLoop });
     api.asc_setSpellCheck(spellCheck);

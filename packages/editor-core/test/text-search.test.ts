@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runAgentCommand } from "../src/agent";
 import { holdCommands } from "../src/held-commands";
 import { createSearchCommands } from "../src/search";
@@ -7,20 +7,9 @@ import { createTextSearchCommands, isTextSearch } from "../src/text-search";
 const query = { text: "Alt", matchCase: true, wholeWords: false };
 const settings = () => ({ put_Text: () => {}, put_MatchCase: () => {}, put_WholeWords: () => {} });
 
-/**
- * Ersetzt wie ReplaceSearchElement jeden Treffer mit `SearchEngine.Replace`; `false` heißt Platzhalter,
- * „Absatzende“ ein Treffer, den die Engine als ersetzt meldet, ohne dass sich etwas ändert.
- */
-const createApi = (matches: (boolean | "Absatzende")[]) => {
-  /** word/Editor/History.js: Jede Änderung steht als Eintrag im laufenden Punkt. */
-  const point = { Items: [] as unknown[] };
-  const SearchEngine = {
-    Replace: (index: unknown) => {
-      const match = matches[index as number] ?? false;
-      if (match === true) point.Items.push({});
-      return Boolean(match);
-    },
-  };
+/** Ersetzt wie ReplaceSearchElement jeden Treffer mit `SearchEngine.Replace`; `false` heißt Platzhalter. */
+const createApi = (matches: boolean[]) => {
+  const SearchEngine = { Replace: (index: unknown) => matches[index as number] ?? false };
   return {
     asc_findText: () => matches.length,
     asc_replaceText: () => {
@@ -28,10 +17,14 @@ const createApi = (matches: (boolean | "Absatzende")[]) => {
       return undefined;
     },
     asc_endFindText: () => {},
-    asc_GetErrorForReplaceString: (text: string) => (text.includes("^#") ? "^#" : null),
     CoAuthoringApi: { askLock: () => {} },
     isLongAction: () => false,
-    WordControl: { m_oLogicDocument: { SearchEngine, History: { Points: [point], Index: 0 } } },
+    WordControl: {
+      m_oLogicDocument: {
+        SearchEngine,
+        Search: () => ({ Count: matches.length }),
+      },
+    },
   };
 };
 
@@ -43,12 +36,6 @@ describe("search in a text document", () => {
     const search = createTextSearchCommands(api, settings, () => {});
     expect(await search.replaceCounted(query, "Neu")).toBe(2);
     expect(SearchEngine.Replace).toBe(before);
-  });
-
-  it("does not count a match the engine reports as replaced but leaves as it was", async () => {
-    const api = createApi([true, "Absatzende"]);
-    const search = createTextSearchCommands(api, settings, () => {});
-    expect(await search.replaceCounted(query, "")).toBe(1);
   });
 
   it("lets an assistant's job try again while typed text waits, and does not search for it later", async () => {
@@ -74,10 +61,17 @@ describe("search in a text document", () => {
     expect(await replaceText()).toMatchObject({ ok: true, text: "1-mal ersetzt." });
   });
 
-  it("names the sign the engine can only search for", () => {
-    const search = createTextSearchCommands(createApi([]), settings, () => {});
-    expect(search.notReplaceable("a^#b")).toBe("^#");
-    expect(search.notReplaceable("ab")).toBeNull();
+  it("leaves the person's cursor alone when an assistant replaces", async () => {
+    const api = createApi([true]);
+    const find = vi.spyOn(api, "asc_findText");
+    const search = createTextSearchCommands(api, settings, () => {});
+    const command = { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true } as const;
+    expect(await runAgentCommand({ runBuilder: async () => undefined, search }, "word", command)).toEqual({
+      ok: true,
+      text: "1-mal ersetzt.",
+    });
+    // Sie wählt den Treffer aus, und was die Person weitertippt, überschriebe den neuen Text.
+    expect(find).not.toHaveBeenCalled();
   });
 
   it("is told apart from the search of the other editors", () => {

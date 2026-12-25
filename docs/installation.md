@@ -3,7 +3,7 @@
 Schreibzeug is a server (Bun, `apps/server`) that serves the web app, the files API, the
 relay for collaboration and the MCP endpoint over one port. Everything it
 stores lives in one data folder: the SQLite database `schreibzeug.db`, the file contents
-under `blobs/`, and `auth-secret`.
+under `blobs/`, `auth-secret` and `signing-certificate.p12`.
 
 No server of your own or no IT of your own? Schreibzeug is available hosted on request or through an
 IT service provider from the partner program, see [Hosted or with a partner](hosted.md).
@@ -165,7 +165,7 @@ All settings are environment variables (`apps/server/src/config.ts`); the image 
 
 | Variable | Default | |
 |---|---|---|
-| `SCHREIBZEUG_DATA_DIR` | `data` | The data folder: database, file contents, secret |
+| `SCHREIBZEUG_DATA_DIR` | `data` | The data folder: database, file contents, secret, certificate |
 | `PORT` | `3000` | The port the server listens on |
 | `SCHREIBZEUG_URL` | – | The address people open, e.g. `https://office.example.org`: the base for signing in through Kontext (required with `OIDC_*`), the audience of the tokens from Kontext, the links the MCP tools return, and the origin the browser's changes must come from. Set it behind an HTTPS proxy: the server itself sees `http://`, so without it the browser's `https://` origin is rejected |
 | `SCHREIBZEUG_MAX_UPLOAD_MB` | `512` | The largest file that can be uploaded or saved |
@@ -181,8 +181,41 @@ All settings are environment variables (`apps/server/src/config.ts`); the image 
 | `SCHREIBZEUG_ARCHIVE_URL` | – | The origin of an archive that documents can be saved to, e.g. `https://archive.example.org` (without a path); together with `SCHREIBZEUG_ARCHIVE_TOKEN` ([Saving to an archive](files.md#saving-to-an-archive)) |
 | `SCHREIBZEUG_ARCHIVE_TOKEN` | – | The archive's API key with the right to write documents there (with [Belegt](https://github.com/Speicherstadt/belegt): a token with the right “schreiben” (write) under “Quellen und Schnittstellen” (sources and interfaces)); a secret that stays on the server |
 | `SCHREIBZEUG_ARCHIVE_NAME` | – | What the interface calls the archive (`Save to <name>…`); without the variable “archive” |
+| `SCHREIBZEUG_SIGNING_P12` | generated | The path of a PKCS#12 file (`.p12`, `.pfx`) with the RSA key and certificate the server signs PDFs with ([below](#signing-certificate)); without the variable a self-signed one is made and stored in the data folder |
+| `SCHREIBZEUG_SIGNING_PASSWORD` | – | The password of that file, a secret |
+| `SCHREIBZEUG_TSA_URL` | – | The address of a timestamp service (RFC 3161), asked for every signature of the server; without it there is no timestamp |
 | `SCHREIBZEUG_VERSIONS` | `thin` | `thin`: older versions are thinned out with age, kept ones stay ([Versions](files.md#versions)); `all`: every save is kept as a version |
 | `SCHREIBZEUG_TRASH_DAYS` | `0` | After how many days the server deletes what is in the trash for good, in every account ([Trash](files.md#trash)); `0`: never |
+
+## The certificate for signed PDFs { #signing-certificate }
+
+When people sign a PDF through a link, the server signs it after each of them, so that a later
+change shows ([PDFs](pdf.md#server-signature)). Nothing needs to be set up: on its first start the
+server makes a self-signed certificate with the name “Schreibzeug” and keeps it as
+`signing-certificate.p12` in the data folder, readable only by the server (mode 600). It does not
+expire. PDF programs call its owner unknown.
+
+With a certificate of your own, PDF programs show your name; whether they trust it depends on who
+issued it. The PKCS#12 file needs an RSA key and its certificate signed by an RSA authority (one signed
+with ECDSA stops the server as unusable). Certificates of its chain that have an EC key or are signed
+with one are left out. Mount it read-only and readable by uid 1000, for example:
+
+```bash
+  -v /etc/schreibzeug/company.p12:/run/secrets/company.p12:ro \
+  -e SCHREIBZEUG_SIGNING_P12=/run/secrets/company.p12 \
+  -e SCHREIBZEUG_SIGNING_PASSWORD=… \
+```
+
+- **A wrong password or an unusable file** stops the server on startup; it does not fall back to
+  another certificate.
+- **An expired certificate** does not stop it: everything else works, but no one can sign or
+  request signatures until there is a new one. Every start writes the certificate and its dates
+  to the log. The file is read on startup, so restart the server after replacing it. PDFs signed
+  before keep their signature.
+- **`SCHREIBZEUG_TSA_URL`** adds a timestamp by an independent service to every signature. While
+  the service does not answer, no one can sign; people keep their drawing and try again. The service
+  gets a hash, never the PDF. A name and password for it go into the address
+  (`https://name:password@…`); the address never appears in the log.
 
 ## Behind a reverse proxy { #behind-a-reverse-proxy }
 
@@ -251,7 +284,7 @@ reach the server.
 
 Back up while the server runs, with the script in the image. It first copies the database
 consistently (SQLite's `VACUUM INTO`, including what is still in `schreibzeug.db-wal`), then exactly
-the blobs that copy refers to, and `auth-secret`. Should collection remove a blob in the meantime
+the blobs that copy refers to, `auth-secret` and `signing-certificate.p12`. Should collection remove a blob in the meantime
 (its version was thinned out or its file deleted for good, [Files](files.md#versions)), it copies
 the database again. It writes into the data volume, so the volume needs room for a second copy of
 the data. Then archive the copy with a throwaway container, here into the current folder, and remove
@@ -276,8 +309,8 @@ With a folder mounted from the host (`-v /srv/schreibzeug:/data`), archive the c
 after the script: `sudo sh -c 'umask 077 && tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug/backup .'`,
 then `sudo rm -r /srv/schreibzeug/backup`.
 
-`umask 077` makes the archive readable only by its owner: it holds every document and
-`auth-secret`. The backup is complete only when the script ends with exit code 0. It never
+`umask 077` makes the archive readable only by its owner: it holds every document,
+`auth-secret` and the key the server signs with. The backup is complete only when the script ends with exit code 0. It never
 overwrites: if the target exists, or none is given, it stops with exit code 2. Exit code 1
 means the backup failed, and nothing is left under the target. The script works in a folder
 `.backup.partial-…` next to the target and gives it the target's name only when it is complete;
@@ -285,7 +318,8 @@ if the script is interrupted, for instance because the container stops, delete t
 layout of the data folder, so [Restore](#restore) unpacks it as it is.
 
 With `SCHREIBZEUG_AUTH_SECRET` instead of `auth-secret`, keep its value with the backup: it signs
-the session cookies, and without it everyone has to sign in again.
+the session cookies, and without it everyone has to sign in again. A file named in
+`SCHREIBZEUG_SIGNING_P12` is not in the backup either; keep it and its password.
 
 ### With the server stopped { #with-the-server-stopped }
 
@@ -411,6 +445,8 @@ Whatever makes the server stop, it writes to its log: `docker logs schreibzeug`.
   (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET) needs SCHREIBZEUG_URL”: set `SCHREIBZEUG_URL`
   (`apps/server/src/config.ts`). An invalid value for another setting stops it the same way
   and names the setting.
+- **The server does not start**, with “The server cannot sign PDFs”: the line below names what is
+  wrong with [the certificate](#signing-certificate).
 - **Sign-in fails for everyone after a few attempts** (429, “Too many requests. Please
   try again later.”): the proxy is not named in `SCHREIBZEUG_TRUSTED_PROXIES`,
   so every client counts as the proxy ([above](#behind-a-reverse-proxy)).

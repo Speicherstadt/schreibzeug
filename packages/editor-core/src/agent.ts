@@ -159,11 +159,16 @@ const replacedText = (found: number, replaced: number): AgentOutcome => {
 };
 
 /**
- * Ob in der Suche „^p“ steht („^^“ ist ein einzelnes „^“, word/Editor/Search/Pattern.js). Beim Ersetzen
- * bliebe das Absatzende stehen, und der neue Text käme davor (DocumentSearch.js Replace).
+ * Für die Engine sucht „^p“ das Ende eines Absatzes und „^#“ jede Ziffer (word/Editor/Search/Pattern.js),
+ * wie es in der Suchleiste gewollt ist. Ein Assistent meint, was er schreibt; „^^“ ist ein einzelnes „^“.
+ * Umgekehrt erkennt sie Tabulator und Zeilenumbruch nur als „^t“ und „^l“ (SearchItem.js); als Zeichen
+ * fände sie die nie und schriebe sie roh in den Text.
  */
-const findsParagraphEnd = (search: string): boolean =>
-  [...search.matchAll(/\^([\s\S])/g)].some(([, sign]) => sign === "p");
+const literally = (text: string): string =>
+  text
+    .replaceAll("^", "^^")
+    .replaceAll("\t", "^t")
+    .replace(/\r\n?|\n/g, "^l");
 
 /**
  * Replacing goes the search bar's way (word/api.js asc_replaceText), not the builder's
@@ -177,20 +182,11 @@ const replaceAll = async (
   { search: text, replace, matchCase }: Extract<AgentCommand, { type: "replaceText" }>,
 ): Promise<AgentOutcome> => {
   if (!search || !isTextSearch(search)) return refused("Suchen und Ersetzen geht in diesem Editor nicht.");
-  if (findsParagraphEnd(text))
-    return refused(
-      "„^p“ sucht das Ende eines Absatzes. Die Engine findet es, kann es aber nicht ersetzen; nichts geändert.",
-    );
-  const sign = search.notReplaceable(replace);
-  if (sign !== null)
-    return refused(
-      `Der neue Text enthält „${sign}“. Danach kann die Engine nur suchen, einsetzen kann sie es nicht; nichts geändert.`,
-    );
   if (search.isWaiting()) return refused(NOTHING_DONE);
-  const query = { text, matchCase, wholeWords: false };
-  const count = search.find(query, true);
+  const query = { text: literally(text), matchCase, wholeWords: false };
+  const count = search.count(query);
   try {
-    if (count > 0) return replacedText(count, await search.replaceCounted(query, replace));
+    if (count > 0) return replacedText(count, await search.replaceCounted(query, literally(replace)));
     return { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` };
   } finally {
     search.end();

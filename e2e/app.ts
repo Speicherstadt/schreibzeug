@@ -1,4 +1,11 @@
-import { type Browser, type Download, expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  type Browser,
+  type Download,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { unzipSync } from "fflate";
 import { documentXml } from "./docx";
 
@@ -67,6 +74,15 @@ export const openOwnFolder = async (page: Page, testInfo: TestInfo): Promise<str
   await page.getByRole("link", { name, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   return name;
+};
+
+/**
+ * Eine Rückfrage, wie ein Screenreader sie beim Öffnen vorliest (#354): Die Folgen sind die Beschreibung
+ * des Dialogs, und der Fokus steht auf „Abbrechen“.
+ */
+export const expectQuestion = async (dialog: Locator, consequences: string) => {
+  await expect(dialog).toHaveAccessibleDescription(consequences);
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
 };
 
 export const createFolder = async (page: Page, name: string) => {
@@ -149,6 +165,24 @@ export const openDocument = async (page: Page, name: string, errors: string[]) =
   await expectEditorReady(page, errors);
 };
 
+/**
+ * Ob der Fokus anderthalb Sekunden lang in jedem Bild im offenen Dialog liegt: Die Engine nimmt ihn sich am
+ * Ende des Ladens und auch kurz danach (#211, #437).
+ */
+export const focusStaysInDialog = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const end = performance.now() + 1_500;
+        const check = () => {
+          if (!document.querySelector("dialog:modal")?.contains(document.activeElement)) resolve(false);
+          else if (performance.now() > end) resolve(true);
+          else requestAnimationFrame(check);
+        };
+        check();
+      }),
+  );
+
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
   const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];
@@ -172,7 +206,7 @@ export const save = async (page: Page) => {
 export const storedXml = async (page: Page, fileId: string): Promise<string> =>
   documentXml(await storedDocx(page, fileId));
 
-const browserOf = (page: Page) => page.context().browser()?.browserType().name();
+export const browserOf = (page: Page) => page.context().browser()?.browserType().name();
 
 /**
  * Gibt dem Dateidialog, den `open` öffnet, ein PNG als logo.png. In Firefox ohne Playwrights
