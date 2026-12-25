@@ -139,16 +139,53 @@ it("a file whose certificates do not belong to the key is still refused", async 
   });
 });
 
+const OID = {
+  data: "1.2.840.113549.1.7.1",
+  certBag: "1.2.840.113549.1.12.10.1.3",
+  x509: "1.2.840.113549.1.9.22.1",
+};
+
+const readDer = (file: string): Asn1 =>
+  forge.asn1.fromDer(toBinary(new Uint8Array(readFileSync(join(dir, file)))));
+
+/** SafeContents (RFC 7292, 4.2) mit einem Zertifikatsbeutel ohne Attribute, unverschlüsselt. */
+const safeWith = (inside: Asn1): Asn1 => {
+  const bag = sequence(
+    objectId(OID.certBag),
+    explicit(sequence(objectId(OID.x509), explicit(octets(toDer(inside))))),
+  );
+  return sequence(objectId(OID.data), explicit(octets(toDer(sequence(bag)))));
+};
+
+/** Eine PKCS#12-Datei von OpenSSL, deren Inhalt `change` umbaut; ohne MAC, der sonst nicht mehr stimmte. */
+const changedFile = (args: string[], change: (safes: Asn1[]) => Asn1[]): Uint8Array => {
+  openssl(
+    dir,
+    ...["pkcs12", "-export", ...args, "-nomac", "-passout", "pass:geheim", "-out", "umgebaut.p12"],
+  );
+  const file = readDer("umgebaut.p12");
+  const safes = forge.asn1.fromDer(content(child(child(child(file, 1), 1), 0)));
+  const contents = octets(toDer(sequence(...change(children(safes)))));
+  return fromBinary(toDer(sequence(child(file, 0), sequence(objectId(OID.data), explicit(contents)))));
+};
+
+const DORIS = ["-in", "Doris.pem", "-inkey", "Doris.key", "-certfile", "RSA-Wurzel.pem"];
+
+describe("several certificates for the same key", () => {
+  it("signs with the one the file ties to the key, wherever the others stand (RFC 2985, 5.5.2)", async () => {
+    // So schreibt keytool einen Schlüsselspeicher, in dem auch das frühere Zertifikat steht.
+    issue("Doris-frueher", ["-key", "Doris.key"], PERSON, "EC-Wurzel");
+    openssl(dir, "x509", "-in", "Doris-frueher.pem", "-outform", "DER", "-out", "frueher.der");
+    const pdf = await signWith(changedFile(DORIS, (safes) => [safeWith(readDer("frueher.der")), ...safes]));
+    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", issuer: "RSA-Wurzel", intact: true }]);
+    verify(pdf, "RSA-Wurzel");
+  });
+});
+
 describe("a certificate bag that holds no certificate", () => {
-  const OID = {
-    data: "1.2.840.113549.1.7.1",
-    certBag: "1.2.840.113549.1.12.10.1.3",
-    x509: "1.2.840.113549.1.9.22.1",
-  };
-  const data = (value: Asn1) => sequence(objectId(OID.data), explicit(octets(toDer(value))));
   const derOf = (...args: string[]) => {
     openssl(dir, ...args, "-outform", "DER", "-out", "other.der");
-    return forge.asn1.fromDer(toBinary(new Uint8Array(readFileSync(join(dir, "other.der")))));
+    return readDer("other.der");
   };
 
   it.each<[string, () => Asn1]>([
@@ -157,19 +194,7 @@ describe("a certificate bag that holds no certificate", () => {
     ["a request", () => derOf("req", "-new", "-key", "Anna.key", "-subj", "/CN=Anna")],
     ["a private key", () => derOf("pkcs8", "-topk8", "-nocrypt", "-in", "Anna.key")],
   ])("is left out of the signature: %s", async (_name, inside) => {
-    openssl(
-      dir,
-      ...["pkcs12", "-export", "-in", "Doris.pem", "-inkey", "Doris.key", "-certfile", "RSA-Wurzel.pem"],
-      ...["-nomac", "-passout", "pass:geheim", "-out", "mehr.p12"],
-    );
-    const file = forge.asn1.fromDer(toBinary(new Uint8Array(readFileSync(join(dir, "mehr.p12")))));
-    const contents = forge.asn1.fromDer(content(child(child(child(file, 1), 1), 0)));
-    const bag = sequence(
-      objectId(OID.certBag),
-      explicit(sequence(objectId(OID.x509), explicit(octets(toDer(inside()))))),
-    );
-    const changed = sequence(child(file, 0), data(sequence(...children(contents), data(sequence(bag)))));
-    const pdf = await signWith(fromBinary(toDer(changed)));
+    const pdf = await signWith(changedFile(DORIS, (safes) => [...safes, safeWith(inside())]));
     verify(pdf, "RSA-Wurzel");
     expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", intact: true }]);
   });
