@@ -164,8 +164,6 @@ A few rare cases go unnoticed, as they did without the lock:
 - A save in several parts stops before its last one, and someone else saves next. The engines apply the parts only
   with the last one (`common/docscoapi.js` `_onSaveChanges`), so that change does not build on the parts the
   log already holds. If the first engine goes on, it is refused.
-- An engine is back and waits for the lock again, and the person saves by hand in that moment: the version counts as
-  holding the others' changes the engine has received but not applied yet, until the next save.
 - The relay has taken a save, but the connection breaks before its answer arrives: the engine sends the same
   changes again, and the log holds them twice.
 
@@ -390,6 +388,32 @@ editor waits until it is left, because saving ends the typing and the keys after
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 
+Before it takes the copy, a save lets the engine send what the relay does not have yet
+(`packages/editor-core/src/send-pending.ts`, with `asc_Save(true)` like the engine's own autosave) and
+waits for the `unSaveLock`. While someone edits alone, the engine on its own sends only one to two
+seconds after the last key; a version saved before that would hold changes the log does not count
+yet, and the same content would be saved again right after. A PDF field being typed into is taken over
+first, as saving does anyway. The save does not wait if the connection is lost, if the session is over for
+this editor ([Losing the connection](#losing-the-connection)), or while someone is typing into a cell,
+which sending would close. If the engine cannot send right now (`_saveCheck`: a slide show is running, say,
+or a shape is being dragged in a spreadsheet), it waits only for changes of others, as described below.
+
+Making the copy of a PDF ends typing into a field. So a save also makes one before it sends, and keeps
+that one, with what it held then, if someone is typing into a field again afterwards
+(`copyAfterSending`).
+
+Once its editor has left, the server may refuse a copy that is still waiting: its session may have ended,
+or the copy may lack a change. So every way out within the app, the browser's back button included, waits
+for a running save, ten seconds at most (`use-leave-after-save.ts`).
+
+What others change meanwhile is in the log before the engine has applied it. So the save also waits
+until it has (`_haveOtherChanges`), and then names in `x-schreibzeug-session-save` only the changes its
+copy surely holds (`heldIndex` in `session-progress.ts`); with a cell open for typing that can be fewer
+than the log has. Then the log stays ahead, and someone saves again. All of this takes two seconds at
+most. If the relay does not answer by then, it saves anyway and goes on saving, but slowly, after
+fifteen seconds: until the relay answers, the engine does not always tell whether something new came
+after the copy.
+
 ### Undo after a save { #undo-after-a-save }
 
 As long as someone edits alone, an undo makes the log shorter: the engine sends a `deleteIndex` and
@@ -422,11 +446,12 @@ An editor loaded before the relay counted cuts sends no `cuts` and skips a messa
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
 
-The engine sends about a second after the last key (`word/api.js` `_autoSaveInner`), but a save takes
-the copy as it is. If someone types, saves and undoes within that second, the engine sends nothing and
-the relay never hears of it, while the newest version still holds the text. So a copy notes where the
-log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the engine then has nothing
-to send and the log has not moved, the document counts as changed and is saved again.
+A copy can still hold changes the engine has not sent: the save could not wait for it
+([Saving](#saving)), or someone kept typing meanwhile. If they are undone before it sends them, the
+engine sends nothing and the relay never hears of it, while the newest version still holds the text.
+So a copy notes where the log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the
+engine then has nothing to send and the log has not moved, the document counts as changed and is
+saved again.
 
 One case is open: whoever joins in the second between an undo and the engine sending it gets the log
 with the change in it and keeps it in their copy, because the relay does not make them wait
@@ -502,8 +527,12 @@ restart,
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
-much typed again, with a redo, before the engine has sent the change, while a save is running and
-with two people.
+much typed again, with a redo, right after saving by hand, before the engine was allowed to send, while
+a save is running and with two people.
+`e2e/save-once.spec.ts` counts the versions after a job of the assistant and after typing and saving
+at once, and checks that nothing is lost when someone keeps typing, also into the next PDF field or
+cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the
+save or while a cell is open.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill

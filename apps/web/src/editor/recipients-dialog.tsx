@@ -50,6 +50,34 @@ const loadTable = async (name: string, load: () => Promise<Uint8Array>) => {
   }
 };
 
+/** Ein Ordner oder eine Tabelle in der Liste. */
+const Entry = ({ node, busy, onChoose }: { node: FileNode; busy: boolean; onChoose: () => void }) => (
+  <li>
+    <button
+      type="button"
+      aria-label={
+        node.kind === "folder"
+          ? m.recipients_dialog_open_folder({ name: node.name })
+          : m.recipients_dialog_choose({ name: node.name })
+      }
+      // Wie `busy` am Button: gesperrt, aber der Fokus bleibt.
+      aria-disabled={busy || undefined}
+      onClick={busy ? undefined : onChoose}
+      className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] aria-disabled:opacity-40"
+    >
+      {node.kind === "folder" ? (
+        <Folder size={16} className="shrink-0 text-[var(--muted-foreground)]" aria-hidden />
+      ) : (
+        <FileBadge kind={kindOf(node)} size={20} />
+      )}
+      <span className="flex-1 truncate">{node.name}</span>
+      {node.kind === "folder" && (
+        <ChevronRight size={14} className="text-[var(--muted-foreground)]" aria-hidden />
+      )}
+    </button>
+  </li>
+);
+
 const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogProps, "open">) => {
   const { queries, commands, info } = useFiles();
   const [folderId, setFolderId] = useState(start);
@@ -98,33 +126,16 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
           <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.recipients_dialog_empty()}</li>
         )}
         {entries.map((node) => (
-          <li key={node.id}>
-            <button
-              type="button"
-              aria-label={
-                node.kind === "folder"
-                  ? m.recipients_dialog_open_folder({ name: node.name })
-                  : m.recipients_dialog_choose({ name: node.name })
-              }
-              disabled={busy}
-              onClick={() => (node.kind === "folder" ? setFolderId(node.id) : fromFiles(node))}
-              className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
-            >
-              {node.kind === "folder" ? (
-                <Folder size={16} className="shrink-0 text-[var(--muted-foreground)]" aria-hidden />
-              ) : (
-                <FileBadge kind={kindOf(node)} size={20} />
-              )}
-              <span className="flex-1 truncate">{node.name}</span>
-              {node.kind === "folder" && (
-                <ChevronRight size={14} className="text-[var(--muted-foreground)]" aria-hidden />
-              )}
-            </button>
-          </li>
+          <Entry
+            key={node.id}
+            node={node}
+            busy={busy}
+            onChoose={() => (node.kind === "folder" ? setFolderId(node.id) : fromFiles(node))}
+          />
         ))}
       </ul>
       <div>
-        <Button variant="ghost" disabled={busy} onClick={() => input.current?.click()}>
+        <Button variant="ghost" busy={busy} onClick={() => input.current?.click()}>
           <Upload size={14} />
           {m.recipients_dialog_from_computer()}
         </Button>
