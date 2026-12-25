@@ -13,6 +13,13 @@
 export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /**
+ * Wie lang die URL sein darf, unter der eine Engine ihre eigene Kopie öffnet: Beim Warten auf den Ersten
+ * merkt das Relay sie sich (joining.ts `Waiting`). Der Editor nennt eine kurze `blob:`-URL (editor-core
+ * document.ts `connectEngine`).
+ */
+export const MAX_URL_LENGTH = 2048;
+
+/**
  * How large one session's log may grow: far beyond a day of editing (a change is a few hundred
  * bytes), small enough that the server does not run out of memory.
  */

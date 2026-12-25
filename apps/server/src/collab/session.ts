@@ -17,7 +17,7 @@ import {
   type Waiting,
   waitsFor,
 } from "./joining";
-import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
+import { dropMessage, ENGINE_CLOSE, MAX_URL_LENGTH, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
 import { mediaAnswers } from "./media-rpc";
 import {
@@ -208,6 +208,12 @@ const readUser = (data: Incoming): { idOriginal: string; username: string } => {
 
 const isViewer = (data: Incoming): boolean => data.mode === "view";
 
+/** Die URL, unter der die Engine ihre eigene Kopie öffnet. */
+const ownCopyOf = (data: Incoming): string | null => {
+  const url = (data.openCmd as { url?: unknown } | undefined)?.url;
+  return typeof url === "string" && url.length <= MAX_URL_LENGTH ? url : null;
+};
+
 const editorTypeOf = (session: Session, data: Incoming): number =>
   typeof data.editorType === "number" ? data.editorType : session.editorType;
 
@@ -334,9 +340,7 @@ export const authenticate = (before: Session, connectionId: string, data: Incomi
     indexUser,
     view: isViewer(data),
   };
-  const openCmd = data.openCmd as { url?: unknown } | undefined;
-  const url = typeof openCmd?.url === "string" ? openCmd.url : null;
-  const entry = { participant, url, editorType: editorTypeOf(session, data) };
+  const entry = { participant, url: ownCopyOf(data), editorType: editorTypeOf(session, data) };
   const next: Session = {
     ...session,
     nextIndexUser: indexUser + 1,
