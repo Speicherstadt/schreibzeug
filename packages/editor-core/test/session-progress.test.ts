@@ -5,6 +5,7 @@ import {
   holdsUnsent,
   initialProgress,
   isAhead,
+  ownSaveStored,
   readProgress,
   type SessionProgress,
 } from "../src/session-progress";
@@ -174,6 +175,48 @@ describe("a copy the relay has sent away", () => {
     expect(autosaveDelay(stored, false)).toBeNull();
     const cut = read([{ type: "schreibzeug:saved", index: -1, length: 12, cuts: 1 }], stored);
     expect(autosaveDelay(cut, false)).toBeNull();
+  });
+});
+
+/*
+ * Eine Kopie enthält schon, was die Engine erst eine Sekunde nach der letzten Taste sendet. Das Relay
+ * zählt für die Version nur, was es bis dahin hatte: hier nichts, obwohl der Text darin steht.
+ */
+describe("a version with changes that were sent only after it", () => {
+  const storedUnsent = ownSaveStored(read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 0 }]), {
+    seen: 0,
+    unsentAt: { seen: 0, cuts: 0 },
+  });
+  const sent = read([{ type: "unSaveLock", index: 0, syncChangesIndex: 4 }], storedUnsent);
+  const undone = read(
+    [
+      { type: "unSaveLock", index: -1, syncChangesIndex: 0 },
+      { type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 },
+    ],
+    sent,
+  );
+
+  it("is out of date once an undo has cut them again, though the count fits", () => {
+    expect(isAhead(sent)).toBe(true);
+    expect(isAhead(undone)).toBe(true);
+    expect(autosaveDelay(undone, false)).toBe(AUTOSAVE_DELAY.author);
+  });
+
+  it("stays to be saved when the server restarts meanwhile and counts the cuts from 0 again", () => {
+    const { seen, saved } = undone;
+    const restarted = read([{ type: "schreibzeug:saved", index: saved, length: seen, cuts: 0 }], undone);
+    expect(isAhead(restarted)).toBe(true);
+    expect(isAhead(ownSaveStored(restarted, { seen: 0 }))).toBe(false);
+  });
+
+  it("is not out of date when the log was cut elsewhere", () => {
+    const longer = read([{ type: "schreibzeug:saved", index: 5, length: 5, cuts: 1 }], storedUnsent);
+    expect(isAhead(longer)).toBe(false);
+  });
+
+  it("is replaced by the next save from here, and nothing is left to do", () => {
+    const again = ownSaveStored(undone, { seen: 0 });
+    expect(isAhead(again)).toBe(false);
   });
 });
 

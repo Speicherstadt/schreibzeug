@@ -476,6 +476,14 @@ export type PastedImage = { url: string; path: string };
 export interface DocumentUrls {
   getUrls(): Record<string, string>;
   addUrls(urls: Record<string, string>): void;
+  /** Der Pfad („media/image1.png“) zu einer Adresse. */
+  getLocal(url: string): string | undefined;
+}
+
+/** common/Drawings/Metafile.js `CMetafile`: sammelt die Druckbefehle einer Seite. */
+export interface PrintPage {
+  put_brushTexture(url: string, mode: number): void;
+  drawImage(url: string, x: number, y: number, width: number, height: number, asIs?: boolean): void;
 }
 
 /** common/Drawings/Externals.js CFontFileLoader: Status -1 before loading, 2 meanwhile, 0 once loaded, 1 given up. */
@@ -549,6 +557,7 @@ export interface EngineWindow extends Window {
     spellcheckGetLanguages?: () => SpellLanguages;
     /** common/editorscommon.js: the URLs of the document's images by their path ("media/…"). */
     g_oDocumentUrls: DocumentUrls;
+    CMetafile: { prototype: PrintPage };
     /** common/wordcopypaste.js: stores pasted pictures; one answer per URL (pasted-images.ts). */
     sendImgUrls?: (api: unknown, urls: string[], callback: (images: PastedImage[]) => void) => void;
     /**
