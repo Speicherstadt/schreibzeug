@@ -35,10 +35,11 @@ describe("prepareComments", () => {
     expect(prepared(before)).toBe(after);
   });
 
-  // LibreOffice schreibt für eine Stelle ohne markierten Text nur den Verweis.
+  // LibreOffice schreibt für eine Stelle ohne markierten Text nur den Verweis. Ein Anfang ohne Ende ist ebenfalls
+  // eine Stelle, ohne markierten Text (ISO/IEC 29500-1, 17.13.4.4).
   it.each([
     ["both marks", ONE + REFERENCE + TWO, ONE + START + END + REFERENCE + TWO],
-    ["the end", START + ONE + REFERENCE, START + ONE + END + REFERENCE],
+    ["the end", START + ONE + REFERENCE, START + END + ONE + REFERENCE],
     ["the start", ONE + END + REFERENCE, ONE + START + END + REFERENCE],
     ["the end, with the start behind the reference", REFERENCE + START + ONE, REFERENCE + START + END + ONE],
   ])("adds %s when missing", (_, before, after) => {
@@ -54,7 +55,7 @@ describe("prepareComments", () => {
   });
 
   it("adds an end to a start between paragraphs", () => {
-    expect(prepared(START + p(ONE) + p(TWO + REFERENCE))).toBe(p(START + ONE) + p(TWO + END + REFERENCE));
+    expect(prepared(START + p(ONE) + p(TWO + REFERENCE))).toBe(p(START + END + ONE) + p(TWO + REFERENCE));
   });
 
   it("leaves the properties of a paragraph first", () => {
