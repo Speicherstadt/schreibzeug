@@ -760,8 +760,7 @@ reads each image and stores it the way “Insert → Image…” does:
 
 - **Embedded images** (`data:`), such as a screenshot, and dropped files are stored. The server takes PNG,
   JPEG, GIF and BMP; an SVG is refused, as from the menu. An image the browser cannot decode is not stored:
-  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one. It also
-  gives up on a BMP, so a BMP is stored as a PNG.
+  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one.
 - **Images of another Schreibzeug document** are read from this server or from the blob URL of the document
   they came from. That URL still works after the document was closed, as long as the tab stays open and until
   the next document with images closes or the session ends (`forgetCopiedImages`). If such an image cannot be
