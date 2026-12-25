@@ -51,11 +51,17 @@ export const returnFocusToSheet = (win: CellWindow, api: CellEngineApi, phone: b
   // asc_IsFocus). Am Handy bekommt es den Fokus nach einer in die Formel getippten Zelle (cell/view/mobileTouch.js),
   // sonst nach einem Menü. Am Ende einer Bearbeitung ist `isOpened` schon vor `_setEditorFocus` false.
   // Wartet schon das Ende der Eingabe, gehört alles danach in die nächste Zelle und damit ins Eingabefeld.
-  document.addEventListener("focusin", ({ target }) => {
+  const stayInBar = () => {
     const editor = cellEditor();
-    if (hasQueuedInput(api)) return;
-    if (editor?.isOpened && editor.isTopLineActive && target === api.getFocusElement()) bar.focus();
-  });
+    if (hasQueuedInput(api) || !editor?.isOpened || !editor.isTopLineActive) return;
+    if (document.activeElement === api.getFocusElement()) bar.focus();
+  };
+  document.addEventListener("focusin", stayInBar);
+  // Reißt die Verbindung ab, fällt das wartende Ende weg (held-input.ts), und in der Leiste geht es weiter. Liegt der
+  // Fokus gerade auf der Seite, holt ihn erst `focusin` zurück. Die Engine meldet es, bevor es gilt.
+  api.asc_registerCallback("asc_onChangeRestrictions", () =>
+    queueMicrotask(() => document.hasFocus() && stayInBar()),
+  );
   // Die Engine merkt sich den Fokus der Leiste und vergisst ihn nur durch eine Bearbeitung (CellEditorView.js).
   // Auf einer gesperrten Zelle beginnt keine; die nächste hielte sie sonst für eine in der Leiste und nähme nur das
   // erste Zeichen an.
