@@ -62,6 +62,90 @@ describe("prepareOdtComments", () => {
     );
   });
 
+  it("leaves comments in a custom shape as they are", () => {
+    const shape = `<draw:custom-shape>${paragraph(`${start("a")}Ein${end("a")}`)}</draw:custom-shape>`;
+    expect(prepared(paragraph(shape + start("b")))).toBe(paragraph(shape + start("b") + end("b") + FLUSH));
+  });
+
+  it("adds the end to a named comment beside one that has its end", () => {
+    expect(prepared(paragraph(`${start("a")}Ein${end("a")}${start("b")}wurf`))).toBe(
+      paragraph(`${start("a")}${FLUSH}Ein${end("a")}${FLUSH}${start("b")}${end("b")}${FLUSH}wurf`),
+    );
+  });
+
+  it("gives a reply without a name one of its own, not that of the comment it answers", () => {
+    const xml = prepared(paragraph(`<office:annotation loext:parent-name="a">${TEXT}`));
+    const name = /<office:annotation office:name="([^"]+)" loext:parent-name="a">/.exec(xml)?.[1];
+    expect(name).toBeTruthy();
+    expect(xml).toContain(end(name ?? ""));
+  });
+
+  it("keeps the quotes of a name and reads an attribute with > to its end", () => {
+    const comment = `<office:annotation office:name='a"b' loext:x='c>d'>${TEXT}`;
+    expect(prepared(paragraph(comment))).toBe(
+      paragraph(`${comment}<office:annotation-end office:name='a"b'/>${FLUSH}`),
+    );
+  });
+
+  // x2t gibt die Zeichenvorlage nur dem ersten Textstück eines Spans.
+  it("starts the spans around a mark again behind it, with their styles", () => {
+    const [bold, red] = ['<text:span text:style-name="Fett">', '<text:span text:style-name="Rot">'];
+    expect(prepared(paragraph(`${bold}Ein ${red}Ent${start("a")}wurf</text:span></text:span>`))).toBe(
+      paragraph(
+        `${bold}Ein ${red}Ent${start("a")}${end("a")}</text:span></text:span>${bold}${red}wurf</text:span></text:span>`,
+      ),
+    );
+  });
+
+  it("starts only the spans within a link again", () => {
+    const bold = '<text:span text:style-name="Fett">';
+    const link = (inner: string) => `${bold}<text:a>${inner}</text:a></text:span>`;
+    expect(prepared(paragraph(link(`Ein${start("a")}wurf`)))).toBe(
+      paragraph(link(`Ein${start("a")}${end("a")}${FLUSH}wurf`)),
+    );
+  });
+
+  it("ends the run behind an end that is written as two tags", () => {
+    const twoTags = '<office:annotation-end office:name="a"></office:annotation-end>';
+    expect(prepared(paragraph(`${start("a")}Ein${twoTags}wurf`))).toBe(
+      paragraph(`${start("a")}${FLUSH}Ein${twoTags}${FLUSH}wurf`),
+    );
+  });
+
+  // Gepackt wenige hundert KB: Solche Dateien hielten den Tab an und füllten den Speicher.
+  it.each([
+    ["millions of shapes", paragraph(point) + "<draw:g/>".repeat(14_000_000)],
+    ["millions of comments", "<office:annotation></office:annotation>".repeat(3_200_000)],
+    ["more comments than any text has", paragraph(point).repeat(250_000)],
+  ])("leaves a part with %s as it is, without delay", { timeout: 60_000 }, (_, xml) => {
+    const odt = pack({ "content.xml": xml });
+    const before = process.cpuUsage().user;
+    const same = prepareOdtComments(odt) === odt;
+    expect((process.cpuUsage().user - before) / 1000).toBeLessThan(5_000);
+    expect(same).toBe(true);
+  });
+
+  it("leaves comments in the header as they are when the text is too long to look for its page styles", () => {
+    const odt = pack({ "content.xml": "<text:p/>".repeat(4_000_000), "styles.xml": paragraph(point) });
+    expect(prepareOdtComments(odt)).toBe(odt);
+  });
+
+  // Mit Marken in beiden Abschnitten stürzt die Engine beim Tippen ab.
+  it("leaves comments in the header of a page style that comes back, and prepares the others", () => {
+    const style = (page: string) =>
+      `<style:style style:name="${page}" style:master-page-name="${page}"></style:style>`;
+    const header = (page: string, inner: string) =>
+      `<style:master-page style:name="${page}"><style:header>${paragraph(inner)}</style:header></style:master-page>`;
+    const text = ["Hoch", "Quer", "Hoch"].map((name) => `<text:p text:style-name="${name}">Ein</text:p>`);
+    const odt = pack({
+      "content.xml": style("Hoch") + style("Quer") + text.join(""),
+      "styles.xml": header("Hoch", start("a")) + header("Quer", start("b")),
+    });
+    expect(partOf(prepareOdtComments(odt), "styles.xml")).toBe(
+      header("Hoch", start("a")) + header("Quer", start("b") + end("b") + FLUSH),
+    );
+  });
+
   it("leaves the format as the first part, not packed", () => {
     const odt = prepareOdtComments(pack({ "content.xml": paragraph(point) }));
     expect(strFromU8(odt.subarray(30, 77))).toBe("mimetypeapplication/vnd.oasis.opendocument.text");

@@ -69,7 +69,7 @@ const withText = (content: string) => {
   });
 };
 
-/** Welche der Kommentare in der Datei stehen, und welcher Text markiert ist. */
+/** Welche der Kommentare in der Datei stehen: der Text davor im Absatz, dann in Klammern der markierte. */
 const storedComments = async (page: Page, fileId: string) => {
   const parts = unzipSync(await storedDocx(page, fileId));
   const xml =
@@ -84,7 +84,13 @@ const storedComments = async (page: Page, fileId: string) => {
         const marked = name
           ? after.slice(0, Math.max(after.indexOf(`<office:annotation-end office:name="${name}"`), 0))
           : "";
-        return [COMMENTS.find((text) => inner.includes(`>${text}<`)) ?? inner, plain(marked)];
+        const before = xml
+          .slice(0, index)
+          .replace(/<office:annotation[ >][\s\S]*?<\/office:annotation>/g, "");
+        return [
+          COMMENTS.find((text) => inner.includes(`>${text}<`)) ?? inner,
+          `${plain(before.slice(before.lastIndexOf("<text:p")))}[${plain(marked)}]`,
+        ];
       },
     ),
   );
@@ -104,15 +110,15 @@ test("the comments LibreOffice wrote into an .odt stay through two saves", async
     await page.keyboard.type("x");
     await save(page);
     expect(await storedComments(page, fileId), `Runde ${round}`).toEqual({
-      "Am Anfang": "",
-      Markiert: "Entwurf",
-      "Im Wort": "",
-      "Zwei Absätze": "zweiAbsätze",
-      "Am Ende": "",
-      "In der Kopfzeile": "zeile",
-      "Am Ende der Kopfzeile": "",
-      "In der Fußzeile": "",
-      "Eine Antwort": "Absätze",
+      "Am Anfang": "[]",
+      Markiert: "Ein [Entwurf]",
+      "Im Wort": "Ein Ent[]",
+      "Zwei Absätze": "Über [zweiAbsätze]",
+      "Am Ende": "Absätze und[]",
+      "In der Kopfzeile": "Kopf [zeile]",
+      "Am Ende der Kopfzeile": "Kopf zeile[]",
+      "In der Fußzeile": "[]",
+      "Eine Antwort": "[Absätze]",
     });
     await page.reload();
     await expectEditorReady(page, errors);
