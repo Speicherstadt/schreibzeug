@@ -20,7 +20,7 @@ const inDocumentHistory = (win: PdfWindow, doc: PdfDocument, call: () => void): 
  * ihnen nicht an und stand nach ihrem nächsten Speichern wieder da (#343). Beim Anlegen nimmt sie
  * selbst den Verlauf des Dokuments und danach wieder den vorigen (AddComment); hier geschieht das für
  * die beiden Aufrufe, bei denen sie es nicht tut (pdf/api.js asc_changeComment, asc_removeComment).
- * Das Feld vorher zu verlassen hilft nicht: Bis das Relay antwortet, verwirft sie dann den Aufruf.
+ * Ein Textfeld vorher zu verlassen hilft nicht: Bis das Relay antwortet, verwirft sie dann den Aufruf.
  */
 export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentApi => {
   const inDocument = (call: () => void) => inDocumentHistory(win, api.getPDFDoc(), call);
@@ -95,4 +95,49 @@ export const recordOnlyOwnSteps = ({ CollaborativeEditing: together, LocalHistor
       LocalHistory.TurnOn();
     }
   };
+};
+
+/**
+ * Vergisst zu zweit das Zurückgenommene, bevor eingespielt wird, was andere geändert haben. Die Engine hält es
+ * sonst für eigene, noch nicht gesendete Schritte (common/CollaborativeEditingBase.js private_CollectOwnChanges
+ * nimmt den ganzen Verlauf, auch was hinter `Index` steht) und lässt von den anderen jede Änderung gleicher Art
+ * weg, weil die eigene gewinne (private_AddOverallChange; common/HistoryCommon.js CChangesBaseProperty `Merge`).
+ * Wer ein PDF angehängt und das zurückgenommen hatte, bekam so die Seite, die jemand danach anhängte, aber nicht
+ * deren Inhalt, und beim nächsten Speichern fehlte sie in der Datei (#645). „Wiederholen“ verliert
+ * dadurch nichts: Gleich nach dem Einspielen leert die Engine zu zweit ohnehin den ganzen Verlauf
+ * (pdf/src/CollaborativeEditing.js Send_Changes).
+ */
+export const forgetUndoneSteps = (doc: PdfDocument): void => {
+  const { CollaborativeEditing: together, History } = doc;
+  const apply = together.Apply_Changes;
+  together.Apply_Changes = (done) => {
+    if (together.Have_OtherChanges()) {
+      History.Clear_Redo();
+      doc.Document_UpdateUndoRedoState();
+    }
+    apply.call(together, done);
+  };
+};
+
+/**
+ * Kommt jemand dazu, während hier ein Feld offen ist, sucht die Engine im Verlauf des Dokuments, was sie noch
+ * zurückzunehmen hat. Sonst sucht sie im gerade benutzten, dem des Felds (common/apiBase.js `_unlockDocument`), und
+ * findet nichts: Wer etwas Gesendetes zurückgenommen und gleich in ein Feld geklickt hatte, nahm es erst mit dem
+ * nächsten Senden zurück. Wer dazukam, hatte es da schon und behielt es, die Datei nicht.
+ */
+export const joinInDocumentHistory = (
+  win: PdfWindow,
+  api: Pick<PdfEngineApi, "_unlockDocument" | "getPDFDoc">,
+): void => {
+  const unlock = api._unlockDocument;
+  api._unlockDocument = (isWaiting) =>
+    inDocumentHistory(win, api.getPDFDoc(), () => unlock.call(api, isWaiting));
+};
+
+/** Alles hier, in der Reihenfolge, in der es sich um die Engine legt. */
+export const keepPdfHistory = (win: PdfWindow, api: PdfEngineApi): void => {
+  undoBehindField(win, api.getPDFDoc());
+  recordOnlyOwnSteps(api.getPDFDoc());
+  forgetUndoneSteps(api.getPDFDoc());
+  joinInDocumentHistory(win, api);
 };

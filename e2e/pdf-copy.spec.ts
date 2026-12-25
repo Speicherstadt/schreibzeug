@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { click, clickMark, type Field, fieldState, openField, pagePoint, typeIntoField } from "./pdf-page";
+import { test } from "./test";
 
 /**
  * Kopieren und Ausschneiden im PDF (packages/editor-core/src/pdf-copy.ts, #406 und #426). Greift der
@@ -283,6 +284,20 @@ const openMarked = async (page: Page, testInfo: TestInfo, marker: string) => {
   await page.getByRole("button", { name: "Zurück" }).click();
   await openPdf(page, marked, "markiert.pdf");
 };
+
+test("Strg+C copies text marked from a highlight on, right after opening", async ({ page }, testInfo) => {
+  await openMarked(page, testInfo, "Text hervorheben");
+  // Der erste Klick trifft die Hervorhebung sicher; der zweite Zug beginnt am selben Punkt.
+  await clickMark(page, FIRST_LINE);
+  const from = await pagePoint(page, ...FIRST_LINE);
+  const to = await pagePoint(page, 230, 766);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => clipboard(page)).toContain("ormular");
+});
 
 const writeNote = async (page: Page, text: string) => {
   await tool(page, "Notiz").click();

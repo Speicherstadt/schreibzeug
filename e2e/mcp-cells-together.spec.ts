@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -13,6 +13,7 @@ import {
 } from "./app";
 import { partXml } from "./docx";
 import { callTool, writeToken } from "./mcp";
+import { test } from "./test";
 
 /** Der Assistent setzt Zellen, während jemand anderes in der Tabelle schreibt (#369). */
 

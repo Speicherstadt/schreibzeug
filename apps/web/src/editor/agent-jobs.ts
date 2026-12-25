@@ -12,8 +12,32 @@ const NOT_ANSWERED =
   "Die Person hat dem Bearbeiten noch nicht zugestimmt; nichts geändert. Frag sie, bevor du es noch einmal versuchst.";
 // i18n-ignore: Antwort an den Assistenten
 const NO_TURN = "Der Auftrag kam nicht rechtzeitig an die Reihe; nichts geändert.";
+/**
+ * So lange darf ein Auftrag samt Speichern dauern, bis der Assistent etwas hört. Das SDK gibt 60 s nach
+ * seiner Anfrage auf; der Rest bleibt für die Rückfrage und das Warten auf andere Aufträge.
+ */
+const ANSWER_MS = 50_000;
+const STILL_RUNNING =
+  // i18n-ignore: Antwort an den Assistenten
+  "Der Auftrag ist noch nicht fertig und läuft weiter, sein Ergebnis ist offen. Ruf zuerst outline auf, das wartet auf ihn; die Werkzeuge read_… zeigen bis dahin den alten Stand. Wiederhole ihn nur, wenn die Änderung danach fehlt.";
+const PDF_STILL_RUNNING =
+  // i18n-ignore: Antwort an den Assistenten
+  "Das PDF ist noch nicht fertig, sein Ergebnis ist offen: Sieh im Ordner nach, bevor du den Auftrag wiederholst.";
+// i18n-ignore: Antwort an den Assistenten
+const NO_OUTLINE = "Der Editor ist noch beschäftigt. Versuch es gleich noch einmal.";
+
+const stillRunning = (type: AgentCommand["type"]): string => {
+  if (type === "outline") return NO_OUTLINE;
+  return type === "exportPdf" ? PDF_STILL_RUNNING : STILL_RUNNING;
+};
 
 const refused = (text: string): AgentOutcome => ({ ok: false, text });
+
+const refusedAfter = (ms: number, text: string): Promise<AgentOutcome> =>
+  new Promise((resolve) => setTimeout(() => resolve(refused(text)), ms));
+
+/** Bis der Tab gelesen hat, was während eines Auftrags kam; gemessen sind in Chromium bis zu 3 ms. */
+const READING_MS = 50;
 
 type AgentJobs = {
   url: string;
@@ -26,6 +50,26 @@ type AgentJobs = {
   /** Lässt etwas laufen, sobald alles davor fertig ist. */
   inTurn: (run: () => Promise<void>) => void;
   execute: (command: AgentCommand) => Promise<AgentOutcome>;
+};
+
+/** Führt einen Auftrag aus und antwortet, sobald er fertig ist oder zu lange dauert. Endet, wenn der nächste beginnen darf. */
+const answerInTime = async (
+  execute: AgentJobs["execute"],
+  command: AgentCommand,
+  reply: (outcome: AgentOutcome) => void,
+): Promise<void> => {
+  // Zuerst die Uhr, dann der Auftrag: Der Client wartet auch, während ein Skript am Stück rechnet und hier
+  // alles stillsteht. Ist es danach gleich fertig, zählt trotzdem sein Ergebnis.
+  const overdue = refusedAfter(AGENT_JOB_TIMEOUT_MS, stillRunning(command.type));
+  // Ein großes PDF braucht auch ohne Fehler länger, da gilt nur die Frist des Servers.
+  const late = command.type === "exportPdf" ? overdue : refusedAfter(ANSWER_MS, stillRunning(command.type));
+  const done = execute(command);
+  reply(await Promise.race([done, late]));
+  // Der nächste beginnt erst, wenn dieser fertig ist: Die Engine kann einen Auftrag verwerfen, der
+  // währenddessen kommt. Antwortet sie nie, geht es nach der Frist weiter.
+  await Promise.race([done, overdue]);
+  // Rechnet ein Skript am Stück, liest der Tab nichts, und der nächste begänne, obwohl er abgesagt ist.
+  await new Promise((resolve) => setTimeout(resolve, READING_MS));
 };
 
 /**
@@ -70,7 +114,11 @@ const serve = (
       if (Date.now() >= deadline) withdraw(id);
       if (!notBegun.delete(id)) return;
       const mayRun = !needsConsent || (consent() === "allowed" && decisions() === decision);
-      reply(id, mayRun ? await execute(command) : refused(consent() === "declined" ? DECLINED : STOPPED));
+      if (!mayRun) {
+        reply(id, refused(consent() === "declined" ? DECLINED : STOPPED));
+        return;
+      }
+      await answerInTime(execute, command, (outcome) => reply(id, outcome));
     });
   };
   // Ohne Verbindung hört der Assistent, dass der Tab weg ist; was noch wartet, liefe ohne sein Wissen.

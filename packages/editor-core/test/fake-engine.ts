@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { CommentDocument } from "../src/comment-place";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -31,6 +32,11 @@ export type FakeApi = WordEngineApi & {
   modified: boolean;
   /** Whether the engine has changes it has not sent (common/apiBase.js _haveChanges). */
   unsent: boolean;
+  /** Whether it has changes from others it has not applied (common/apiBase.js _haveOtherChanges). */
+  others: boolean;
+  canSave: boolean;
+  /** Whether it can send now, or something is in the way (common/apiBase.js _saveCheck). */
+  sends: boolean;
   /** The numbering format at the cursor (c_oAscNumberingFormat), or null outside a list. */
   numbering: number | null;
 };
@@ -65,6 +71,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     userName: "",
     solved: false,
     guid: "",
+    userData: "",
   };
   const replies: EngineCommentData[] = [];
   return {
@@ -77,6 +84,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     asc_getUserName: () => fields.userName,
     asc_getSolved: () => fields.solved,
     asc_getGuid: () => fields.guid,
+    asc_getUserData: () => fields.userData,
     asc_getRepliesCount: () => replies.length,
     asc_getReply: (index) => replies[index] as EngineCommentData,
     asc_putText: (value) => {
@@ -102,6 +110,9 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     },
     asc_putGuid: (value) => {
       fields.guid = value;
+    },
+    asc_putUserData: (value) => {
+      fields.userData = value;
     },
     asc_addReply: (reply) => {
       replies.push(reply);
@@ -142,6 +153,21 @@ export const FakeSearchSettings = function FakeSearchSettings(): FakeSearchSetti
     },
   };
 } as unknown as new () => SearchSettings;
+
+/** Was comment-place.ts am Dokument liest, mit Text am Cursor. */
+export const fakeCommentPlace: CommentDocument = {
+  CanAddComment: () => true,
+  GetCurrentParagraph: () => null,
+  GetDocPosType: () => 0,
+  GetSelectedElementsInfo: () => ({ GetInlineLevelSdt: () => null, GetBlockLevelSdt: () => null }),
+  DrawingObjects: { getMajorParaDrawing: () => null },
+  GetSelectionState: () => [],
+  SetSelectionState: () => {},
+  UpdateInterface: () => {},
+  UpdateSelection: () => {},
+  GetLocalTrackRevisions: () => null,
+  SetLocalTrackRevisions: () => {},
+};
 
 export const createFakeEngine = (): FakeEngine => {
   let current: FakeApi | null = null;
@@ -185,6 +211,7 @@ export const createFakeEngine = (): FakeEngine => {
           // Like sdkjs in offline mode: the full API is loaded, so the local document is asked for.
           api._openChartOrLocalDocument();
         },
+        _unlockDocument: () => {},
         asc_getEditorPermissions: () => {
           calls.push(["asc_getEditorPermissions"]);
           api.emit("asc_onGetEditorPermissions", {});
@@ -210,6 +237,7 @@ export const createFakeEngine = (): FakeEngine => {
         zoomIn: record(calls, "zoomIn"),
         zoomOut: record(calls, "zoomOut"),
         zoom: record(calls, "zoom"),
+        asc_PasteData: record(calls, "asc_PasteData"),
         Copy: () => {
           calls.push(["Copy"]);
           return true;
@@ -276,7 +304,13 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_endFindText: record(calls, "asc_endFindText"),
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        CoAuthoringApi: {
+          getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""),
+          askLock: () => {},
+          unSaveLock: () => {},
+          unLockDocument: () => {},
+        },
+        _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
@@ -286,6 +320,7 @@ export const createFakeEngine = (): FakeEngine => {
             },
           },
           m_oLogicDocument: {
+            ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true },
@@ -296,19 +331,28 @@ export const createFakeEngine = (): FakeEngine => {
             Layout: { IsReadMode: () => false },
             Layouts: { Print: { IsReadMode: () => false } },
             GetCalculatedTextPr: () => null,
-            GetDocPosType: () => 0,
             Controller: { GetCalculatedTextPr: () => null },
             GetAllParagraphs: () => [],
             GetAllTables: () => [],
             UpdateFields: () => {},
             GetAllFields: () => [],
-            GetSelectedElementsInfo: () => ({ GetComplexFields: () => [] }),
+            GetSelectedElementsInfo: () => ({
+              ...fakeCommentPlace.GetSelectedElementsInfo(),
+              GetComplexFields: () => [],
+            }),
             UpdateAfterUndoRedo: () => {},
-            DrawingObjects: { selectedObjects: [] },
+            DrawingObjects: { ...fakeCommentPlace.DrawingObjects, selectedObjects: [] },
             RemoveSelection: record(calls, "RemoveSelection"),
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),
             AddNewParagraph: record(calls, "AddNewParagraph"),
+            getCompositeInput: () => ({ begin: () => true }),
+            IsViewMode: () => false,
+            GetAllDrawingObjects: () => [],
+            Endnotes: { GetAllDrawingObjects: () => [] },
+            IsDrawingSelected: () => false,
+            RemoveBeforePaste: record(calls, "RemoveBeforePaste"),
+            SelectDrawings: record(calls, "SelectDrawings"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),
@@ -388,8 +432,18 @@ export const createFakeEngine = (): FakeEngine => {
         asc_EditSelectAll: record(calls, "asc_EditSelectAll"),
         getFocusElement: () => input,
         setSpeechEnabled: record(calls, "setSpeechEnabled"),
-        isDocumentModified: () => api.modified,
+        isDocumentModified: () => api.modified || !api.canSave, // word/api.js isDocumentModified
         _haveChanges: () => api.unsent,
+        others: false,
+        _haveOtherChanges: () => api.others,
+        canSave: true,
+        sends: false,
+        asc_Save: (isAutoSave) => {
+          calls.push(["asc_Save", isAutoSave]);
+          if (!api.canSave || !api.sends) return false;
+          api.canSave = false;
+          return true;
+        },
         asc_setSpellCheck: record(calls, "asc_setSpellCheck"),
         asc_replaceMisspelledWord: record(calls, "asc_replaceMisspelledWord"),
         asc_ignoreMisspelledWord: record(calls, "asc_ignoreMisspelledWord"),
@@ -500,6 +554,8 @@ export const createFakeEngine = (): FakeEngine => {
     AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
+      History: { Is_On: () => true, Have_Changes: () => false },
+      AscBrowser: { retinaPixelRatio: 1 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,
@@ -511,6 +567,11 @@ export const createFakeEngine = (): FakeEngine => {
       g_oDocumentUrls: {
         getUrls: () => documentUrls,
         addUrls: (urls: Record<string, string>) => Object.assign(documentUrls, urls),
+        getLocal: (url: string) => Object.keys(documentUrls).find((name) => documentUrls[name] === url),
+      },
+      CMetafile: class {
+        put_brushTexture() {}
+        drawImage() {}
       },
       // Two fonts the document drew with, one it did not.
       g_font_loader: {
@@ -518,8 +579,10 @@ export const createFakeEngine = (): FakeEngine => {
         fontFiles: [
           { Id: "000", Status: 0 },
           { Id: "001", Status: -1 },
-          { Id: "002", Status: 1 },
+          { Id: "002", Status: 0 },
         ],
+        fontInfos: [],
+        map_font_index: {},
       },
     },
   } as unknown as WordWindow;

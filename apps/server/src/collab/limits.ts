@@ -13,10 +13,24 @@
 export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /**
+ * Wie lang die URL sein darf, unter der eine Engine ihre eigene Kopie öffnet: Beim Warten auf den Ersten
+ * merkt das Relay sie sich (joining.ts `Waiting`). Der Editor nennt eine kurze `blob:`-URL (editor-core
+ * document.ts `connectEngine`).
+ */
+export const MAX_URL_LENGTH = 2048;
+
+/**
  * How large one session's log may grow: far beyond a day of editing (a change is a few hundred
  * bytes), small enough that the server does not run out of memory.
  */
 export const LOG_LIMITS = { changes: 100_000, bytes: 64 * 1024 * 1024 } as const;
+
+/**
+ * Wie groß alle Sperren einer Sitzung zusammen werden dürfen, als JSON: Sie leben wie das Protokoll im
+ * Speicher und gehen mit dem `auth` an jeden, der dazukommt. Ein Absatz braucht rund 100 Bytes, so passen
+ * weit über 100 000 hinein.
+ */
+export const MAX_LOCK_BYTES = 16 * 1024 * 1024;
 
 /**
  * Wie viel Protokoll der Hub beim Start höchstens lädt (journal.ts): vier Protokolle an ihrer

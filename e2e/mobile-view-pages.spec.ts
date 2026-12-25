@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import {
   collectErrors,
@@ -13,6 +13,7 @@ import {
   storedXml,
   upload,
 } from "./app";
+import { test } from "./test";
 
 /**
  * Tabellen und Inhaltsverzeichnis ändert die Mobilansicht auf den Seiten und kommt dann zurück

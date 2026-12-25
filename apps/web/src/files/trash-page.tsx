@@ -5,11 +5,12 @@ import { useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
-import { PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader, PageMessage } from "./page";
 import { useListStatus } from "./page-status";
 import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
 
@@ -18,24 +19,21 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
   const table = useTableNotice();
   const restore = useFileMutation(() => commands.restore(node.id));
   const start = () => {
-    if (restore.isPending) return;
     // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
     restore.mutateAsync([]).then(
       () => table.announce({ look: "shown", text: m.trash_page_restored({ name: node.name }) }),
-      (error) => table.announce(rowFailure(error, node, m.trash_page_restore_failed)),
+      (error) =>
+        table.announce(rowFailure(error, node, m.trash_page_restore_failed, m.trash_page_restore_unsure)),
     );
   };
   return (
     <Button
       variant="ghost"
-      className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+      className={TOUCH_SIZE}
       aria-label={m.trash_page_restore({ name: node.name })}
-      // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler hier bleiben soll.
-      aria-disabled={restore.isPending || undefined}
+      busy={restore.isPending}
       onClick={start}
-      // Gehalten löste die Taste nach jedem Erfolg die nächste Zeile aus, denn dorthin geht der Fokus.
-      onKeyDown={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}
     >
       <RotateCcw size={15} />
     </Button>
@@ -93,7 +91,9 @@ export const TrashPage = () => {
           table?.announce({
             look: "error",
             back: section,
-            text: m.trash_page_clear_failed({ reason: messageOf(error) }),
+            text: wasLost(error)
+              ? m.trash_page_clear_unsure()
+              : m.trash_page_clear_failed({ reason: messageOf(error) }),
           }),
         // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
         // Nichts, auch wenn es scheitert.
@@ -106,7 +106,8 @@ export const TrashPage = () => {
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
       () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
-      (error) => table.announce(rowFailure(error, node, m.trash_page_delete_failed)),
+      (error) =>
+        table.announce(rowFailure(error, node, m.trash_page_delete_failed, m.trash_page_delete_unsure)),
     );
   };
 
@@ -119,14 +120,14 @@ export const TrashPage = () => {
     >
       <PageHeader title={m.trash_page_title()}>
         {trash.data && trash.data.length > 0 && (
-          <Button className={TOUCH_SIZE} disabled={clear.isPending} onClick={() => setAsked("all")}>
+          <Button className={TOUCH_SIZE} busy={clear.isPending} onClick={() => setAsked("all")}>
             <Trash2 size={15} />
             {m.trash_page_clear()}
           </Button>
         )}
       </PageHeader>
       {trash.isPending && <PageMessage>{m.trash_page_loading()}</PageMessage>}
-      {trash.isError && <PageMessage tone="error">{messageOf(trash.error)}</PageMessage>}
+      <ListFailure query={trash} />
       {trash.data && (
         <NodeTable
           nodes={trash.data}

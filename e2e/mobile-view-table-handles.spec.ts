@@ -1,7 +1,8 @@
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { collectErrors, expectEditorReady, openFileId, openOwnFolder, save, storedXml, upload } from "./app";
+import { test } from "./test";
 
 /**
  * Am Handy hat eine Tabelle Griffe über den Spalten und neben den Zeilen. Die Mobilansicht setzt die Tabelle

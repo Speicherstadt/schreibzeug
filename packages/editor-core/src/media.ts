@@ -67,8 +67,14 @@ export const addImage = (urls: DocumentUrls, name: string, url: string): void =>
 /** Throws what an answer that is not ok says: The app knows the server's errors and their words. */
 export type ExpectReply = (reply: Response) => Promise<void>;
 
-/** Runs a conversion with the document's images. */
-export type WithMedia = <T>(convert: (media: MediaFiles) => Promise<T>) => Promise<T>;
+/**
+ * Runs a conversion with the document's images. If it fails although every image loaded, `again` gets a try;
+ * if that fails too, the first error counts.
+ */
+export type WithMedia = <T>(
+  convert: (media: MediaFiles) => Promise<T>,
+  again?: (media: MediaFiles) => Promise<T>,
+) => Promise<T>;
 
 /** Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
 const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
@@ -78,6 +84,9 @@ const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectRe
   return new Uint8Array(await reply.arrayBuffer());
 };
 
+/** Die Bilder, die der Server ausgibt (apps/server src/files/media.ts); gemessen: Ist eines leer, bricht x2t ab. */
+const SERVER_IMAGE = /\.(png|jpe?g|gif|bmp)$/i;
+
 /**
  * Hands the converter the images the document holds now, also ones added while editing, to put into
  * the Office file or the PDF. The engine's map also keeps the images that were taken out again, and
@@ -85,24 +94,33 @@ const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectRe
  * x2t aborts on one it needs, and then the reason is why the image did not load, not x2t's own words.
  * It is not left out, because x2t drops a missing image without a word. That x2t aborts on an empty
  * image is what this build does; e2e/image-save.spec.ts notices if another one does not.
+ *
+ * In "media/" liegen auch eingebettete Objekte, Videos und Töne der Datei. Die schreibt x2t ohne ein Wort leer
+ * in die Datei; lässt sich eines nicht lesen, wird deshalb gar nicht umgewandelt.
  */
 export const withMediaOf =
   (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>
-  async (convert) => {
+  async (convert, again) => {
     const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
     const refusals: unknown[] = [];
     const files = await Promise.all(
       images.map(async ([path, url]) => {
         const bytes = await readImage(win, url, expectReply).catch((error: unknown) => {
+          if (!SERVER_IMAGE.test(path)) throw error;
           refusals.push(error);
           return new Uint8Array(0);
         });
         return [path.slice(MEDIA_PREFIX.length), bytes] as const;
       }),
     );
+    const media = Object.fromEntries(files);
     try {
-      return await convert(Object.fromEntries(files));
+      return await convert(media);
     } catch (error) {
-      throw refusals.length > 0 ? refusals[0] : error;
+      if (refusals.length > 0) throw refusals[0];
+      if (!again) throw error;
+      return await again(media).catch(() => {
+        throw error;
+      });
     }
   };

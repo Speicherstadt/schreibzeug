@@ -60,7 +60,6 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
           <span className="font-medium">{m.share_dialog_email()}</span>
           <Input
             type="email"
-            // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this address
             autoFocus
             value={email}
             // i18n-ignore: an example address, the same in every language
@@ -74,12 +73,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         </label>
         <div className="flex gap-2">
           <RoleSelect value={role} label={m.share_dialog_role()} onChange={setRole} />
-          <Button
-            variant="primary"
-            type="submit"
-            className={`ml-auto ${TOUCH_SIZE}`}
-            disabled={share.isPending}
-          >
+          <Button variant="primary" type="submit" className={`ml-auto ${TOUCH_SIZE}`} busy={share.isPending}>
             {m.share_dialog_share()}
           </Button>
         </div>

@@ -1,11 +1,14 @@
 import type { SessionSave } from "@schreibzeug/files-api";
 import { CHANGING, withUser } from "./incoming";
+import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
 import {
+  admitWaiting,
   disconnect,
+  giveUpSave,
   hasUnsavedChanges,
   type Incoming,
   licenseMessage,
@@ -13,9 +16,11 @@ import {
   type Outgoing,
   receive,
   type Session,
+  type Step,
   sessionMessage,
+  stopWaiting,
 } from "./session";
-import { createWaits } from "./waits";
+import { createWaits, unrefTimer } from "./waits";
 
 /** Sends one message to one connection. */
 export type Send = (message: Record<string, unknown>) => void;
@@ -54,26 +59,27 @@ export type HubDeps = {
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
 
-/** A timer that does not keep the process alive. */
-const unrefTimer = (run: () => void, ms: number) => {
-  const timer = setTimeout(run, ms) as unknown as { unref?: () => void };
-  timer.unref?.();
-  return () => clearTimeout(timer as unknown as number);
-};
-
 /**
- * Sendet einer Verbindung, was sie von einer Nachricht aus dem Schritt von `from` bekommt: was andere
+ * Sendet jeder Verbindung zur Datei, was sie aus einem Schritt von `from` bekommt: was andere
  * auslösen, ganz nur, wer in der Sitzung ist (saved-log.ts `forOutsider`). Eine abgewiesene Engine
  * lässt ihren Socket offen, übernimmt aber nichts mehr (docscoapi.js `_onDrop`): Zählte ihr Editor
  * fremde Änderungen mit, speicherte er seine alte Kopie als eine, die sie hält.
  */
-const telling = (session: Session | undefined, from: string) => {
-  const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
-  return ({ to, message }: Outgoing, id: string, send: Send): void => {
-    if (to === "self" ? id !== from : to === "others" && id === from) return;
-    const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
+const deliver = (
+  { participants, overdue }: Session,
+  from: string,
+  out: Outgoing[],
+  members: Array<[string, { send: Send }]>,
+): void => {
+  const joined = new Set(participants.map(({ connectionId }) => connectionId));
+  for (const { connectionId } of overdue) joined.delete(connectionId); // joining.ts `Overdue`
+  const tell = (next: Outgoing, id: string, send: Send): void => {
+    const { to, message } = next;
+    if (to === "one" ? id !== next.id : to === "self" ? id !== from : to === "others" && id === from) return;
+    const heard = id === from || joined.has(id) || to === "one" ? message : forOutsider(message);
     if (heard) send(heard);
   };
+  for (const next of out) for (const [id, { send }] of members) tell(next, id, send);
 };
 
 /** Closes one connection's socket. */
@@ -95,7 +101,10 @@ const countDown = (counts: Map<string, number>, key: string) => {
   else counts.delete(key);
 };
 
-/** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
+/**
+ * Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts): wie bei
+ * vollem Protokoll, mit ihrer Kopie zum Herunterladen.
+ */
 export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
 
 /**
@@ -142,27 +151,20 @@ export const createHub = ({
   const membersOf = (fileId: string) =>
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
-  const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    const tell = telling(sessions.get(fileId), from);
-    for (const next of out) for (const [id, { send }] of membersOf(fileId)) tell(next, id, send);
-  };
-
-  const apply = (
-    fileId: string,
-    from: string,
-    step: (session: Session) => { session: Session; out: Outgoing[] },
-  ) => {
+  const apply = (fileId: string, from: string, step: (session: Session) => Step | null) => {
     const session = sessions.get(fileId);
-    if (!session) return;
-    const result = step(session);
-    // Nicht mitgeschrieben: Die Engine geht, wie bei vollem Protokoll, mit ihrer Kopie zum Herunterladen.
+    const result = session && step(session);
+    if (!session || !result) return;
     if (!accepts(journal, session, result.session, storedAt.get(fileId) ?? session.baseVersion)) {
       connections.get(from)?.send(dropMessage(ENGINE_CLOSE.drop, NOT_RECORDED));
-      return;
+      return void sessions.set(fileId, giveUpSave(session, from));
     }
     sessions.set(fileId, result.session);
     if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);
-    deliver(fileId, from, result.out);
+    deliver(result.session, from, result.out, membersOf(fileId));
+    joinWaits.follow(fileId, result.session.waitingFor);
+    // Ein eigener Schritt: Was eben an die anderen ging, haben die Neuen mit dem Protokoll.
+    apply(fileId, "", (current) => admitWaiting(current, now()));
   };
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
@@ -242,23 +244,26 @@ export const createHub = ({
   };
 
   /**
-   * Sends a connection away for good: its engine gets `drop` and stops reconnecting (limits.ts
-   * dropMessage), it leaves the session at once, so nothing more reaches it or comes from it, and
-   * its socket closes.
+   * Sends connections away for good, those who wait first (joining.ts `waitingFirst`): their engine gets
+   * `drop` and stops reconnecting (limits.ts dropMessage), they leave the session at once, so nothing more
+   * reaches them or comes from them, and their sockets close.
    */
-  const eject = (connectionId: string, engineCode: number, socketCode: number, reason: string) => {
-    const connection = connections.get(connectionId);
-    if (!connection) return;
-    connection.send(dropMessage(engineCode, reason));
-    leave(connectionId);
-    connection.close(socketCode, reason);
+  const eject = (leaving: Leaving[], engineCode: number, socketCode: number) => {
+    for (const { id, reason } of waitingFirst(leaving, [...sessions.values()])) {
+      const connection = connections.get(id);
+      if (!connection) continue;
+      connection.send(dropMessage(engineCode, reason));
+      leave(id);
+      connection.close(socketCode, reason);
+    }
   };
+
+  const joinWaits = createJoinWaits(setTimer, (fileId) => apply(fileId, "", stopWaiting));
 
   /** Sends away the connections whose sign-in ended (sdkjs shows "session expired"). */
   const signOut = (which: (connection: Connection) => boolean) => {
-    for (const [id, connection] of [...connections]) {
-      if (which(connection)) eject(id, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut, "Signed out");
-    }
+    const leaving = [...connections].flatMap(([id, one]) => (which(one) ? { id, reason: "Signed out" } : []));
+    eject(leaving, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut);
   };
 
   // Nach einem Neustart warten alle auf ihre Editoren, auch eine ganz gespeicherte: Endete sie gleich,
@@ -305,7 +310,9 @@ export const createHub = ({
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
       );
-      if (data.type === "saveChanges") leftSinceChange.set(connection.fileId, []);
+      if (data.type !== "saveChanges") return;
+      leftSinceChange.set(connection.fileId, []);
+      joinWaits.extend(connection.fileId, connectionId);
     },
 
     /** The connection's socket closed. */
@@ -318,14 +325,15 @@ export const createHub = ({
      * connection whose rights changed). Someone who may now edit stays a viewer until they reopen.
      */
     revalidate: async (): Promise<void> => {
-      const checks = [...connections.entries()].map(async ([id, { fileId, user }]) => {
+      const leaving: Leaving[] = [];
+      const checks = [...connections].map(async ([id, { fileId, user, viewer }]) => {
         const allowed = await access(fileId, user.id);
-        const connection = connections.get(id);
-        if (!connection) return;
-        if (allowed === null) eject(id, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked, "Access revoked");
-        else if (allowed.role === "view" && !connection.viewer)
-          eject(id, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked, "Access changed to view");
+        if (allowed === null) leaving.push({ id, reason: "Access revoked" });
+        else if (allowed.role === "view" && !viewer) leaving.push({ id, reason: "Access changed to view" });
       });
+      // Erst alle prüfen, dann wegschicken: Die Reihenfolge zählt (`waitingFirst`).
+      await Promise.allSettled(checks);
+      eject(leaving, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked);
       await Promise.all(checks);
     },
 
@@ -376,7 +384,7 @@ export const createHub = ({
      */
     storedVersion: (fileId: string): number | undefined => storedAt.get(fileId),
 
-    /** For tests and diagnostics: the session of a file, if one is open. */
+    /** The session of a file, if one is open: for thinning (app.ts `baseVersion`), tests and diagnostics. */
     session: (fileId: string): Session | undefined => sessions.get(fileId),
 
     /** Which of the file's sessions in this process is open, if one is: 1 for the first. */

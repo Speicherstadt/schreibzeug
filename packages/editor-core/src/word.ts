@@ -1,5 +1,8 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
+import { mergeCommentChanges } from "./comment-changes";
+import { addAtPlace } from "./comment-place";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
@@ -14,9 +17,11 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
+import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
 import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
@@ -168,18 +173,25 @@ const createWordComments = (
   api: WordEngineApi,
   getComments: () => Comment[],
   user: CommentAuthor,
-): CommentCommands =>
-  createCommentCommands(
+): CommentCommands => {
+  const document = () => api.WordControl.m_oLogicDocument;
+  const commands = createCommentCommands(
     api,
     getComments,
     user,
     () => new win.Asc.asc_CCommentDataWord(null),
     Date.now,
     () => {
-      const document = api.WordControl.m_oLogicDocument;
-      if (document.IsTextSelectionUse()) document.MoveCursorRight(false, false);
+      if (document().IsTextSelectionUse()) document().MoveCursorRight(false, false);
     },
+    waitForUnlock(() => win.AscCommon.CollaborativeEditing),
   );
+  return {
+    ...commands,
+    // Auch dort, wo kein Text steht, behält er seine Stelle (comment-place.ts).
+    add: (text) => addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+  };
+};
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
 const wordBinding: EditorBinding<
@@ -219,7 +231,10 @@ const wordBinding: EditorBinding<
       ...mobileConfig(options),
     });
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
-    return api;
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+    });
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
@@ -332,11 +347,11 @@ const wordBinding: EditorBinding<
       comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
-  contentReady: (api, win, { shared, spellCheck }) => {
+  contentReady: (api, win, { shared, spellCheck, onHeld }) => {
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
-    typeBehindPictures(api.WordControl.m_oLogicDocument);
+    typeBehindPictures(api.WordControl.m_oLogicDocument, api);
     updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
     forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
@@ -346,7 +361,7 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
-      holdInput(win, api);
+      holdInput(win, api, null, onHeld);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
     changeTableIndent(win.AscWord.CTable);
