@@ -354,6 +354,14 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells.
 
+x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
+.docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
+all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `relateComments`
+(`packages/ooxml`), which adds it. The standard allows comments in these parts; Word ignores their marks
+([MS-OI29500, 2.1.316](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/84a35ef3-9c12-4b59-ab4c-4a88f520d06c)).
+An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
+style, and LibreOffice fails on it; in notes it opens.
+
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
@@ -693,6 +701,13 @@ Document Server (`UploadImageFiles`). Saving maps the URL back to the name
 (`Shapes/SerializeWriter.js` `getImageLocal`), so that the image lands in the file's `media/`. How the others
 in a session get it is described under [Collaboration](collaboration.md#saving).
 
+In the text editor the engine leaves the new picture selected, as after a click on one. Typing then only
+took the selection away and dropped the letter, in a text box all of them (`common/Drawings/CommonController.js`
+`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter and
+line, page and column breaks go on there; a section break does nothing while a picture is selected
+(`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
+picture, where the engine puts them.
+
 ### Pasted and dropped images { #pasted-images }
 
 When pasted content has images, the engine locks itself, sends their addresses to the Document Server and
@@ -721,8 +736,8 @@ and the lock ends. The editor says why images are missing (`onImagesMissing`,
 `apps/web/src/editor/use-missing-images.ts`).
 
 Until then nothing pasted is in the document, and the engine takes no input. `src/pasting.ts` keeps this time
-in the store as `document.pasting`, until the engine has put everything in place. In a shared session it asks the
-relay for the locks before that and waits up to 10 seconds for the answer; `document.pasting` waits 2 seconds longer:
+in the store as `document.pasting`, until the engine has put everything in place. In a shared session it first asks
+the relay for the locks, for up to 10 seconds; `document.pasting` waits 2 seconds longer. Meanwhile:
 
 - After a moment the header says that images are being inserted and typing has to wait
   (`apps/web/src/editor/pasting-notice.tsx`).
@@ -1135,10 +1150,12 @@ E2E specs run the real engine in Chromium:
 
 | Spec | What it covers |
 |---|---|
+| `e2e/word-picture.spec.ts` | typing next to a selected picture |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
+| `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
