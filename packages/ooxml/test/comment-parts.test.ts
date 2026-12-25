@@ -109,7 +109,9 @@ describe("repairComments", () => {
     const related = repairComments(docx);
     expect(read(related, "word/_rels/header1.xml.rels")).toContain('Target="comments.xml"');
     expect(related.length).toBeLessThan(docx.length * 2);
-    expect(unzipSync(related)["word/media/image1.png"]).toEqual(new Uint8Array(1_000_000));
+    // Nicht mit `toEqual`: Eine Million Bytes einzeln zu vergleichen dauert Sekunden.
+    const image = unzipSync(related)["word/media/image1.png"] ?? new Uint8Array();
+    expect(Buffer.compare(image, new Uint8Array(1_000_000))).toBe(0);
   });
 
   it("does not take a link to the address of the relationship type for the relationship", () => {
