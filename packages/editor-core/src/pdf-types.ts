@@ -20,6 +20,7 @@ import type { PdfOpenForm } from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
+import type { MergeChangeTypes, SentHistory } from "./pdf-undo-append";
 import type { ResizeApi } from "./pdf-zoom";
 
 /**
@@ -174,7 +175,9 @@ export interface PdfDocument {
   BlurActiveObject(): void;
   /** Die Sperre für Seiten aus einem anderen PDF (pdf/src/document.js IsMergeLock). */
   locks: { merge: MergeLock };
+  mergedPagesData: { mergeName: string }[];
   CollaborativeEditing: LockCheck & {
+    CoHistory: SentHistory;
     /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
     CanUndo(): boolean;
     /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
@@ -359,14 +362,15 @@ export interface PdfWindow extends EngineWindow {
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: PdfCommentWindow["AscDFH"] & {
-    historydescription_Pdf_AddPage: number;
-    historydescription_Pdf_AddAnnot: number;
-    historydescription_Pdf_RemoveComment: number;
-    historydescription_Document_PasteHotKey: number;
-    /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
-    historyitem_Pdf_Text_Annot_State: number;
-  };
+  AscDFH: PdfCommentWindow["AscDFH"] &
+    MergeChangeTypes & {
+      historydescription_Pdf_AddPage: number;
+      historydescription_Pdf_AddAnnot: number;
+      historydescription_Pdf_RemoveComment: number;
+      historydescription_Document_PasteHotKey: number;
+      /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
+      historyitem_Pdf_Text_Annot_State: number;
+    };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: FallbackFontWindow["AscFonts"] & {
     FontPickerByCharacter: { getFontsByString(text: string): void };

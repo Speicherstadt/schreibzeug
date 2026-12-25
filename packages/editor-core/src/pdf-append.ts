@@ -1,4 +1,4 @@
-import type { PdfEngineApi, PdfWindow } from "./pdf-types";
+import type { PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
 
 /**
  * Seiten eines PDFs anhängen, zu zweit nacheinander.
@@ -32,7 +32,12 @@ const NOTICE_MS = 2000;
 export type MergeLock = {
   GetId(): string;
   /** common/editorscommon.js CLock: merkt für OnEnd_CheckLock vor, ob das Relay zu fragen ist. */
-  Lock: { Check(block: { type: number; objId: string; guid: string }): void };
+  Lock: {
+    Check(block: { type: number; objId: string; guid: string }): void;
+    /** common/commonDefines.js `c_oAscLockTypes` */
+    Get_Type(): number;
+    Set_Type(type: number, redraw: boolean): void;
+  };
 };
 
 /** word/Editor/CollaborativeEditing.js, auch für PDFs (pdf/src/CollaborativeEditing.js). */
@@ -40,6 +45,17 @@ export type LockCheck = {
   OnStart_CheckLock(): void;
   /** Mit `answer` wartet die Engine auf das Relay; ohne Verbindung oder mit eigener Sperre antwortet sie selbst. */
   OnEnd_CheckLock(ignoreInFastMode: false, answer: (isRefused: boolean) => void): boolean;
+};
+
+/** Fragt nach der Sperre fürs Anhängen; bis zur Antwort nimmt die Engine nichts an. */
+export const askForMergeLock = (
+  { CollaborativeEditing: together, locks }: PdfDocument,
+  answer: (isRefused: boolean) => void,
+): void => {
+  const id = locks.merge.GetId();
+  together.OnStart_CheckLock();
+  locks.merge.Lock.Check({ type: WHOLE_DOCUMENT, objId: id, guid: id });
+  together.OnEnd_CheckLock(false, answer);
 };
 
 /**
@@ -67,13 +83,11 @@ export const createAppendQueue = (win: PdfWindow, api: PdfEngineApi) => {
       for (const { end } of waiting.splice(0)) end();
       return;
     }
-    const { CollaborativeEditing: together, locks } = api.getPDFDoc();
+    const doc = api.getPDFDoc();
+    const { CollaborativeEditing: together } = doc;
     const retry = () => void win.setTimeout(ask, RETRY_MS);
     if (together.Get_GlobalLock() || together.Have_OtherChanges()) return retry();
-    const id = locks.merge.GetId();
-    together.OnStart_CheckLock();
-    locks.merge.Lock.Check({ type: WHOLE_DOCUMENT, objId: id, guid: id });
-    together.OnEnd_CheckLock(false, (isRefused) => {
+    askForMergeLock(doc, (isRefused) => {
       // Das Relay sagt auch zu, wenn die andere Person eben fertig wurde und ihre Seiten hier noch nicht
       // eingespielt sind.
       if (isRefused || together.Have_OtherChanges()) retry();
