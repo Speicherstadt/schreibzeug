@@ -23,10 +23,14 @@ export type DocumentPrefill = {
   statedTotal: Cents | undefined;
 };
 
-const linesOf = (blocks: TextBlock[]): string[] =>
+/** Absätze mit ihren Umbrüchen und Tabellenzeilen; ein Umbruch kann mitten im Satz stehen. */
+const passagesOf = (blocks: TextBlock[]): string[] =>
   blocks.flatMap((block) =>
-    block.type === "paragraph" ? block.text.split("\n") : block.rows.map((row) => row.join(" · ")),
+    block.type === "paragraph" ? [block.text] : block.rows.map((row) => row.join(" · ")),
   );
+
+const linesOf = (blocks: TextBlock[]): string[] =>
+  blocks.flatMap((block) => (block.type === "paragraph" ? block.text.split("\n") : passagesOf([block])));
 
 const first = <I, T>(items: I[], read: (item: I) => T | undefined): T | undefined => {
   for (const item of items) {
@@ -183,7 +187,9 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
     first(all, (text) => parseDate(DUE.exec(text)?.[1] ?? "")) ??
     (issueDate && dueInDays ? addDays(issueDate, Number(dueInDays)) : undefined);
 
-  const smallBusiness = isSmallBusiness(all);
+  const smallBusiness = isSmallBusiness(
+    passagesOf([...document.headers, ...document.body, ...document.footers]),
+  );
   // Bei § 19 steht im Dokument kein Satz; wer im Dialog doch Umsatzsteuer wählt, gibt ihn an.
   const taxRate = smallBusiness
     ? undefined
