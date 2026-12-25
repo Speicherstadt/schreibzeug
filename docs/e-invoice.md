@@ -40,9 +40,10 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       unit price if quantity × “Netto” gives exactly “Gesamt”.
     - A price with VAT stays empty, because net amounts can't be calculated from rounded gross prices to the
       cent: a heading with “brutto” or “inkl. MwSt.”, or a sentence that says it of the prices (“Alle Preise
-      inkl. MwSt.”, “Die Preise enthalten …”) unless the heading says “netto”. “brutto” in a cell alone isn't
-      recognized. A net price column beside it is taken instead. For a small business (§ 19 UStG) and at a
-      rate of 0 % the price is taken as it is.
+      inkl. MwSt.”, “Im Preis ist … enthalten”) unless the heading says “netto”, or a line whose quantity ×
+      price gives exactly its gross amount. “brutto” in a cell alone isn't recognized. A net price column
+      beside it is taken instead. For a small business (§ 19 UStG) and at a rate of 0 % the price is taken as
+      it is.
     - “Gesamtpreis” is the total of a line, not its unit price.
     - No quantity and a flat rate count as one.
     - Where the document names no VAT rate, the dialog starts from 19 %. One it names applies to every line

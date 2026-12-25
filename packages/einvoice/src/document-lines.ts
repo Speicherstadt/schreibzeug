@@ -37,6 +37,8 @@ type Columns = {
   rate: number;
   /** Die Überschrift, unter der der Preis steht: die des Einzelpreises, sonst die des Betrags. */
   priceLabel: string;
+  /** Der Bruttobetrag der Zeile: Ergibt ihn Menge × Preis, enthält der Preis Umsatzsteuer. */
+  gross: number;
   /** Der Preis enthält Umsatzsteuer; in der E-Rechnung ist er immer ohne (XRechnung 3.0.2, BT-146). */
   isGross: boolean;
   quantityLabel: string;
@@ -86,15 +88,25 @@ const INCLUDED = new RegExp(
 const NOT_THE_PRICES =
   /zzgl|zuzüglich|ohne|e[xk][ck]l|nicht|kein|gesamt|betrag|summe|total|zahlbar|verbraucher/i;
 
+/** "Preise inkl. MwSt. zzgl. Versand" sind brutto; bei "zzgl. Versand und MwSt." kommt die Steuer noch dazu. */
+const PLUS_SHIPPING = new RegExp(
+  `(?:zzgl\\.?|zuzüglich)\\s+(?:versand|liefer|porto|fracht|verpackung|transport)(?!.{0,80}${VAT})`,
+  "giu",
+);
+
 /** "Alle Preise inkl. MwSt.", aber weder "Preise netto, Rechnungsbetrag inkl. MwSt." noch "Preise inkl. Versand". */
 const saysGrossPrices = (text: string): boolean =>
   text.split(SENTENCE_END).some((sentence) => {
-    if (!/preisen?(?!\p{L})/iu.test(sentence) || /netto/i.test(sentence)) return false;
+    if (
+      !/(?:preise|beträge)n?(?!\p{L})|(?<!\p{L})im\s+preis(?!\p{L})/iu.test(sentence) ||
+      /netto/i.test(sentence)
+    )
+      return false;
     return sentence
       .split(",")
       .some(
         (part) =>
-          !NOT_THE_PRICES.test(part) &&
+          !NOT_THE_PRICES.test(part.replace(PLUS_SHIPPING, "")) &&
           (/preise.{0,60}brutto|(?:sind|als)\s+bruttopreise/i.test(part) ||
             (INCLUDED.test(part) && VAT_WORD.test(part))),
       );
@@ -148,6 +160,7 @@ export const columnsOf = (header: string[]): Columns | undefined => {
     amounts: price < 0 && total < 0 ? amounts : [price, total],
     rate,
     priceLabel: label([price, total, ...amounts].find((index) => index >= 0) ?? -1),
+    gross: amounts.findLast((index) => isGrossLabel(label(index))) ?? -1,
     isGross: false,
     quantityLabel: label(quantity),
     rateLabel: label(rate),
@@ -240,7 +253,11 @@ export const linesFromTable = (
     const hasAmount = columns.amounts.some((at) => /\d/.test(row[at] ?? ""));
     const lineRate = rateOf(row, columns, taxRate);
     // Netto wäre ein Bruttopreis nur gerundet; wer die Rechnung schreibt, kennt den genauen.
-    const isGross = columns.isGross && hasAmount && unitPrice !== 0 && lineRate !== 0;
+    const givesGross =
+      quantity !== undefined &&
+      unitPrice !== undefined &&
+      lineAmount(quantity, unitPrice) === soleNumber(row[columns.gross] ?? "", parseMoney);
+    const isGross = (columns.isGross || givesGross) && hasAmount && unitPrice !== 0 && lineRate !== 0;
     const openPrice: OpenPrice | undefined = isGross
       ? { reason: "gross", unitPrice: soleNumber(priceText, parseExact) }
       : conflictOf(quantity, unitPrice, totalText);

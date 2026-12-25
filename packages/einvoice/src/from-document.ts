@@ -197,7 +197,8 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       const rate = smallBusiness ? -1 : columns.rate;
       // Ohne Umsatzsteuer ist brutto gleich netto.
       const isGross = !smallBusiness && isGrossPrice(columns, all);
-      return linesFromTable(rows.slice(1), { ...columns, rate, isGross }, taxRate);
+      const gross = smallBusiness ? -1 : columns.gross;
+      return linesFromTable(rows.slice(1), { ...columns, rate, gross, isGross }, taxRate);
     }) ?? [];
 
   const totalLine = all.filter((text) => TOTAL.test(text)).at(-1);
