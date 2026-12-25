@@ -525,8 +525,8 @@ what others have sent, also over the own value that is not sent yet. Only one pe
 ([Collaboration](collaboration.md#one-saves-at-a-time)), so the own value comes after all of that in the relay's log, and
 `editor-core` sets it again, except in a field that person is typing into again: there it would replace what
 they have typed. Of a group of options only the last one chosen stays checked. If the options' values are
-numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list and check
-another option; `editor-core` compares the values first.
+numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list, and the
+others would mostly see no option checked; `editor-core` compares the values first.
 
 In a text box on the page, unlike in a form field, every key still fetches the lock.
 
