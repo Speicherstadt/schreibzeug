@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { OpenOptions } from "../src/document";
 import {
-  canWriteWhereTapped,
   createPageCommands,
   createPdfCommands,
-  isTyping,
   preloadTypingFonts,
   rgbOf,
   savePdf,
@@ -18,6 +16,7 @@ import {
   reducePdfState,
 } from "../src/pdf-state";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
+import { canWriteWhereTapped, isTyping } from "../src/pdf-typing";
 import { FakeColor } from "./fake-engine";
 
 /** Records every call; answers come from `answers` by method name. */
