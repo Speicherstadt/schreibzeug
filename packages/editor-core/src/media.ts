@@ -47,6 +47,9 @@ const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectRe
   return new Uint8Array(await reply.arrayBuffer());
 };
 
+/** The images the server hands out (apps/server src/files/media.ts); measured: x2t aborts on an empty one. */
+const SERVER_IMAGE = /\.(png|jpe?g|gif|bmp)$/i;
+
 /**
  * Hands the converter the images the document holds now, also ones added while editing, to put into
  * the Office file or the PDF. The engine's map also keeps the images that were taken out again, and
@@ -54,6 +57,8 @@ const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectRe
  * x2t aborts on one it needs, and then the reason is why the image did not load, not x2t's own words.
  * It is not left out, because x2t drops a missing image without a word. That x2t aborts on an empty
  * image is what this build does; e2e/image-save.spec.ts notices if another one does not.
+ * Embedded objects, videos and sounds of the file lie in "media/" too. Those x2t writes empty into the
+ * file without a word, so one that cannot be read stops the conversion.
  */
 export const withMediaOf =
   (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>
@@ -63,6 +68,7 @@ export const withMediaOf =
     const files = await Promise.all(
       images.map(async ([path, url]) => {
         const bytes = await readImage(win, url, expectReply).catch((error: unknown) => {
+          if (!SERVER_IMAGE.test(path)) throw error;
           refusals.push(error);
           return new Uint8Array(0);
         });
