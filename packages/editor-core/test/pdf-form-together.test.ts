@@ -71,7 +71,16 @@ describe("keepRelayOrder", () => {
    * sie weg, was dieselbe Eigenschaft ändert wie ein Schritt in ihrem Verlauf (private_AddOverallChange).
    */
   const engine = ({ isForm = true, isTyping = true, merges = false } = {}) => {
-    const field = { value: "", committed: "", IsForm: () => isForm, IsNeedCommit: () => isTyping };
+    const field = {
+      value: "",
+      committed: "",
+      needsCommit: isTyping,
+      IsForm: () => isForm,
+      IsNeedCommit: () => field.needsCommit,
+      SetNeedCommit: (isNeeded: boolean) => {
+        field.needsCommit = isNeeded;
+      },
+    };
     const win = {
       AscDFH: {
         CChangesBaseProperty: Property,
@@ -124,11 +133,12 @@ describe("keepRelayOrder", () => {
         doc.activeForm = field;
         field.value = value;
       },
-      receive: (value: string) => {
+      receive: (value: string, andThen?: () => void) => {
         for (const type of [SHOWN, COMMITTED]) {
           const change = new Property(field, value, type);
           together.m_aChanges.push({ Apply_Data: () => change.Redo(), isForeign: true });
         }
+        if (andThen) together.m_aChanges.push({ Apply_Data: andThen, isForeign: true });
         together.Apply_OtherChanges();
       },
     };
@@ -177,6 +187,22 @@ describe("keepRelayOrder", () => {
     expect(field.value).toBe("Ben");
     // Der übernommene Wert ist trotzdem der eigene: Escape holt ihn zurück.
     expect(field.committed).toBe("Anna");
+  });
+
+  it("still commits an open field when it is left although someone else's choice came into it", () => {
+    const { field, fill, typeInto, receive } = engine();
+    fill("Ulm");
+    typeInto("Ulmer");
+    // Eine fremde Auswahl gilt im Kombifeld als übernommen (pdf/src/forms/combobox.js SetCurIdxs).
+    receive("Bonn", () => field.SetNeedCommit(false));
+    expect(field.IsNeedCommit()).toBe(true);
+  });
+
+  it("does not make an open field commit that nobody has typed into", () => {
+    const { field, typeInto, receive } = engine({ isTyping: false });
+    typeInto("Kiel");
+    receive("Bonn");
+    expect(field.IsNeedCommit()).toBe(false);
   });
 
   it("repeats values only, not what adds or removes something in a form field", () => {

@@ -172,6 +172,19 @@ const plainForm = async () => {
   return pdf.save();
 };
 
+/** Ein Kombifeld, in das man auch tippen kann, mit „Kiel“ gewählt; Tab geht von dort ins Textfeld. */
+const choiceForm = async () => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const city = pdf.getForm().createDropdown("stadt");
+  city.setOptions(["Kiel", "Bonn", "Ulm"]);
+  city.enableEditing();
+  city.select("Kiel");
+  city.addToPage(sheet, { x: 60, y: 760, width: 420, height: 26 });
+  pdf.getForm().createTextField("name").addToPage(sheet, { x: 60, y: 710, width: 420, height: 26 });
+  return pdf.save();
+};
+
 /** Anna und Ben haben das Formular offen; danach antwortet das Relay Anna erst nach `delay` ms. */
 const openTogether = async (
   page: Page,
@@ -353,6 +366,30 @@ test("leaving with Escape shows the value everyone has", async ({ page, browser 
   await page.keyboard.press("Escape");
   await quiet(line);
   for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Anna" });
+  expect(errors()).toEqual([]);
+});
+
+test("whoever types on in a combo box and leaves it sees what everyone has", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, line, errors } = await openTogether(page, browser, testInfo, 1_600, choiceForm);
+  const choose = async (who: Page, city: string) => {
+    await click(who, "stadt");
+    await who.keyboard.press("ControlOrMeta+a");
+    await who.keyboard.type(city);
+    await who.keyboard.press("Tab");
+  };
+  await Promise.all([choose(page, "Ulm"), choose(ben, "Bonn")]);
+  await click(page, "stadt");
+  await page.keyboard.press("End");
+  await page.keyboard.type("er", { delay: 100 });
+  // Bens Wert ersetzt, was sie weiter tippt (#514), bevor ihr eigener gesendet ist.
+  await expect.poll(() => valuesOf(page)).toMatchObject({ stadt: "Bonn" });
+  await page.keyboard.press("Tab");
+  await quiet(line);
+  const { stadt: seen } = await valuesOf(page);
+  await expect.poll(() => valuesOf(ben)).toMatchObject({ stadt: seen });
   expect(errors()).toEqual([]);
 });
 
