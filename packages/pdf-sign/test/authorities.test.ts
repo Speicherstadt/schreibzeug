@@ -48,18 +48,18 @@ const issue = (name: string, key: string[], extensions: string[], by?: string, o
 };
 
 /** Die PKCS#12-Datei dieser Person mit ihrer Kette. */
-const fileOf = (name: string, chain: string[]): Uint8Array => {
+const fileOf = (name: string, chain: string[], password = "geheim"): Uint8Array => {
   writeFileSync(join(dir, "chain.pem"), chain.map((one) => readFileSync(join(dir, `${one}.pem`))).join("\n"));
   openssl(
     dir,
-    ...["pkcs12", "-export", "-in", `${name}.pem`, "-inkey", `${name}.key`, "-passout", "pass:geheim"],
+    ...["pkcs12", "-export", "-in", `${name}.pem`, "-inkey", `${name}.key`, "-passout", `pass:${password}`],
     ...[...(chain.length > 0 ? ["-certfile", "chain.pem"] : []), "-out", `${name}.p12`],
   );
   return new Uint8Array(readFileSync(join(dir, `${name}.p12`)));
 };
 
-const signWith = async (p12: Uint8Array): Promise<Uint8Array> => {
-  const identity = await readIdentity(p12, "geheim");
+const signWith = async (p12: Uint8Array, password = "geheim"): Promise<Uint8Array> => {
+  const identity = await readIdentity(p12, password);
   if (!identity.ok) throw new Error(identity.error);
   const signed = await signPdf(formular, identity.value, { date: new Date() });
   if (!signed.ok) throw new Error(signed.error);
@@ -125,6 +125,14 @@ describe.each([
     const shown = execFileSync("pdfsig", [tempFile(pdf, "signiert.pdf")], { encoding: "utf8" });
     expect(shown).toContain("Signature Validation: Signature is Valid.");
   });
+});
+
+it("signs with a certificate from an EC authority whose file has a password beyond ASCII", async () => {
+  const chain = ["EC-Zwischenstelle", "EC-Wurzel"];
+  const pdf = await signWith(fileOf("Clara", chain, "Schlüssel€"), "Schlüssel€");
+  verify(pdf, "EC-Wurzel");
+  expect(certificatesOf(pdf)).toHaveLength(3);
+  expect(checkSignatures(pdf)).toMatchObject([{ signer: "Clara", issuer: chain[0], intact: true }]);
 });
 
 it("a file with an EC key is still refused", async () => {

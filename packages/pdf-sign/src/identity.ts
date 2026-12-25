@@ -34,6 +34,41 @@ const sameKey = (key: forge.pki.rsa.PrivateKey, certificate: forge.pki.Certifica
   return publicKey.n?.equals(key.n) ?? false;
 };
 
+/** Woran node-forge ein falsches Passwort meldet. */
+const WRONG_PASSWORD = /mac|password|decrypt/i;
+
+/**
+ * So beanstandet node-forge ASN.1, das es lesen, aber nicht verwenden kann. Ein falsches Passwort trifft manchmal
+ * zufällig eine gültige Auffüllung; was dann herauskommt, ist meist kein ASN.1 und scheitert mit anderen Meldungen.
+ */
+const READABLE = /^(Unsupported|Cannot read) /;
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** Das PFX ohne seine Prüfsumme (RFC 7292, 4: version, authSafe, macData OPTIONAL). */
+const withoutMac = (pfx: Asn1): Asn1 => sequence(...children(pfx).slice(0, 2));
+
+/**
+ * node-forge nimmt ein Passwort für alles, und bei PBES2 seine Zeichen, wie sie sind. Andere Programme,
+ * darunter OpenSSL, nehmen dort UTF-8 (RFC 8018, 3) und nur für die Prüfsumme BMPString (RFC 7292, B.1).
+ * Scheitert also nicht die Prüfsumme, sondern erst das Entschlüsseln, wird es noch einmal mit UTF-8 versucht;
+ * die Prüfsumme bleibt dann weg. Sie fängt Tippfehler im Passwort ab und das hat sie schon getan; vor
+ * Fälschung schützt sie nicht, denn eine Datei ohne sie gilt auch. Der zweite Fehler gilt nur,
+ * wenn UTF-8 beim Entschlüsseln geholfen hat, sonst der erste.
+ */
+const decrypt = (pfx: Asn1, password: string): forge.pkcs12.Pkcs12Pfx => {
+  try {
+    return forge.pkcs12.pkcs12FromAsn1(pfx, password);
+  } catch (first) {
+    if (messageOf(first).includes("MAC")) throw first;
+    try {
+      return forge.pkcs12.pkcs12FromAsn1(withoutMac(pfx), toBinary(new TextEncoder().encode(password)));
+    } catch (second) {
+      throw READABLE.test(messageOf(second)) ? second : first;
+    }
+  }
+};
+
 /**
  * Das Zertifikat, wie es ausgestellt wurde (RFC 5280, 4.1). `certificateToAsn1` von node-forge schriebe das
  * Verfahren der Signatur neu, bei ECDSA mit einem NULL zu viel; es steht genauso im signierten Teil (4.1.1.2).
@@ -132,10 +167,10 @@ const localKeyId = ({ attributes }: forge.pkcs12.Bag): string | undefined => att
 
 const openStore = (p12: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx => {
   try {
-    return forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(toBinary(p12)), password);
+    return decrypt(forge.asn1.fromDer(toBinary(p12)), password);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/mac|password|decrypt/i.test(message)) {
+    const message = messageOf(error);
+    if (WRONG_PASSWORD.test(message)) {
       refuse("Das Passwort passt nicht zur Zertifikatsdatei.", "wrong_password");
     }
     refuse(`Die Zertifikatsdatei lässt sich nicht lesen: ${message}`, "certificate_unreadable", message);

@@ -13,6 +13,11 @@ page thumbnails beside them go away (a media query in
 assumes for a phone, `apps/web/src/editor/use-mobile-view.ts`), and rotating or removing a page acts on
 the visible page.
 
+A PDF opens with its widest page filling the frame, less a margin. A fitted zoom, to the width or to the
+whole page, never goes below 5 % (`packages/editor-core/src/pdf-zoom.ts`), also in a frame that is almost all
+margin, such as beside the comments on a phone: the engine throws when it draws form fields or notes on a page
+without size. Zooming out below 50 % ends at the zoom that fits the whole page.
+
 ## Opening and saving { #opening-and-saving }
 
 A PDF opens like any other file: from the file list to `/edit/:id`, where the
@@ -28,6 +33,15 @@ left. “Save” and Ctrl+S save at once and end the typing. A check box, button
 the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
+
+In a PDF from another program, a note or reply may lack its text, its date or the end of the date
+(ISO 32000-1, Tables 164 and 170, 7.9.4), and a reply may answer another reply (`IRT`, Table 170). The
+engine alone stops reading at a reply without a date down to the second and at an answered annotation
+without a text; it skips a reply to a reply, or one that stands before what it answers, and the next save
+deletes it from the file. `src/pdf-replies.ts` attaches every reply to the top annotation of its thread,
+takes a missing text as empty, completes a partial date with the defaults of 7.9.4 and leaves a missing
+one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
+`Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
 
@@ -50,6 +64,13 @@ click selects the field to move it.
 | redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
+
+While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
+its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
+changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
+the field is left; when several people edit, it closes a form field for that. What others change
+meanwhile stays out of the field's history, and when “undo” closes the field, it shows its value again,
+also one that someone else has written into it (`src/pdf-history.ts`).
 
 ## Signing { #signing }
 
@@ -556,8 +577,10 @@ checks the saved text layer and that a second pass has nothing to do;
 `apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
+`e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
-two people fill in and comment on the same PDF. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
+open. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with
