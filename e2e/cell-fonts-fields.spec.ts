@@ -1,0 +1,72 @@
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { collectErrors, createFile, expectEditorReady, openOwnFolder } from "./app";
+import { formulaBar, goTo, nameBox } from "./sheet";
+import { test } from "./test";
+
+/**
+ * Zellbezug und Formelleiste, während eine Schrift lädt (#544): Beide sind Felder des Browsers im Rahmen der
+ * Engine. Wer sie mit Maus oder Eingabemethode benutzt, geht einen anderen Weg als mit Tasten im Blatt
+ * (cell-fonts.spec.ts).
+ */
+
+const openNew = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Neu");
+  await expectEditorReady(page, errors);
+  await goTo(page, "B2");
+};
+
+/** Hält ab jetzt jede Schriftdatei an, bis das Ergebnis sie freigibt. */
+const holdFonts = async (page: Page): Promise<() => void> => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(/\/fonts\/\d+/, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  return resolve;
+};
+
+/** Was in der Zelle steht, abgelesen in der Formelleiste. */
+const expectCells = async (page: Page, cells: Record<string, string>) => {
+  for (const [cell, text] of Object.entries(cells)) {
+    await goTo(page, cell);
+    await expect(formulaBar(page), cell).toHaveValue(text);
+  }
+};
+
+/** Markiert mit der Maus, was im Zellbezug steht, und springt zu einer Zelle. */
+const jumpWithMouse = async (page: Page, reference: string) => {
+  await nameBox(page).click({ clickCount: 3 });
+  await page.keyboard.type(reference);
+  await page.keyboard.press("Enter");
+};
+
+test("a reference typed after a click into the name box does not get into a cell", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  const release = await holdFonts(page);
+  await page.keyboard.type("野ab");
+  await jumpWithMouse(page, "D5");
+  await page.keyboard.type("dort");
+  await page.keyboard.press("Enter");
+  release();
+  await expect(nameBox(page)).toHaveValue("D6");
+  await expectCells(page, { B2: "野ab", B3: "", D5: "dort" });
+});
+
+test("a click into the formula bar that is loading leaves its entry alone", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type("abc 野");
+  await formulaBar(page).click({ position: { x: 300, y: 10 } });
+  await page.keyboard.type(" neu");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("unten");
+  await page.keyboard.press("Enter");
+  release();
+  await expect(nameBox(page)).toHaveValue("B4");
+  await expectCells(page, { B2: "abc 野 neu", B3: "unten" });
+});
