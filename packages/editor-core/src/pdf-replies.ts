@@ -1,4 +1,5 @@
-import type { PdfAnnotationInfo, PdfNoteTime, PdfWindow } from "./pdf-types";
+import type { PdfAnnotationInfo, PdfNoteTime } from "./pdf-note-types";
+import type { PdfWindow } from "./pdf-types";
 
 /**
  * Antworten in PDFs aus anderen Programmen (#344, ISO 32000-1, 12.5.2 und 12.5.6.2). Die Engine liest nur
