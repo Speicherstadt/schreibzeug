@@ -56,11 +56,14 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
   // Back without the parameter: coming back with it would allow another try (embed/embed.ts).
   const back = withoutEmbedParam(target);
   try {
-    await account.signInWithProvider({
-      callbackURL: back,
-      errorCallbackURL: `/login?redirect=${encodeURIComponent(back)}`,
-      silent: true,
-    });
+    // Von der Anmeldung zurück zur Datei kommt man auch hierher: Der Text wartet dann schon (text-drafts.ts).
+    await textDrafts.across(() =>
+      account.signInWithProvider({
+        callbackURL: back,
+        errorCallbackURL: `/login?redirect=${encodeURIComponent(back)}`,
+        silent: true,
+      }),
+    );
   } catch {
     return;
   }

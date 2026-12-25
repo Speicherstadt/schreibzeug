@@ -79,7 +79,8 @@ whichever is the latest (`storeOver` in `apps/web/src/editor/use-text-save.ts`).
 If the session ends while there is unsaved text, the sign-in takes the editor's place and the text waits in
 the memory of that tab (`apps/web/src/lib/text-drafts.ts`). Once the same person has signed in again there and
 the file opens, the text is back and saves on its own, over the version it came from: if someone saved the file
-in the meantime, the question above comes. When someone else signs in, the text is dropped. It reaches the
+in the meantime, the question above comes. If the person may only read the file by then, it opens without the
+text. The text is dropped when someone else signs in or the person signs out in that tab. It reaches the
 browser's storage only for the way through another sign-in service (Kontext), which reloads the page:
 `sessionStorage` of the tab holds it until the app is back, and deletes it then. Whoever closes the tab or
 reloads the sign-in page before signing in loses the text; the browser asks first.

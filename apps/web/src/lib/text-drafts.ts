@@ -49,6 +49,11 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
       pickUp();
       for (const draft of [...drafts.values()]) if (draft.userId !== userId) drafts.delete(draft.fileId);
     },
+    /** Wer sich selbst abmeldet, lässt nichts zurück, auch nicht für die Person, die danach an den Browser geht. */
+    forget: () => {
+      pickUp();
+      drafts.clear();
+    },
     /** Gibt den Text der Datei heraus, einmal: Danach hat ihn der Editor. */
     take: (fileId: string): UnsavedText | null => {
       const draft = drafts.get(fileId) ?? null;
