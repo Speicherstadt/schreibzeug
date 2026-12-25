@@ -199,7 +199,7 @@ export const AccessTokens = () => {
       ) : (
         <CreateForm onCreated={setCreated} />
       )}
-      {!list.data && <NotLoaded query={list} />}
+      {!list.data && <NotLoaded query={list} about={m.access_tokens_not_loaded} />}
       <StaleList query={list} />
       {list.data && <TokenList list={list.data} />}
     </section>

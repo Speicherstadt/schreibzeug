@@ -5,14 +5,16 @@ type Asked = { data: unknown; error: Error | null; fetchStatus: "fetching" | "pa
 
 /**
  * Warum etwas nicht geladen ist: der Fehler, oder dass das Netz fehlt. `say` für Abfragen, deren Fehler schon den Satz
- * für die Person enthalten (api/account.ts).
+ * für die Person enthalten (api/account.ts); `about` sagt dazu, was fehlt, wo der Grund allein missverständlich wäre.
  */
 export const NotLoaded = ({
   query: { data, error, fetchStatus },
   say = messageOf,
+  about = ({ reason }) => reason,
 }: {
   query: Asked;
   say?: (error: unknown) => string;
+  about?: (inputs: { reason: string }) => string;
 }) => {
   // Ohne Netz scheitert eine Abfrage nicht, sie wartet (main.tsx, `networkMode`).
   const waiting = data === undefined && fetchStatus === "paused";
@@ -20,7 +22,7 @@ export const NotLoaded = ({
   return (
     reason && (
       <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-        {reason}
+        {about({ reason })}
       </p>
     )
   );
