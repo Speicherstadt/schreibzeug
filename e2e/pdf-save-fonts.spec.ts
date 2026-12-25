@@ -133,3 +133,39 @@ test("a font that does not load neither keeps the text out of the file nor the s
   await saved(page, () => withKeys(page));
   expect(await storedName(page)).toBe("日本");
 });
+
+test("whoever leaves while a font hangs keeps what the field already held", async ({ page }, testInfo) => {
+  await openFormular(page, testInfo);
+  const fileId = openFileId(page);
+  await openField(page, NAME);
+  await page.keyboard.type("Ort ", { delay: 60 });
+  // Diese Schriften kommen nie.
+  await page.route(/fonts/, () => {});
+  const font = page.waitForRequest(/fonts/);
+  await type(page);
+  await font;
+  await withKeys(page);
+  await page.getByRole("button", { name: "Zurück", exact: true }).click();
+  await expect(page).not.toHaveURL(/\/edit\//, { timeout: 40_000 });
+  await expect
+    .poll(async () =>
+      (await PDFDocument.load(await storedDocx(page, fileId))).getForm().getTextField(NAME.name).getText(),
+    )
+    .toBe("Ort ");
+});
+
+test("text pasted while the page is still being drawn reaches the file although its font still loads", async ({
+  page,
+}, testInfo) => {
+  await openFormular(page, testInfo);
+  await copyElsewhere(page, "日本");
+  await openField(page, NAME);
+  await page.route(/fonts/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
+  await page.keyboard.type("O");
+  await paste(page);
+  await saved(page, () => withKeys(page));
+  expect(await storedName(page)).toBe("O日本");
+});

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENGLISH_TEXTS } from "../src/engine-texts";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
-import { textArrived } from "../src/pdf-typing";
+import { postponedPastes, textArrived } from "../src/pdf-typing";
 
 const TEXT_FIELD = 30;
 
@@ -17,8 +17,9 @@ const engine = () => {
     }),
   };
   const outcome = { is: "waiting" };
+  const leaving: { since?: number } = {};
   const start = () =>
-    textArrived(win as unknown as PdfWindow, api as unknown as PdfEngineApi, {}).then(
+    textArrived(win as unknown as PdfWindow, api as unknown as PdfEngineApi, {}, () => leaving.since).then(
       () => {
         outcome.is = "arrived";
       },
@@ -26,7 +27,7 @@ const engine = () => {
         outcome.is = error.message;
       },
     );
-  return { state, start, outcome };
+  return { state, start, outcome, leaving, api: api as unknown as PdfEngineApi };
 };
 
 describe("textArrived", () => {
@@ -49,6 +50,29 @@ describe("textArrived", () => {
     await vi.advanceTimersByTimeAsync(100);
     state.open = false;
     await vi.advanceTimersByTimeAsync(50);
+    expect(outcome.is).toBe("arrived");
+  });
+
+  it("waits for a paste that has not asked for its font yet", async () => {
+    const { state, start, outcome, api } = engine();
+    state.loading = false;
+    postponedPastes.add(api);
+    void start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(outcome.is).toBe("waiting");
+    postponedPastes.delete(api);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(outcome.is).toBe("arrived");
+  });
+
+  it("waits only five more seconds for someone who leaves, whose editor closes after ten", async () => {
+    const { start, outcome, leaving } = engine();
+    void start();
+    await vi.advanceTimersByTimeAsync(2_000);
+    leaving.since = Date.now();
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(outcome.is).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(150);
     expect(outcome.is).toBe("arrived");
   });
 

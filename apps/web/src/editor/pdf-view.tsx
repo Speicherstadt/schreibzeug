@@ -203,6 +203,7 @@ export const PdfView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        onLeave={editor?.leave}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}

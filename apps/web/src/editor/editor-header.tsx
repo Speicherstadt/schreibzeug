@@ -61,6 +61,8 @@ export type EditorHeaderProps = {
   notice?: string | null;
   /** Jemand will gehen und wartet auf ein Einfügen (use-stay-while-pasting.ts). */
   leaving?: boolean;
+  /** Jemand will gehen, während ein Speichern läuft (use-leave-after-save.ts). */
+  onLeave?: (() => void) | undefined;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -153,6 +155,7 @@ export const EditorHeader = ({
   screenReader = null,
   notice,
   leaving = false,
+  onLeave,
   actions,
   toolbar,
 }: EditorHeaderProps) => {
@@ -164,7 +167,7 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
-  useLeaveAfterSave(saving);
+  useLeaveAfterSave(saving, onLeave);
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly };
   const menuBar = (

@@ -129,6 +129,8 @@ export type OpenedDocument<S extends CoreState> = {
    */
   markMaybeSaved: (saved: SavedDocument) => void;
   resize: (options?: ResizeOptions) => void;
+  /** Jemand will gehen: Ein Speichern wartet nicht mehr lange auf eben Eingegebenes. */
+  leave: () => void;
   close: () => void;
   /**
    * The document in another format, e.g. a spreadsheet as CSV (the active sheet's values, with ";"
@@ -263,7 +265,12 @@ export type EditorBinding<
    */
   endInput?: (api: Api) => void;
   /** Wartet vor jeder Kopie auf Eingegebenes, das die Engine noch nicht eingetragen hat (pdf-typing.ts). */
-  inputArrived?: (win: W, api: Api, options: OpenOptions) => Promise<void>;
+  inputArrived?: (
+    win: W,
+    api: Api,
+    options: OpenOptions,
+    leavingSince: () => number | undefined,
+  ) => Promise<void>;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -574,6 +581,16 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/**
+ * Fällt die Engine aus, während ein Speichern wartet, fehlt ihrer Kopie, was die anderen seither schreiben
+ * (send-pending.ts sendBeforeSave). War sie es schon vorher, will jemand die Datei herunterladen.
+ */
+const unlessItFails = async (isFailed: () => boolean, wait: () => Promise<void>): Promise<void> => {
+  const wasFailed = isFailed();
+  await wait();
+  if (!wasFailed && isFailed()) throw new Error("The engine failed.");
+};
+
 /** Die Kopien zum Speichern und zum Herunterladen, mit dem Text des offenen Felds (cell-saving.ts). */
 const copiesOf = <Held, Csv>(
   input: OpenInput | undefined,
@@ -693,7 +710,9 @@ export const openDocument = <
       const { saveFile } = binding;
       const { channel } = options.collaboration ?? {};
       const { inputArrived } = binding;
-      const arrived = inputArrived && (() => inputArrived(win, api, options));
+      const leaving: { since?: number } = {};
+      const arrived = inputArrived && (() => inputArrived(win, api, options, () => leaving.since));
+      const isFailed = () => store.get().document.failed;
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
@@ -702,7 +721,7 @@ export const openDocument = <
           held: () => heldBy(channel, store.get().session, base),
           file: () => fileOf(api, binding, options, file, withMedia),
           csv: () => csvOf(api, binding.sheetText, "semicolon"),
-          arrived,
+          arrived: arrived && (() => unlessItFails(isFailed, arrived)),
           send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
           early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
         }),
@@ -719,6 +738,9 @@ export const openDocument = <
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
         focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
+        leave: () => {
+          leaving.since ??= Date.now();
+        },
         close: () => {
           shortcuts.stop();
           pictures.release();
