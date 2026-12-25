@@ -1,7 +1,8 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { collectErrors, expectEditorReady, openAs, openDocument, openOwnFolder, save, upload } from "./app";
 import { pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /** Antworten von zwei Personen auf denselben Kommentar: Jede ändert nur ihre eigene (#511). */
 
@@ -88,6 +89,22 @@ const canUndo = async (page: Page) => {
     .toBe(true);
 };
 
+/** Sperrt die Engine oder gibt sie frei, wie sie es selbst um eine Änderung von anderen tut. */
+const lockEngine = async (page: Page, isLocked: boolean) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  await frame.evaluate((locked) => {
+    type Lock = { Set_GlobalLock(isLocked: boolean): void };
+    const { AscCommon, Asc } = window as unknown as {
+      AscCommon: { CollaborativeEditing?: Lock };
+      Asc: { editor: { collaborativeEditing?: Lock } };
+    };
+    const lock = Asc.editor.collaborativeEditing ?? AscCommon.CollaborativeEditing;
+    if (!lock) throw new Error("No lock.");
+    lock.Set_GlobalLock(locked);
+  }, isLocked);
+};
+
 /** Anna und Ben haben dieselbe Datei offen, mit einem Kommentar „Frage“ von Anna. */
 const askTogether = async (
   anna: Page,
@@ -156,7 +173,39 @@ for (const editor of EDITORS) {
     await write(anna, "Von Anna");
     await write(ben, "Von Ben");
     await Promise.all([send(anna), send(ben)]);
-    // Welche zuerst kommt, kann bis #417 bei beiden verschieden sein.
     await expectForAll(["Frage", "Von Anna", "Von Ben"]);
+  });
+
+  test(`what someone does to a comment in a ${editor.editor} waits for a change of others`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", editor.file), editor.file);
+    await openDocument(page, editor.file, errors);
+    await openComments(page);
+    await editor.begin(page);
+    await page.getByRole("complementary").getByRole("textbox").fill("Frage");
+    await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
+    await editor.finish?.(page);
+    await expect(texts(page)).toHaveText(["Frage"]);
+
+    // So sperrt die Engine, solange sie Änderungen anderer einspielt (common/CollaborativeEditingBase.js).
+    await lockEngine(page, true);
+    await write(page, "Eins");
+    await send(page);
+    await lockEngine(page, false);
+    await expect(texts(page)).toHaveText(["Frage", "Eins"]);
+
+    await lockEngine(page, true);
+    await page.getByRole("button", { name: "Als erledigt markieren" }).click();
+    await lockEngine(page, false);
+    await expect(page.getByRole("button", { name: "Wieder öffnen" })).toBeVisible();
+
+    await lockEngine(page, true);
+    await page.getByRole("button", { name: "Kommentar löschen" }).click();
+    await lockEngine(page, false);
+    await expect(texts(page)).toHaveCount(0);
+    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
   });
 }
