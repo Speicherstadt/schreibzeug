@@ -79,7 +79,7 @@ const isNowhere = ({ activeElement, body }: Document) => activeElement === null 
  * Ob gerade niemand die Tasten bekommt. Auch dann, wenn der Frame der Engine den Fokus hat, aber darin kein Element:
  * So steht es nach „Kopieren“ im Menü (editor-core view.ts, `clipboardOf`).
  */
-const hasLostFocus = () => {
+export const hasLostFocus = () => {
   const active = document.activeElement;
   const frame = active instanceof HTMLIFrameElement ? active.contentDocument : null;
   return isNowhere(document) || (frame !== null && isNowhere(frame));
@@ -89,7 +89,7 @@ const hasLostFocus = () => {
  * In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht schon auf dessen Seite, wenn ein
  * Dialog erst mit der Antwort des Servers zugeht; `focus()` holte ihr den Fokus von dort weg.
  */
-const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
+export const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
 
 /**
  * Ob ein modaler Dialog offen ist. Die Engine nimmt Fokus und Tasten in ihrem Frame auch dahinter an,
@@ -202,6 +202,18 @@ export const useReturnFocus = (open: boolean) => {
   };
 };
 
+/**
+ * Gibt den Fokus ins Dokument, wenn ein Feld fertig ist, etwa der Dateiname. Auf Touch-Geräten nur nach Escape: Das
+ * kommt von einer richtigen Tastatur.
+ */
+export const useLeaveToDocument = () => {
+  const focusDocument = useContext(DocumentFocus);
+  return ({ escaped = false } = {}) => {
+    if (isHostPageFocused() || isBehindDialog() || (isTouchScreen() && !escaped)) return;
+    focusDocument?.current?.();
+  };
+};
+
 /** Was ein Knopf aufklappt, und Dialoge: Sie geben den Fokus selbst zurück (`useReturnFocus`). */
 const OPENED = '[role="menu"], [data-panel], [role="dialog"], dialog';
 
@@ -213,12 +225,12 @@ const OPENED = '[role="menu"], [data-panel], [role="dialog"], dialog';
  * Knöpfe.
  */
 export const useClickFocus = () => {
-  const focusDocument = useContext(DocumentFocus);
+  const leaveToDocument = useLeaveToDocument();
   const pointed = useContext(Pointed);
   const leave = (control: HTMLElement) => {
     const isHere = document.activeElement === control || hasLostFocus();
     if (!isHere || control.getAttribute("aria-expanded") === "true") return;
-    if (!isHostPageFocused() && !isBehindDialog() && !isTouchScreen()) focusDocument?.current?.();
+    leaveToDocument();
   };
   return {
     onClick: ({ target, detail }: MouseEvent) => {
