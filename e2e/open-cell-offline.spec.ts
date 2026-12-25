@@ -266,6 +266,43 @@ test("a click on another sheet leaves the cell once the connection is back", asy
   await expect(formulaBar(page)).toHaveValue("Artikeleins");
 });
 
+test("a search without a connection marks its matches and leaves the selection with the open cell", async ({
+  page,
+}, testInfo) => {
+  const connection = await cutWhileTyping(page, testInfo, places["the cell"]);
+  await page.keyboard.press("Control+f");
+  const input = page.getByRole("search").getByLabel("Suchen", { exact: true });
+  await input.fill("Regaletiketten");
+  await input.press("Enter");
+  await expect(page.getByTestId("search-result")).toHaveText("1 von 1");
+  await expect(nameBox(page)).toHaveValue("A1");
+  await connection.restore();
+  // Jetzt lässt sich die Zelle verlassen, und die Suche springt wie sonst.
+  await input.press("Enter");
+  await expect(nameBox(page)).toHaveValue("A4");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikeleins");
+});
+
+test("after a search without a connection, typing goes on in the open cell", async ({ page }, testInfo) => {
+  const connection = await cutWhileTyping(page, testInfo, places["the cell"]);
+  await page.keyboard.press("Control+f");
+  const input = page.getByRole("search").getByLabel("Suchen", { exact: true });
+  await input.fill("Regaletiketten");
+  await input.press("Enter");
+  await expect(page.getByTestId("search-result")).toHaveText("1 von 1");
+  await connection.restore();
+  await input.press("Escape");
+  await expect(page.getByTestId("engine-frame")).toBeFocused();
+  await expect(nameBox(page)).toHaveValue("A1");
+  await page.keyboard.type("zwei");
+  await page.keyboard.press("Enter");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikeleinszwei");
+  await goTo(page, "A4");
+  await expect(formulaBar(page)).toHaveValue("Regaletiketten");
+});
+
 test("if someone else changed the cell meanwhile, neither entry is lost without a word", async ({
   page,
   browser,
