@@ -33,15 +33,17 @@ const TabList = ({
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
   const bar = useRef<HTMLDivElement>(null);
   const shown = useRef<HTMLButtonElement>(null);
-  const [focused, setFocused] = useState<number | null>(null);
-  const stop = visible.some(({ index }) => index === focused) ? focused : active;
+  /** Die `id` des Blatts, nicht seine Stelle: Löscht jemand anderes ein Blatt davor, bleibt der Fokus auf seinem Blatt. */
+  const [focused, setFocused] = useState<string | null>(null);
+  const stop = visible.some(({ id }) => id === focused) ? focused : sheets[active]?.id;
   // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
   // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderer Reiter oder andere Namen
   useEffect(() => {
     const [list, tab] = [bar.current, shown.current];
-    // Ein Reiter mit Fokus kann verschwinden, ohne ein `blur` zu melden: Jemand anderes löscht das Blatt.
-    if (!list?.contains(document.activeElement)) setFocused(null);
     if (!list || !tab) return;
+    // Ein Reiter mit Fokus kann verschwinden, ohne ein `blur` zu melden: Jemand anderes löscht das Blatt.
+    if (focused !== null && focused !== stop && document.activeElement === document.body)
+      tab.focus({ focusVisible: true });
     // Meldet sich gleich einmal und danach, wenn sich die Breite ändert, etwa beim Drehen des Handys.
     const width = new ResizeObserver(() => {
       const [view, box] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
@@ -64,20 +66,22 @@ const TabList = ({
       className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
       onBlur={() => setFocused(null)}
       onKeyDown={(event) => {
+        // Mit Alt gehört der Pfeil dem Browser („Zurück“).
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
         const tabs = [...event.currentTarget.querySelectorAll("button")];
         if (moveFocus(event.key, tabs, "horizontal")) event.preventDefault();
       }}
     >
-      {visible.map(({ name, index }) => (
+      {visible.map(({ id, name, index }) => (
         <button
-          key={index}
-          ref={index === stop ? shown : undefined}
+          key={id}
+          ref={id === stop ? shown : undefined}
           type="button"
           role="tab"
           aria-selected={index === active}
-          tabIndex={index === stop ? 0 : -1}
+          tabIndex={id === stop ? 0 : -1}
           // Nicht bei der Maus: Die Leiste rückte ihr den Reiter zwischen Drücken und Loslassen weg.
-          onFocus={({ target }) => target.matches(":focus-visible") && setFocused(index)}
+          onFocus={({ target }) => target.matches(":focus-visible") && setFocused(id)}
           disabled={!commands}
           onClick={() => commands?.show(index)}
           onDoubleClick={() => index === active && onRename()}

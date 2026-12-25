@@ -1,6 +1,6 @@
 /**
- * F6 and Umschalt+F6: from the document to the menus, the toolbar, a spreadsheet's tabs and back, as Word and LibreOffice
- * do; in the document Tab is a tab or the next cell, so this is the keyboard's way out. A part that
+ * F6 and Umschalt+F6: from the document to the menus, the toolbar and back, as Word and LibreOffice do, and in a
+ * spreadsheet to its tabs as well; in the document Tab is a tab or the next cell, so this is the keyboard's way out. A part that
  * is not shown is passed over. In a narrow window menus and toolbar are folded away; there the button
  * that unfolds them, "Werkzeuge", takes their place.
  */
