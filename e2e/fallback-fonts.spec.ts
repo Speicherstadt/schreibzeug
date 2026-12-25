@@ -26,12 +26,19 @@ const writeForm = async (path: string) => {
   await writeFile(path, await pdf.save());
 };
 
-const intoPage = (page: Page) => page.getByTestId("engine-frame").dblclick({ position: { x: 640, y: 210 } });
+const intoPage = (page: Page) => page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+/** Rechts neben der Liste der Folien, im Titel. */
+const intoTitle = async (page: Page) => {
+  const frame = page.getByTestId("engine-frame");
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  await frame.click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 } });
+};
 
 // Für die Breite eines Leerzeichens merkte die Engine zwei koreanische Schriften vor, 18 MB (#556).
 for (const { file, begin } of [
   { file: "hello.docx", begin: intoPage },
-  { file: "vortrag.pptx", begin: intoPage },
+  { file: "vortrag.pptx", begin: intoTitle },
   { file: "formular.pdf", begin: (page: Page) => openField(page, LINES) },
 ])
   test(`a space in ${file} asks for no Korean fonts, but Korean text gets its own`, async ({
@@ -44,14 +51,9 @@ for (const { file, begin } of [
     await openOwnFolder(page, testInfo);
     await upload(page, path, file);
     await openDocument(page, file, errors);
-    // Die Präsentation nimmt Tasten erst an, wenn sie die Folie gezeichnet hat.
-    await expect(async () => {
-      await begin(page);
-      await page.keyboard.type("Zeile eins");
-      await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true", {
-        timeout: 2_000,
-      });
-    }).toPass();
+    await begin(page);
+    await page.keyboard.type("Zeile eins");
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
     expect(await koreanFonts(page)).toEqual([]);
     // Genau die Silbe, an der die Engine misst.
     await page.keyboard.type("가");
