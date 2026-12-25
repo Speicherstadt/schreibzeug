@@ -5,6 +5,7 @@ import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/input";
+import { useClickFocus } from "../ui/return-focus";
 
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
@@ -192,8 +193,10 @@ export const CommentsPanel = ({
     ...comments.filter((comment) => !comment.resolved),
     ...comments.filter((comment) => comment.resolved),
   ];
+  const clickFocus = useClickFocus();
   return (
     <aside
+      {...clickFocus}
       aria-label={m.comments_panel_title()}
       className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] bg-[var(--background)] p-3"
     >

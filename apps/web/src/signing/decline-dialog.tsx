@@ -17,19 +17,24 @@ export type DeclineDialogProps = {
 };
 
 /** Ablehnen, mit einem Grund, wenn man einen nennen will; es beendet den Vorgang für alle. */
-export const DeclineDialog = ({ open, ...form }: DeclineDialogProps) => (
-  <Dialog open={open} title={m.decline_dialog_title()} onClose={form.onClose}>
-    {open && <DeclineForm {...form} />}
-  </Dialog>
-);
+export const DeclineDialog = ({ open, ...form }: DeclineDialogProps) => {
+  const introId = useId();
+  return (
+    // Der Fokus beginnt im Feld unter dem Text; die Folgen sind deshalb die Beschreibung des Dialogs.
+    <Dialog open={open} title={m.decline_dialog_title()} describedBy={introId} onClose={form.onClose}>
+      {open && <DeclineForm introId={introId} {...form} />}
+    </Dialog>
+  );
+};
 
 const DeclineForm = ({
+  introId,
   requester,
   pending,
   failure,
   onClose,
   onDecline,
-}: Omit<DeclineDialogProps, "open">) => {
+}: Omit<DeclineDialogProps, "open"> & { introId: string }) => {
   const [reason, setReason] = useState("");
   const id = useId();
   return (
@@ -40,7 +45,9 @@ const DeclineForm = ({
         onDecline(reason);
       }}
     >
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.decline_dialog_intro({ requester })}</p>
+      <p id={introId} className="m-0 text-sm text-[var(--muted-foreground)]">
+        {m.decline_dialog_intro({ requester })}
+      </p>
       <label htmlFor={id} className="text-sm font-medium">
         {m.decline_dialog_reason()}
       </label>
