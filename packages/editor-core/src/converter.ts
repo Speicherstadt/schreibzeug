@@ -100,6 +100,8 @@ export type WorkerLike = {
 type Running = {
   worker: WorkerLike;
   pending: Map<number, { resolve: (converted: Converted) => void; reject: (error: Error) => void }>;
+  /** After an error; the next conversion gets a new worker. */
+  damaged: boolean;
 };
 
 /** The converter worker (engine/frame/x2t/worker.js) below the engine root. */
@@ -114,8 +116,7 @@ export const converterPath = (enginePath = "/engine"): string =>
 export const createConverter = (
   createWorker: () => WorkerLike = () => new Worker(converterPath()) as unknown as WorkerLike,
 ): Converter => {
-  let current: Running | null = null;
-  // Also those that only finish what they were asked before an error.
+  // At most one takes new conversions; the damaged ones only finish what they were asked before the error.
   const alive = new Set<Running>();
   let nextId = 1;
 
@@ -124,11 +125,10 @@ export const createConverter = (
     running.pending.clear();
     running.worker.terminate();
     alive.delete(running);
-    if (current === running) current = null;
   };
 
   const start = (): Running => {
-    const running: Running = { worker: createWorker(), pending: new Map() };
+    const running: Running = { worker: createWorker(), pending: new Map(), damaged: false };
     const { worker, pending } = running;
     worker.onmessage = ({ data }) => {
       const request = pending.get(data.id);
@@ -138,10 +138,10 @@ export const createConverter = (
       else {
         // An abort leaves x2t damaged, and after some of them it converts nothing any more
         // (e2e/image-save.spec.ts), so the next conversion gets a new worker.
-        if (current === running) current = null;
+        running.damaged = true;
         request.reject(new Error(data.error ?? "The converter returned nothing."));
       }
-      if (current !== running && pending.size === 0) stop(running, new Error("The converter stopped."));
+      if (running.damaged && pending.size === 0) stop(running, new Error("The converter stopped."));
     };
     worker.onerror = (event) => stop(running, new Error(`The converter stopped: ${event.message}`));
     alive.add(running);
@@ -151,11 +151,11 @@ export const createConverter = (
   const request = (bytes: Uint8Array, message: Record<string, unknown>, transfer: Transferable[] = []) =>
     new Promise<Converted>((resolve, reject) => {
       const id = nextId++;
-      current ??= start();
-      current.pending.set(id, { resolve, reject });
+      const { worker, pending } = [...alive].find(({ damaged }) => !damaged) ?? start();
+      pending.set(id, { resolve, reject });
       // A copy is sent, so the caller keeps its bytes (the open document stays usable).
       const copy = bytes.slice();
-      current.worker.postMessage({ id, bytes: copy, ...message }, [copy.buffer, ...transfer]);
+      worker.postMessage({ id, bytes: copy, ...message }, [copy.buffer, ...transfer]);
     });
 
   return {
