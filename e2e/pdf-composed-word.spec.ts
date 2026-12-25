@@ -114,3 +114,27 @@ test("a cancelled word is no change to save", async ({ page }, testInfo) => {
   await page.waitForTimeout(500);
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false", { timeout: 1 });
 });
+
+// Nach dem „Rückgängig“ zu einer Notiz bleibt das Feld offen, die Engine schreibt aber in den Verlauf des Dokuments.
+test("a composed word reaches the file after undoing a note's deletion while the field is open", async ({
+  page,
+}, testInfo) => {
+  await openForm(page, testInfo);
+  const card = page.getByRole("complementary").getByRole("article");
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill("Stimmt der Ort?");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await openField(page, LIMIT);
+  await card.getByRole("button", { name: "Kommentar löschen", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await expect(card).toHaveCount(1);
+  expect((await fieldState(page, LIMIT.name)).open).toBe(true);
+  await compose(page, "Anna", "confirm");
+  await expect.poll(async () => (await fieldState(page, LIMIT.name)).text).toBe("Anna");
+  await leave(page, LIMIT);
+  expect(await storedText(page, LIMIT)).toBe("Anna");
+});
