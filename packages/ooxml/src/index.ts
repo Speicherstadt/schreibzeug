@@ -6,6 +6,12 @@ export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
 export { type MarkdownParagraph, markdownDocx, markdownParagraphs } from "./markdown-docx";
 export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
 export { repairOdtComments } from "./odt-comments";
+export {
+  type SectionHeaders,
+  separateOdtSections,
+  withoutEmptyFirstPages,
+  withSectionHeaders,
+} from "./odt-sections";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
 export { TEMPLATES, type Template, type TemplateFormat } from "./templates";

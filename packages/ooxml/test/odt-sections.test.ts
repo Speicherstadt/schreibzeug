@@ -1,0 +1,123 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { describe, expect, it } from "vitest";
+import { separateOdtSections, withoutEmptyFirstPages, withSectionHeaders } from "../src";
+
+const pack = (part: string, xml: string) => zipSync({ [part]: strToU8(xml) });
+const read = (file: Uint8Array, part: string) => strFromU8(unzipSync(file)[part] ?? new Uint8Array());
+
+describe("separateOdtSections", () => {
+  const layout = (name: string) =>
+    `<style:page-layout style:name="${name}"><style:page-layout-properties fo:margin-left="2cm"/></style:page-layout>`;
+  const page = (name: string, of: string) =>
+    `<style:master-page style:name="${name}" style:page-layout-name="${of}"/>`;
+  const styles = (layouts: string, pages: string) =>
+    `<office:automatic-styles>${layouts}</office:automatic-styles><office:master-styles>${pages}</office:master-styles>`;
+  const separated = (xml: string) => read(separateOdtSections(pack("styles.xml", xml)), "styles.xml");
+
+  // Sonst sind sie für x2t ein Abschnitt, und überall gilt die Kopfzeile des letzten.
+  it("gives every page style a page format of its own", () => {
+    const pages = page("Standard", "A") + page("Zwei", "A") + page("Drei", "B") + page("Vier", "A");
+    expect(separated(styles(layout("A") + layout("B"), pages))).toBe(
+      styles(
+        layout("A") + layout("B") + layout("A-2") + layout("A-3"),
+        page("Standard", "A") + page("Zwei", "A-2") + page("Drei", "B") + page("Vier", "A-3"),
+      ),
+    );
+  });
+
+  it("takes no name that is there already", () => {
+    const pages = page("Standard", "A") + page("Zwei", "A") + page("Drei", "A-2");
+    const names = [
+      ...separated(styles(layout("A") + layout("A-2"), pages)).matchAll(
+        /<style:page-layout style:name="([^"]*)"/g,
+      ),
+    ];
+    expect(new Set(names.map(([, name]) => name)).size).toBe(3);
+  });
+
+  it("returns the same bytes when there is nothing to separate", () => {
+    const odt = pack(
+      "styles.xml",
+      styles(layout("A") + layout("B"), page("Standard", "A") + page("Zwei", "B")),
+    );
+    expect(separateOdtSections(odt)).toBe(odt);
+  });
+
+  it("leaves a file it cannot read to the converter", () => {
+    const broken = strToU8("kein Archiv");
+    expect(separateOdtSections(broken)).toBe(broken);
+  });
+
+  it("does not multiply a huge page format", () => {
+    const huge = layout("A").replace("2cm", "2".repeat(1024 * 1024));
+    const odt = pack("styles.xml", styles(huge, page("Eins", "A").repeat(200)));
+    expect(separateOdtSections(odt)).toBe(odt);
+  });
+});
+
+describe("withSectionHeaders", () => {
+  const refs =
+    '<w:headerReference w:type="default" r:id="r1"/><w:footerReference w:type="default" r:id="r2"/>';
+  const section = (inner: string) => `<w:sectPr>${inner}</w:sectPr>`;
+  const OFF = '<w:titlePg w:val="0"/>';
+  const headers = (...sections: string[]) => {
+    const { docx, firstPages } = withSectionHeaders(pack("word/document.xml", sections.join("<w:p/>")));
+    return { sections: read(docx, "word/document.xml").split("<w:p/>"), firstPages };
+  };
+
+  it("adds a switched off first page to every section with a header and a footer", () => {
+    expect(headers(section(refs), section(refs))).toEqual({
+      sections: [section(refs + OFF), section(refs + OFF)],
+      firstPages: [false, false],
+    });
+  });
+
+  it("keeps a real first page and says which section has one", () => {
+    const [on, off] = [section(`${refs}<w:titlePg/>`), section(`${refs}<w:titlePg w:val="false"/>`)];
+    expect(headers(on, off)).toEqual({ sections: [on, off], firstPages: [true, false] });
+  });
+
+  // x2t schreibt sie ohne Zutun; mit bekämen sie eine leere Fußzeile.
+  it("leaves sections alone as long as there are only headers", () => {
+    const header = section('<w:headerReference w:type="default" r:id="r1"/>');
+    expect(headers(header, section(refs)).sections).toEqual([header, section(refs + OFF)]);
+    expect(headers(header, header).sections).toEqual([header, header]);
+  });
+
+  // Er bekäme einen Seitenumbruch.
+  it("leaves a continuous section without headers of its own alone", () => {
+    const joined = section('<w:type w:val="continuous"/>');
+    expect(headers(section(refs), joined, section("")).sections).toEqual([
+      section(refs + OFF),
+      joined,
+      section(OFF),
+    ]);
+  });
+
+  it("does not take a tracked change of a section for a section", () => {
+    const changed = section(
+      `${refs}<w:sectPrChange w:id="1"><w:sectPr><w:titlePg/></w:sectPr></w:sectPrChange>`,
+    );
+    expect(headers(changed, section(refs)).firstPages).toEqual([false, false]);
+  });
+});
+
+describe("withoutEmptyFirstPages", () => {
+  const first = "<style:header-first><text:p/></style:header-first><style:footer-first/>";
+  const page = (name: string, inner: string) =>
+    `<style:master-page style:name="${name}"><style:header>K</style:header>${inner}</style:master-page>`;
+  const cleaned = (xml: string, firstPages: boolean[]) =>
+    read(withoutEmptyFirstPages(pack("styles.xml", xml), firstPages), "styles.xml");
+
+  it("removes them from sections without a first page of their own", () => {
+    const pages = (...inner: string[]) =>
+      ["Standard", "MasterPage2", "MasterPage3"].map((name, at) => page(name, inner[at] ?? "")).join("");
+    expect(cleaned(pages(first, first, first), [false, false])).toBe(pages());
+    expect(cleaned(pages(first, first, first), [true, false])).toBe(pages("", first, ""));
+    expect(cleaned(pages(first, first, first), [false, true])).toBe(pages(first, "", first));
+  });
+
+  it("refuses to guess when page styles and sections do not match", () => {
+    expect(() => cleaned(page("MasterPage2", first), [true, false])).toThrow("1 page styles for 2 sections");
+  });
+});

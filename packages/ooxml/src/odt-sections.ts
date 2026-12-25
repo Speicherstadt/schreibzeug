@@ -1,0 +1,108 @@
+import { strFromU8, unzipSync } from "fflate";
+import { withParts } from "./repack";
+import { boundedUnzip, MAX_UNZIPPED_BYTES } from "./unzip";
+
+/*
+ * Kopf- und Fußzeilen jedes Abschnitts einer .odt (#571). Ein Abschnitt ist in OpenDocument eine Seitenvorlage
+ * (`style:master-page`) mit einem Seitenformat (`style:page-layout`). x2t verliert sie an zwei Stellen:
+ *
+ * - Beim Lesen sind zwei Seitenvorlagen mit demselben Format ein Abschnitt (core OdfFile/Reader/Format/
+ *   text_elements.cpp); überall gilt dann die Kopfzeile der letzten.
+ * - Beim Schreiben bekommt ein Abschnitt mit Kopf- und Fußzeile sie nur, wenn `w:titlePg` („erste Seite anders“)
+ *   dasteht, auch ausgeschaltet; sonst nur der letzte (core OdfFile/Writer/Converter/DocxConverter.cpp).
+ */
+
+const STYLES = "styles.xml";
+const DOCUMENT = "word/document.xml";
+const LAYOUT = /<style:page-layout [^>]*?style:name="([^"]*)"[^>]*(?<!\/)>[\s\S]*?<\/style:page-layout>/g;
+const MASTER_PAGE = /<style:master-page [^>]*>/g;
+const SECTION = /<w:sectPr(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/w:sectPr>)/g;
+const TITLE_PAGE = /<w:titlePg(?![^>]* w:val="(?:0|false|off)")/;
+const SECTION_CHANGE = /<w:sectPrChange[\s\S]*?<\/w:sectPrChange>/g;
+const FIRST_PAGE = /<style:(header|footer)-first(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/style:\1-first>)/g;
+/** Die Seitenvorlagen von x2t: eine je Abschnitt in ihrer Reihenfolge und „Standard“, der letzte. */
+const SECTION_PAGE =
+  /<style:master-page [^>]*style:name="(MasterPage\d+|Standard)"[^>]*>[\s\S]*?<\/style:master-page>/g;
+const layoutOf = (masterPage: string) => / style:page-layout-name="([^"]*)"/.exec(masterPage)?.[1];
+
+/** `styles.xml`, in der jede Seitenvorlage ein eigenes Seitenformat hat, eine Kopie des gemeinsamen. */
+const separateLayouts = (styles: string): string => {
+  const layouts = new Map([...styles.matchAll(LAYOUT)].map(([xml, name = ""]) => [name, xml]));
+  const longest = Math.max(0, ...[...layouts.values()].map((xml) => xml.length));
+  // Die Datei kann von Fremden kommen: Tausende Vorlagen mit einem riesigen Format sind keine echte.
+  if (longest * [...styles.matchAll(MASTER_PAGE)].length > MAX_UNZIPPED_BYTES) return styles;
+  const freeName = (name: string, at: number): string =>
+    layouts.has(`${name}-${at}`) ? freeName(name, at + 1) : `${name}-${at}`;
+  const used = new Set<string>();
+  const copies: string[] = [];
+  const separated = styles.replace(MASTER_PAGE, (masterPage) => {
+    const name = layoutOf(masterPage);
+    const layout = name === undefined ? undefined : layouts.get(name);
+    if (name === undefined || layout === undefined) return masterPage;
+    if (!used.has(name)) {
+      used.add(name);
+      return masterPage;
+    }
+    const copy = freeName(name, copies.length + 2);
+    const copied = layout.replace(` style:name="${name}"`, ` style:name="${copy}"`);
+    layouts.set(copy, copied);
+    copies.push(copied);
+    return masterPage.replace(` style:page-layout-name="${name}"`, ` style:page-layout-name="${copy}"`);
+  });
+  return copies.length === 0
+    ? styles
+    : separated.replace("</office:automatic-styles>", () => `${copies.join("")}</office:automatic-styles>`);
+};
+
+const partOf = (file: Uint8Array, part: string): string =>
+  strFromU8(unzipSync(file, { filter: ({ name }) => name === part })[part] ?? new Uint8Array());
+
+/** Die .odt, deren Abschnitte im Editor alle ankommen; sonst dieselben Bytes. */
+export const separateOdtSections = (odt: Uint8Array): Uint8Array => {
+  try {
+    const styles = strFromU8(boundedUnzip(odt, (name) => name === STYLES)[STYLES] ?? new Uint8Array());
+    const separated = separateLayouts(styles);
+    if (separated === styles) return odt;
+    boundedUnzip(odt);
+    return withParts(odt, { [STYLES]: separated });
+  } catch (error) {
+    // Lieber mit den Kopfzeilen nur eines Abschnitts geöffnet als gar nicht.
+    console.warn("The sections of the .odt could not be prepared for the editor.", error);
+    return odt;
+  }
+};
+
+/** Eine .docx auf dem Weg zur .odt und je Abschnitt, ob seine erste Seite wirklich anders ist. */
+export type SectionHeaders = { docx: Uint8Array; firstPages: boolean[] };
+
+/**
+ * Die .docx mit einem ausgeschalteten `w:titlePg`, wo x2t die Kopf- und Fußzeilen des Abschnitts sonst ausließe. Ein
+ * fortlaufender Abschnitt ohne eigene bleibt, wie er ist: Er bekäme einen Seitenumbruch.
+ */
+export const withSectionHeaders = (docx: Uint8Array): SectionHeaders => {
+  const document = partOf(docx, DOCUMENT).replace(SECTION_CHANGE, "");
+  const firstPages = [...document.matchAll(SECTION)].map(([xml]) => TITLE_PAGE.test(xml));
+  const [header, footer] = [document.indexOf("<w:headerReference "), document.indexOf("<w:footerReference ")];
+  if (firstPages.length < 2 || header < 0 || footer < 0) return { docx, firstPages };
+  const complete = document.replace(SECTION, (xml, at: number) => {
+    const isLeftOut = at + xml.length > Math.max(header, footer) && !xml.includes("<w:titlePg");
+    const isJoined =
+      xml.includes('<w:type w:val="continuous"') && !/<w:(?:header|footer)Reference /.test(xml);
+    return isLeftOut && !isJoined ? xml.replace("</w:sectPr>", '<w:titlePg w:val="0"/></w:sectPr>') : xml;
+  });
+  return { docx: withParts(docx, { [DOCUMENT]: complete }), firstPages };
+};
+
+/** Die .odt ohne die leeren ersten Seiten, die x2t auch zu einem ausgeschalteten `w:titlePg` schreibt. */
+export const withoutEmptyFirstPages = (odt: Uint8Array, firstPages: boolean[]): Uint8Array => {
+  const styles = partOf(odt, STYLES);
+  const pages = [...styles.matchAll(SECTION_PAGE)]
+    .map(([, name = ""]) => name)
+    .filter((it) => it !== "Standard");
+  if (firstPages.includes(true) && pages.length !== firstPages.length)
+    throw new Error(`The .odt has ${pages.length} page styles for ${firstPages.length} sections.`);
+  const cleaned = styles.replace(SECTION_PAGE, (page, name: string) =>
+    firstPages.at(pages.indexOf(name)) ? page : page.replace(FIRST_PAGE, ""),
+  );
+  return cleaned === styles ? odt : withParts(odt, { [STYLES]: cleaned });
+};
