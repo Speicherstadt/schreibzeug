@@ -231,11 +231,12 @@ x2t reads more than the Office formats, and the file list opens these files too:
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
   x2t loses the headers and footers of an .odt with several sections in two places, so
-  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`). A page break is enough: x2t makes
+  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`, before opening with the comments
+  in one step, `prepareOdt`). A page break is enough: x2t makes
   a section of what comes before it, even with a single page style.
     - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
       `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
-      `separateOdtSections` gives each a layout of its own.
+      `withSeparateSections` gives each a layout of its own.
     - When writing, it leaves out the headers and footers of every section but the last if the section has both,
       unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
       a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
@@ -247,8 +248,9 @@ x2t reads more than the Office formats, and the file list opens these files too:
     console says so. A continuous section with a header or footer of its own starts a new page in the .odt, because
     OpenDocument has them only per page style ([ODF 1.3,
     16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
-    The sections stay as x2t reads them when a header or footer has a comment, because the engine crashes while
-    typing when several sections share it; when `styles.xml` has XML comments, CDATA or processing instructions; and
+    The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
+    style, because the engine crashes while typing when several sections share the comment; when the .odt is written
+    in a way no word processor does, with XML comments, CDATA or entities in the names of styles; and
     when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong: a
     title page whose text runs on without a page break loses its header, a section without a header or footer takes
     over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
@@ -443,7 +445,7 @@ mark before a footnote or endnote reference in the control, and a mark in anothe
 that the empty control ends.
 From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around a
 comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
-`prepareOdtComments` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
+`withOdtMarks` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
 gives a comment without marked text the end it lacks. It leaves some comments as they are, and they still get lost:
 those in text boxes and shapes, and all in headers and footers when the text may come back to a page style, such as
 portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
