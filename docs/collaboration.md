@@ -254,8 +254,7 @@ what is typed then:
 
 - **While it applies the others' changes**, until the fonts and images they need are loaded
   (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
-  few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
-  someone picks a font not loaded yet.
+  few milliseconds, but longer whenever someone picks a font not loaded yet or types a character that needs one.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
   (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
   even if others' changes arrive in between.
