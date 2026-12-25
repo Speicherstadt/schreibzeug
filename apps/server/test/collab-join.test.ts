@@ -302,6 +302,10 @@ describe("wer als Zweiter dazukommt", () => {
     it.each([
       ["beim Umstellen", switched(1)],
       ["mit einem Speichern", change(["n1"], { deleteIndex: 1, unlock: true })],
+      [
+        "mit einem Speichern, dessen Anfang nicht `true` heißt",
+        change([], { deleteIndex: 1, startSaveChanges: 1 }),
+      ],
     ])(
       "muss der Erste gehen, wenn er %s etwas zurücknimmt, das andere schon haben",
       async (_when, answer) => {
