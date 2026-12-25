@@ -3,8 +3,8 @@ import { withParts } from "./repack";
 
 /*
  * x2t schreibt die Kopf- und Fußzeile einer .odt in mehrere Seitenvorlagen, einen Kommentar darin aber nur
- * beim ersten Mal ganz; in den anderen steht bloß sein Ende. LibreOffice (24.2 geprüft) öffnet dann die ganze
- * Datei nicht (#476). Der Text benutzt oft gerade eine der anderen: Dort muss der Kommentar stehen, sonst sieht
+ * beim ersten Mal ganz; in den anderen steht bloß sein Ende, falls er eins hat. Mit einem solchen Ende öffnet
+ * LibreOffice (24.2 geprüft) die ganze Datei nicht (#476). Der Text benutzt oft gerade eine der anderen: Dort muss der Kommentar stehen, sonst sieht
  * man ihn nicht, und beim nächsten Umwandeln geht seine Stelle verloren.
  */
 
@@ -15,10 +15,8 @@ const PAGE_STYLE = /<style:master-page [^>]*[^/]>[\s\S]*?<\/style:master-page>/g
 /** Ein Kommentar mit seinem Text, dort wo er anfängt. */
 const START = /<office:annotation [^>]*office:name="([^"]*)"[\s\S]*?<\/office:annotation>/g;
 const END = /<office:annotation-end [^>]*office:name="([^"]*)"[^>]*\/>/g;
-/** Kommentare am Stück, sonst jedes Tag einzeln. */
-const TAG = /<office:annotation [\s\S]*?<\/office:annotation>|<[^>]*>/g;
-const isComment = (tag: string) => tag.startsWith("<office:annotation");
-const nameOf = (tag: string) => /^<\/?[^\s/>]*/.exec(tag)?.[0];
+/** Kommentare am Stück, sonst jedes Tag und jeden Text einzeln. */
+const PIECE = /<office:annotation[ >][\s\S]*?<\/office:annotation>|<[^>]*>|[^<]+/g;
 
 /** Die Namen der Seitenvorlagen, die der Text benutzt, auch die, die auf eine benutzte folgen. */
 const usedPageStyles = (content: string, styles: string): Set<string | undefined> => {
@@ -37,20 +35,40 @@ const usedPageStyles = (content: string, styles: string): Set<string | undefined
   );
 };
 
-/** Wo in `to` die Stelle ist, die in `from` an `index` steht; `end`, wenn die beiden bis dahin verschieden sind. */
-const samePlace = (from: string, index: number, to: string, end: number): number => {
-  const tagsBefore = (xml: string) => [...xml.matchAll(TAG)].filter(([tag]) => !isComment(tag));
-  const before = tagsBefore(from.slice(0, index));
-  const there = tagsBefore(to).slice(0, before.length);
-  const isSame = before.every(([tag], at) => nameOf(tag) === nameOf(there[at]?.[0] ?? ""));
-  const last = there.at(-1);
-  return isSame && last ? Math.min(last.index + last[0].length, end) : end;
+/** Aufbau und Text ohne Kommentare; die Namen der Stile sind in jeder Seitenvorlage andere. */
+const outlineOf = (xml: string): string =>
+  xml.replace(PIECE, (piece) =>
+    piece.startsWith("<office:annotation") ? "" : piece.replace(/^(<\/?[^\s/>]*)[^>]*/, "$1"),
+  );
+
+/** Wo in `to` steht, was in `from` an `index` steht; null, wenn die beiden bis dahin verschieden sind. */
+const samePlace = (from: string, index: number, to: string): number | null => {
+  const before = outlineOf(from.slice(0, index));
+  if (!outlineOf(to).startsWith(before)) return null;
+  const pieces = to.match(PIECE) ?? [];
+  const place = pieces.reduce(
+    ({ at, left }, piece) => {
+      if (left === 0) return { at, left };
+      const length = outlineOf(piece).length;
+      return length > left ? { at: at + left, left: 0 } : { at: at + piece.length, left: left - length };
+    },
+    { at: 0, left: before.length },
+  );
+  return place.at;
 };
 
-/** Ohne Enden, zu denen in der Seitenvorlage kein Anfang steht. */
+/**
+ * Ohne Enden, zu denen in der Seitenvorlage kein Anfang steht. Ein Kommentar ohne Ende verliert seinen Namen,
+ * wie bei LibreOffice: Mit Namen wartet x2t beim Lesen auf das Ende, und seine Stelle geht verloren.
+ */
 const withoutLooseEnds = (page: string): string => {
-  const started = new Set([...page.matchAll(START)].map(([, name]) => name));
-  return page.replace(END, (end, name: string) => (started.has(name) ? end : ""));
+  const namesOf = (pattern: RegExp) => new Set([...page.matchAll(pattern)].map(([, name]) => name));
+  const [started, ended] = [namesOf(START), namesOf(END)];
+  return page
+    .replace(END, (end, name: string) => (started.has(name) ? end : ""))
+    .replace(START, (start, name: string) =>
+      ended.has(name) ? start : start.replace(/ office:name="[^"]*"/, ""),
+    );
 };
 
 /** Die Seitenvorlagen, der Kommentar `name` ganz in einer, die der Text benutzt, und sonst nirgends. */
@@ -60,12 +78,13 @@ const withCommentWhereUsed = (pages: string[], name: string, isUsed: (page: stri
   const home = pages.find((page) => find(page, START));
   const start = home && find(home, START);
   if (!home || !start) return pages;
-  const target = isUsed(home) ? home : (pages.find((page) => isUsed(page) && find(page, END)) ?? home);
+  const isTwin = (page: string) => (find(home, END) ? find(page, END) : outlineOf(page) === outlineOf(home));
+  const target = isUsed(home) ? home : (pages.find((page) => isUsed(page) && isTwin(page)) ?? home);
   return pages.map((page) => {
     if (page === target && page === home) return page;
-    const end = find(page, END);
-    if (page === target && end) {
-      const at = samePlace(home, start.index, page, end.index);
+    if (page === target) {
+      const end = find(page, END)?.index ?? page.length;
+      const at = Math.min(samePlace(home, start.index, page) ?? end, end);
       return page.slice(0, at) + start[0] + page.slice(at);
     }
     return page
@@ -96,7 +115,7 @@ export const repairOdtComments = (odt: Uint8Array): Uint8Array => {
     const read = (part: string) =>
       strFromU8(unzipSync(odt, { filter: ({ name }) => name === part })[part] ?? new Uint8Array());
     const styles = read(STYLES);
-    if (!styles.includes("<office:annotation-end ")) return odt;
+    if (!styles.includes("<office:annotation")) return odt;
     const repaired = repairStyles(styles, read(CONTENT));
     return repaired === styles ? odt : withParts(odt, { [STYLES]: repaired });
   } catch (error) {
