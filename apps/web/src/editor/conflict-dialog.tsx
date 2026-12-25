@@ -20,6 +20,7 @@ export type ConflictDialogProps = {
  */
 export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: ConflictDialogProps) => {
   const textId = useId();
+  const noteId = useId();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const close = () => {
@@ -31,12 +32,21 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
     onClose();
   };
   return (
-    <Dialog open={open} title={m.conflict_dialog_title()} describedBy={textId} onClose={close}>
+    <Dialog
+      open={open}
+      title={m.conflict_dialog_title()}
+      describedBy={note ? `${textId} ${noteId}` : textId}
+      onClose={close}
+    >
       <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
         {m.conflict_dialog_text()}
       </p>
       <div role="status" className="empty:sr-only">
-        {note && <p className="m-0 text-sm">{note}</p>}
+        {note && (
+          <p id={noteId} className="m-0 text-sm">
+            {note}
+          </p>
+        )}
       </div>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">

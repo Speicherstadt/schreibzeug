@@ -24,8 +24,8 @@ export const useTextCopy = ({
   notify: (message: string) => void;
 }) => {
   const shown = useShown();
-  /** Was der letzten Kopie fehlt; bleibt für den Dialog, denn die Meldung in der Kopfzeile vergeht. */
-  const [lacking, setLacking] = useState<string | null>(null);
+  /** Die letzte Kopie, der etwas fehlt; für den Dialog, denn die Meldung in der Kopfzeile vergeht. */
+  const [incomplete, setIncomplete] = useState<{ text: string | undefined; message: string } | null>(null);
 
   const saveCopy = async () => {
     const bytes = bytesNow();
@@ -35,8 +35,9 @@ export const useTextCopy = ({
     if (!shown.current) return;
     if (editor?.text() === copied) return open(copy.id);
     const message = m.text_view_copy_without_latest({ name: copy.name });
-    setLacking(message);
+    setIncomplete({ text: copied, message });
     notify(message);
   };
+  const lacking = incomplete && editor?.text() !== incomplete.text ? incomplete.message : null;
   return { saveCopy, lacking };
 };

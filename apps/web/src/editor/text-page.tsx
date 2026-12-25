@@ -85,7 +85,9 @@ export const TextPage = ({
         onRename={page.onRename}
         onReload={reload}
         onCreateCopy={createCopy}
-        onOpenCopy={(id) => navigate({ to: "/edit/$fileId", params: { fileId: id } })}
+        // Ohne auf ein laufendes Speichern zu warten (use-leave-after-save.ts): Die Kopie hat alles, und was
+        // bis dahin noch getippt würde, fehlte ihr.
+        onOpenCopy={(id) => navigate({ to: "/edit/$fileId", params: { fileId: id }, ignoreBlocker: true })}
       />
     );
   };
