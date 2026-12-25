@@ -37,14 +37,19 @@ type Commentator = {
 type Workbook = {
   aWorksheets: { index: number; aComments: CellComment[] }[];
   /** Eigene Schritte, die beim nächsten Senden mitgehen. */
-  aCollaborativeActions: { Class: unknown; Type: number; Data: Partial<CellComment> }[][];
+  aCollaborativeActions: {
+    Class: unknown;
+    Type: number;
+    /** Beim Anlegen der Kommentar selbst, beim Ändern beide Stände. */
+    Data: Partial<CellComment> & { from?: CellComment; to?: CellComment };
+  }[][];
   oApi: { wb: { getWorksheet(index: number): { cellCommentator: Commentator } } | null };
   /** Spielt Änderungen anderer ein und ruft dann `done`; gesendet wird erst danach. */
   DeserializeHistory(changes: unknown[], done: (() => void) | null, color: unknown): void;
 };
 
 export type SameCellWindow = {
-  AscCH: { historyitem_Comment_Add: number };
+  AscCH: { historyitem_Comment_Add: number; historyitem_Comment_Change: number };
   AscCommonExcel: { Workbook: { prototype: Workbook }; g_oUndoRedoComment: unknown };
 };
 
@@ -58,16 +63,18 @@ const asReplies = (first: CellComment, second: CellComment): CellComment => {
   return joined;
 };
 
-/** Die Kennungen der eigenen neuen Kommentare, die noch nicht gesendet sind. */
+/**
+ * Die Kennungen der eigenen Kommentare, die neu auf ihrer Zelle sind und noch nicht gesendet. Verschieben legt sie
+ * neu an, Sortieren ändert ihren Platz (cell/model/CellComment.js moveRangeComments, sortComments).
+ */
 const unsentOf = (workbook: Workbook, { AscCH, AscCommonExcel }: SameCellWindow) =>
   new Set(
-    workbook.aCollaborativeActions
-      .flat()
-      .filter(
-        ({ Class, Type }) =>
-          Class === AscCommonExcel.g_oUndoRedoComment && Type === AscCH.historyitem_Comment_Add,
-      )
-      .map(({ Data }) => Data.asc_getId?.()),
+    workbook.aCollaborativeActions.flat().flatMap(({ Class, Type, Data }) => {
+      if (Class !== AscCommonExcel.g_oUndoRedoComment) return [];
+      if (Type === AscCH.historyitem_Comment_Add) return [Data.asc_getId?.()];
+      const { from, to } = Type === AscCH.historyitem_Comment_Change ? Data : {};
+      return from && to && (from.nCol !== to.nCol || from.nRow !== to.nRow) ? [to.asc_getId()] : [];
+    }),
   );
 
 const joinUnsent = (workbook: Workbook, unsent: ReturnType<typeof unsentOf>): void => {
