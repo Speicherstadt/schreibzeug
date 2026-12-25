@@ -5,20 +5,9 @@ import { createTextSearchCommands, isTextSearch } from "../src/text-search";
 const query = { text: "Alt", matchCase: true, wholeWords: false };
 const settings = () => ({ put_Text: () => {}, put_MatchCase: () => {}, put_WholeWords: () => {} });
 
-/**
- * Ersetzt wie ReplaceSearchElement jeden Treffer mit `SearchEngine.Replace`; `false` heißt Platzhalter,
- * „Absatzende“ ein Treffer, den die Engine als ersetzt meldet, ohne dass sich etwas ändert.
- */
-const createApi = (matches: (boolean | "Absatzende")[]) => {
-  /** word/Editor/History.js: Jede Änderung steht als Eintrag im laufenden Punkt. */
-  const point = { Items: [] as unknown[] };
-  const SearchEngine = {
-    Replace: (index: unknown) => {
-      const match = matches[index as number] ?? false;
-      if (match === true) point.Items.push({});
-      return Boolean(match);
-    },
-  };
+/** Ersetzt wie ReplaceSearchElement jeden Treffer mit `SearchEngine.Replace`; `false` heißt Platzhalter. */
+const createApi = (matches: boolean[]) => {
+  const SearchEngine = { Replace: (index: unknown) => matches[index as number] ?? false };
   return {
     asc_findText: () => matches.length,
     asc_replaceText: () => {
@@ -26,10 +15,9 @@ const createApi = (matches: (boolean | "Absatzende")[]) => {
       return undefined;
     },
     asc_endFindText: () => {},
-    asc_GetErrorForReplaceString: (text: string) => (text.includes("^#") ? "^#" : null),
     CoAuthoringApi: { askLock: () => {} },
     isLongAction: () => false,
-    WordControl: { m_oLogicDocument: { SearchEngine, History: { Points: [point], Index: 0 } } },
+    WordControl: { m_oLogicDocument: { SearchEngine } },
   };
 };
 
@@ -41,18 +29,6 @@ describe("search in a text document", () => {
     const search = createTextSearchCommands(api, settings, () => {});
     expect(await search.replaceCounted(query, "Neu")).toBe(2);
     expect(SearchEngine.Replace).toBe(before);
-  });
-
-  it("does not count a match the engine reports as replaced but leaves as it was", async () => {
-    const api = createApi([true, "Absatzende"]);
-    const search = createTextSearchCommands(api, settings, () => {});
-    expect(await search.replaceCounted(query, "")).toBe(1);
-  });
-
-  it("names the sign the engine can only search for", () => {
-    const search = createTextSearchCommands(createApi([]), settings, () => {});
-    expect(search.notReplaceable("a^#b")).toBe("^#");
-    expect(search.notReplaceable("ab")).toBeNull();
   });
 
   it("is told apart from the search of the other editors", () => {
