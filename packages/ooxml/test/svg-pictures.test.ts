@@ -362,4 +362,33 @@ describe("svgFallbacks", () => {
     );
     expect(performance.now() - start).toBeLessThan(2000);
   });
+
+  // Zip64: fflate zählt bis zur genannten Zahl weiter, auch hinter dem Ende der Datei.
+  it("does not believe a directory that claims more entries than fit into the file", () => {
+    const packed = pack({ "word/document.xml": "<w/>", "word/media/a.svg": svg });
+    const end = packed.length - 22;
+    const file = new Uint8Array(packed.length + 76);
+    file.set(packed.subarray(0, end));
+    file.set(packed.subarray(end), end + 76);
+    const view = new DataView(file.buffer);
+    view.setUint32(end, 0x06064b50, true);
+    view.setBigUint64(end + 32, 20_000_000n, true);
+    view.setBigUint64(end + 48, BigInt(view.getUint32(end + 76 + 16, true)), true);
+    view.setUint32(end + 56, 0x07064b50, true);
+    view.setBigUint64(end + 64, BigInt(end), true);
+    const start = performance.now();
+    svgFallbacks(file);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+
+  // In einer Adresse wird „中“ neun Zeichen lang, und der Ordner steht in jedem Ziel.
+  it.each(["ü", "中"])("does not hold up a file with many relationships in a folder of %s", (letter) => {
+    const packed = pack({
+      [`${letter.repeat(960)}/_rels/slide1.xml.rels`]: '<Relationship Id="a" Target="a"/>'.repeat(254_000),
+      "a.svg": svg,
+    });
+    const start = performance.now();
+    svgFallbacks(packed);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
 });
