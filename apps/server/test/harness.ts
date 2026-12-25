@@ -1,6 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readIdentity } from "@schreibzeug/pdf-sign";
+import { makeP12 } from "@schreibzeug/pdf-sign/testing";
 import { createAgentHub } from "../src/agent/hub";
 import { type AppDeps, createApp } from "../src/app";
 import { createAuth } from "../src/auth/auth";
@@ -9,6 +11,7 @@ import { type BlobStore, createBlobStore } from "../src/blobs";
 import { connect, type Database, migrateDatabase } from "../src/db/database";
 import { diskSpace } from "../src/disk";
 import { mcpRoutes } from "../src/mcp";
+import { createServerSignature, type ServerSignature } from "../src/signing/server-signature";
 import { openSockets } from "../src/sockets";
 
 /**
@@ -19,6 +22,13 @@ import { openSockets } from "../src/sockets";
 export const MAX_UPLOAD_BYTES = 64 * 1024;
 
 const TEST_SECRET = "a-test-secret-that-is-long-enough-for-better-auth";
+
+/** Signs with a certificate made for the test; without a timestamp service. */
+export const makeServerSignature = async (): Promise<ServerSignature> => {
+  const read = await readIdentity(makeP12("Schreibzeug", "geheim"), "geheim");
+  if (!read.ok) throw new Error(read.error);
+  return createServerSignature({ identity: read.value, log: () => {} });
+};
 
 /**
  * `bearer`: builds the check of other services' tokens from the server's database (auth/bearer.ts);
@@ -34,6 +44,7 @@ export const startServer = async ({
   importTimeoutMs,
   archive,
   archiveTimeoutMs,
+  serverSignature,
   wrapBlobs = (blobs) => blobs,
   log = () => {},
 }: {
@@ -52,6 +63,8 @@ export const startServer = async ({
   /** The archive documents are saved to (POST /files/:id/archive). */
   archive?: AppDeps["archive"];
   archiveTimeoutMs?: number;
+  /** How the server signs after each signature; absent: with a certificate of its own. */
+  serverSignature?: ServerSignature;
   /** Stellt sich vor den Blob-Speicher, für Tests, in denen beim Speichern etwas dazwischenkommt. */
   wrapBlobs?: (blobs: BlobStore) => BlobStore;
   /** What the server logs; absent: nothing. */
@@ -70,6 +83,7 @@ export const startServer = async ({
     rateLimit: rateLimit ?? false,
     onSessionEnded: sockets.sessionEnded,
   });
+  const signature = serverSignature ?? (await makeServerSignature());
   const app = createApp({
     agent,
     auth,
@@ -77,6 +91,7 @@ export const startServer = async ({
     db: connection.db,
     dataDir,
     blobs: wrapBlobs(createBlobStore(join(dataDir, "blobs"))),
+    serverSignature: signature,
     maxUploadBytes: MAX_UPLOAD_BYTES,
     disk: diskSpace(dataDir),
     pendingShares,
@@ -111,7 +126,7 @@ export const startServer = async ({
       .join("; ");
   };
 
-  return { app, mcp, agent, auth, db: connection.db, dataDir, signUp, stop };
+  return { app, mcp, agent, auth, db: connection.db, dataDir, serverSignature: signature, signUp, stop };
 };
 
 export type TestServer = Awaited<ReturnType<typeof startServer>>;

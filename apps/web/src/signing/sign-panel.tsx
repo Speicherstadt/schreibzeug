@@ -9,6 +9,7 @@ import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
+import { reasonForSigner, sayToSigner } from "./guest-failure";
 import { useLostAnswer } from "./lost-answer";
 
 type SignPanelProps = {
@@ -54,7 +55,7 @@ const useSign = (token: string, onSigned: () => void) => {
     // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
     if (!queryClient.isMutating({ mutationKey })) sign.mutate(strokes);
   };
-  return { sign, overdue, failure: sign.error && messageFor(sign.error), start };
+  return { sign, overdue, messageFor, start };
 };
 
 /** Das Ablehnen: Wie beim Unterschreiben sendet `start` nur einmal, solange keine Antwort da ist. */
@@ -103,7 +104,7 @@ const LateAnswer = ({ status, failures }: { status: string; failures: (string | 
 export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: SignPanelProps) => {
   const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
   const hint = useId();
-  const { sign, overdue, failure, start } = useSign(token, onSigned);
+  const { sign, overdue, messageFor, start } = useSign(token, onSigned);
   const {
     decline,
     overdue: declineOverdue,
@@ -178,7 +179,11 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
           aria-disabled={waiting || undefined}
           aria-describedby={waiting ? `${hint}-waiting` : undefined}
           onClick={() => {
-            if (!waiting) setDialog("sign");
+            if (waiting) return;
+            // Kam der Fehler erst nach dem Schließen, steht er auf der Seite; im leeren Dialog spräche er von
+            // einer Zeichnung, die weg ist. Solange etwas unterwegs ist, sperrt `busy`: Sonst ginge es verloren.
+            sign.reset();
+            setDialog("sign");
           }}
         >
           {m.sign_page_sign()}
@@ -186,14 +191,17 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         <Button variant="outline" busy={busy} onClick={() => setDialog("decline")}>
           {m.sign_page_decline()}
         </Button>
-        <LateAnswer status={dialog ? "" : underWay} failures={dialog ? [] : [failure, declineFailure]} />
+        <LateAnswer
+          status={dialog ? "" : underWay}
+          failures={dialog ? [] : [sign.error && messageFor(sign.error, reasonForSigner), declineFailure]}
+        />
       </div>
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
       <SignatureDialog
         open={dialog === "sign"}
         onClose={() => {
-          // Ein alter Fehler soll beim nächsten Öffnen nicht mehr dastehen; was unterwegs ist, bleibt: Chrome
-          // vor 134 schließt den Dialog trotz `locked`, dann steht die Antwort beim nächsten Öffnen darin.
+          // Im Dialog gelesen, soll der Fehler nicht noch einmal auf der Seite stehen; was unterwegs ist,
+          // bleibt, und die Antwort steht dann auf der Seite (LateAnswer).
           if (!sign.isPending) sign.reset();
           setDialog(null);
         }}
@@ -203,7 +211,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         remember={false}
         pending={sign.isPending}
         overdue={overdue}
-        failure={failure}
+        failure={sign.error && messageFor(sign.error, sayToSigner)}
       />
       <DeclineDialog
         open={dialog === "decline"}
