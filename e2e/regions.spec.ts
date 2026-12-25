@@ -69,6 +69,35 @@ for (const kind of ["Notiz (Markdown)", "Textdatei"] as const)
     await expect(menuTitle(page)).toBeFocused();
   });
 
+test("a click into an older version scrolls with the arrow keys and shows neither ring nor caret", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Neu");
+  const text = page.getByTestId("text-editor").locator(".cm-content");
+  const status = page.getByTestId("editor-status");
+  await text.click();
+  await page.keyboard.insertText(Array.from({ length: 100 }, (_, line) => `Zeile ${line}`).join("\n"));
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status).toHaveAttribute("data-modified", "false");
+  await page.keyboard.type("Mehr");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status).toHaveAttribute("data-modified", "false");
+  await page.goto(`/edit/${openFileId(page)}?version=2`);
+  await expect(text).toHaveAttribute("contenteditable", "false");
+
+  await text.getByText("Zeile 3", { exact: true }).click();
+  await expect.soft(text).toHaveCSS("outline-style", "none", { timeout: 2000 });
+  await expect.soft(page.locator(".cm-cursor").first()).toBeHidden({ timeout: 2000 });
+  const scrolled = () => page.locator(".cm-scroller").evaluate((scroller) => scroller.scrollTop);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  await page.keyboard.press("End");
+  await expect.poll(scrolled).toBeGreaterThan(1000);
+  await page.keyboard.press("Home");
+  await expect.poll(scrolled).toBe(0);
+});
+
 test("F6 closes an open menu of a note", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);
   await createFile(page, "Notiz (Markdown)", "Neu");
@@ -235,6 +264,59 @@ test("another person changing the sheets leaves F6 on the tab of the sheet shown
   await page.getByTestId("engine-frame").click({ position: { x: 300, y: 300 } });
   await page.keyboard.press("Shift+F6");
   await expect(page.getByRole("tab", { selected: true })).toBeFocused();
+});
+
+test("the focus stays on its sheet while another person deletes sheets", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openSheets(page, testInfo);
+  await addSheets(page, 2);
+  const tabs = page.getByRole("tab");
+  const names = await tabs.allTextContents();
+  const other = await openAs(browser, page.url(), testInfo);
+  const theirs = other.page.getByRole("tab");
+  await expect(theirs).toHaveCount(4);
+  const theyDelete = async (name: string) => {
+    await theirs.getByText(name, { exact: true }).click();
+    await expect(other.page.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true");
+    await other.page.getByRole("button", { name: "Blatt bearbeiten" }).click();
+    await other.page.getByRole("menuitem", { name: "Löschen" }).click();
+    await expect(page.getByRole("tab", { name, exact: true })).toHaveCount(0);
+  };
+  const [first = "", second = "", third = "", last = ""] = names;
+
+  // Ein Blatt davor fällt weg: Der Fokus bleibt auf demselben Blatt, nicht auf derselben Stelle.
+  await page.getByRole("tab", { name: last, exact: true }).click();
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  await tabs.last().focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: third, exact: true })).toBeFocused();
+  await theyDelete(first);
+  await expect(page.getByRole("tab", { name: third, exact: true })).toBeFocused();
+  await expect(page.getByRole("tab", { name: third, exact: true })).toHaveAttribute("tabindex", "0");
+
+  // Das Blatt mit dem Fokus fällt weg: Er geht auf den Reiter des gezeigten Blatts, nicht verloren.
+  await theyDelete(third);
+  await expect(tabs).toHaveText([second, last]);
+  await expect(page.getByRole("tab", { selected: true })).toBeFocused();
+});
+
+test("Alt, Ctrl and Meta with an arrow key stay the browser's in the tabs", async ({ page }, testInfo) => {
+  await openSheets(page, testInfo);
+  const first = page.getByRole("tab").first();
+  await first.focus();
+  // Alt+Pfeil links ist im Browser „Zurück“; hier nur, ob die Leiste die Taste an sich nimmt.
+  const taken = await first.evaluate((tab) =>
+    [{ altKey: true }, { ctrlKey: true }, { metaKey: true }].map(
+      (held) =>
+        !tab.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true, ...held }),
+        ),
+    ),
+  );
+  expect(taken).toEqual([false, false, false]);
+  await expect(first).toBeFocused();
 });
 
 /** preise.xlsx mit verborgenem zweitem Blatt. */
