@@ -134,8 +134,7 @@ export const SlideView = ({
       </p>
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.slide_view_context_menu()}
           groups={slideContextMenu(context, chrome.menuAt.area)}
           onClose={chrome.closeMenu}

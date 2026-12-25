@@ -18,6 +18,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
 import { readListKind } from "./lists";
@@ -247,7 +248,7 @@ const wordBinding: EditorBinding<
       headerFooter: win.Asc.c_oAscContextMenuTypes.ChangeHdrFtr,
     });
     return {
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       mobileView: createMobileViewCommands(api, () => ({
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
@@ -280,7 +281,7 @@ const wordBinding: EditorBinding<
       onLinkRequest: linkRequests.add,
       onLinkOpen: linkOpens.add,
       headerFooter: createHeaderFooterCommands(api, focusEngine),
-      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
+      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options), options.expectReply),
       insert: createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
       commands: withListRefresh(
@@ -302,6 +303,7 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
+      holdInput(win, api);
     }
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,

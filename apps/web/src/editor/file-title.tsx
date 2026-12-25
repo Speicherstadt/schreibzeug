@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { messageOf } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { fieldProps, type InputError, sendingFailed } from "../api/input-error";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
 
@@ -13,37 +13,60 @@ export type FileTitleProps = {
   name: string;
   /** Stores a new name; absent when the user may not rename. Rejects with the reason. */
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  /** Why it failed; null as soon as the next try starts, so the same reason is a new message. */
-  onError: (message: string | null) => void;
+  /**
+   * Why the name in the field is not stored; null once it is, or the field shows the stored one again, and as soon
+   * as the next try starts, so the same reason is a new message.
+   */
+  onError: (error: InputError | null) => void;
+  error: InputError | null;
+  /** The element with the message, which describes the field when the name is the reason. */
+  errorId: string;
 };
 
 /**
  * The file's name at the top, editable in place as in Google Docs: Enter or leaving the field
- * renames, Escape goes back. The extension stays as it is.
+ * renames, Escape goes back. A name that could not be stored stays in the field, to try again. The
+ * extension stays as it is.
  */
-export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
+export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitleProps) => {
   const [base, extension] = splitExtension(name);
   const [draft, setDraft] = useState(base);
-  useEffect(() => setDraft(base), [base]);
+  // Der gespeicherte Name rückt nach, außer im Feld steht schon etwas anderes, das noch nicht gespeichert ist.
+  const shown = useRef(base);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: nur wenn ein anderer Name gespeichert ist
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = base;
+    setDraft((typed) => (typed === before || typed.trim() === base ? base : typed));
+    // Im Feld steht jetzt der gespeicherte Name: Es ging nur die Antwort verloren, oder das Feld rückte nach.
+    if (draft === before || draft.trim() === base) onError(null);
+  }, [base]);
+  // Nur der letzte Versuch meldet sich: Ein früherer, der später scheitert, sagt nichts über den Namen im Feld.
+  const attempt = useRef(0);
 
   if (!onRename) {
     return <h1 className="m-0 truncate text-[15px] font-semibold">{base}</h1>;
   }
   const commit = async () => {
     const next = draft.trim();
-    if (!next || next === base) return setDraft(base);
+    attempt.current += 1;
+    const mine = attempt.current;
     onError(null);
+    if (!next || next === base) return setDraft(base);
     try {
       await onRename(`${next}${extension}`);
-    } catch (error) {
-      setDraft(base);
-      onError(messageOf(error));
+    } catch (failure) {
+      // `shown`: Ein früherer Versuch kann denselben Namen schon gespeichert haben.
+      if (mine !== attempt.current || next === shown.current) return;
+      const { message, input } = sendingFailed(failure);
+      onError({ message: m.file_title_failed({ reason: message }), input });
     }
   };
   return (
     <input
       aria-label={m.file_title_label()}
       value={draft}
+      {...fieldProps(error, errorId)}
       size={Math.max(4, draft.length)}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => void commit()}
@@ -55,7 +78,7 @@ export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
           requestAnimationFrame(() => (event.target as HTMLInputElement).blur());
         }
       }}
-      className={`-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold hover:border-[var(--input)] ${FOCUS_RING}`}
+      className={`-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold hover:border-[var(--input)] aria-invalid:border-[var(--danger)] ${FOCUS_RING}`}
     />
   );
 };

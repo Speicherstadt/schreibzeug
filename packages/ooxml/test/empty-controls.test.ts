@@ -1,4 +1,6 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { repairComments } from "../src";
 import { fillControlsBeforeComments } from "../src/empty-controls";
 
 const paragraph = (inner = "") => `<w:p><w:pPr><w:rPr></w:rPr></w:pPr>${inner}</w:p>`;
@@ -42,6 +44,84 @@ describe("fillControlsBeforeComments", () => {
     );
   });
 
+  // Schreibt jemand hinein, ersetzt die Engine einen Platzhalter samt allen Absätzen. Selbst setzt sie ihn
+  // nur in einen einzigen leeren Absatz ohne Abschnittswechsel (e2e/comment-control.spec.ts).
+  it.each([
+    ["three empty paragraphs", paragraph() + paragraph() + paragraph()],
+    ["a section break", "<w:p><w:pPr><w:sectPr></w:sectPr></w:pPr></w:p>"],
+  ])("does not mark a control with %s as a placeholder", (_, inside) => {
+    const filled = fillControlsBeforeComments(control(inside) + COMMENT);
+    expect(filled).toContain(MARKER);
+    expect(filled.replace(MARKER, "")).toBe(control(inside) + COMMENT);
+  });
+
+  // So schreibt Schreibzeug ein leeres Steuerelement in fetter Schrift. Mit einem Platzhalter ginge sie beim
+  // Hineinschreiben verloren (e2e/comment-control.spec.ts).
+  it("keeps the formatting of an empty control", () => {
+    const bold = "<w:r><w:rPr><w:b/></w:rPr></w:r>";
+    const marker = "<w:r><w:rPr><w:b/></w:rPr><w:t>\u200b</w:t></w:r>";
+    for (const inside of [bold + bold, bold + END])
+      expect(fillControlsBeforeComments(control(paragraph(inside)) + COMMENT)).toBe(
+        control(paragraph(marker + inside)) + COMMENT,
+      );
+  });
+
+  // So schreibt der Konverter ein Schriftformat, das selbst eine verfolgte Änderung ist.
+  it("keeps formatting that is a tracked change", () => {
+    const change = '<w:rPrChange w:id="0" w:author="A"><w:rPr></w:rPr></w:rPrChange>';
+    const run = (text = "") => `<w:r><w:rPr><w:b/>${change}</w:rPr>${text}</w:r>`;
+    expect(fillControlsBeforeComments(control(paragraph(run())) + COMMENT)).toBe(
+      control(paragraph(run("<w:t>\u200b</w:t>") + run())) + COMMENT,
+    );
+  });
+
+  it("does not take the formatting of a run further on", () => {
+    const after = COMMENT + paragraph("<w:r><w:rPr><w:vanish/></w:rPr></w:r>");
+    expect(fillControlsBeforeComments(control(paragraph() + paragraph()) + after)).toBe(
+      control(paragraph(MARKER) + paragraph()) + after,
+    );
+  });
+
+  it("reads formats and properties of a usual length", () => {
+    const format = `<w:rPr><w:rFonts w:ascii="${"a".repeat(2_000)}"/></w:rPr>`;
+    expect(fillControlsBeforeComments(control(paragraph(`<w:r>${format}</w:r>`)) + COMMENT)).toContain(
+      `<w:r>${format}<w:t>\u200b</w:t></w:r>`,
+    );
+    const tabs = `<w:pPr><w:tabs>${'<w:tab w:val="left" w:pos="720"/>'.repeat(20)}</w:tabs></w:pPr>`;
+    expect(fillControlsBeforeComments(control(`<w:p>${tabs}</w:p>`) + COMMENT)).toBe(
+      control(`<w:p>${tabs}${SPACES}</w:p>`, "<w:showingPlcHdr/>") + COMMENT,
+    );
+  });
+
+  // Text daneben wäre sonst auch versteckt.
+  it("does not take the formatting of a run with something in it", () => {
+    const hidden = "<w:r><w:rPr><w:vanish/></w:rPr><w:drawing></w:drawing></w:r>";
+    expect(fillControlsBeforeComments(control(paragraph(hidden)) + COMMENT)).toBe(
+      control(paragraph(MARKER + hidden)) + COMMENT,
+    );
+  });
+
+  it("fills nested controls that both stand before a comment", () => {
+    const inner = control(paragraph());
+    const filled = control(paragraph(SPACES), "<w:showingPlcHdr/>");
+    expect(fillControlsBeforeComments(control(END + inner) + COMMENT)).toBe(
+      control(END + filled.replace(SPACES, MARKER + SPACES)) + COMMENT,
+    );
+  });
+
+  it("fills a control as deep as the converter writes them", () => {
+    const deep = (inside: string) =>
+      Array.from({ length: 126 }).reduce<string>((inner) => control(inner), inside);
+    expect(fillControlsBeforeComments(deep(EMPTY) + COMMENT)).toBe(deep(PLACEHOLDER) + COMMENT);
+  });
+
+  it.each([
+    ["the second control in a building block", control(EMPTY + EMPTY, "<w:docPartObj/>")],
+    ["a control without a paragraph", control("")],
+  ])("leaves %s alone", (_, xml) => {
+    expect(fillControlsBeforeComments(xml + COMMENT)).toBe(xml + COMMENT);
+  });
+
   // Der Kommentar steht im leeren Absatz, in einer Formel, an einem Bild oder in einer Tabellenzelle dahinter.
   it.each([
     ["a formula", paragraph(`${START}<m:oMath><m:r><m:t>a</m:t></m:r></m:oMath>${END}`)],
@@ -80,17 +160,40 @@ describe("fillControlsBeforeComments", () => {
     );
   });
 
+  it("says that a control is empty even if one before it already does", () => {
+    const marked = control(paragraph(SPACES), "<w:showingPlcHdr/>");
+    expect(fillControlsBeforeComments(marked + EMPTY + COMMENT)).toBe(marked + PLACEHOLDER + COMMENT);
+  });
+
+  it.each(["header1", "footnotes"])("fills a control in %s and relates that part to the comments", (part) => {
+    const docx = repairComments(
+      zipSync({
+        [`word/${part}.xml`]: strToU8(EMPTY + COMMENT),
+        "word/comments.xml": strToU8("<w:comments/>"),
+      }),
+    );
+    const read = (name: string) => strFromU8(unzipSync(docx)[name] ?? new Uint8Array());
+    expect(read(`word/${part}.xml`)).toBe(PLACEHOLDER + COMMENT);
+    expect(read(`word/_rels/${part}.xml.rels`)).toContain('Target="comments.xml"');
+  });
+
   // Gemessen: Damit öffnet LibreOffice die Datei auch leer. Ihr Wert bleibt, wie er ist.
-  it.each(["date", "dropDownList", "comboBox", "picture", "docPartObj", "citation", "w14:checkbox"])(
-    "leaves a control of the kind %s alone, and one before or in it",
-    (kind) => {
-      const type = kind.includes(":") ? `<${kind}/>` : `<w:${kind}/>`;
-      const typed = control(paragraph(), type);
-      for (const xml of [typed + COMMENT, EMPTY + typed + COMMENT, control(EMPTY, type) + COMMENT])
-        expect(fillControlsBeforeComments(xml)).toBe(xml);
-      expect(fillControlsBeforeComments(typed + EMPTY + COMMENT)).toBe(typed + PLACEHOLDER + COMMENT);
-    },
-  );
+  it.each([
+    "date",
+    "dropDownList",
+    "comboBox",
+    "picture",
+    "docPartObj",
+    "docPartList",
+    "citation",
+    "w14:checkbox",
+  ])("leaves a control of the kind %s alone, and one before or in it", (kind) => {
+    const type = kind.includes(":") ? `<${kind}/>` : `<w:${kind}/>`;
+    const typed = control(paragraph(), type);
+    for (const xml of [typed + COMMENT, EMPTY + typed + COMMENT, control(EMPTY, type) + COMMENT])
+      expect(fillControlsBeforeComments(xml)).toBe(xml);
+    expect(fillControlsBeforeComments(typed + EMPTY + COMMENT)).toBe(typed + PLACEHOLDER + COMMENT);
+  });
 
   // Gemessen: LibreOffice liest das alles wie Text.
   it.each([
@@ -112,6 +215,10 @@ describe("fillControlsBeforeComments", () => {
     ["the comment before it", COMMENT + EMPTY],
     ["a comment that only starts after it", EMPTY + paragraph(START + TEXT + END)],
     ["a mark before a footnote, which no text may precede", control(paragraph(END + NOTE))],
+    [
+      "a mark before an endnote behind a control inside",
+      control(COMMENT + control(paragraph(TEXT)) + paragraph('<w:r><w:endnoteReference w:id="1"/></w:r>')),
+    ],
   ])("changes nothing with %s", (_, xml) => {
     expect(fillControlsBeforeComments(xml)).toBe(xml);
   });

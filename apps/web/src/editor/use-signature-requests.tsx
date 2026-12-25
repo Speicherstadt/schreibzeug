@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { failureText } from "../api/client";
 import { useFiles } from "../api/context";
+import { askNow } from "../api/files";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { loadPdfSign } from "./digital-signature";
@@ -19,12 +20,6 @@ export type SignatureRequestsHandle = {
 
 /** Ein Vorgang, der angelegt wird: die Eingaben und das vorbereitete Formular, aus dem sie kommen. */
 type Creation = { input: RequestInput; prepared: Prepared };
-
-/**
- * Ohne Netz gleich scheitern, wie beim Unterschreiben (signing/lost-answer.ts): Sonst wartet, was man
- * auslöst, und läuft von selbst los, sobald das Netz wieder da ist, auch bei geschlossenem Dialog.
- */
-const OFFLINE_FAILS = "always";
 
 const CREATE_KEY = ["files", "signature-requests", "create"];
 
@@ -74,7 +69,6 @@ export const useSignatureRequests = ({
   });
   const cancel = useMutation({
     mutationFn: (request: SignatureRequest) => api.cancel(request.id),
-    networkMode: OFFLINE_FAILS,
     onSuccess: async () => {
       setNotice(m.signature_request_dialog_cancelled());
       await refresh();
@@ -84,7 +78,6 @@ export const useSignatureRequests = ({
   const download = useMutation({
     mutationFn: async (request: SignatureRequest) =>
       downloadBytes(await api.content(request.id), name, MIME.pdf),
-    networkMode: OFFLINE_FAILS,
   });
   // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen.
   const steps = [prepare, create, cancel, download];
@@ -191,22 +184,13 @@ const usePrepare = ({
     mutationFn: async (): Promise<Prepared> => {
       if (!fileId) throw new Error(m.use_signature_requests_no_file());
       if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
-      const node = queries.node(fileId);
-      // Eine Abfrage, die ohne Netz schon wartet (zurück im Tab), gäbe `fetchQuery` nur weiter: Dann wartete
-      // auch das hier (query-core, query.ts, `fetch`).
-      await queryClient.cancelQueries({ queryKey: node.queryKey, exact: true });
-      const current = await queryClient.fetchQuery({
-        ...node,
-        staleTime: 0,
-        networkMode: OFFLINE_FAILS,
-      });
+      const current = await askNow(queryClient, queries.node(fileId));
       const version = current.version ?? 1;
       const bytes = await commands.content(fileId, version);
       const shown = await (await loadPdfSign()).shownPages(bytes);
       if (!shown.ok) throw new Error(shown.error);
       return { version, pages: shown.value };
     },
-    networkMode: OFFLINE_FAILS,
   });
 };
 
@@ -228,7 +212,6 @@ const useCreate = ({
     mutationKey: CREATE_KEY,
     mutationFn: ({ input, prepared: { version } }: Creation) =>
       api.create(fileId ?? "", { ...input, version }),
-    networkMode: OFFLINE_FAILS,
     onSuccess: onCreated,
     onError: onFailed,
   });
