@@ -7,11 +7,25 @@ type Table = Selectable & {
   TableGrid: unknown[];
   Selection: { Use: boolean };
   Content: { Content: { Content: Selectable }[] }[];
+  CurCell?: { Index: number; Row: { Index: number }; GetVMerge(): number } | null;
+  /** Die sichtbare Zelle einer senkrecht verbundenen. */
+  GetStartMergedCell(
+    cell: number,
+    row: number,
+  ): {
+    Content: { MoveCursorToEndPos(isAdding: false): void; SetThisElementCurrent(isUpdating: true): void };
+  } | null;
+};
+
+/** word/Editor/Document.js, DocumentContent.js: Absätze und Tabellen untereinander. */
+type TextContent = Selectable & {
+  Selection: { Use: boolean; StartPos: number; EndPos: number };
+  Content: Partial<Table>[];
 };
 
 type UndoDocument = {
   /** word/Editor/Document.js: der Text, in dem gearbeitet wird, auch in Kopfzeile, Fußnote oder Textfeld. */
-  Controller?: { GetCurrentTopDocContent?(): Selectable | null };
+  Controller?: { GetCurrentTopDocContent?(): TextContent | null };
   /** word/Editor/Document.js: die innerste Tabelle, in der der Cursor steht. */
   GetCurrentTable?(): Table | null;
   /** slide/Editor/Format/Presentation.js: was auf der Folie bearbeitet wird; mit `orTable` die Tabelle selbst. */
@@ -23,20 +37,46 @@ type UndoDocument = {
 const isTable = (content: Partial<Table> | null | undefined): content is Table =>
   content?.TableGrid !== undefined;
 
-/** Hebt in einer Tabelle jede Auswahl auf, auch die in den Zellen; außerhalb bleibt sie. */
-const dropTableSelection = (document: UndoDocument | null | undefined): void => {
+/** Die Tabelle, in der der Cursor steht oder alles Ausgewählte liegt. */
+const currentTable = (document: UndoDocument | null | undefined): Table | null => {
   const onSlide = document?.GetCurrentController?.()?.getTargetDocContent?.(false, true);
-  const table = document?.GetCurrentTable?.() ?? (isTable(onSlide) ? onSlide : null);
+  return document?.GetCurrentTable?.() ?? (isTable(onSlide) ? onSlide : null);
+};
+
+/** Die Tabelle, in der eine Auswahl von außerhalb anfängt oder aufhört. */
+const reachedTable = (content: TextContent | null | undefined): Table | null => {
+  if (!content?.Selection?.Use) return null;
+  const { StartPos, EndPos } = content.Selection;
+  return [content.Content[StartPos], content.Content[EndPos]].find(isTable) ?? null;
+};
+
+/** Hebt eine Auswahl auf, die in eine Tabelle reicht, auch die in den Zellen; jede andere bleibt. */
+const dropTableSelection = (document: UndoDocument | null | undefined): void => {
+  const content = document?.Controller?.GetCurrentTopDocContent?.();
+  const table = currentTable(document) ?? reachedTable(content);
   if (!table?.Selection.Use) return;
-  (document?.Controller?.GetCurrentTopDocContent?.() ?? table).RemoveSelection();
+  (content ?? table).RemoveSelection();
   // RemoveSelection räumt nur in den gerade ausgewählten Zellen auf. „Zeile oberhalb“ und „Spalte links
   // einfügen“ wählen die neuen aus und lassen die alten in sich ausgewählt: Das nächste Zeichen ersetzte sie.
   for (const row of table.Content) for (const cell of row.Content) cell.Content.RemoveSelection();
 };
 
+/** word/Editor/Table.js vmerge_Continue: Eine senkrecht verbundene Zelle darüber verdeckt diese. */
+const VMERGE_CONTINUE = 2;
+
+/** Geht die Zelle mit dem Cursor, setzt die Engine ihn daneben, auch in eine verdeckte: Text dort sähe niemand. */
+const leaveCoveredCell = (document: UndoDocument | null | undefined): void => {
+  const table = currentTable(document);
+  const cell = table?.CurCell;
+  if (!table || cell?.GetVMerge() !== VMERGE_CONTINUE) return;
+  const visible = table.GetStartMergedCell(cell.Index, cell.Row.Index)?.Content;
+  visible?.MoveCursorToEndPos(false);
+  visible?.SetThisElementCurrent(true);
+};
+
 /**
  * Zu zweit nimmt die Engine Gesendetes erst beim nächsten Speichern zurück: Sie sperrt (`Set_GlobalLock`
- * zählt mit), merkt es mit `forceSaveUndoRequest` vor, übernimmt beim Speichern zuerst fremde Änderungen,
+ * zählt mit; in der Tabelle tut es nichts), merkt es mit `forceSaveUndoRequest` vor, übernimmt beim Speichern zuerst fremde Änderungen,
  * gibt eine Sperre frei und ruft `Undo` (word/api.js, slide/api.js, cell/api.js `_onSaveCallbackInner`).
  * Fehlen für die fremden Änderungen Schriften oder Bilder, geht das schief:
  *
@@ -63,8 +103,8 @@ const dropTableSelection = (document: UndoDocument | null | undefined): void => 
  * Danach stellt die Engine die Auswahl wieder her. Waren Zellen oder Text in Zellen ausgewählt, die es nicht
  * mehr gibt, etwa nach „Spalte einfügen“, kann sie dabei werfen (word/Editor/Table.js `SetContentSelection`
  * nimmt die Nummer der Spalte für die der Zeile), die Vormerkung bleibt stehen, und das nächste Speichern
- * nimmt noch etwas zurück (#579). Deshalb hebt der Editor die Auswahl in einer Tabelle vorher auf und löscht
- * die Vormerkung auch nach einem Fehler.
+ * nimmt noch etwas zurück (#579). Deshalb hebt der Editor eine Auswahl, die in eine Tabelle reicht, vorher auf
+ * und löscht die Vormerkung auch nach einem Fehler.
  */
 type UndoApi = {
   CoAuthoringApi: { unSaveLock(): void };
@@ -114,9 +154,11 @@ export const retryBlockedUndo = (
     api.wbModel !== undefined &&
     (history().Have_Changes(true) || api.wbModel.aCollaborativeActions.length > 0);
   const takeBack = () => {
+    const document = api.WordControl?.m_oLogicDocument;
     try {
-      dropTableSelection(api.WordControl?.m_oLogicDocument);
+      dropTableSelection(document);
       undo.call(editing);
+      leaveCoveredCell(document);
     } finally {
       api.forceSaveUndoRequest = false;
     }
