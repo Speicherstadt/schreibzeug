@@ -49,20 +49,23 @@ get the log (`src/collab/joining.ts`).
   a save that comes in parts starts the 20 seconds again, as in DocsCoServer, but after 45 seconds in all
   (`JOIN_LIMIT_MS`) the others get in anyway: their editor gives up opening after 60.
 - An editor that is late (a sleeping computer, say) stays in the session, but gets nothing from the
-  others until it answers: its engine would count its `deleteIndex` from the new end of the log, and
+  others except how much is saved until it answers: its engine would count its `deleteIndex` from the new end of the log, and
   nobody could tell what it takes back. The relay keeps nothing aside for it, only where in the log it
   is behind, so a silence of hours costs no memory beyond the log and its upper limit. With its
   answer it gets what it missed and goes on. It has to go, with `drop`, if the copies would differ
   afterwards: if it takes back what the others already have, or adds something of its own after changes
   its copy does not have yet. Then it has to open the document again; what it had not sent is only in
-  its own copy. The relay counts that copy as holding nothing of the log (`refuseSave`), because it lacks
-  what the engine took back: its save gets 409 while others are editing.
+  its own copy. The relay counts that copy as holding nothing of the log (`refuseSave`), because it may lack
+  what the engine took back: its save gets 409 while others are editing or once a saved version holds
+  any of the log.
 - An editor that reconnects while others edit has to switch too, because it may have undone something
   just before the connection broke. If the others were in its `auth`, its engine would switch without
   saying what it takes back (`_onAuthParticipantsChanged`). So the `auth` names only itself and the
   viewers, and a `connectState` with everyone and `waitAuth: true` follows. Until it answers, whoever
-  was waiting for its old connection waits for the new one, and otherwise it counts as late. If it comes
-  back as a viewer, nobody waits for it.
+  was waiting for its old connection waits for the new one (the 20 seconds start again, the 45 do not),
+  and otherwise it counts as late. If it comes back as a viewer, nobody waits for it.
+- If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
+  first editor's leaving would let them in, and they would get the log.
 
 ## The engine side { #the-engine-side }
 
@@ -177,13 +180,16 @@ because its change builds on a text that is gone. That happens if someone else t
 after the 60 seconds and is still saving or has saved, or if an engine whose connection broke while it was saving
 sends the same changes again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. An
 undo counts too, although it brings no changes: its `deleteIndex` would cut what the others have saved.
-An engine that came back and has not switched yet gets `drop` instead of the error, with the same result
-([Waiting for the first editor](#waiting-for-the-first-editor)).
+An engine that has not switched yet, because it came back or did not answer in time, gets `drop` instead of
+the error once someone else has saved, with the same result ([Waiting for the first editor](#waiting-for-the-first-editor)).
 DocsCoServer drops such a save only while someone else holds the lock, and otherwise takes it.
 
 The same goes for `unLockDocument`: when someone joins, an engine that was alone until then names the end of its own
-changes as `deleteIndex`, even if it takes nothing back (`common/apiBase.js` `_unlockDocument`). If the newcomer has
-saved before that arrives, their change stays in the log; if the engine did take something back, it is refused.
+changes as `deleteIndex`, even if it takes nothing back (`common/apiBase.js` `_unlockDocument`). A newcomer waits for
+that, so they can have saved before it arrives only if the engine is late
+([Waiting for the first editor](#waiting-for-the-first-editor)); nobody waits for someone who only reconnects. Either
+way their change stays in the log. If the engine did take something back, it has to reopen the document: a late one
+gets `drop`, any other gets error 4004.
 
 The refused engine has received the others' changes but never applies them. Its editor counts them all the
 same and saves what is left once ([Losing the connection](#losing-the-connection)), so the relay remembers how much of the log the copy
@@ -193,8 +199,9 @@ again.
 
 A few rare cases go unnoticed, as they did without the lock:
 
-- An engine is back and someone else saves, but the connection breaks again before the changes the engine sends
-  again arrive: the next attempt is taken.
+- An engine is back while nobody else is editing. Someone else comes back too and saves, but the first connection
+  breaks again before the changes that engine sends again arrive: the next attempt is taken. If others were
+  editing when it came back, it is refused.
 - An engine is overtaken after the 60 seconds, still receives the other's change, and then loses the connection:
   after it is back, its old save is taken.
 - A save in several parts stops before its last one, and someone else saves next. The engines apply the parts only
@@ -469,8 +476,9 @@ its copy knew. A copy made before a cut that arrives after it becomes the newest
 hold what was undone, so its index is -1 too, and the next save follows. `length` is there because
 the engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
 
-A connection outside the session, before its `auth` or refused, gets nothing of what the others
-cause but the index (`src/collab/saved-log.ts` `forOutsider`): its copy may lack changes the length
+A connection outside the session, before its `auth` or refused, and an editor that is late
+([Waiting for the first editor](#waiting-for-the-first-editor)) get nothing of what the others cause
+but the index (`src/collab/saved-log.ts` `forOutsider`): their copy may lack changes the length
 counts, and an engine still loading would keep a change that is undone before its `auth`
 (`common/docscoapi.js` `_updateAuthChanges`).
 
