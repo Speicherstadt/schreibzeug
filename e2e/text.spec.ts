@@ -172,7 +172,12 @@ test.describe("text files", () => {
     await expectSaved(page);
     await text(other).click();
     await other.keyboard.type("?");
-    await expect(other.getByRole("dialog", { name: "Inzwischen geändert" })).toBeVisible();
+    const question = other.getByRole("dialog", { name: "Inzwischen geändert" });
+    // Beim Öffnen vorgelesen (#354), und der Fokus steht auf dem Weg, der den Text behält.
+    await expect(question).toHaveAccessibleDescription(
+      "Diese Datei wurde gespeichert, nachdem du sie geöffnet hast. Speichern würde diese Änderung überschreiben. Lade die neue Fassung, oder behalte deinen Text als Kopie.",
+    );
+    await expect(question.getByRole("button", { name: "Als Kopie speichern" })).toBeFocused();
     await other.getByRole("button", { name: "Neue Fassung laden" }).click();
     await expect(text(other)).toHaveText("AnfangVon nebenan und mehr");
   });
