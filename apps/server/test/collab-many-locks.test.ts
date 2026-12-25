@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_LOCK_BYTES } from "../src/collab/limits";
 import { createSession, type Incoming, receive, type Session } from "../src/collab/session";
 import { switchAll } from "./switching";
 
@@ -49,5 +50,23 @@ describe("a question for very many locks", () => {
     const held = send(both(0), "a", { type: "getLock", block: many((index) => `a${index}`) });
     const asked = send(held.session, "b", { type: "getLock", block: many((index) => `b${index}`) });
     expect(Object.keys(asked.session.locks)).toHaveLength(2 * MANY);
+  });
+
+  it.each([
+    ["asked for one after the other", { type: "getLock" }],
+    ["named when coming back", { ...auth("anna", 0), sessionId: "a" }],
+  ])("does not fill the memory, %s", (_name, message) => {
+    const asked = Array.from({ length: 10 }, (_, round) =>
+      many((index) => `${round}-${index}-${"x".repeat(300)}`),
+    );
+    const session = asked.reduce((now, block) => send(now, "a", { ...message, block }).session, both(0));
+    expect(JSON.stringify(session.locks).length).toBeLessThanOrEqual(MAX_LOCK_BYTES);
+    expect(Object.keys(session.locks).length).toBeGreaterThanOrEqual(MANY);
+  });
+
+  it("is granted for every paragraph of a very long text", () => {
+    const block = Array.from({ length: 100_000 }, (_, index) => `1_${index}`);
+    const { session } = send(both(0), "a", { type: "getLock", block });
+    expect(Object.keys(session.locks)).toHaveLength(100_000);
   });
 });
