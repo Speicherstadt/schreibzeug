@@ -382,6 +382,7 @@ The engine takes target values, not toggles; so a toggle command first reads the
 The editor's title bar carries a menu bar like a desktop office suite (`apps/web/src/ui/menu-bar.tsx`).
 “File” and “Help” are the same in every editor (`src/editor/file-menu.ts`); the editor inserts its
 own menus in between (`src/editor/word-menus.ts`), built from the state and the commands above.
+When “Download” can't make the file, the header says why, in every editor (`src/editor/use-download.ts`).
 The entries follow the desktop editors of web-apps (`documenteditor/main` `Toolbar.js`,
 `DocumentHolder.js`); the keyboard shortcuts shown are the engine's own (`word/Editor/Shortcuts.js`).
 On a phone the document gets the space: the header is one row (back, name, the

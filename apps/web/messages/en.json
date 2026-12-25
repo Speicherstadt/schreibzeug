@@ -556,6 +556,7 @@
   "pdf_view_pages_failed": "{pages} could not be saved: {error}",
   "pdf_view_position": "Page {page} of {pages}",
   "pdf_view_context_menu": "Context menu",
+  "use_download_failed": "Couldn't download the file: {reason}",
   "use_pdf_making_pdfa": "Creating PDF/A…",
   "use_pdf_making_pdf": "Creating PDF…",
   "use_pdf_failed": "The PDF could not be created: {error}",
