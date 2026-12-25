@@ -270,7 +270,10 @@ export const filesRoutes = ({
         const content = await store(bytes);
         // From here to `stored` nothing waits, so no other save comes in between.
         const sessionSave = readSessionSave((name) => c.req.header(name));
-        if (sessionSave && relay && !relay.begin(id, sessionSave))
+        // `access` stammt von vor dem Warten; inzwischen kann eine neuere Version da sein.
+        const newest = repository.requireFile(db, userOf(c), id, "edit");
+        if (!newest.ok) return c.json({ error: newest.error }, statusOf(newest.error.kind));
+        if (sessionSave && relay && !relay.begin(id, sessionSave, newest.value.node.version ?? undefined))
           return respond(c, fail("conflict", "session_gone"), toFileNode);
         let saved: ReturnType<typeof repository.addVersion>;
         try {

@@ -38,9 +38,10 @@ export type SessionSave = {
 export type SessionSaves = {
   /**
    * The save starts: false when its copy is known to be old (apps/server collab/restart.ts `isOld`).
-   * Each save begun with true ends with `stored` or `abandon`.
+   * Each save begun with true ends with `stored` or `abandon`. `newest` is the file's newest version;
+   * without it, a copy with unsent changes from an ended session counts as old (`last-saver.ts`).
    */
-  begin: (fileId: string, save: SessionSave) => boolean;
+  begin: (fileId: string, save: SessionSave, newest?: number) => boolean;
   /** The save was stored as `version`. */
   stored: (fileId: string, version: number, save: SessionSave) => void;
   /** The save stored nothing. */
