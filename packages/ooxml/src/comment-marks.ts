@@ -8,64 +8,77 @@ import { boundedUnzip } from "./unzip";
  * Kommentar steht ohne Textstelle in der Spalte und fehlt nach dem nächsten Speichern (#557).
  */
 
-/** Teile, in denen eine Kommentarmarke stehen kann. */
-const PART = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
-/** Absätze, was Absätze enthält, und die Marken. Steuerelemente gibt es in Absätzen und um sie herum. */
-const TAG =
-  /<(\/?)w:(p|pPr|body|hdr|ftr|footnote|endnote|txbxContent|tbl|tr|tc|commentRangeStart|commentRangeEnd)(?=[\s/>])[^>]*?(\/?)>/g;
+/** Teile, in denen eine Kommentarmarke stehen kann; der Name des Hauptteils ist frei, üblich sind diese. */
+const PART = /^word\/(?:document|header|footer|footnotes|endnotes)\d*\.xml$/;
+/** Ein Tag, dessen Attribute `>` enthalten dürfen, `<` aber nie: So endet die Suche immer am nächsten Tag. */
+const ATTRIBUTES = `(?:[^<>"']|"[^<"]*"|'[^<']*')*`;
+/** Absätze, ihre Eigenschaften, was Absätze für sich hat, und die Marken. */
+const TAG = new RegExp(
+  `<(/?)w:(p|pPr|body|hdr|ftr|footnote|endnote|txbxContent|commentRangeStart|commentRangeEnd)(?=[\\s/>])(${ATTRIBUTES})>`,
+  "g",
+);
+/** Darin stünden Tags, die keine sind; Textprogramme schreiben es nicht. */
+const OPAQUE = /<!--|<!\[CDATA\[/;
 /** Was seine Absätze für sich hat. */
 const STORY = /^(?:body|hdr|ftr|footnote|endnote|txbxContent)$/;
-const idOf = (tag: string) => / w:id="([^"]*)"/.exec(tag)?.[1];
+const idOf = (tag: string) => / w:id=["']([^"']*)/.exec(tag)?.[1];
 
 type Mark = { from: number; tag: string };
 type Move = Mark & { to: number };
+/** Die Absätze einer Kopfzeile, Fußnote, eines Textfelds oder des Textes, soweit gelesen. */
+type Story = {
+  /** Wo der letzte Absatz endet. */
+  end: number | undefined;
+  /** Marken, die auf den nächsten Absatz warten, und ihre Kommentare. */
+  waiting: Mark[];
+  ids: Set<string | undefined>;
+};
+const newStory = (): Story => ({ end: undefined, waiting: [], ids: new Set() });
 
 /** Ob der Absatz, dessen Inhalt hier beginnt, Eigenschaften hat; die müssen vorn bleiben. */
 const hasProperties = (xml: string, content: number) =>
-  /^\s*<w:pPr[\s/>]/.test(xml.slice(content, content + 100));
+  /^\s*<w:pPr[\s/>]/.test(xml.slice(content, content + 1_000));
 
 /**
  * Wohin die Marken zwischen Absätzen kommen: ein Anfang in den nächsten Absatz, ein Ende in den vorigen, der
  * markierte Text bleibt so derselbe. Liegt kein Absatz zwischen beiden, kommen sie zusammen in den nächsten.
- * Leere Absätze ohne Inhalt (`<w:p/>`) zählen nicht.
+ * Leere Absätze ohne Inhalt (`<w:p/>`) zählen nicht. Findet eine Marke keinen Absatz, bleibt sie, wo sie ist.
  */
 const movesIn = (xml: string): Move[] => {
   const open: string[] = [];
   const moves: Move[] = [];
-  /** Marken, die auf den nächsten Absatz warten. */
-  const waiting: Mark[] = [];
-  /** Wo die bisherigen Absätze enden. */
-  const ends: number[] = [];
-  const settle = (to: number | undefined) => {
-    if (to !== undefined) for (const mark of waiting.splice(0)) moves.push({ ...mark, to });
+  const stories: Story[] = [newStory()];
+  const settle = ({ waiting, ids }: Story, to: number) => {
+    for (const mark of waiting.splice(0)) moves.push({ ...mark, to });
+    ids.clear();
   };
-  const place = (mark: Mark, isStart: boolean) => {
-    const end = ends.at(-1);
-    const isAfterStart = waiting.some(({ tag }) => idOf(tag) === idOf(mark.tag));
-    if (isStart || isAfterStart || end === undefined) waiting.push(mark);
-    else moves.push({ ...mark, to: end });
-  };
-  const close = (name: string, index: number, after: number) => {
-    if (name === "p") ends.push(index);
-    if (name === "pPr" && open.at(-1) === "p") settle(after);
-    if (STORY.test(name)) {
-      // Was bis hier keinen Absatz fand, bleibt in dieser Fußnote, Kopfzeile oder diesem Textfeld.
-      settle(ends.at(-1));
-      ends.length = 0;
+  const place = ({ end, waiting, ids }: Story, mark: Mark, isStart: boolean) => {
+    if (!isStart && end !== undefined && !ids.has(idOf(mark.tag))) {
+      moves.push({ ...mark, to: end });
+      return;
     }
+    waiting.push(mark);
+    ids.add(idOf(mark.tag));
   };
-  for (const { 0: tag, 1: closing, 2: name = "", 3: isEmpty, index } of xml.matchAll(TAG)) {
+  for (const { 0: tag, 1: closing, 2: name = "", 3: attributes = "", index } of xml.matchAll(TAG)) {
     const after = index + tag.length;
+    const story = stories.at(-1) ?? newStory();
     if (name.startsWith("commentRange")) {
-      if (open.at(-1) !== "p") place({ from: index, tag }, name === "commentRangeStart");
+      if (open.at(-1) !== "p") place(story, { from: index, tag }, name === "commentRangeStart");
     } else if (closing) {
       open.pop();
-      close(name, index, after);
-    } else if (isEmpty) {
-      if (name === "pPr") close(name, index, after);
+      if (name === "p") stories[stories.length - 1] = { ...story, end: index };
+      if (name === "pPr" && open.at(-1) === "p") settle(story, after);
+      if (STORY.test(name)) {
+        if (story.end !== undefined) settle(story, story.end);
+        stories.pop();
+      }
+    } else if (attributes.endsWith("/")) {
+      if (name === "pPr" && open.at(-1) === "p") settle(story, after);
     } else {
       open.push(name);
-      if (name === "p" && !hasProperties(xml, after)) settle(after);
+      if (STORY.test(name)) stories.push(newStory());
+      if (name === "p" && !hasProperties(xml, after)) settle(story, after);
     }
   }
   return moves;
@@ -73,7 +86,7 @@ const movesIn = (xml: string): Move[] => {
 
 /** Der Teil einer .docx, in dem jede Kommentarmarke in einem Absatz steht. */
 export const withMarksInParagraphs = (xml: string): string => {
-  const moves = movesIn(xml);
+  const moves = OPAQUE.test(xml) ? [] : movesIn(xml);
   if (moves.length === 0) return xml;
   const edits = moves
     .flatMap(({ from, to, tag }) => [
