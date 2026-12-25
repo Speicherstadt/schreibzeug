@@ -237,7 +237,7 @@ const cellBinding: EditorBinding<
     });
     onContextMenuKey(win, () => contextMenu.emit(menuAtCell()), [NAME_BOX_ID, FORMULA_INPUT_ID]);
     return {
-      view: createCellViewCommands(api),
+      view: createCellViewCommands(api, win),
       search: createCellSearchCommands(api, win, () =>
         dispatch({ type: "searchCurrent", current: -1, total: 0 }),
       ),

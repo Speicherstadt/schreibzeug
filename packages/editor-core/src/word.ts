@@ -247,7 +247,7 @@ const wordBinding: EditorBinding<
       headerFooter: win.Asc.c_oAscContextMenuTypes.ChangeHdrFtr,
     });
     return {
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       mobileView: createMobileViewCommands(api, () => ({
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
