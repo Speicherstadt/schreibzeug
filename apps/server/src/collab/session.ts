@@ -456,6 +456,12 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   };
 };
 
+/** Lehnt ab, was eine Engine auf einem alten Stand sendet: Sie muss das Dokument neu öffnen (save-lock.ts `refuseSave`). */
+const refuse = (session: Session, user: string): Step => ({
+  session: { ...session, saveLock: refuseSave(session.saveLock, user) },
+  out: [self(MODIFIED)],
+});
+
 /** The answer to a save that ended without changes: the client may send again (DocsCoServer unSaveLock). */
 const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesIndex: -1 };
 
@@ -468,7 +474,14 @@ const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesInde
 export const unlockDocument = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
-  const kept = cutLog(session, data.deleteIndex);
+  const cut = cutLog(session, data.deleteIndex);
+  const dropped = session.changes.slice(cut.changes.length);
+  // Hat inzwischen jemand anderes gespeichert, bleibt es. Nahm sie dabei etwas zurück, fehlt ihrer Kopie,
+  // worauf es aufbaut; sonst nannte sie nur das Ende ihrer eigenen Änderungen (GetDeleteIndex) und macht weiter.
+  const overtaken = dropped.some(({ user }) => user !== participant.id);
+  if (overtaken && dropped.some(({ user }) => user === participant.id))
+    return refuse(session, participant.id);
+  const kept = overtaken ? session : cut;
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
@@ -516,7 +529,7 @@ const saveInTurn = (session: Session, connectionId: string, data: Incoming, now:
   const late = { log: session.changes, again: data.reSave === 2, now };
   const cuts = Boolean(data.startSaveChanges) && cutLog(session, data.deleteIndex) !== session;
   if ((cuts || parseChanges(data.changes).length > 0) && savesTooLate(session.saveLock, user, late))
-    return { session: { ...session, saveLock: refuseSave(session.saveLock, user) }, out: [self(MODIFIED)] };
+    return refuse(session, user);
   const step = saveChanges(session, connectionId, data, now);
   // Ein volles Protokoll nimmt nichts an und lässt die Sitzung, wie sie war: Das Speichern ist zu Ende.
   const last = Boolean(data.endSaveChanges) || step.session === session;
