@@ -12,6 +12,7 @@ import {
   children,
   content,
   explicit,
+  integer,
   objectId,
   octets,
   sequence,
@@ -230,16 +231,35 @@ it("puts X.509 v1 certificates into the signature unchanged, one's own and the r
 });
 
 describe("a certificate bag that holds no certificate", () => {
+  const { asn1 } = forge;
   const derOf = (...args: string[]) => {
     openssl(dir, ...args, "-outform", "DER", "-out", "other.der");
     return readDer("other.der");
   };
+
+  /** Das Zertifikat der EC-Wurzel, in dessen signiertem Teil (RFC 5280, 4.1) ein Feld ersetzt ist. */
+  const parts = () => children(derOf("x509", "-in", "EC-Wurzel.pem"));
+  const withField = (index: number, value: Asn1): Asn1 => {
+    const [signed, ...rest] = parts();
+    return sequence(sequence(...children(signed).map((one, at) => (at === index ? value : one))), ...rest);
+  };
+  const extensions = (value: Asn1) => asn1.create(asn1.Class.CONTEXT_SPECIFIC, 3, true, [value]);
 
   it.each<[string, () => Asn1]>([
     ["nothing", asn1Null],
     ["an empty sequence", () => sequence()],
     ["a request", () => derOf("req", "-new", "-key", "Anna.key", "-subj", "/CN=Anna")],
     ["a private key", () => derOf("pkcs8", "-topk8", "-nocrypt", "-in", "Anna.key")],
+    ["a damaged certificate, a SET", () => asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SET, true, parts())],
+    ["a damaged certificate, [APPLICATION 16]", () => asn1.create(asn1.Class.APPLICATION, 16, true, parts())],
+    ["a damaged certificate, its version NULL", () => withField(0, explicit(asn1Null()))],
+    ["a damaged certificate without a number", () => withField(1, integer(""))],
+    ["a damaged certificate without an algorithm", () => withField(2, sequence())],
+    ["a damaged certificate with NULL as issuer", () => withField(3, sequence(asn1Null()))],
+    ["a damaged certificate without validity", () => withField(4, sequence())],
+    ["a damaged certificate without a key", () => withField(6, sequence())],
+    ["a damaged certificate, its extensions NULL", () => withField(7, extensions(asn1Null()))],
+    ["a damaged certificate, an extension NULL", () => withField(7, extensions(sequence(asn1Null())))],
   ])("is left out of the signature: %s", async (_name, inside) => {
     const pdf = await signWith(changedFile(DORIS, (safes) => [...safes, safeWith(inside())]));
     verify(pdf, "RSA-Wurzel");
