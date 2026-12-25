@@ -18,6 +18,9 @@ const MOVING = [
   "asc_CancelHdrFtrEditing",
   "asc_UpdateTableOfContents",
   "AddShapeOnCurrentPage",
+  // In einem fremden Absatz (locked-text.ts) nähmen sie sonst zurück, was vor dem Wartenden kam.
+  "Undo",
+  "Redo",
 ] as const;
 
 /** Eine Präsentation hat davon nur einen Teil. */
