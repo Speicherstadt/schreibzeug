@@ -52,7 +52,13 @@ const start = ({ isSheet = false } = {}) => {
     ...(isSheet
       ? {
           wbModel: { aCollaborativeActions: [] as unknown[] },
-          collaborativeEditing: { sendChanges: () => calls.push("gesendet") },
+          collaborativeEditing: {
+            // Leert den Verlauf und schaltet ihn damit wieder ein (cell/model/History.js Clear).
+            sendChanges: () => {
+              calls.push("gesendet");
+              state.isRecording = true;
+            },
+          },
         }
       : {}),
   };
@@ -129,19 +135,19 @@ describe("retryBlockedUndo", () => {
     expect(engine.editing.Get_GlobalLock()).toBe(false);
   });
 
-  it("wartet in der Tabelle, bis die Engine wieder mitschreibt: Sonst erführen es die anderen nicht", () => {
+  it("sendet in der Tabelle, solange Schriften laden, und nimmt danach zurück: So schreibt sie gleich wieder mit", () => {
     const engine = start({ isSheet: true });
     engine.requestUndo();
     engine.state.isRecording = false; // cell/model/Workbook.js DeserializeHistory, bis die Schriften da sind
     engine.saveNow();
-    expect(engine.calls).toEqual(["Speichern beendet"]);
-    engine.api._autoSaveInner();
+    // Bliebe der Verlauf aus, erführen die anderen nicht, was die Person inzwischen tut.
+    expect(engine.calls).toEqual(["gesendet"]);
+    expect(engine.state.isRecording).toBe(true);
     expect(engine.api.forceSaveUndoRequest).toBe(false);
-    engine.state.isRecording = true;
     engine.api._autoSaveInner();
     expect(engine.api.forceSaveUndoRequest).toBe(true);
     engine.saveNow();
-    expect(engine.calls).toEqual(["Speichern beendet", "Takt", "Takt", "zurückgenommen"]);
+    expect(engine.calls).toEqual(["gesendet", "Takt", "zurückgenommen"]);
   });
 
   it("schließt dafür keine Zelle, in der die Person gerade schreibt", () => {
@@ -210,15 +216,13 @@ describe("retryBlockedUndo", () => {
     expect(engine.api.forceSaveUndoRequest).toBe(false);
   });
 
-  it("prüft erst, was neu ist, wenn die Tabelle wieder mitschreibt: Vorher ginge es verloren", () => {
+  it("nimmt in der Tabelle nichts mehr zurück, wenn beim Laden der Schriften schon Neues da war", () => {
     const engine = start({ isSheet: true });
     engine.requestUndo();
     Object.assign(engine.state, { isRecording: false, hasUnsent: true });
     engine.saveNow();
-    expect(engine.calls).toEqual(["Speichern beendet"]);
-    engine.state.isRecording = true;
     engine.api._autoSaveInner();
-    engine.saveNow();
-    expect(engine.calls.slice(1)).toEqual(["Takt", "gesendet"]);
+    expect(engine.calls).toEqual(["gesendet", "Takt"]);
+    expect(engine.api.forceSaveUndoRequest).toBe(false);
   });
 });

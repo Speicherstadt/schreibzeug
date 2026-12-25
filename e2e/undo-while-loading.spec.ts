@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { partXml } from "./docx";
+import { goTo } from "./sheet";
 import { test } from "./test";
 
 type Content = { GetText(options: object): string };
@@ -28,7 +29,11 @@ type EngineWindow = {
     editor: {
       asc_Undo(): void;
       asc_setCellFontName(name: string): void;
-      wbModel: { getActiveWs(): { getRange2(cell: string): { getValue(): string } } };
+      /** common/apiBase.js: ob sie lädt. */
+      isLongAction(): boolean;
+      wbModel: {
+        getActiveWs(): { getRange2(cell: string): { getValue(): string; getFont(): { b?: boolean } } };
+      };
     };
   };
   /** Fremde Änderungen, die angekommen, aber noch nicht übernommen sind; `m_arrChanges` in Tabellen. */
@@ -255,3 +260,65 @@ test("a value typed into a spreadsheet right after an undo reaches the others (#
     expect(bens).toEqual(annas);
   });
 });
+
+/** A1 bis A4 in der Kopie dieser Person, Fettes mit Stern. */
+const columnOf = async (who: Page) =>
+  (await engineOf(who)).evaluate(() => {
+    const sheet = (window as unknown as EngineWindow).Asc.editor.wbModel.getActiveWs();
+    return [1, 2, 3, 4].map((row) => {
+      const cell = sheet.getRange2(`A${row}`);
+      return cell.getValue() + (cell.getFont().b ? "*" : "");
+    });
+  });
+
+const isLoading = async (who: Page) =>
+  (await engineOf(who)).evaluate(() => (window as unknown as EngineWindow).Asc.editor.isLongAction());
+
+// Tasten verwirft die Engine, solange sie lädt; Knöpfe und Menüs nicht (common/text_input2.js).
+for (const { what, act, expected } of [
+  {
+    what: "a row deleted",
+    act: async (page: Page) => {
+      await goTo(page, "A2");
+      await page.getByRole("button", { name: "Zeilen", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Zeile löschen" }).click();
+    },
+    expected: ["eins", "vier", "", ""],
+  },
+  {
+    what: "a cell made bold",
+    act: async (page: Page) => {
+      await goTo(page, "A1");
+      await page.getByRole("button", { name: "Fett", exact: true }).click();
+    },
+    expected: ["eins*", "", "vier", ""],
+  },
+]) {
+  test(`${what} while an undo waits for fonts reaches the others (#497)`, async ({
+    page,
+    browser,
+    baseURL,
+  }, testInfo) => {
+    await withSheet({ page, browser, baseURL }, testInfo, async (ben) => {
+      await enter(page, "A1", "eins");
+      await enter(page, "A3", "vier");
+      await enter(page, "B1", "weg");
+      await expect.poll(() => cellOf(ben, "B1"), { timeout: 15_000 }).toBe("weg");
+      await slowFonts(page, 2_500);
+      const undone = undoOnceChangesArrive(page);
+      await (await engineOf(ben)).evaluate(() =>
+        (window as unknown as EngineWindow).Asc.editor.asc_setCellFontName("Courier New"),
+      );
+      await enter(ben, "D5", "Ben");
+      await undone;
+      await expect.poll(() => isLoading(page), { intervals: [20] }).toBe(true);
+      await act(page);
+      expect(await isLoading(page), "the fonts are still loading").toBe(true);
+      await expect.poll(() => isLoading(page)).toBe(false);
+      for (const who of [page, ben])
+        await expect.poll(() => columnOf(who), { timeout: 20_000 }).toEqual(expected);
+      // Beide sehen auch sonst dasselbe, ob das Zurücknehmen noch kam oder dem Neuen wich.
+      await expect.poll(async () => (await cellOf(page, "B1")) === (await cellOf(ben, "B1"))).toBe(true);
+    });
+  });
+}
