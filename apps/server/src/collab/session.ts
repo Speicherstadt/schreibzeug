@@ -8,7 +8,15 @@
  * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
-import { hasSwitched, knownLength, lateMessage, type Overdue, type Waiting, waitsFor } from "./joining";
+import {
+  comeBack,
+  hasSwitched,
+  knownLength,
+  lateMessage,
+  type Overdue,
+  type Waiting,
+  waitsFor,
+} from "./joining";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
 import { mediaAnswers } from "./media-rpc";
@@ -125,9 +133,6 @@ const issue = (session: Session, entry: Issued): Issued[] => [
   ...session.issued.filter((issued) => issued.sessionId !== entry.sessionId),
   entry,
 ];
-
-const withoutId = ({ issued }: Session, id: string): Issued[] =>
-  issued.filter(({ sessionId }) => sessionId !== id);
 
 /** Whether the log holds changes no stored version has: the session must not end yet. */
 export const hasUnsavedChanges = (session: Session): boolean => session.savedIndex < session.changes.length;
@@ -246,7 +251,10 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const id = `${idOriginal}${indexUser}`;
   const lastOther = [...session.changes].reverse().find((change) => change.user !== id);
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
-  const owed = session.overdue.find((late) => late.connectionId === issued.sessionId);
+  // Ihre vorige Verbindung, falls die noch offen scheint: Die Engine nennt immer die Kennung der ersten
+  // (docscoapi.js _onAuth setzt `_id` nur einmal).
+  const earlier = session.participants.find((p) => p.id === id)?.connectionId;
+  const owed = session.overdue.find((late) => late.connectionId === earlier);
   const behind = owed !== undefined && knownLength(session.changes, owed, id) < session.changes.length;
   // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
   const refused = id in session.saveLock.refused;
@@ -273,10 +281,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
       out: [self({ type: "error", description: "Restore error. Locks not checked.", code: RESTORE_CODE })],
     };
   }
-  const { waitingFor, overdue, changes } = session;
-  const alone = !session.participants.some((p) => !p.view && p.id !== id) && session.waiting.length === 0;
-  const switches = !participant.view && !alone;
-  const awaited = waitingFor === issued.sessionId;
+  const { switches, ...awaits } = comeBack(session, participant, earlier);
   const next: Session = {
     ...session,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
@@ -284,11 +289,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
     saveLock: returnToSaveLock(session.saveLock, id, session.changes.length),
     editorType,
     participants: [...session.participants.filter((p) => p.id !== id), participant],
-    waitingFor: awaited ? connectionId : waitingFor,
-    overdue: [
-      ...overdue.filter((late) => late !== owed),
-      ...(switches && !awaited ? [{ connectionId, from: owed?.from ?? changes.length }] : []),
-    ],
+    ...awaits,
   };
   // Stünden die anderen schon im `auth`, stellte die Engine um, ohne zu sagen, was sie noch zurücknimmt
   // (docscoapi.js _onAuthParticipantsChanged): Von ihnen erfährt sie mit dem `connectState` danach.
@@ -644,12 +645,14 @@ export const disconnect = (session: Session, connectionId: string, now: number):
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
   const owed = session.overdue.find((late) => late.connectionId === connectionId);
-  const behind = owed && knownLength(session.changes, owed, participant?.id) < session.changes.length;
+  const known = owed ? knownLength(session.changes, owed, participant?.id) : session.changes.length;
+  const left = participant ? leaveSaveLock(session.saveLock, participant.id) : session.saveLock;
+  const isBehind = participant !== undefined && known < session.changes.length;
+  const saveLock = isBehind ? refuseSave(left, participant.id, known) : left;
   const next: Session = {
     ...session,
     locks,
-    issued: behind ? withoutId(session, connectionId) : session.issued,
-    saveLock: participant ? leaveSaveLock(session.saveLock, participant.id) : session.saveLock,
+    saveLock,
     participants: session.participants.filter((p) => p.connectionId !== connectionId),
     waiting,
     waitingFor: waiting.length === 0 || session.waitingFor === connectionId ? null : session.waitingFor,
@@ -670,14 +673,16 @@ export const stopWaiting = (session: Session): Step => {
 };
 
 /**
- * Schickt eine Engine weg, deren Kopie nicht mehr zu den anderen passt. Ihre Kennung verfällt: Nach dem
+ * Schickt eine Engine weg, deren Kopie nicht mehr zu den anderen passt. Zurück kommt sie nicht: Nach dem
  * `drop` verbindet sie sich neu, bearbeitet aber nichts mehr (sdkjs common/apiBase.js
- * setViewModeDisconnect), und der Nächste wartete vergeblich auf sie.
+ * setViewModeDisconnect), und der Nächste wartete vergeblich auf sie. Ihre Kopie zählt als leer: Was sie
+ * zurücknahm, fehlt ihr, haben aber alle anderen.
  */
 const sendAway = (session: Session, connectionId: string, now: number): Step => {
+  const user = participantOf(session, connectionId)?.id;
   const { session: left, out } = disconnect(session, connectionId, now);
-  const issued = withoutId(left, connectionId);
-  return { session: { ...left, issued }, out: [self(dropMessage(ENGINE_CLOSE.drop, TOO_LATE)), ...out] };
+  const saveLock = user === undefined ? left.saveLock : refuseSave(left.saveLock, user, 0);
+  return { session: { ...left, saveLock }, out: [self(dropMessage(ENGINE_CLOSE.drop, TOO_LATE)), ...out] };
 };
 
 /** Was jemandem entgangen ist, der zu spät geantwortet hat: Änderungen, Sperren und wer da ist. */

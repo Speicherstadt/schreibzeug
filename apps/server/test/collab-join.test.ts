@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHub, type FileAccess } from "../src/collab/hub";
-import { JOIN_WAIT_MS } from "../src/collab/joining";
+import { JOIN_LIMIT_MS, JOIN_WAIT_MS } from "../src/collab/joining";
 import { ENGINE_CLOSE } from "../src/collab/limits";
 import { SAVE_LOCK_MS } from "../src/collab/save-lock";
 import { RESTORE_CODE } from "../src/collab/session";
@@ -43,8 +43,10 @@ const setup = () => {
     hub.message(id, { type: "auth", user: { id: user }, openCmd: { url: `blob:${user}` }, ...extra });
     return { id, heard, closed, types: () => heard.map(({ type }) => type) };
   };
-  const waits = () => timers.filter(({ ms, cancelled }) => ms === JOIN_WAIT_MS && !cancelled);
-  return { hub, join, roles, waits, clock };
+  const running = (of: number) => timers.filter(({ ms, cancelled }) => ms === of && !cancelled);
+  const waits = () => running(JOIN_WAIT_MS);
+  const limits = () => running(JOIN_LIMIT_MS);
+  return { hub, join, roles, waits, limits, clock };
 };
 
 const change = (changes: string[], extra: Message = {}) => ({
@@ -315,9 +317,21 @@ describe("wer als Zweiter dazukommt", () => {
     );
 
     it("kommt er nicht zurück, wenn er geht, ohne nachgeholt zu haben, was andere schrieben", async () => {
-      const { hub, anna } = await overdue();
+      const { hub, join, anna } = await overdue();
+      const seen = hub.session(FILE)?.changes.at(-1)?.time; // auch wenn er es behauptet
       hub.close(anna.id);
-      expect(hub.session(FILE)?.issued.map(({ sessionId }) => sessionId)).not.toContain(anna.id);
+      const back = await join("anna", { sessionId: anna.id, lastOtherSaveTime: seen });
+      expect(last(back.heard, "error")).toMatchObject({ code: RESTORE_CODE });
+    });
+
+    it("kommt er auch nicht in die nächste Sitzung zurück, wenn diese ganz gespeichert endet", async () => {
+      const { hub, join, anna, ben } = await overdue();
+      hub.close(anna.id);
+      hub.stored(FILE, 4, { baseVersion: 3, index: 3, cuts: 0, member: ben.id });
+      hub.close(ben.id);
+      expect(hub.session(FILE)).toBeUndefined();
+      const back = await join("anna", { sessionId: anna.id });
+      expect(last(back.heard, "error")).toMatchObject({ code: RESTORE_CODE });
     });
 
     it("nimmt er seine Speichersperre nicht mit: Nach ihrer Zeit speichern die anderen (save-lock.ts)", async () => {
@@ -357,6 +371,42 @@ describe("wer als Zweiter dazukommt", () => {
       expect(caughtUp).toHaveLength(2_001);
       expect(caughtUp.every((entry, i) => entry === log[i + 2])).toBe(true);
       expect(hub.session(FILE)?.overdue).toEqual([]);
+    });
+
+    it("erfährt er mit seiner Antwort auch, wer inzwischen dazukam", async () => {
+      const { hub, join, anna } = await overdue();
+      await join("carla");
+      hub.message(anna.id, switched(2));
+      expect(last(anna.heard, "connectState")).toMatchObject({
+        participants: [{ id: "anna1" }, { id: "ben2" }, { id: "carla3" }],
+      });
+    });
+
+    it("zählt die Kopie eines Weggeschickten nicht als ganzes Protokoll: Ihr fehlt, was er zurücknahm", async () => {
+      const { hub, join, waits } = setup();
+      const anna = await join("anna");
+      hub.message(anna.id, change(["a1", "a2"]));
+      await join("ben");
+      waits()[0]?.run();
+      hub.message(anna.id, switched(1));
+      expect(last(anna.heard, "drop")).toBeDefined();
+      const save = { baseVersion: 3, index: 2, cuts: 0, member: anna.id };
+      expect(hub.begin(FILE, save)).toBe(false);
+      expect(hub.session(FILE)?.savedIndex).toBe(0);
+    });
+
+    it("kommt ein Weggeschickter auch nach einem früheren Abriss nicht zurück", async () => {
+      const { hub, join, waits } = setup();
+      const anna = await join("anna");
+      hub.message(anna.id, change(["a1", "a2"]));
+      hub.close(anna.id);
+      const back = await join("anna", { sessionId: anna.id });
+      await join("ben");
+      waits()[0]?.run();
+      hub.message(back.id, switched(1));
+      expect(last(back.heard, "drop")).toBeDefined();
+      const again = await join("anna", { sessionId: anna.id });
+      expect(last(again.heard, "error")).toMatchObject({ code: RESTORE_CODE });
     });
 
     it("gilt nach seiner Antwort wieder jede Kürzung wie sonst", async () => {
@@ -412,6 +462,16 @@ describe("wer sich auf derselben Verbindung noch einmal neu anmeldet", () => {
     expect(waits()).toHaveLength(0);
   });
 
+  it("gibt dabei seine Sperren zurück", async () => {
+    const { hub, join } = setup();
+    const anna = await join("anna");
+    const ben = await join("ben");
+    hub.message(anna.id, switched(0));
+    hub.message(anna.id, { type: "getLock", block: ["p1"] });
+    hub.message(anna.id, AGAIN);
+    expect(last(ben.heard, "releaseLock")).toMatchObject({ locks: [{ block: "p1", user: "anna1" }] });
+  });
+
   it("wartet nur einmal, wie oft er sich auch anmeldet", async () => {
     const { hub, join } = setup();
     await join("anna");
@@ -419,4 +479,59 @@ describe("wer sich auf derselben Verbindung noch einmal neu anmeldet", () => {
     for (let n = 0; n < 20; n++) hub.message(ben.id, { type: "auth", user: { id: "ben" } });
     expect(hub.session(FILE)?.waiting).toHaveLength(1);
   });
+});
+
+describe("wer nach einem Abriss zurückkommt, während jemand auf ihn wartet", () => {
+  /** Anna verliert zweimal die Verbindung, beim zweiten Mal merkt es der Server nicht. Ben wartet. */
+  const twice = async (extra: Message = {}) => {
+    const { hub, join, waits } = setup();
+    const first = await join("anna");
+    hub.message(first.id, change(["a1", "a2"]));
+    hub.close(first.id);
+    await join("anna", { sessionId: first.id });
+    const ben = await join("ben");
+    // Die Engine nennt immer ihre erste Kennung (docscoapi.js _onAuth setzt `_id` nur beim ersten Mal).
+    const anna = await join("anna", { sessionId: first.id, ...extra });
+    return { hub, anna, ben, waits };
+  };
+
+  it.each([2, 1])("lässt ihn auch beim zweiten Mal gleich hinein, mit `deleteIndex` %i", async (index) => {
+    const { hub, anna, ben, waits } = await twice();
+    hub.message(anna.id, switched(index));
+    expect(last(anna.heard, "drop")).toBeUndefined();
+    expect(logOf(ben.heard)).toEqual(['"a1"', '"a2"'].slice(0, index));
+    expect(waits()).toHaveLength(0);
+    expect(hub.session(FILE)?.overdue).toEqual([]);
+  });
+
+  it("lässt ihn sofort hinein, wenn der andere nur noch ansehen darf: Dessen Engine stellt nicht um", async () => {
+    const { ben, waits } = await twice({ mode: "view" });
+    expect(logOf(ben.heard)).toEqual(['"a1"', '"a2"']);
+    expect(waits()).toHaveLength(0);
+  });
+
+  it("nennt ihm die anderen erst nach dem `auth`: Sonst stellte seine Engine stumm um", async () => {
+    const { hub, join } = setup();
+    const anna = await join("anna");
+    const ben = await join("ben");
+    hub.message(anna.id, switched(0));
+    hub.close(anna.id);
+    const back = await join("anna", { sessionId: anna.id });
+    expect(last(back.heard, "auth")?.participants).toMatchObject([{ id: "anna1" }]);
+    expect(last(back.heard, "connectState")).toMatchObject({
+      waitAuth: true,
+      participants: [{ id: "ben2", connectionId: ben.id }, { id: "anna1" }],
+    });
+  });
+});
+
+it("wartet höchstens JOIN_LIMIT_MS, auch wenn der Erste immer weiter Teile sendet", async () => {
+  const { hub, join, waits, limits } = setup();
+  const anna = await join("anna");
+  const ben = await join("ben");
+  for (let n = 0; n < 10; n++) hub.message(anna.id, { ...change([]), endSaveChanges: false });
+  expect(limits()).toHaveLength(1);
+  limits()[0]?.run();
+  expect(last(ben.heard, "auth")).toBeDefined();
+  expect(waits()).toHaveLength(0);
 });

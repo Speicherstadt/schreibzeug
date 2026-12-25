@@ -11,7 +11,7 @@ import {
   type Session,
   type Step,
 } from "../src/collab/session";
-import { letIn, mustSwitch, SWITCHED } from "./switching";
+import { letIn, switchAll } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const NOW = 1_800_000_000_000;
@@ -48,15 +48,6 @@ const run = (
     },
     { session: start, log: [] as Array<{ connection: string; out: Outgoing[] }> },
   );
-
-const switchAll = (step: Step, now: number): Step => {
-  const switched = mustSwitch(step.session).reduce(({ session, out }, id) => {
-    const next = receive(session, id, SWITCHED, now);
-    return { session: next.session, out: [...out, ...next.out] };
-  }, step);
-  const admitted = admitWaiting(switched.session, now);
-  return admitted ? { session: admitted.session, out: [...switched.out, ...admitted.out] } : switched;
-};
 
 const types = (out: Outgoing[]) => out.map(({ to, message }) => `${to}:${String(message.type)}`);
 

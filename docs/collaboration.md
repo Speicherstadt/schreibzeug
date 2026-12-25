@@ -42,11 +42,12 @@ with `unlock` in `unLockDocument` or at the end of a `saveChanges`. Only then do
 get the log (`src/collab/joining.ts`).
 
 - Viewers do not wait: their engine follows a cut. Nor does anyone who joins two or more editors,
-  because then all of them have switched.
+  because then they have switched or count as late (below).
 - An engine answers as soon as it is not busy: usually within milliseconds, also in a hidden tab. On
   a slow device in the middle of typing in a large document it took up to 18 seconds. If the first
   editor leaves, or has not answered after 20 seconds (`JOIN_WAIT_MS`), the others get in. Each part of
-  a save that comes in parts starts the 20 seconds again, as in DocsCoServer.
+  a save that comes in parts starts the 20 seconds again, as in DocsCoServer, but after 45 seconds in all
+  (`JOIN_LIMIT_MS`) the others get in anyway: their editor gives up opening after 60.
 - An editor that is late (a sleeping computer, say) stays in the session, but gets nothing from the
   others until it answers: its engine would count its `deleteIndex` from the new end of the log, and
   nobody could tell what it takes back. The relay keeps nothing aside for it, only where in the log it
@@ -54,12 +55,14 @@ get the log (`src/collab/joining.ts`).
   answer it gets what it missed and goes on. It has to go, with `drop`, if the copies would differ
   afterwards: if it takes back what the others already have, or adds something of its own after changes
   its copy does not have yet. Then it has to open the document again; what it had not sent is only in
-  its own copy.
+  its own copy. The relay counts that copy as holding nothing of the log (`refuseSave`), because it lacks
+  what the engine took back: its save gets 409 while others are editing.
 - An editor that reconnects while others edit has to switch too, because it may have undone something
   just before the connection broke. If the others were in its `auth`, its engine would switch without
   saying what it takes back (`_onAuthParticipantsChanged`). So the `auth` names only itself and the
   viewers, and a `connectState` with everyone and `waitAuth: true` follows. Until it answers, whoever
-  was waiting for its old connection waits for the new one, and otherwise it counts as late.
+  was waiting for its old connection waits for the new one, and otherwise it counts as late. If it comes
+  back as a viewer, nobody waits for it.
 
 ## The engine side { #the-engine-side }
 
@@ -174,6 +177,8 @@ because its change builds on a text that is gone. That happens if someone else t
 after the 60 seconds and is still saving or has saved, or if an engine whose connection broke while it was saving
 sends the same changes again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. An
 undo counts too, although it brings no changes: its `deleteIndex` would cut what the others have saved.
+An engine that came back and has not switched yet gets `drop` instead of the error, with the same result
+([Waiting for the first editor](#waiting-for-the-first-editor)).
 DocsCoServer drops such a save only while someone else holds the lock, and otherwise takes it.
 
 The same goes for `unLockDocument`: when someone joins, an engine that was alone until then names the end of its own

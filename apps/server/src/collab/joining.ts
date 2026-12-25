@@ -16,6 +16,12 @@ import { createWaits } from "./waits";
  */
 export const JOIN_WAIT_MS = 20_000;
 
+/**
+ * Wie lange höchstens, auch wenn der Erste immer weiter Teile eines Speicherns sendet und die Frist damit
+ * neu beginnt: vor den 60 s, nach denen der Editor des Wartenden aufgibt.
+ */
+export const JOIN_LIMIT_MS = 45_000;
+
 type Editor = { connectionId: string; id: string; view: boolean };
 
 /**
@@ -65,6 +71,32 @@ export const knownLength = (
   return index === -1 ? changes.length : index;
 };
 
+/**
+ * Wer nach einem Abriss zurückkommt, und ob er dabei umstellen muss (`switches`): Sind andere da, ja. Wartet
+ * jemand auf seine vorige Verbindung (`earlier`), dann jetzt auf diese; sonst ist er verspätet. Wer nur
+ * noch ansehen darf, stellt nicht mehr um, und niemand wartet auf ihn.
+ */
+export const comeBack = (
+  session: Joinable & {
+    waiting: readonly unknown[];
+    changes: readonly unknown[];
+    overdue: readonly Overdue[];
+  },
+  { connectionId, id, view }: Editor,
+  earlier: string | undefined,
+): { switches: boolean; waitingFor: string | null; overdue: Overdue[] } => {
+  const { participants, waiting, waitingFor, overdue, changes } = session;
+  const switches = !view && (waiting.length > 0 || participants.some((p) => !p.view && p.id !== id));
+  const awaited = earlier !== undefined && waitingFor === earlier;
+  const owed = overdue.find((late) => late.connectionId === earlier);
+  const late = switches && !awaited ? [{ connectionId, from: owed?.from ?? changes.length }] : [];
+  return {
+    switches,
+    waitingFor: awaited ? (view ? null : connectionId) : waitingFor,
+    overdue: [...overdue.filter((entry) => entry !== owed), ...late],
+  };
+};
+
 /** Wo eine Nachricht das Protokoll kürzen will, oder null; die Teile eines Speicherns wiederholen es nur. */
 const cutAt = (data: { [key: string]: unknown }): number | null =>
   typeof data.deleteIndex === "number" &&
@@ -98,23 +130,28 @@ export const createJoinWaits = (
   expire: (fileId: string) => void,
 ) => {
   const waits = createWaits(setTimer, JOIN_WAIT_MS);
+  const limits = createWaits(setTimer, JOIN_LIMIT_MS);
   const waitedFor = new Map<string, string>();
-  const start = (fileId: string, connectionId: string) => {
-    waitedFor.set(fileId, connectionId);
-    waits.start(fileId, () => {
-      waitedFor.delete(fileId);
-      expire(fileId);
-    });
+  const stop = (fileId: string) => {
+    waits.stop(fileId);
+    limits.stop(fileId);
+    waitedFor.delete(fileId);
+  };
+  const end = (fileId: string) => () => {
+    stop(fileId);
+    expire(fileId);
   };
   return {
     follow: (fileId: string, waitingFor: string | null): void => {
       if ((waitedFor.get(fileId) ?? null) === waitingFor) return;
-      waits.stop(fileId);
-      waitedFor.delete(fileId);
-      if (waitingFor !== null) start(fileId, waitingFor);
+      stop(fileId);
+      if (waitingFor === null) return;
+      waitedFor.set(fileId, waitingFor);
+      waits.start(fileId, end(fileId));
+      limits.start(fileId, end(fileId));
     },
     extend: (fileId: string, connectionId: string): void => {
-      if (waitedFor.get(fileId) === connectionId) start(fileId, connectionId);
+      if (waitedFor.get(fileId) === connectionId) waits.start(fileId, end(fileId));
     },
   };
 };
