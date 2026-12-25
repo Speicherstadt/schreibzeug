@@ -150,7 +150,7 @@ test.describe("in a text box on a phone", () => {
 
     // Auf gedrehter Seite passt die Zeichnung anders auf den Schirm; ihr Text behält erst einmal seine Größe.
     await page.getByRole("menubar").getByRole("menuitem", { name: "Layout", exact: true }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Querformat" }).click();
+    await page.getByRole("menuitemradio", { name: "Querformat" }).click();
     await tap(48);
     await larger(page).click();
     await expect(size(page)).toHaveText("25");
