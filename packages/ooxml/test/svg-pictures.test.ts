@@ -1,10 +1,14 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { describe, expect, it } from "vitest";
-import { svgFallbacks, withSvgStandIns } from "../src";
+import { describe, expect, it, vi } from "vitest";
+import { type SvgFallbacks, svgFallbacks, withSvgStandIns } from "../src";
 
-const PNG_END = [0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
-const png = (...pixels: number[]) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, ...pixels, ...PNG_END]);
+const png = (...pixels: number[]) =>
+  new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...pixels]);
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 1, 2]);
 const svg = strToU8("<svg/>");
+/** Die Bilder neben den SVG, wie `svgFallbacks` sie findet. */
+const beside = (...pairs: [svg: Uint8Array, picture: Uint8Array][]): SvgFallbacks =>
+  new Map(pairs.map(([one, picture]) => [strFromU8(one, true), picture]));
 
 const reference = (id: string, end = "/>") =>
   `<a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="${id}"${end}</a:ext>`;
@@ -34,13 +38,18 @@ const read = (file: Uint8Array) =>
 const saved = (
   media: Record<string, Uint8Array>,
   parts: (standIns: Record<string, Uint8Array>) => Parts,
-  fallbacks: Parameters<typeof withSvgStandIns>[1] = [],
+  fallbacks = beside(),
 ) => {
   const standIns = withSvgStandIns(media, fallbacks);
   if (!standIns) throw new Error("No SVG.");
   return read(standIns.restore(pack(parts(standIns.media))));
 };
 const at = (standIns: Record<string, Uint8Array>, name: string) => standIns[name] ?? new Uint8Array();
+/** x2t legt jedes Ersatzbild zweimal ab: für das Bild und für das SVG daneben. */
+const twice = (standIns: Record<string, Uint8Array>) => ({
+  "word/media/image1.svg": at(standIns, "image1.svg"),
+  "word/media/media1.svg": at(standIns, "image1.svg"),
+});
 
 describe("withSvgStandIns", () => {
   it("puts the SVG back, with the PNG beside it that was in the file", () => {
@@ -55,10 +64,7 @@ describe("withSvgStandIns", () => {
         "word/media/image1.svg": at(standIns, "image1.svg"),
         "word/media/media1.svg": at(standIns, "image1.svg"),
       }),
-      [
-        { svg: strToU8("<svg>anders</svg>"), png: png(1) },
-        { svg, png: png(2) },
-      ],
+      beside([strToU8("<svg>anders</svg>"), png(1)], [svg, png(2)]),
     );
     expect(parts).toEqual({
       "word/document.xml": blip("rId6", "rId7"),
@@ -105,7 +111,9 @@ describe("withSvgStandIns", () => {
   });
 
   it("leaves the address of a link and every other picture as they are", () => {
-    const link = relationship("rId8", "https://example.org/media/image1.svg", ' TargetMode="External"');
+    const link = ["https://example.org/media/image1.svg", "media/image1.svg"]
+      .map((target, index) => relationship(`rId${index + 8}`, target, ' TargetMode="External"'))
+      .join("");
     const parts = saved({ "image1.svg": svg }, (standIns) => ({
       "word/_rels/document.xml.rels": relationships(relationship("rId6", "media/image1.svg"), link),
       "word/media/image1.svg": at(standIns, "image1.svg"),
@@ -123,28 +131,132 @@ describe("withSvgStandIns", () => {
       ).toThrow("The converter");
   });
 
+  // In einem Diagramm schreibt x2t zwei Leerzeichen; ohne den Verweis wäre das SVG beim nächsten Speichern weg.
+  it("refers to the SVG in a chart", () => {
+    const parts = saved({ "image1.svg": svg }, (standIns) => ({
+      "xl/charts/chart1.xml": '<a:blip  r:embed="rId1"/>',
+      "xl/charts/_rels/chart1.xml.rels": relationships(relationship("rId1", "../media/image1.svg")),
+      "xl/media/image1.svg": at(standIns, "image1.svg"),
+      "xl/media/media1.svg": at(standIns, "image1.svg"),
+    }));
+    expect(parts["xl/charts/chart1.xml"]).toContain("svgBlip");
+    expect(parts["xl/charts/chart1.xml"]).toContain('r:embed="rId1svg"');
+  });
+
+  it("keeps a JPEG beside the SVG, under its own name", () => {
+    const parts = saved(
+      { "image1.svg": svg },
+      (standIns) => ({
+        "word/_rels/document.xml.rels": relationships(relationship("rId6", "media/image1.svg")),
+        "word/media/image1.svg": at(standIns, "image1.svg"),
+        "word/media/media1.svg": at(standIns, "image1.svg"),
+      }),
+      beside([svg, jpeg]),
+    );
+    expect(parts["word/media/image1.jpeg"]).toEqual([...jpeg]);
+    expect(parts["word/_rels/document.xml.rels"]).toContain('Target="media/image1.jpeg"');
+  });
+
+  // Er soll nur kopieren: An Fremdem könnte er zeichnen und abstürzen, und ein großes Bild bekäme er für jedes SVG.
+  it("gives the converter nothing of the file, only a small PNG", () => {
+    for (const picture of [png(...new Uint8Array(5000)), strToU8("<svg>anders</svg>")]) {
+      const standIn = at(
+        withSvgStandIns({ "image1.svg": svg }, beside([svg, picture]))?.media ?? {},
+        "image1.svg",
+      );
+      expect([...standIn.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      expect(standIn.length).toBeLessThan(200);
+    }
+  });
+
+  it("puts an empty PNG beside the SVG when something else was there", () => {
+    const parts = saved({ "image1.svg": svg }, twice, beside([svg, strToU8("<svg>anders</svg>")]));
+    expect(parts["word/media/image1.png"]?.slice(0, 4)).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it("puts a picture that is beside many SVG into the file once", () => {
+    const shared = png(5);
+    const [first, second] = [strToU8("<svg>1</svg>"), strToU8("<svg>2</svg>")];
+    const parts = saved(
+      { "image1.svg": first, "image2.svg": second },
+      (standIns) => ({
+        "word/_rels/document.xml.rels": relationships(
+          relationship("rId1", "media/image1.svg"),
+          relationship("rId2", "media/image2.svg"),
+        ),
+        "word/media/image1.svg": at(standIns, "image1.svg"),
+        "word/media/media1.svg": at(standIns, "image1.svg"),
+        "word/media/image2.svg": at(standIns, "image2.svg"),
+        "word/media/media2.svg": at(standIns, "image2.svg"),
+      }),
+      beside([first, shared], [second, shared]),
+    );
+    expect(Object.keys(parts).filter((name) => name.includes("/media/"))).toEqual([
+      "word/media/media1.svg",
+      "word/media/media2.svg",
+      "word/media/image1.png",
+    ]);
+    expect(parts["word/_rels/document.xml.rels"]).toBe(
+      relationships(
+        relationship("rId1", "media/image1.png"),
+        relationship("rId2", "media/image1.png"),
+        relationship("rId1svg", "media/media1.svg"),
+        relationship("rId2svg", "media/media2.svg"),
+      ),
+    );
+  });
+
+  // Im eigenen Netz ohne HTTPS gibt es `crypto.randomUUID` nicht.
+  it("works without HTTPS", () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    expect(() => withSvgStandIns({ "image1.svg": svg }, beside())).not.toThrow();
+    vi.unstubAllGlobals();
+  });
+
+  it("takes no picture of the file for a stand-in, not even an earlier one", () => {
+    const earlier = at(withSvgStandIns({ "image1.svg": svg }, beside())?.media ?? {}, "image1.svg");
+    const parts = saved({ "image1.svg": svg }, (standIns) => ({
+      "word/media/image1.svg": at(standIns, "image1.svg"),
+      "word/media/media1.svg": at(standIns, "image1.svg"),
+      "word/media/image2.png": earlier,
+    }));
+    expect(parts["word/media/image2.png"]).toEqual([...earlier]);
+  });
+
+  it("saves nothing when the converter left out a picture of a chart", () => {
+    const parts = (standIns: Record<string, Uint8Array>) => ({
+      "ppt/charts/_rels/chart1.xml.rels": relationships(relationship("rId1", "../media/image9.png")),
+      "ppt/media/image1.svg": at(standIns, "image1.svg"),
+      "ppt/media/media1.svg": at(standIns, "image1.svg"),
+    });
+    expect(() => saved({ "image1.svg": svg }, parts)).toThrow("left out ppt/media/image9.png");
+    expect(() =>
+      saved({ "image1.svg": svg }, (standIns) => ({ ...parts(standIns), "ppt/media/image9.png": png(1) })),
+    ).not.toThrow();
+  });
+
   it("packs an SVG that replaces a PNG, which did not pack", () => {
     const long = strToU8(`<svg>${"<path/>".repeat(20_000)}</svg>`);
-    const noise = png(...Array.from({ length: 2000 }, (_, index) => (index * index * 31 + index * 17) % 251));
-    const standIns = withSvgStandIns({ "image1.svg": long }, [{ svg: long, png: noise }]);
+    const noise = png(...crypto.getRandomValues(new Uint8Array(4000)));
+    const standIns = withSvgStandIns({ "image1.svg": long }, beside([long, noise]));
     const standIn = at(standIns?.media ?? {}, "image1.svg");
     const file = pack({ "word/media/image1.svg": standIn, "word/media/media1.svg": standIn });
     expect(standIns?.restore(file).length).toBeLessThan(10_000);
   });
 
   it("has nothing to do without an SVG", () => {
-    expect(withSvgStandIns({ "image2.png": png(1) }, [])).toBeNull();
+    expect(withSvgStandIns({ "image2.png": png(1) }, beside())).toBeNull();
   });
 
   // Ein Bild, das nicht lädt, kommt leer; daran bricht der Konverter ab, und nichts wird gespeichert.
   it("does not hide an SVG that did not load", () => {
-    expect(withSvgStandIns({ "image1.svg": new Uint8Array() }, [])).toBeNull();
+    expect(withSvgStandIns({ "image1.svg": new Uint8Array() }, beside())).toBeNull();
   });
 
   // x2t öffnet eine Datei mit EMF nicht zuverlässig (#528); lieber nicht speichern als eine, die nicht mehr aufgeht.
   it.each(["emf", "wmf"])("has none for the SVG of an %s", (extension) => {
     const media = { "display2image1.svg": svg, [`display2image1.${extension}`]: png(1) };
-    expect(withSvgStandIns(media, [])).toBeNull();
+    expect(withSvgStandIns(media, beside())).toBeNull();
   });
 });
 
@@ -163,29 +275,71 @@ describe("svgFallbacks", () => {
   it.each([
     ["a relative path", both("../media/symbol.png", "../media/symbol.svg")],
     ["a path from the root", both("/ppt/media/symbol.png", "/ppt/media/symbol.svg")],
+    [
+      "other names and quotes",
+      "<p:Relationships><p:Relationship Target='../media/symbol.png' Id='rId4' /><p:Relationship Target='../media/symbol.svg' Id='rId5' /></p:Relationships>",
+    ],
   ])("finds the PNG beside an SVG by %s", (_case, relations) => {
     const xml = `<a:blip r:embed="rId9"/><a:blip xmlns:r="r" r:embed="rId4" cstate="print"><a:extLst>${reference("rId5")}</a:extLst></a:blip>`;
-    expect(svgFallbacks(file(relations, xml))).toEqual([{ svg, png: png(1) }]);
+    expect(svgFallbacks(file(relations, xml))).toEqual(beside([svg, png(1)]));
   });
 
   it("finds none where no SVG is beside a picture, or outside the file", () => {
     const relations = both("../media/symbol.png", "../media/symbol.svg");
-    expect(svgFallbacks(file(relations, '<a:blip r:embed="rId4"></a:blip>'))).toEqual([]);
+    expect(svgFallbacks(file(relations, '<a:blip r:embed="rId4"></a:blip>'))).toEqual(beside());
     const outside = relationships(
-      relationship("rId4", "https://example.org/a.png", ' TargetMode="External"'),
+      relationship("rId4", "https://example.org/ppt/media/symbol.png", ' TargetMode="External"'),
       relationship("rId5", "../media/symbol.svg"),
     );
-    expect(svgFallbacks(file(outside, blip("rId4", "rId5")))).toEqual([]);
+    expect(svgFallbacks(file(outside, blip("rId4", "rId5")))).toEqual(beside());
+  });
+
+  it("finds the PNG of a bullet and of a fill", () => {
+    const relations = both("../media/symbol.png", "../media/symbol.svg");
+    for (const xml of [
+      `<a:buBlip>${blip("rId4", "rId5")}</a:buBlip>`,
+      `<a:blipFill>${blip("rId4", "rId5")}<a:stretch/></a:blipFill>`,
+    ])
+      expect(svgFallbacks(file(relations, xml))).toEqual(beside([svg, png(1)]));
   });
 
   it("leaves a file it cannot read to the converter", () => {
-    expect(svgFallbacks(strToU8("keine Office-Datei"))).toEqual([]);
+    expect(svgFallbacks(strToU8("keine Office-Datei"))).toEqual(beside());
   });
 
-  it("reads a part with many unfinished tags in linear time", () => {
+  it("finds none under a name that every object has", () => {
+    const relations = both("../../constructor", "../media/symbol.svg");
+    expect(svgFallbacks(file(relations, blip("rId4", "rId5")))).toEqual(beside());
+  });
+
+  it.each([
+    ["pictures", "<a:blip "],
+    ["references to an SVG", "svgBlip "],
+    ["references in a picture", "<asvg:svgBlip "],
+  ])("reads a part with many unfinished %s in linear time", (_case, tag) => {
     const relations = `${both("../media/symbol.png", "../media/symbol.svg")}${"<Relationship ".repeat(200_000)}`;
     const start = performance.now();
-    svgFallbacks(file(relations, "<a:blip ".repeat(200_000)));
+    svgFallbacks(file(relations, `<a:blip r:embed="rId4">${tag.repeat(200_000)}</a:blip>`));
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it("finds the pictures of many alike SVG in linear time", () => {
+    const names = Array.from({ length: 300 }, (_, index) => `image${index}.svg`);
+    const alike = (name: string) => strToU8(`<svg>${" ".repeat(20_000)}${name}</svg>`);
+    const media = Object.fromEntries(names.map((name) => [name, alike(name)]));
+    const fallbacks = beside(...names.map((name): [Uint8Array, Uint8Array] => [alike(name), png(1)]));
+    const start = performance.now();
+    saved(
+      media,
+      (standIns) =>
+        Object.fromEntries(
+          names.flatMap((name, index) => [
+            [`word/media/image${index}.svg`, at(standIns, name)],
+            [`word/media/media${index}.svg`, at(standIns, name)],
+          ]),
+        ),
+      fallbacks,
+    );
     expect(performance.now() - start).toBeLessThan(2000);
   });
 });
