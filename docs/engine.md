@@ -704,7 +704,8 @@ text, a new link goes in with `add_Hyperlink`; otherwise the cursor is in a link
 `Asc.CHyperlinkProperty` from `getSelectedElements()` is changed or removed with `change_Hyperlink` and
 `remove_Hyperlink` (`src/links.ts`). An address without a scheme gets `http://` (an
 email address `mailto:`), and unchanged text is passed as null so that the linked text
-keeps its formatting. The dialog refuses an address no browser can open, such as `https://`.
+keeps its formatting. The dialog refuses an address no browser can open, such as `https://`;
+the one a link already has stays as it is.
 Ctrl+K reaches the app as `asc_onDialogAddHyperlink` ([Keyboard shortcuts](#keyboard-shortcuts)).
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses
 in a new tab. It leaves out invalid ones: `window.open` would throw, and the
