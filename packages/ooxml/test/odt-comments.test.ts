@@ -62,6 +62,10 @@ describe("repairOdtComments", () => {
     );
   });
 
+  it("takes an end away whose comment starts nowhere", () => {
+    expect(repaired(page("Standard", LOOSE))).toBe(page("Standard", PLAIN));
+  });
+
   // Daran erkennen andere Programme das Format (ODF 1.2 Teil 3, 3.3).
   it("leaves the format as the first part, not packed", () => {
     const odt = repairOdtComments(pack(page("Standard", WHOLE) + page("MasterPage2", LOOSE)));
