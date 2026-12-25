@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cellCommentApi, createCommentCommands, readComment, writeComment } from "../src/comments";
 import type { CommentApi } from "../src/engine-types";
 import type { Comment } from "../src/state";
@@ -79,6 +79,25 @@ describe("adding a comment", () => {
   // Präsentation und PDF sagen bei einer Ablehnung nur nichts.
   it("returns null when no comment came of it", () => {
     expect(add(engine(undefined))).toBeNull();
+  });
+
+  // Sonst läge der nächste Versuch nicht mehr auf dem markierten Text (word.ts, slide.ts).
+  it("leaves the selection to the engine until a comment is taken", () => {
+    const onAdded = vi.fn();
+    const send = ({ api, state }: ReturnType<typeof engine<string | null | undefined>>) =>
+      createCommentCommands(
+        api,
+        () => state.comments,
+        { id: "u1", name: "Tristan" },
+        fakeCommentData,
+        Date.now,
+        onAdded,
+      ).add("Bitte prüfen");
+    send(engine<string | null | undefined>(null));
+    send(engine<string | null | undefined>(undefined));
+    expect(onAdded).not.toHaveBeenCalled();
+    send(engine<string | null | undefined>("c1", true));
+    expect(onAdded).toHaveBeenCalledOnce();
   });
 
   // Zu mehreren legt die Tabelle ihn erst an, wenn der Server die Sperre bestätigt hat.
