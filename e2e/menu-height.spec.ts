@@ -29,13 +29,16 @@ const troubleOf = (panel: Locator) =>
         if (!node.contains(document.elementFromPoint(x, y)))
           trouble.push(`verdeckt bei ${Math.round(x)}, ${Math.round(y)}`);
     if (document.documentElement.scrollHeight > clientHeight) trouble.push("die Seite scrollt");
+    if (node.scrollWidth > node.clientWidth) trouble.push("das Menü scrollt quer");
     // Passt nicht alles hinein, steht unten ein angeschnittener Eintrag: Er zeigt, dass es weitergeht.
     if (node.scrollHeight > node.clientHeight) {
-      const { bottom } = box;
-      const isCut = [...node.querySelectorAll("button")].some((entry) => {
-        const each = entry.getBoundingClientRect();
-        return each.top < bottom - 4 && each.bottom > bottom + 4;
+      // Durch Schrift oder Bild geschnitten: Zwischen zwei Zeilen sähe der Eintrag vollständig aus.
+      const parts = [...node.querySelectorAll("button")].flatMap((entry) => {
+        const range = document.createRange();
+        range.selectNodeContents(entry);
+        return [...range.getClientRects()];
       });
+      const isCut = parts.some(({ top, bottom }) => top < box.bottom - 3 && bottom > box.bottom + 3);
       if (!isCut) trouble.push("nichts zeigt, dass es weitergeht");
     }
     return trouble;
@@ -177,6 +180,95 @@ for (const { width, height, large } of [
       expect.soft(await troubleOf(panelOf(button)), `${label}`).toEqual([]);
       await page.keyboard.press("Escape");
     }
+  });
+
+/** Wie viel von einem Eintrag zu sehen ist, von 0 bis 1; ohne das, was Menü, `<main>` oder Fenster abschneiden. */
+const seenOf = (entry: Locator) =>
+  entry.evaluate(
+    (node) =>
+      new Promise<number>((resolve) => {
+        const observer = new IntersectionObserver(([seen]) => {
+          observer.disconnect();
+          resolve(Math.round((seen?.intersectionRatio ?? 0) * 100) / 100);
+        });
+        observer.observe(node);
+      }),
+  );
+
+for (const { width, height, large } of [
+  { width: 320, height: 568, large: true },
+  { width: 667, height: 375, large: false },
+])
+  test(`the keyboard shows every entry of a row's menu (${width} × ${height}${large ? ", type twice as large" : ""})`, async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, testFile("hello.docx"), "hello.docx");
+    await page.setViewportSize({ width, height });
+    if (large) await largeType(page);
+    await rowMenuButton(page, "hello.docx").press("ArrowDown");
+    const entries = page.getByRole("menu", { name: "Aktionen für hello.docx" }).locator("[role^=menuitem]");
+    for (const entry of await entries.all()) {
+      await expect(entry).toBeFocused();
+      expect.soft(await seenOf(entry), `${await entry.textContent()}`).toBe(1);
+      await page.keyboard.press("ArrowDown");
+    }
+  });
+
+test("a menu that just fits is not shortened", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, testFile("hello.docx"), "hello.docx");
+  await page.setViewportSize({ width: 375, height: 667 });
+  for (const button of [
+    page.getByRole("button", { name: /^Sortieren/ }),
+    rowMenuButton(page, "hello.docx"),
+  ]) {
+    await button.click();
+    const entries = panelOf(button).locator("[role^=menuitem]");
+    for (const entry of await entries.all()) expect.soft(await seenOf(entry)).toBe(1);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("where no entry would fit, the page scrolls to the menu's end", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await page.setViewportSize({ width: 667, height: 375 });
+  await largeType(page);
+  await page.getByRole("button", { name: "Neu", exact: true }).press("ArrowDown");
+  await page.keyboard.press("End");
+  const last = page.getByRole("menu", { name: "Neu", exact: true }).locator("[role^=menuitem]").last();
+  await expect(last).toBeFocused();
+  expect(await seenOf(last)).toBeGreaterThan(0.7);
+});
+
+for (const { width, height, large } of [
+  { width: 667, height: 375, large: false },
+  { width: 1280, height: 420, large: true },
+])
+  test(`the slide layouts stay in the window when opened first (${width} × ${height}${large ? ", type twice as large" : ""})`, async ({
+    page,
+  }, testInfo) => {
+    await newFile(page, testInfo, "Präsentation");
+    await page.setViewportSize({ width, height });
+    if (large) await largeType(page);
+    const button = page.getByRole("toolbar").getByRole("button", { name: "Layout", exact: true });
+    await button.click();
+    // Die Vorschaubilder haben ihre Höhe erst, wenn sie geladen sind.
+    await expect
+      .poll(() =>
+        panelOf(button).evaluate((node) =>
+          [...node.querySelectorAll("img")].every((image) => image.naturalWidth > 0),
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        panelOf(button).evaluate((node) => {
+          const { top, bottom } = node.getBoundingClientRect();
+          return top >= 0 && bottom <= document.documentElement.clientHeight;
+        }),
+      )
+      .toBe(true);
   });
 
 test("the context menu stays in a narrow window with type twice as large", async ({ page }, testInfo) => {
