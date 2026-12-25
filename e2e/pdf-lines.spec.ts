@@ -22,10 +22,12 @@ const formWithLines = async (isScrolling = true): Promise<Uint8Array> => {
   const page = pdf.addPage([595, 842]);
   const lines = pdf.getForm().createTextField(LINES.name);
   lines.enableMultiline();
-  if (!isScrolling) lines.disableScrolling();
   lines.addToPage(page, { x: 100, y: 500, width: 300, height: 100 });
-  // Mit automatischer Größe nimmt die Engine in einem Feld, das nicht scrollt, gar keinen Text an.
-  lines.setFontSize(12);
+  if (!isScrolling) {
+    lines.disableScrolling();
+    // Mit automatischer Größe nimmt die Engine in einem Feld, das nicht scrollt, gar keinen Text an.
+    lines.setFontSize(12);
+  }
   return pdf.save();
 };
 
