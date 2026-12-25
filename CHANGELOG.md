@@ -44,6 +44,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Light and dark theme**: checkboxes, radio buttons, date fields, lists and scrollbars follow it,
   and inside Kontext so does the formula bar of a sheet (not in Safari, where it still follows the
   device); errors have one red that stays readable in both.
+- **Two comments on one cell**: when two people comment on the same cell of a sheet at the same moment, the
+  second comment becomes a reply to the first, and both texts are in the file; before, one was lost when
+  saving. Files that already have two comments on a cell stay as they are.
 - **Saving a sheet with an open cell**: "Speichern", Ctrl+S and downloading take along what is typed in a
   cell not left yet, and typing goes on in it. If the cell cannot take the text yet, such as a formula just
   begun, it counts as unsaved and the browser asks before the tab closes. An open cell no longer makes a new
@@ -56,6 +59,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing and requesting signatures**: an error from the server stays in view, the dialog for
   signing stays open while the signature is being sent (without an answer, for 30 seconds), and
   without a network it says so at once instead of sending later.
+- **Two people in one cell**: whoever starts typing in a cell of a sheet first gets it. The other
+  person's entry disappears at once, and both see the same value, as does the file; before, each kept
+  seeing their own ([shared editing](https://schreibzeug.app/collaboration.html#two-in-one-cell)).
 - Added to the Home Screen or the Dock in Safari, Schreibzeug has its own icon.
 - The engine is Euro-Office 9.3.10.
 - Dependency updates (Bun 1.5 in the image).

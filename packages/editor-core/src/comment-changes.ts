@@ -71,6 +71,10 @@ const withStepBelow = (current: CommentData, step: Step, unsent: Step[], fields:
 };
 
 type ChangeApi = { asc_changeComment(...args: never[]): void };
+type CellApi = ChangeApi & {
+  asc_addComment(...args: never[]): unknown;
+  asc_removeComment(...args: never[]): void;
+};
 
 /**
  * Ändert Kommentare, ohne ihre Sperre zu holen. Hält sie gerade jemand anderes, verwirft die Engine die Änderung
@@ -84,17 +88,27 @@ const changeWithoutLock = <M extends string, F>(
   ask: M,
   granted: NoInfer<F>,
 ): void => {
-  const change = api.asc_changeComment;
-  api.asc_changeComment = (...args) => {
+  api.asc_changeComment = withoutLock(api, api.asc_changeComment, asks, ask, granted);
+};
+
+/** `run`, während `granted` an der Stelle der Methode steht, die eine Sperre holt. */
+const withoutLock =
+  <M extends string, F, A extends never[], R>(
+    api: object,
+    run: (...args: A) => R,
+    asks: Record<M, F>,
+    ask: M,
+    granted: NoInfer<F>,
+  ) =>
+  (...args: A): R => {
     const before = asks[ask];
     asks[ask] = granted as F;
     try {
-      change.apply(api, args);
+      return run.apply(api, args);
     } finally {
       asks[ask] = before;
     }
   };
-};
 
 /** word/Editor/Comments.js und slide: `Lock.Check` merkt das Objekt für die Anfrage vor. */
 type LockWindow = { AscCommon: { CLock: { prototype: { Check(block: unknown): void } } } };
@@ -223,7 +237,12 @@ export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow):
 };
 
 /** cell/model/UndoRedo.js `UndoRedoData_FromTo`. */
-type CellChange = { from?: CommentData; to?: CommentData };
+type CellChange = {
+  from?: CommentData;
+  to?: CommentData;
+  /** Beim Anlegen und Entfernen ist es der Kommentar selbst. */
+  nId?: string;
+};
 /** cell/model/Workbook.js DeserializeHistory. */
 type CellWorkbook = {
   /** Ob gerade Änderungen von anderen eingespielt werden. */
@@ -240,7 +259,11 @@ type CellCommentator = {
 };
 
 export type CellCommentWindow = {
-  AscCH: { historyitem_Comment_Change: number };
+  AscCH: {
+    historyitem_Comment_Add: number;
+    historyitem_Comment_Remove: number;
+    historyitem_Comment_Change: number;
+  };
   AscCommonExcel: { CCellCommentator: { prototype: CellCommentator }; g_oUndoRedoComment: unknown };
 };
 
@@ -260,21 +283,25 @@ const unsentInCell = (
   });
 
 /** Tabelle: Sie wendet Änderungen an Kommentaren selbst an (cell/model/CellComment.js Undo, Redo). */
-export const mergeCellCommentChanges = (win: CellCommentWindow, api: ChangeApi): void => {
+export const mergeCellCommentChanges = (win: CellCommentWindow, api: CellApi): void => {
   const { AscCH, AscCommonExcel } = win;
   const commentator = AscCommonExcel.CCellCommentator.prototype;
-  changeWithoutLock(
-    api,
-    commentator,
-    "isLockedComment",
-    (_comment: CommentData, answer: (isGranted: boolean) => void) => answer(true),
-  );
-  for (const [method, from, to] of [
-    ["Undo", "to", "from"],
-    ["Redo", "from", "to"],
+  const granted = (_comment: CommentData, answer: (isGranted: boolean) => void) => answer(true);
+  changeWithoutLock(api, commentator, "isLockedComment", granted);
+  // Ein neuer Kommentar holt die Sperre für seine eigene, neue Kennung, die niemand sonst halten kann. Kam die
+  // Antwort nicht, war er weg; kam sie spät, legte ein zweiter Versuch noch einen auf die Zelle (#566).
+  api.asc_addComment = withoutLock(api, api.asc_addComment, commentator, "isLockedComment", granted);
+  // Auch Löschen gleich: Käme die Antwort erst nach einem fremden Kommentar auf der Zelle, wäre der eigene schon
+  // dessen Antwort und bliebe stehen (comment-same-cell.ts).
+  api.asc_removeComment = withoutLock(api, api.asc_removeComment, commentator, "isLockedComment", granted);
+  for (const [method, from, to, brings] of [
+    ["Undo", "to", "from", AscCH.historyitem_Comment_Remove],
+    ["Redo", "from", "to", AscCH.historyitem_Comment_Add],
   ] as const) {
     const run = commentator[method];
     commentator[method] = function (type, data) {
+      // Löschen zwei denselben, was ohne Sperre geht, und nehmen es beide zurück, stünde er sonst zweimal da.
+      if (type === brings && this.findComment(data.nId)) return;
       const [before, after] = [data[from], data[to]];
       const isChange = type === AscCH.historyitem_Comment_Change && before && after;
       const id = isChange && read(after, "nId");

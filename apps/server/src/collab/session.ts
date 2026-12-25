@@ -18,7 +18,8 @@ import {
   waitsFor,
 } from "./joining";
 import { dropMessage, ENGINE_CLOSE, MAX_URL_LENGTH, withinLimits } from "./limits";
-import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
+import { shiftLocks } from "./lock-shift";
+import { EDITOR_TYPE, type Locks, locksForAuth, refusal, restoreLocks, tryLocks } from "./locks";
 import { mediaAnswers } from "./media-rpc";
 import {
   afterSave,
@@ -280,7 +281,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // takes no locks, so its blocks are ignored (DocsCoServer checks them only if !conn.user.view).
   const blocks = Array.isArray(data.block) && !isViewer(data) ? data.block : [];
   const editorType = lockingTypeOf(session, data);
-  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, editorType) : session.locks;
+  const locks = blocks.length ? restoreLocks(session.locks, blocks, id, now, editorType) : session.locks;
   if (!locks) {
     return {
       session,
@@ -424,8 +425,13 @@ export const getLock = (session: Session, connectionId: string, data: Incoming, 
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
   const blocks = Array.isArray(data.block) && !isViewer(data) ? data.block : [];
-  const locks = acquireLocks(session.locks, blocks, participant.id, now, session.editorType);
-  return { session: { ...session, locks }, out: [{ to: "all", message: { type: "getLock", locks } }] };
+  const granted = tryLocks(session.locks, blocks, participant.id, now, session.editorType);
+  const locks = granted ?? session.locks;
+  const refused = granted ? [] : refusal(locks, blocks, participant.id, now, session.editorType);
+  return {
+    session: { ...session, locks },
+    out: [{ to: "all", message: { type: "getLock", locks } }, ...refused.map(self)],
+  };
 };
 
 const releaseLocksOf = (session: Session, userId: string, now: number) => {
@@ -518,7 +524,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
   return {
-    session: { ...next, locks },
+    session: { ...next, locks: shiftLocks(locks, participant.id, data.excelAdditionalInfo) },
     out: [
       ...cut,
       others({
