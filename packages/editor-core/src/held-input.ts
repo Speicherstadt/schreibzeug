@@ -6,6 +6,8 @@
  *   (common/CollaborativeEditingBase.js), die erst endet, wenn Schriften und Bilder dazu geladen sind
  *   (OnEnd_Load_Objects), und bei `isLongAction` verwirft ihr Eingabefeld alles (common/text_input2.js
  *   onKeyDown, onInput). Meist sind das wenige Millisekunden, mit neuen Schriften bis zu Sekunden.
+ * - Sie lädt eine Schrift für ein getipptes Zeichen, etwa das erste „ (common/text_input2.js
+ *   checkTextInput); auch dann gilt `isLongAction`.
  * - Sie wartet auf eine Sperre vom Relay, etwa nach Enter oder „Fett“ (OnEnd_CheckLock in
  *   word/Editor/CollaborativeEditing.js und slide/Editor/CollaborativeEditing.js). So lange gilt die
  *   globale Sperre, und der Text prüft sie (word/Editor/Document.js CanPerformAction).
