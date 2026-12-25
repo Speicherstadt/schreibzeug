@@ -1,3 +1,4 @@
+import type { EngineCommentData } from "./engine-types";
 import type { PdfAnswer, PdfAnsweredKind } from "./pdf-note-types";
 import type { PdfWindow } from "./pdf-types";
 
@@ -152,4 +153,22 @@ export const shareStateWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscDFH
       History.Add = add;
     }
   };
+};
+
+/** Alles, was die Engine an Notizen und Antworten anders macht, bevor sie die Datei einliest. */
+export const prepareNotes = (win: PdfWindow): void => {
+  reportOpenNotes(win);
+  reportResolvedAnswers(win);
+  keepAnswerPlaces(win);
+  saveReopenedNotes(win);
+  addAnswersLast(win);
+  shareAnswerIds(win);
+  shareStateWithComment(win);
+};
+
+/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (shareAnswerIds). */
+export const newNoteEntry = (win: PdfWindow): EngineCommentData => {
+  const data = new win.Asc.asc_CCommentDataWord(null);
+  data.asc_putUserData(win.AscCommon.CreateGUID());
+  return data;
 };

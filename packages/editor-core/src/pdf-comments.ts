@@ -3,6 +3,7 @@ import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import type { CommentApi } from "./engine-types";
 import { commentsOfDocument } from "./pdf-history";
+import { newNoteEntry } from "./pdf-notes";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 import type { Comment } from "./state";
 
@@ -44,13 +45,6 @@ export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: Comme
   },
 });
 
-/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (pdf-notes.ts shareAnswerIds). */
-const newEntry = (win: PdfWindow) => {
-  const data = new win.Asc.asc_CCommentDataWord(null);
-  data.asc_putUserData(win.AscCommon.CreateGUID());
-  return data;
-};
-
 /** Die Befehle an den Kommentaren eines PDFs. */
 export const createPdfComments = (
   win: PdfWindow,
@@ -62,7 +56,7 @@ export const createPdfComments = (
     pdfCommentApi(api, commentsOfDocument(win, api)),
     getComments,
     author,
-    () => newEntry(win),
+    () => newNoteEntry(win),
     Date.now,
     undefined,
     waitForUnlock(() => win.AscCommon.CollaborativeEditing),

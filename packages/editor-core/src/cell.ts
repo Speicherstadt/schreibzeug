@@ -29,7 +29,7 @@ import { createEngineColor } from "./colors";
 import { type CellCommentWindow, mergeCellCommentChanges } from "./comment-changes";
 import { cellCommentEvents, commentEvents } from "./comment-state";
 import { waitForUnlock } from "./comment-wait";
-import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -256,6 +256,10 @@ const cellBinding: EditorBinding<
       const request = toCellContextMenuRequest(event);
       if (request) contextMenu.emit(request);
     });
+    const isProtected = () => {
+      const protection = api.asc_getProtectedSheet();
+      return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+    };
     return {
       view: createCellViewCommands(api, win),
       search: createCellSearchCommands(api, win, () =>
@@ -277,32 +281,33 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: selectingResolved(
-        api,
-        () => store.get().comments,
-        createCommentCommands(
-          cellCommentApi(api, () => {
-            const protection = api.asc_getProtectedSheet();
-            return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
-          }),
+      comments: {
+        ...selectingResolved(
+          api,
           () => store.get().comments,
-          options.user,
-          () => {
-            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-            const data = new win.Asc.asc_CCommentData();
-            data.asc_putDocumentFlag(false);
-            return data;
-          },
-          Date.now,
-          undefined,
-          // Die Tabelle nimmt Änderungen an Kommentaren immer an. Wartet „Rückgängig“ auf das Relay, schickt sie danach
-          // aber nur dieses und leert ihren Verlauf (cell/model/CollaborativeEditing.js sendChanges).
-          waitForUnlock(
-            () => api.collaborativeEditing,
-            () => api.forceSaveUndoRequest === true,
+          createCommentCommands(
+            cellCommentApi(api, isProtected),
+            () => store.get().comments,
+            options.user,
+            () => {
+              // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+              const data = new win.Asc.asc_CCommentData();
+              data.asc_putDocumentFlag(false);
+              return data;
+            },
+            Date.now,
+            undefined,
+            // Die Tabelle nimmt Änderungen an Kommentaren immer an. Wartet „Rückgängig“ auf das Relay, schickt sie
+            // danach aber nur dieses und leert ihren Verlauf (cell/model/CollaborativeEditing.js sendChanges).
+            waitForUnlock(
+              () => api.collaborativeEditing,
+              () => api.forceSaveUndoRequest === true,
+            ),
           ),
         ),
-      ),
+        // Auf einem geschützten Blatt kann man ihm nicht antworten.
+        existing: () => (isProtected() ? null : commentOfCell(api)),
+      },
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
