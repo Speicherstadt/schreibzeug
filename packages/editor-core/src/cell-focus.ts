@@ -62,17 +62,31 @@ export const returnFocusToSheet = (win: CellWindow, api: CellEngineApi, phone: b
 };
 
 /**
- * Die Formelleiste nimmt keine Eingabe an, solange die Engine nur ansehen lässt; lesen, markieren und kopieren
+ * Die Formelleiste nimmt keine Eingabe an, solange die Engine keine Änderung zulässt; lesen, markieren und kopieren
  * geht weiter. Sie beginnt dann zwar keine Bearbeitung (cell/view/WorkbookView.js, `focus` mit `canEdit`), aber der
- * getippte Text bliebe im Feld stehen (#483). `asc_setViewMode` ist der eine Weg dorthin: beim Öffnen und nach
- * einer Trennung oder einem Fehler (common/apiBase.js, asc_coAuthoringDisconnect).
+ * getippte Text bliebe im Feld stehen (#483). `canEdit` (common/apiBase.js) hängt an zweierlei: am Ansichtsmodus
+ * (`asc_setViewMode`, auch nach einem Fehler und nach der endgültigen Trennung) und an den Einschränkungen
+ * (`asc_onChangeRestrictions`, während die Verbindung unterbrochen ist).
+ * Eine offene Eingabe schreibt weiter, sonst fehlte ihr Text aus der Unterbrechung; gesperrt wird nach ihrem Ende.
  */
-export const lockFormulaBarInViewMode = (win: CellWindow, api: CellEngineApi): void => {
+export const lockFormulaBarWhileViewing = (win: CellWindow, api: CellEngineApi): void => {
   const bar = win.document.getElementById(FORMULA_INPUT_ID) as HTMLTextAreaElement | null;
   if (!bar) return;
+  const isEditing = () => Boolean((api.wb as CellEngineApi["wb"] | null)?.cellEditor?.isOpened);
+  const follow = () => {
+    const isFreed = bar.readOnly && api.canEdit();
+    bar.readOnly = !api.canEdit() && !isEditing();
+    // Eine Bearbeitung beginnt nur mit dem Ereignis `focus`; stand er schon hier, ginge die nächste Eingabe verloren.
+    if (isFreed && win.document.activeElement === bar) {
+      bar.blur();
+      bar.focus();
+    }
+  };
   const setViewMode = api.asc_setViewMode;
   api.asc_setViewMode = (isViewMode) => {
-    bar.readOnly = isViewMode;
     setViewMode.call(api, isViewMode);
+    follow();
   };
+  api.asc_registerCallback("asc_onChangeRestrictions", follow);
+  api.asc_registerCallback("asc_onEditCell", follow);
 };

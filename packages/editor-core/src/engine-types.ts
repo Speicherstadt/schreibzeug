@@ -666,6 +666,10 @@ export type CellEventArgs = CommonEventArgs & {
   /** The reference of the selection, e.g. "A1" or "B2:C4" (a string, or an object with asc_getName). */
   asc_onSelectionNameChanged: [name: string | { asc_getName(): string }];
   asc_onSheetsChanged: [];
+  /** common/apiBase.js asc_setRestriction, asc_addRestriction, asc_removeRestriction: what is not allowed now. */
+  asc_onChangeRestrictions: [restrictions: number];
+  /** cell/view/CellEditorView.js _setEditorState: an edit started, moved or ended (c_oAscCellEditorState). */
+  asc_onEditCell: [state: number];
   asc_onActiveSheetChanged: [index: number];
   asc_onCanUndoChanged: [canUndo: boolean];
   asc_onCanRedoChanged: [canRedo: boolean];
