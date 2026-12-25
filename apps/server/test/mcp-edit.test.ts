@@ -149,6 +149,17 @@ describe("editing in the open tab over MCP", () => {
     server.agent.leave(tab);
   });
 
+  it("takes a job back once, also when the client stops waiting after the tab never answered", async () => {
+    const file = await document("Verstummt");
+    const got: string[] = [];
+    const tab = server.agent.join(annaId, file.id, ({ type }) => got.push(type));
+    const client = new AbortController();
+    await server.agent.dispatch(annaId, file.id, { type: "outline" }, client.signal);
+    client.abort();
+    expect(got).toEqual(["job", "withdraw"]);
+    server.agent.leave(tab);
+  });
+
   it("takes nothing back once the tab has answered", async () => {
     const file = await document("Beantwortet");
     const got: string[] = [];

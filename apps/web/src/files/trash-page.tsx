@@ -10,6 +10,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
+import { useListStatus } from "./page-status";
 import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
@@ -72,6 +73,7 @@ const confirmationOf = (asked: Asked): Confirmation =>
 export const TrashPage = () => {
   const { queries, commands } = useFiles();
   const trash = useQuery(queries.trash());
+  useListStatus(trash, { loading: m.trash_page_loading(), empty: m.trash_page_empty() });
   const [asked, setAsked] = useState<Asked | null>(null);
   const messages = useRef<TableContext>(null);
   const section = useRef<HTMLElement>(null);

@@ -18,6 +18,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents, toFontSize } from "./events";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
 import { readListKind } from "./lists";
@@ -52,11 +53,15 @@ import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-mer
 import {
   changeDocumentSizes,
   changeOnPages,
+  changeTableIndent,
   createMobileViewCommands,
   documentFontSize,
+  forgetSizesOnUndo,
   type MobileViewCommands,
   onPages,
+  updateFieldsOnPages,
 } from "./word-mobile-view";
+import { typeBehindPictures } from "./word-picture";
 
 export type OpenWordOptions = OpenOptions;
 
@@ -285,7 +290,7 @@ const wordBinding: EditorBinding<
       headerFooter: win.Asc.c_oAscContextMenuTypes.ChangeHdrFtr,
     });
     return {
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       mobileView: createMobileViewCommands(api, () => ({
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
@@ -318,7 +323,7 @@ const wordBinding: EditorBinding<
       onLinkRequest: linkRequests.add,
       onLinkOpen: linkOpens.add,
       headerFooter: createHeaderFooterCommands(api, focusEngine),
-      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
+      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options), options.expectReply),
       insert: wordInsertCommands(win, api, focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
       commands: wordCommands(win, api, store.get, refreshList),
@@ -329,6 +334,9 @@ const wordBinding: EditorBinding<
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
+    typeBehindPictures(api.WordControl.m_oLogicDocument);
+    updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
+    forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);
@@ -336,8 +344,10 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
+      holdInput(win, api);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
+    changeTableIndent(win.AscWord.CTable);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,

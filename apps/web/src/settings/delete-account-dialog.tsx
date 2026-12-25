@@ -2,7 +2,7 @@ import type { AccountContents, DeleteAccount, ManagedAccount } from "@schreibzeu
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import { accountKeys } from "../api/accounts";
-import { isApiFailure, messageOf } from "../api/client";
+import { isLost, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
@@ -97,7 +97,7 @@ const FilesChoice = ({
   recipients: ManagedAccount[];
   onChange: (plan: DeletePlan) => void;
 }) => (
-  <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+  <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
     <legend className="mb-1 p-0 text-sm font-semibold">{m.delete_account_dialog_question()}</legend>
     <Choice
       label={m.delete_account_dialog_transfer()}
@@ -150,9 +150,9 @@ const DELETE_KEY = ["admin", "account-delete"];
 
 /** Ohne Antwort kann es doch geschehen sein: Die Meldung lässt das offen und sagt, woran man es sieht. */
 const failureOf = (error: Error, entry: ManagedAccount): string =>
-  isApiFailure(error)
-    ? messageOf(error)
-    : m.delete_account_dialog_no_answer({ name: entry.name, email: entry.email });
+  isLost(error)
+    ? m.delete_account_dialog_no_answer({ name: entry.name, email: entry.email })
+    : messageOf(error);
 
 /**
  * Löscht ein Konto. Der Aufruf gehört der Seite, nicht dem Dialog: Wer ihn vor der Antwort schließt,
@@ -166,9 +166,6 @@ export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => Promise<v
   const { mutate, error, variables, reset } = useMutation({
     mutationKey: DELETE_KEY,
     mutationFn: ({ entry, files }: Request) => accounts.remove(entry.id, files),
-    // Ohne Netz gleich scheitern: Sonst wartet die Mutation, und gelöscht würde von selbst, sobald das Netz
-    // wieder da ist, auch nach dem Schließen des Dialogs (TanStack Query, Network Mode).
-    networkMode: "always",
     onSuccess: (_value, { entry }) => onDeleted(entry),
     // Ohne darauf zu warten: Der Fehler steht gleich da, und bestätigen geht erst mit den neuen Zahlen. Gibt
     // es das Konto nicht mehr, versucht die Zählung es sonst erst noch sieben Sekunden lang.

@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   changeDocumentSizes,
   changeOnPages,
+  changeTableIndent,
   createMobileViewCommands,
   documentFontSize,
+  forgetSizesOnUndo,
   onPages,
   readingFontSize,
+  updateFieldsOnPages,
 } from "../src/word-mobile-view";
 
 /** word/Drawing/HtmlPage.js ReaderFontSizes */
@@ -25,10 +28,19 @@ const fakeApi = (reader = false) => {
       },
       asc_SetViewRulers: (show: boolean) => calls.push(show ? "rulers" : "no rulers"),
       zoomFitToWidth: () => calls.push("fit width"),
+      zoomFitToPage: () => calls.push("fit page"),
+      zoom: (percent: number) => calls.push(`zoom to ${percent}`),
       WordControl: {
         IsReaderMode: () => mode,
         ReaderFontSizes: SIZES,
         ReaderFontSizeCur: 2,
+        m_dScrollX: 30,
+        m_dScrollY: 700,
+        m_nZoomValue: 150,
+        m_nZoomType: 1,
+        CalculateDocumentSize: () => calls.push("measure"),
+        m_oScrollHorApi: { scrollToX: (x: number) => calls.push(`scroll right to ${x}`) },
+        m_oScrollVerApi: { scrollToY: (y: number) => calls.push(`scroll to ${y}`) },
         m_oLogicDocument: {
           RecalculateAllAtOnce: () => calls.push("lay out"),
           Layout: { IsReadMode: () => false },
@@ -38,12 +50,17 @@ const fakeApi = (reader = false) => {
           Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
           GetAllParagraphs: () => [],
           GetAllTables: () => [],
+          UpdateFields: () => calls.push("update fields"),
+          GetAllFields: (): unknown[] => [],
+          GetSelectedElementsInfo: () => ({ GetComplexFields: (): unknown[] => [] }),
+          UpdateAfterUndoRedo: () => calls.push("lay out what was undone"),
           IsTextSelectionUse: () => false,
           MoveCursorRight: () => {},
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
           SearchEngine: { Replace: () => true },
-          CollaborativeEditing: { Get_GlobalLock: () => false },
+          Search: () => ({ Count: 0 }),
+          CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
           History: { Points: [], Index: -1 },
         },
       },
@@ -119,7 +136,75 @@ describe("mobile view", () => {
       "forget old paragraph",
       "forget runs of old paragraph",
       "forget old table",
+      "lay out",
+      "measure",
+      "scroll right to 30",
+      "scroll to 700",
     ]);
+  });
+
+  it("updates the fields on the pages with F9, too", () => {
+    const { api, calls } = fakeApi(true);
+    const document = api.WordControl.m_oLogicDocument;
+    updateFieldsOnPages(api, document);
+    document.UpdateFields();
+    // Ohne Feld ändert sich nichts, also wird auch nichts gesetzt.
+    expect(calls.splice(0)).toEqual(["update fields"]);
+    const onPagesFirst = ["pages", "lay out", "update fields", "mobile view"];
+    document.GetSelectedElementsInfo = () => ({ GetComplexFields: () => ["at the cursor"] });
+    document.UpdateFields();
+    expect(calls.splice(0).slice(0, 4)).toEqual(onPagesFirst);
+    document.GetSelectedElementsInfo = () => ({ GetComplexFields: () => [] });
+    document.GetAllFields = () => ["selected"];
+    document.UpdateFields();
+    expect(calls.slice(0, 4)).toEqual(onPagesFirst);
+  });
+
+  it("comes back at the zoom that was chosen, or fits the page as before", () => {
+    for (const [type, zoomed] of [
+      [0, ["zoom to 150"]],
+      [1, []],
+      [2, ["fit page"]],
+    ] as const) {
+      const { api, calls } = fakeApi(true);
+      api.WordControl.m_nZoomType = type;
+      changeOnPages(api, () => {
+        api.WordControl.m_nZoomType = 1;
+        api.WordControl.m_nZoomValue = 90;
+      });
+      const shownAgain = calls.slice(calls.lastIndexOf("mobile view") + 1);
+      expect(shownAgain).toEqual(["lay out", ...zoomed, "measure", "scroll right to 30", "scroll to 700"]);
+    }
+  });
+
+  it("works out again what Undo changes in the mobile view, each paragraph once", () => {
+    const calls: string[] = [];
+    const paragraph = {
+      Content: [
+        { SetParagraph: (to: object) => calls.push(to === paragraph ? "in paragraph" : "elsewhere") },
+      ],
+      IsUseInDocument: () => true,
+      RecalcCompiledPr: (): unknown => calls.push("forget"),
+      Recalc_RunsCompiledPr: () => calls.push("forget runs"),
+    };
+    const inText = { GetClass: () => ({ GetParagraph: () => paragraph }) };
+    const changes = [inText, inText, { GetClass: () => ({}) }, { GetClass: () => null }];
+    const mode = { read: true };
+    const document = {
+      Layout: { IsReadMode: () => mode.read },
+      UpdateAfterUndoRedo: (undone: unknown[]) => void calls.push(`lay out ${undone.length}`),
+      CollaborativeEditing: {
+        _PostUndo: (_state: unknown, undone: unknown[]) => void calls.push(`lay out shared ${undone.length}`),
+      },
+    };
+    forgetSizesOnUndo(document);
+    document.UpdateAfterUndoRedo(changes);
+    expect(calls.splice(0)).toEqual(["in paragraph", "forget", "forget runs", "lay out 4"]);
+    document.CollaborativeEditing._PostUndo({}, changes);
+    expect(calls.splice(0)).toEqual(["in paragraph", "forget", "forget runs", "lay out shared 4"]);
+    mode.read = false;
+    document.UpdateAfterUndoRedo(changes);
+    expect(calls).toEqual(["lay out 4"]);
   });
 
   it("makes a change at once where the pages show", () => {
@@ -266,6 +351,10 @@ describe("mobile view", () => {
         laidOut: (25 * document.Layout.scale) as number | null,
         runs: 0,
         atBegin: true,
+        selected: false,
+        IsSelectionUse() {
+          return this.selected;
+        },
         IsCursorAtBegin() {
           return this.atBegin;
         },
@@ -300,12 +389,63 @@ describe("mobile view", () => {
       const { paragraph } = engine("Read");
       paragraph.atBegin = false;
       expect(paragraph.Remove(0)).toBe("remove");
+      // Beim Aktualisieren eines Felds wirft die Frage nach dem Cursor (sdkjs isHiddenComplexField).
+      paragraph.selected = true;
+      paragraph.IsCursorAtBegin = () => {
+        throw new Error("Engine");
+      };
+      expect(paragraph.Remove(0)).toBe("remove");
       expect(paragraph.runs).toBe(0);
     });
 
     it("comes back to the view when the engine throws", () => {
       const { paragraph, document, layouts } = engine("Read", { fails: true });
       expect(() => paragraph.Remove(0)).toThrow("Engine");
+      expect(document.Layout).toBe(layouts.Read);
+    });
+
+    it("let Tab go as far as the page is wide, not the screen", () => {
+      const { paragraph, document } = engine("Read");
+      const section = { width: 160 };
+      const edges = (_page: number, _isHeaderFooter?: boolean, given?: object) => given ?? { width: 95 };
+      const seen: object[] = [];
+      const Tab = { ...document, Get_PageFields: edges };
+      const Paragraph = { prototype: { Add_Tab: () => seen.push(Tab.Get_PageFields(0, false)) } };
+      changeDocumentSizes(Paragraph as unknown as Parameters<typeof changeDocumentSizes>[0]);
+      const inText = { ...paragraph, ...Paragraph.prototype, GetLogicDocument: () => Tab };
+      Object.assign(inText, { Get_SectPr: () => section }).Add_Tab();
+      // Ohne Abschnitt, etwa in einem gelösten Absatz, bleibt es bei dem der Engine.
+      Object.assign(inText, { Get_SectPr: () => null }).Add_Tab();
+      expect(seen).toEqual([section, { width: 95 }]);
+      expect(Tab.Get_PageFields).toBe(edges);
+    });
+
+    it("indent a table by the document's sizes where cells are selected, else leave it to the text", () => {
+      const { document, layouts } = engine("Read");
+      const Table = {
+        prototype: {
+          IncreaseDecreaseIndent(this: { indent: number; laidOut: number | null }) {
+            this.laidOut ??= this.indent * document.Layout.scale;
+            this.indent = this.laidOut + 12.5;
+          },
+        },
+      };
+      changeTableIndent(Table as unknown as Parameters<typeof changeTableIndent>[0]);
+      const table = (isCellSelection: boolean) => ({
+        ...Table.prototype,
+        indent: 25,
+        laidOut: 12.5 as number | null,
+        GetLogicDocument: () => document,
+        IsCellSelection: () => isCellSelection,
+        Recalc_CompiledPr2() {
+          this.laidOut = null;
+        },
+      });
+      const [selected, withCursor] = [table(true), table(false)];
+      selected.IncreaseDecreaseIndent();
+      expect([selected.indent, selected.laidOut]).toEqual([37.5, null]);
+      withCursor.IncreaseDecreaseIndent();
+      expect(withCursor.laidOut).toBe(12.5);
       expect(document.Layout).toBe(layouts.Read);
     });
 

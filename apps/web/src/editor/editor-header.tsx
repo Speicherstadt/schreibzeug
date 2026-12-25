@@ -9,6 +9,7 @@ import {
   Share2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { InputError } from "../api/input-error";
 import { useEmbed } from "../embed/bridge";
 import { FileBadge } from "../files/file-badge";
 import type { FileKind } from "../lib/format";
@@ -18,14 +19,15 @@ import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
 import { useClickFocus } from "../ui/return-focus";
 import { attachRovingToolbars } from "../ui/roving-toolbar";
-import { useNotice } from "../ui/use-notice";
 import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
+import { PastingNotice } from "./pasting-notice";
 import { type DocumentStatus, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
+import { useDownload } from "./use-download";
 
 export type EditorHeaderProps = {
   name: string;
@@ -41,10 +43,11 @@ export type EditorHeaderProps = {
   /** What the "Datei" menu does with the file on the server. */
   file: FileActions;
   onRename?: ((name: string) => Promise<unknown>) | undefined;
+  /** Saves the open state as a file; when it throws, the header says why. */
   onDownload: () => unknown;
   /** A PDF of the document to download or print, where the editor can make one. */
   pdf?: PdfActions;
-  /** Further formats to download in ("Datei" menu). */
+  /** Further formats to download in ("Datei" menu); a failure is told as with `onDownload`. */
   downloads?: MenuItem[];
   /** Saving to the server's archive ("Datei" menu), where it has one. */
   archive?: ArchiveHandle;
@@ -55,6 +58,8 @@ export type EditorHeaderProps = {
   screenReader?: ScreenReaderSwitch | null;
   /** A short message for the person, e.g. when the browser refused the clipboard. */
   notice?: string | null;
+  /** Jemand will gehen und wartet auf ein Einfügen (use-stay-while-pasting.ts). */
+  leaving?: boolean;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -67,9 +72,9 @@ export const ButtonLabel = ({ children }: { children: string }) => (
 );
 
 /** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
-const Failure = ({ children }: { children: string | null | undefined }) =>
+const Failure = ({ id, children }: { id?: string; children: string | null | undefined }) =>
   children && (
-    <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+    <p id={id} role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
       {children}
     </p>
   );
@@ -146,11 +151,14 @@ export const EditorHeader = ({
   shortcuts,
   screenReader = null,
   notice,
+  leaving = false,
   actions,
   toolbar,
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
-  const [renameError, setRenameError] = useNotice();
+  // Bleibt anders als ein Hinweis stehen, solange der Name im Feld nicht gespeichert ist: Sonst sähe er so aus.
+  const [renameError, setRenameError] = useState<InputError | null>(null);
+  const downloading = useDownload(onDownload, downloads);
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
@@ -160,7 +168,7 @@ export const EditorHeader = ({
     <MenuBar
       label={m.editor_header_menu()}
       menus={[
-        fileMenu(file, onDownload, pdf, ready, downloads, archive?.item ?? null),
+        fileMenu(file, downloading.download, pdf, ready, downloading.items, archive?.item ?? null),
         ...menus,
         helpMenu(setDialog, screenReader),
       ]}
@@ -182,7 +190,13 @@ export const EditorHeader = ({
         </span>
         <div className="flex min-w-0 flex-1 flex-col sm:basis-48">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <FileTitle name={name} onRename={readOnly ? undefined : onRename} onError={setRenameError} />
+            <FileTitle
+              name={name}
+              onRename={readOnly ? undefined : onRename}
+              onError={setRenameError}
+              error={renameError}
+              errorId="rename-error"
+            />
             <SaveStatus
               document={document}
               failure={failure}
@@ -196,28 +210,32 @@ export const EditorHeader = ({
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
-            <FileButtons ready={ready} file={file} onDownload={onDownload} />
+            <FileButtons ready={ready} file={file} onDownload={downloading.download} />
           </span>
-          <Button
-            variant="ghost"
-            aria-label={m.editor_header_tools()}
-            aria-expanded={toolsOpen}
-            className="sm:hidden"
-            onClick={() => setToolsOpen((open) => !open)}
-          >
-            {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
-          </Button>
+          {/* `data-region`: F6 führt hierher, solange Menüs und Werkzeugleiste zugeklappt sind (regions.ts). */}
+          <div data-region="tools" className="flex sm:hidden">
+            <Button
+              variant="ghost"
+              aria-label={m.editor_header_tools()}
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((open) => !open)}
+            >
+              {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
+            </Button>
+          </div>
           {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (
         <div className="flex flex-wrap items-center gap-1 sm:hidden">
           {menuBar}
-          <FileButtons ready={ready} file={file} onDownload={onDownload} />
+          <FileButtons ready={ready} file={file} onDownload={downloading.download} />
         </div>
       )}
-      <Failure>{renameError}</Failure>
+      <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
+      <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
+      <PastingNotice pasting={document.pasting} leaving={leaving} />
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
           {notice}
