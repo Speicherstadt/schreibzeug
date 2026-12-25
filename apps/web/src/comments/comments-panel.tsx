@@ -124,8 +124,9 @@ const CommentCard = ({
       </p>
     )}
     <Entry entry={comment} textId={`comment-text-${comment.id}`} />
-    {comment.replies.map((reply) => (
-      <div key={`${reply.time}-${reply.authorId}`} className="border-l border-[var(--border)] pl-3">
+    {comment.replies.map((reply, index) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: Eine Antwort hat keine Kennung, und eine Person kann zwei ohne Datum haben.
+      <div key={index} className="border-l border-[var(--border)] pl-3">
         <Entry entry={reply} />
       </div>
     ))}

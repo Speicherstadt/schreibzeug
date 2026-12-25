@@ -9,7 +9,7 @@ import { markdownParagraphs } from "@schreibzeug/ooxml";
 import { z } from "zod";
 import { failure, json, mapOutcome, type Outcome, withJson } from "../api";
 import { linkTo } from "../present";
-import { CONTENT_IS_DATA, defineTool, type ToolContext } from "../tool";
+import { CONTENT_IS_DATA, defineTool, type RunContext, type ToolContext } from "../tool";
 
 /*
  * Editing in the open tab (plan "MCP-Server", phase 4): the server hands the job to the tab that
@@ -28,13 +28,16 @@ const withLink = ({ origin }: ToolContext, fileId: string, outcome: Outcome<stri
     ? failure(NOT_OPEN_HINT(linkTo(origin, { id: fileId, kind: "file" })))
     : outcome;
 
-const run = async (context: ToolContext, fileId: string, command: AgentCommand) =>
+const run = async (context: RunContext, fileId: string, command: AgentCommand) =>
   withLink(
     context,
     fileId,
     mapOutcome(
       await json(
-        context.api(`/api/files/${fileId}/agent`, withJson<{ command: AgentCommand }>("POST", { command })),
+        context.api(`/api/files/${fileId}/agent`, {
+          ...withJson<{ command: AgentCommand }>("POST", { command }),
+          signal: context.signal,
+        }),
         agentResultSchema,
       ),
       (result) => result.text,

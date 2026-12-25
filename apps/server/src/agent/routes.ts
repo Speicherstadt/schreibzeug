@@ -37,7 +37,7 @@ export const agentRoutes = ({ db, hub }: { db: Database; hub: AgentHub }) =>
         const { command } = c.req.valid("json");
         const access = requireFile(db, c.var.user.id, id, command.type === "outline" ? "view" : "edit");
         if (!access.ok) return c.json({ error: access.error }, statusOf(access.error.kind));
-        const result = await hub.dispatch(c.var.user.id, id, command);
+        const result = await hub.dispatch(c.var.user.id, id, command, c.req.raw.signal);
         return result.ok
           ? c.json({ text: result.value })
           : c.json({ error: result.error }, statusOf(result.error.kind));
