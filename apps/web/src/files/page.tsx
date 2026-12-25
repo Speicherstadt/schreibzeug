@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { isLost, messageOf } from "../api/client";
+import { type Listed, StaleList } from "../ui/stale-list";
 
 /** The title row of a file page, with its actions on the right; as high with buttons as without. */
 export const PageHeader = ({ title, children }: { title: string; children?: ReactNode }) => (
@@ -7,6 +9,16 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
     {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
   </header>
 );
+
+/**
+ * Warum eine Liste nicht lädt. Steht sie von vorhin noch da und ist nur der Server weg, ist es ein Hinweis: Was jemand
+ * hier auslöste und nicht ging, meldet sich selbst.
+ */
+export const ListFailure = ({ query }: { query: Listed }) => {
+  if (!query.error) return null;
+  if (query.data !== undefined && isLost(query.error)) return <StaleList query={query} />;
+  return <PageMessage tone="error">{messageOf(query.error)}</PageMessage>;
+};
 
 /**
  * What stands in place of a list. A failure is an alert; that it loads or is empty the frame's own line

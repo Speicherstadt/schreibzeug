@@ -58,7 +58,7 @@ const ChoiceOption = ({
 export type TemplateDialogProps = {
   open: boolean;
   /** Puts the new file where it goes; it starts before `load`, as an own template has to be fetched first. */
-  create: (load: () => Promise<File>) => Promise<FileNode>;
+  create: (load: () => Promise<File>, isOpen: () => boolean) => Promise<FileNode>;
   /** `isOpen`: ob der Dialog noch offen war, als die Datei da war; nur dann darf sie sich öffnen. */
   onCreated: (fileId: string, isOpen: boolean) => Promise<unknown>;
   /** Es scheiterte, als der Dialog schon zu war. */
@@ -104,7 +104,7 @@ const TemplateForm = ({ create, onCreated, onLateFailure, onClose }: TemplateDia
     };
     setBusy(true);
     try {
-      const created = await create(load);
+      const created = await create(load, () => shown.current);
       const isOpen = shown.current;
       if (isOpen) onClose();
       await onCreated(created.id, isOpen);

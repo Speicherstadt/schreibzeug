@@ -1,7 +1,7 @@
 import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 
-type Listed = { data: unknown; error: Error | null; fetchStatus: "fetching" | "paused" | "idle" };
+export type Listed = { data: unknown; error: Error | null; fetchStatus: "fetching" | "paused" | "idle" };
 
 /**
  * Steht über einer Liste von vorhin, die sich nicht neu laden ließ: Wer Zugang hat, könnte sich seitdem geändert haben.
