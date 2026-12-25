@@ -28,13 +28,18 @@ const dropCellSelection = (document: UndoDocument | null | undefined): void => {
  * - Text, Präsentation und PDF sperren bis dahin ein zweites Mal (common/CollaborativeEditingBase.js
  *   `OnStart_Load_Objects`). `Undo` kehrt still zurück, nichts beendet das Speichern, `canSave` bleibt
  *   false, und die Engine sendet nie wieder etwas (#497).
- * - Die Tabelle schreibt bis dahin nichts mit (cell/model/Workbook.js `DeserializeHistory`). Sie nimmt nur
- *   in der eigenen Kopie zurück, und die anderen erfahren es nie.
+ * - Die Tabelle schreibt nichts mit, bis das Speichern sendet oder die Schriften da sind (cell/model/Workbook.js
+ *   `DeserializeHistory`). Sie nimmt nur in der eigenen Kopie zurück, und die anderen erfahren es nie.
  *
- * Deshalb beendet der Editor ein solches Speichern, wie es die Engine bei einer langen Aktion tut
- * (common/apiBase.js `_onSaveCallback`), und merkt das Zurücknehmen neu vor, sobald es geht. In Text und
- * Präsentation in dem Moment, in dem die Sperre ganz frei wird: Käme vorher eine neue Eingabe, nähme
- * `Undo` die falsche zurück.
+ * Deshalb beendet der Editor ein solches Speichern und merkt das Zurücknehmen neu vor, sobald es geht:
+ *
+ * - Text, Präsentation und PDF, wie es die Engine bei einer langen Aktion tut (common/apiBase.js
+ *   `_onSaveCallback`), und neu vor in dem Moment, in dem die Sperre ganz frei wird: Käme vorher eine neue
+ *   Eingabe, nähme `Undo` die falsche zurück.
+ * - Die Tabelle mit `sendChanges`, wie jedes andere Speichern: Es leert den Verlauf und schaltet ihn damit
+ *   wieder ein (cell/model/History.js `Clear`). Sonst erführen die anderen nicht, was die Person beim Laden
+ *   über Knöpfe und Menüs tut. Gespeichert wird erst wieder, wenn die Schriften da sind (cell/api.js
+ *   `_saveCheck`).
  *
  * Die Tabelle nimmt inzwischen neue Eingaben an, sendet mit dem Zurücknehmen aber nur dieses und verwirft
  * den Rest (cell/api.js `_onSaveChanges`, cell/model/CollaborativeEditing.js `sendChanges`). Gibt es schon
@@ -101,13 +106,14 @@ export const retryBlockedUndo = (
     }
   };
   editing.Undo = () => {
-    if (!canUndo()) {
-      state.isBlocked = true;
-      api.CoAuthoringApi.unSaveLock();
-    } else if (hasNewCells()) {
-      // Das Speichern, das gerade läuft, sendet statt des Zurücknehmens das Neue.
-      api.collaborativeEditing?.sendChanges(false, true);
-    } else takeBack();
+    const isOvertaken = hasNewCells();
+    if (canUndo() && !isOvertaken) {
+      takeBack();
+      return;
+    }
+    state.isBlocked = !isOvertaken;
+    if (api.collaborativeEditing) api.collaborativeEditing.sendChanges(false, true);
+    else api.CoAuthoringApi.unSaveLock();
   };
   editing.Set_GlobalLock = (isLocked) => {
     setLock.call(editing, isLocked);
