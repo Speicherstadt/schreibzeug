@@ -237,7 +237,12 @@ export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow):
 };
 
 /** cell/model/UndoRedo.js `UndoRedoData_FromTo`. */
-type CellChange = { from?: CommentData; to?: CommentData };
+type CellChange = {
+  from?: CommentData;
+  to?: CommentData;
+  /** Beim Anlegen und Entfernen ist es der Kommentar selbst. */
+  nId?: string;
+};
 /** cell/model/Workbook.js DeserializeHistory. */
 type CellWorkbook = {
   /** Ob gerade Änderungen von anderen eingespielt werden. */
@@ -254,7 +259,11 @@ type CellCommentator = {
 };
 
 export type CellCommentWindow = {
-  AscCH: { historyitem_Comment_Change: number };
+  AscCH: {
+    historyitem_Comment_Add: number;
+    historyitem_Comment_Remove: number;
+    historyitem_Comment_Change: number;
+  };
   AscCommonExcel: { CCellCommentator: { prototype: CellCommentator }; g_oUndoRedoComment: unknown };
 };
 
@@ -285,12 +294,14 @@ export const mergeCellCommentChanges = (win: CellCommentWindow, api: CellApi): v
   // Auch Löschen gleich: Käme die Antwort erst nach einem fremden Kommentar auf der Zelle, wäre der eigene schon
   // dessen Antwort und bliebe stehen (comment-same-cell.ts).
   api.asc_removeComment = withoutLock(api, api.asc_removeComment, commentator, "isLockedComment", granted);
-  for (const [method, from, to] of [
-    ["Undo", "to", "from"],
-    ["Redo", "from", "to"],
+  for (const [method, from, to, brings] of [
+    ["Undo", "to", "from", AscCH.historyitem_Comment_Remove],
+    ["Redo", "from", "to", AscCH.historyitem_Comment_Add],
   ] as const) {
     const run = commentator[method];
     commentator[method] = function (type, data) {
+      // Löschen zwei denselben, was ohne Sperre geht, und nehmen es beide zurück, stünde er sonst zweimal da.
+      if (type === brings && this.findComment(data.nId)) return;
       const [before, after] = [data[from], data[to]];
       const isChange = type === AscCH.historyitem_Comment_Change && before && after;
       const id = isChange && read(after, "nId");
