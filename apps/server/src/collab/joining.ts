@@ -115,11 +115,14 @@ export const comeBack = (
   };
 };
 
-/** Wo eine Nachricht das Protokoll kürzen will, oder null; die Teile eines Speicherns wiederholen es nur. */
+/**
+ * Wo eine Nachricht das Protokoll kürzen will, oder null; die Teile eines Speicherns wiederholen es nur.
+ * `startSaveChanges` gilt wie in session.ts `saveChanges`.
+ */
 const cutAt = (data: { [key: string]: unknown }): number | null =>
   typeof data.deleteIndex === "number" &&
   data.deleteIndex >= 0 &&
-  (data.type === "unLockDocument" || (data.type === "saveChanges" && data.startSaveChanges === true))
+  (data.type === "unLockDocument" || (data.type === "saveChanges" && Boolean(data.startSaveChanges)))
     ? data.deleteIndex
     : null;
 
