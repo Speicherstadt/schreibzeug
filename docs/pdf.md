@@ -435,13 +435,14 @@ scripts are kept in the saved PDF
 
 ## Copying { #copying }
 
-`src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js` `asc_CheckCopy`,
-`asc_SelectionCut`):
+`packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
+`asc_CheckCopy`, `asc_SelectionCut`):
 
 - **In a form field** it asks for the plain text only. For its HTML and internal copy the engine would draw the
   field and stop with an error, and nothing would reach the clipboard. The text gets ordinary line breaks.
 - **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
-- **A highlight, an underline or a strikeout** is not copied or cut; the engine stops with an error there.
+- **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
+  copied or cut, nor is anything selected together with one; the engine stops with an error there.
 - **After any other error** the engine's history is switched back to what it was. The engine copies with its
   history off, and an error left it off: what was written next was neither saved nor sent to the others.
 
@@ -471,7 +472,9 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
-`e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies marks and pages, and checks what is saved after it;
+`e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
+and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
+Firefox and WebKit too;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
