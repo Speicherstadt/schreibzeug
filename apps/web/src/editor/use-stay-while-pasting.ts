@@ -10,6 +10,7 @@ type Target = { action: string; next: { pathname: string; search: unknown } };
  * Wer geht, während die Bilder eines Einfügens unterwegs sind, verlöre alles Eingefügte: Es steht erst
  * danach im Dokument. Deshalb wartet das Verlassen, auch das über die Zurück-Taste des Browsers, und
  * speichert dann. Scheitert das, bleibt der Editor offen und sagt es; beim nächsten Mal geht es weiter.
+ * Ist die Engine ausgefallen, gibt es nichts mehr zu speichern und nichts abzuwarten.
  *
  * Aufgehalten wird sofort, nicht erst nach dem Warten: Bis dahin stünde schon die andere Adresse da, und
  * jedes weitere Zurück verschöbe sie (@tanstack/history `onPushPopEvent`). Ergibt, ob gerade jemand
@@ -41,11 +42,11 @@ export const useStayWhilePasting = (
       if (!store || isWaiting.current) return;
       isWaiting.current = true;
       setIsLeaving(true);
-      await waitFor(store, (state) => !state.document.pasting);
-      const isStored = open.current === store && (await save());
+      await waitFor(store, ({ document }) => !document.pasting || document.failed);
+      const isDone = open.current === store && (store.get().document.failed || (await save()));
       isWaiting.current = false;
       setIsLeaving(false);
-      if (!isStored || open.current !== store) return;
+      if (!isDone || open.current !== store) return;
       if (action === "BACK") history.back({ ignoreBlocker: true });
       else await navigate({ to: next.pathname, search: next.search as never, ignoreBlocker: true });
     },
@@ -53,12 +54,12 @@ export const useStayWhilePasting = (
   );
   const shouldBlockFn = useCallback(
     (target: Target) => {
-      // Ist die Sitzung zu Ende, ließe sich auch nichts mehr speichern.
-      if (target.next.pathname === "/login") return false;
+      // Ist die Sitzung zu Ende oder die Engine ausgefallen, ließe sich auch nichts mehr speichern.
+      if (target.next.pathname === "/login" || store?.get().document.failed) return false;
       void leave(target);
       return true;
     },
-    [leave],
+    [store, leave],
   );
   // Vor dem Schließen des Tabs warnt save-status.tsx.
   useBlocker({ shouldBlockFn, disabled: !(pasting || isLeaving), enableBeforeUnload: false });

@@ -730,7 +730,7 @@ in the store as `document.pasting`, until the engine has put everything in place
 - “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
 - Leaving the editor within the app waits as well, says so, then saves
   (`apps/web/src/editor/use-stay-while-pasting.ts`). If saving fails, the editor stays open and says why; the next
-  attempt leaves without saving. Closing the tab warns.
+  attempt leaves without saving. If the engine has failed, nobody has to wait. Closing the tab warns.
 - When the connection is lost, the spreadsheet editor would drop the whole paste, text included
   (`cell/view/WorksheetView.js` `setSelectionInfo`). So its paste waits for the connection, for up to another
   30 seconds; after that the editor says that nothing was pasted.
