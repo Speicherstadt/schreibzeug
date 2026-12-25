@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -161,7 +162,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
       (error) => {
         // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
         if (!isGone(error) && shown.current) return;
-        reportFailure(table, node, m.node_actions_move_failed)(error);
+        reportFailure(table, node, m.node_actions_move_failed, m.node_actions_move_unsure)(error);
         if (shown.current) onClose();
       },
     );
@@ -212,7 +213,9 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
       </ul>
       {move.isError && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {m.move_dialog_failed({ reason: messageOf(move.error) })}
+          {wasLost(move.error)
+            ? m.node_actions_move_unsure({ name: node.name })
+            : m.move_dialog_failed({ reason: messageOf(move.error) })}
         </p>
       )}
       <div className="flex justify-end gap-2">

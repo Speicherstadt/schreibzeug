@@ -1,5 +1,6 @@
 import { createContext, type RefObject, useContext } from "react";
 import { isApiFailure, messageOf } from "../api/client";
+import { wasLost } from "../api/lost";
 import type { SortList } from "./sort";
 
 /**
@@ -24,15 +25,17 @@ export const isGone = (error: unknown): boolean => isApiFailure(error) && error.
 
 /**
  * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
- * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten.
+ * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten. `unsure` steht da, wenn nur die
+ * Antwort verloren ging.
  */
 export const rowFailure = (
   error: unknown,
   { id, name }: { id: string; name: string },
   say: (texts: { name: string; reason: string }) => string,
+  unsure?: (texts: { name: string }) => string,
 ): Notice => ({
   look: "error",
-  text: say({ name, reason: messageOf(error) }),
+  text: unsure && wasLost(error) ? unsure({ name }) : say({ name, reason: messageOf(error) }),
   ...(isApiFailure(error) && error.error.kind === "not_found" && error.error.code !== "target_not_found"
     ? {}
     : { stays: id }),
@@ -61,10 +64,11 @@ export const reportFailure =
     table: TableContext,
     node: { id: string; name: string },
     say: (texts: { name: string; reason: string }) => string,
+    unsure?: (texts: { name: string }) => string,
   ) =>
   (error: unknown) => {
     if (isGone(error)) table.leaving(node.id);
-    table.announce(rowFailure(error, node, say));
+    table.announce(rowFailure(error, node, say, unsure));
   };
 
 export const TableNotice = createContext<TableContext>({

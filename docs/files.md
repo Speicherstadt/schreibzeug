@@ -162,6 +162,10 @@ its dialog. If the entry is gone by then, or the dialog was already closed, it s
 that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
 succeeds then, nothing opens. When an entry is gone, the focus goes on to the next row, after a failed copy too.
 
+If a request to create, move or rename went out but no answer came back, the message does not claim that it failed: it
+says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`). An alert that appears above the list while a dialog
+is open is put in again when the dialog closes, because a screen reader does not reach the page behind it.
+
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
 

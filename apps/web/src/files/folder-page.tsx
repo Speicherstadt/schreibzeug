@@ -6,6 +6,7 @@ import { type RefObject, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
@@ -121,7 +122,9 @@ const CreateDialogs = ({
   const reportLate = (failure: unknown, name: string) =>
     messages.current?.announce({
       look: "error",
-      text: m.folder_page_create_failed({ name, reason: messageOf(failure) }),
+      text: wasLost(failure)
+        ? m.folder_page_create_unsure({ name })
+        : m.folder_page_create_failed({ name, reason: messageOf(failure) }),
     });
   return (
     <>

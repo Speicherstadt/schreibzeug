@@ -2,6 +2,7 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { isBehindDialog } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import type { SortList } from "./sort";
 import type { Notice, TableContext } from "./table-notice";
@@ -49,6 +50,18 @@ export const useTableMessages = (
     }
     focusRow(body.current, next);
   }, [leaving, shown, body, emptyNote]);
+
+  // Hinter einem modalen Dialog hört ein Screenreader die Meldung nicht. Ist er zu, kommt sie noch einmal als neue.
+  useEffect(() => {
+    if (!failure || !isBehindDialog()) return;
+    const sayAgain = () => {
+      if (isBehindDialog()) return;
+      setFailure((current) => (current === failure ? { ...current, id: current.id + 1 } : current));
+    };
+    // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
+    document.addEventListener("close", sayAgain, true);
+    return () => document.removeEventListener("close", sayAgain, true);
+  }, [failure]);
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
   const settle = () => setFailure((current) => (current === failure ? null : current));
@@ -119,12 +132,13 @@ export const TableMessages = ({
       <div
         key={failure.id}
         role="alert"
-        className="sticky top-2 z-1 flex max-h-24 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
+        className="sticky top-2 z-1 flex max-h-24 flex-wrap overflow-y-auto items-start justify-between gap-x-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
       >
-        <span className="min-w-0 [overflow-wrap:anywhere]">{failure.text}</span>
+        {/* Große Schrift am Handy: Bleiben neben „Schließen“ keine 10rem, rückt es unter den Text. */}
+        <span className="min-w-0 grow basis-40 [overflow-wrap:anywhere]">{failure.text}</span>
         <Button
           variant="ghost"
-          className={`shrink-0 ${TOUCH_SIZE}`}
+          className={`ml-auto shrink-0 ${TOUCH_SIZE}`}
           // Mit der Maus (`detail` zählt ihre Klicks) bleibt die Seite stehen, wo man gerade liest.
           onClick={({ detail }) => onDismiss({ preventScroll: detail > 0 })}
         >

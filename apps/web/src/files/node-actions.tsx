@@ -22,7 +22,7 @@ const RenameDialog = ({ node, open, onClose }: { node: FileNode; open: boolean; 
   const rename = useFileMutation((name: string) => commands.update(node.id, { name }), {
     waitForLists: false,
   });
-  const report = reportFailure(table, node, m.node_actions_rename_failed);
+  const report = reportFailure(table, node, m.node_actions_rename_failed, m.node_actions_rename_unsure);
   return (
     <NameDialog
       open={open}
