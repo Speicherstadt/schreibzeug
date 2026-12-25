@@ -54,6 +54,7 @@ limits that are described below.
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
   box and formula bar have only the lines of their bar, and the ring lies inside them.
+- **A dialog opened while the document still loads** keeps the focus when that is done.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.

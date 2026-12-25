@@ -7,7 +7,7 @@ import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { formatDayTime, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button, buttonClass } from "../ui/button";
+import { Button, buttonClass, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { useShown } from "../ui/use-shown";
 import { authorLabel, versionParamOf } from "./version-view";
@@ -32,7 +32,7 @@ export const VersionsDialog = ({ file, open, onClose, onRestored }: VersionsDial
 );
 
 /** Ein Link, der wie die Knöpfe daneben aussieht, mit demselben Fokusring. */
-const ICON_LINK = buttonClass("ghost");
+const ICON_LINK = `${buttonClass("ghost")} ${TOUCH_SIZE}`;
 
 const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "open">) => {
   const { queries, commands } = useFiles();
@@ -58,7 +58,10 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   return (
     <div className="flex flex-col gap-3">
       <ol
-        className="m-0 flex max-h-80 list-none flex-col overflow-y-auto p-0"
+        // Die Liste schneidet ab, was über sie hinausragt: rechts 4 px Platz für den Fokusring, am Handy links
+        // dazu für „Ansehen“. Dort geht die Unterkante durch die Knöpfe der vierten Version, damit man sieht,
+        // dass es weitergeht.
+        className="m-0 -mr-1 flex max-h-80 scroll-py-1 list-none flex-col overflow-y-auto p-0 pr-1 max-sm:-ml-4.5 max-sm:max-h-90 max-sm:pl-4.5"
         aria-label={m.versions_dialog_list()}
       >
         {versions.data.map((version) => {
@@ -67,7 +70,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
             <li
               key={version.id}
               data-version={version.number}
-              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0"
+              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-0"
             >
               <VersionSummary version={version} current={current} shown={version.number === shown} />
               <VersionLinks
@@ -79,6 +82,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
               {file.role !== "view" && (
                 <Button
                   variant="ghost"
+                  className={TOUCH_SIZE}
                   aria-label={
                     version.kept
                       ? m.versions_dialog_unkeep({ number: String(version.number) })
@@ -94,6 +98,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
               {!current && file.role !== "view" && (
                 <Button
                   variant="ghost"
+                  className={TOUCH_SIZE}
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
                   disabled={restore.isPending}
                   onClick={() =>
@@ -144,7 +149,8 @@ const VersionSummary = ({
   current: boolean;
   shown: boolean;
 }) => (
-  <span className="flex min-w-0 flex-1 flex-col">
+  // Auf dem Handy eine Zeile für sich, die Knöpfe darunter.
+  <span className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
     <span className="text-sm font-medium">
       {m.versions_dialog_version({ number: String(version.number) })}
       {[
@@ -159,13 +165,14 @@ const VersionSummary = ({
           </span>
         ))}
     </span>
-    {/* Teile ohne Umbruch in sich („1,8 KB“), umgebrochen wird zwischen ihnen. */}
+    {/* Teile ohne Umbruch in sich („1,8 KB“), umgebrochen wird zwischen ihnen; nur ein langer Name bricht auch um. */}
     <span className="flex flex-wrap gap-x-1 text-xs text-[var(--muted-foreground)]">
       {[formatDayTime(version.createdAt), authorLabel(version.author), formatSize(version.size)]
         .filter((part) => part !== null)
         .map((part, index) => (
-          <span key={part} className="whitespace-nowrap">
-            {index > 0 && "· "}
+          <span key={part} className="min-w-0 [overflow-wrap:anywhere]">
+            {/* Geschützt, damit der Punkt nicht allein in einer Zeile steht. */}
+            {index > 0 && "·\u00a0"}
             {part}
           </span>
         ))}
@@ -199,7 +206,8 @@ const VersionLinks = ({
         onClick={onView}
         aria-label={m.versions_dialog_view({ number: String(number) })}
         {...(shown ? { "aria-current": "page" as const } : {})}
-        className={ICON_LINK}
+        // Am Handy steht das Symbol unter dem Anfang des Textes.
+        className={`${ICON_LINK} max-sm:-ml-3.5`}
       >
         <Eye size={15} />
       </Link>

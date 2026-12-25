@@ -97,7 +97,7 @@ const FilesChoice = ({
   recipients: ManagedAccount[];
   onChange: (plan: DeletePlan) => void;
 }) => (
-  <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+  <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
     <legend className="mb-1 p-0 text-sm font-semibold">{m.delete_account_dialog_question()}</legend>
     <Choice
       label={m.delete_account_dialog_transfer()}

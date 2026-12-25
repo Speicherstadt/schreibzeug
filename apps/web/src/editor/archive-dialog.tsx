@@ -67,9 +67,9 @@ const ArchiveForm = ({ onClose, name, archiveName, onArchive }: Omit<ArchiveDial
                 href={document.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm underline underline-offset-2"
+                className="inline-flex items-start gap-1.5 text-sm underline underline-offset-2 [overflow-wrap:anywhere]"
               >
-                <ExternalLink size={14} aria-hidden />
+                <ExternalLink size={14} className="mt-0.75 shrink-0" aria-hidden />
                 {`${texts.open}: ${document.name}`}
               </a>
             </li>
