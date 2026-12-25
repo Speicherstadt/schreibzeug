@@ -167,6 +167,13 @@ export const openDocument = async (page: Page, name: string, errors: string[]) =
   await expectEditorReady(page, errors);
 };
 
+/** The id of the file open in the editor, from the URL /edit/<id>. */
+export const openFileId = (page: Page): string => {
+  const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];
+  if (!id) throw new Error(`Not in the editor: ${page.url()}`);
+  return id;
+};
+
 /**
  * The text the engine shows, read from its document model (word/Editor/DocumentContentBase.js
  * GetText; word/api.js keeps the API on `window.editor`). Only a test looks there.
@@ -180,13 +187,6 @@ export const documentText = async (page: Page): Promise<string> => {
     ).editor;
     return engine?.WordControl.m_oLogicDocument.GetText() ?? "";
   });
-};
-
-/** The id of the file open in the editor, from the URL /edit/<id>. */
-export const openFileId = (page: Page): string => {
-  const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];
-  if (!id) throw new Error(`Not in the editor: ${page.url()}`);
-  return id;
 };
 
 /** Saves to the server and waits until the server has the new version and the editor says so. */
