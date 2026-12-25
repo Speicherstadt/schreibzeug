@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 import type { PdfAnnot, PdfField, PdfQuad, PdfThumbnails } from "./pdf-place-types";
@@ -334,13 +335,25 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_RemoveComment: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
-  AscFonts: {
-    FontPickerByCharacter: { getFontsByString(text: string): void; getFontBySymbol(char: number): string };
+  AscFonts: FallbackFontWindow["AscFonts"] & {
+    FontPickerByCharacter: { getFontsByString(text: string): void };
   };
+  /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
+  AscFormat: { Geometry: new () => object };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
-      "Text" | "FreeText" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
+      | "Text"
+      | "FreeText"
+      | "Highlight"
+      | "Underline"
+      | "Strikeout"
+      | "Square"
+      | "Circle"
+      | "Line"
+      | "Ink"
+      | "Polygon"
+      | "PolyLine",
       number
     >;
     /** pdf/src/defines.js */
@@ -364,6 +377,8 @@ export interface PdfWindow extends EngineWindow {
         private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
       };
     };
+    /** pdf/src/annotations/circle.js: der wolkige Rand (`BE`) durch diese Punkte; ohne Punkte eine Ellipse. */
+    generateCloudyGeometry(points: Array<{ x: number; y: number }> | undefined, ...rest: unknown[]): unknown;
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
     ReadAnnotReplyJSON(
       answered: PdfAnswered,

@@ -15,9 +15,11 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
+import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
 import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
@@ -189,7 +191,7 @@ const wordBinding: EditorBinding<
       ...mobileConfig(options),
     });
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
-    return api;
+    return beforeOpening(api, () => skipFontsForMeasuring(win));
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
@@ -302,7 +304,7 @@ const wordBinding: EditorBinding<
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
-    typeBehindPictures(api.WordControl.m_oLogicDocument);
+    typeBehindPictures(api.WordControl.m_oLogicDocument, api);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);

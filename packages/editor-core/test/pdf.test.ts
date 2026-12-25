@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { OpenOptions } from "../src/document";
-import { skipFontsForControlCharacters } from "../src/fallback-fonts";
 import {
   createPageCommands,
   createPdfCommands,
@@ -263,19 +262,6 @@ describe("preloadTypingFonts", () => {
     expect(picked).toEqual([TYPED_CHARACTERS]);
     expect(TYPED_CHARACTERS).toContain("ÄÖÜäöüß€");
     expect(calls).toContainEqual(["checkFonts", []]);
-  });
-});
-
-describe("skipFontsForControlCharacters", () => {
-  it("finds a font for characters one can see, but none for a line break", () => {
-    const picker = { getFontBySymbol: (char: number) => `Schrift für ${char}` };
-    skipFontsForControlCharacters({ AscFonts: { FontPickerByCharacter: picker } } as unknown as PdfWindow);
-    expect([13, 10, 32, 65].map((char) => picker.getFontBySymbol(char))).toEqual([
-      "",
-      "",
-      "Schrift für 32",
-      "Schrift für 65",
-    ]);
   });
 });
 
