@@ -52,6 +52,13 @@ describe("a refused lock", () => {
     expect(send(annaInA1(), "b", ask(cell("anna-1"))).out).toHaveLength(1);
   });
 
+  it("does not send someone away who comes back to a cell another person has begun meanwhile", () => {
+    const left = receive(annaInA1(), "a", { type: "close" }, NOW).session;
+    const ben = send(left, "b", ask(cell("ben-1"))).session;
+    const back = send(ben, "a2", { ...auth("anna"), sessionId: "a", block: [cell("anna-1")] });
+    expect(back.out.find(({ message }) => message.type === "auth")?.message.result).toBe(1);
+  });
+
   it("adds nothing when the lock is granted or nothing was asked for", () => {
     expect(send(annaInA1(), "b", ask(cell("ben-1", 1))).out).toHaveLength(1);
     expect(send(annaInA1(), "b", ask()).out).toHaveLength(1);

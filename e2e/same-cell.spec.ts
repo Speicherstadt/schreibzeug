@@ -37,9 +37,15 @@ const goTo = async (page: Page, reference: string) => {
   await box.press("Enter");
 };
 
-const valueAt = async (page: Page, reference: string) => {
-  await goTo(page, reference);
-  return page.frameLocator('[data-testid="engine-frame"]').locator("#ce-cell-content").inputValue();
+/** Der Wert in der Kopie einer Seite, ohne die Auswahl zu bewegen (cell/model/Workbook.js getValue); nur für Tests. */
+const valueAt = async (page: Page, reference: string): Promise<string> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate((cell) => {
+    type Sheet = { getRange2(cell: string): { getValue(): string } };
+    const { Asc } = window as unknown as { Asc: { editor: { wbModel: { getActiveWs(): Sheet } } } };
+    return Asc.editor.wbModel.getActiveWs().getRange2(cell).getValue();
+  }, reference);
 };
 
 for (const delay of [0, 100]) {
@@ -76,7 +82,17 @@ for (const delay of [0, 100]) {
         expect(strings.match(/Anna|Ben/g)).toEqual([anna]);
       }).toPass({ timeout: 30_000, intervals: [1_000] });
 
-      // Auch wer abgelehnt wurde, kann die Zelle danach bearbeiten.
+      // Wer abgelehnt wurde und einfach weitertippt, schreibt darunter, nicht über den fremden Wert.
+      const kept = await valueAt(page, "A1");
+      const refused = people.find(({ text }) => text !== kept);
+      await refused?.who.keyboard.type("weiter", { delay: 30 });
+      await refused?.who.keyboard.press("Enter");
+      for (const { who } of people) {
+        await expect.poll(() => valueAt(who, "A2"), { timeout: 15_000 }).toBe("weiter");
+        expect(await valueAt(who, "A1")).toBe(kept);
+      }
+
+      // Auch die Zelle selbst kann er danach bearbeiten.
       for (const { who, text } of people) {
         await goTo(who, "A1");
         await who.keyboard.type(`${text} neu`);
