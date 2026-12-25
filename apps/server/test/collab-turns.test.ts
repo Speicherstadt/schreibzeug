@@ -119,7 +119,13 @@ describe("the turns of an account", () => {
     const clock = { ms: 0 };
     const take = createTurns({
       now: () => clock.ms,
-      sleep: (ms) => new Promise((resolve) => wakes.push(() => resolve(void (clock.ms += ms)))),
+      sleep: (ms) =>
+        new Promise((resolve) => {
+          wakes.push(() => {
+            clock.ms += ms;
+            resolve();
+          });
+        }),
     });
     const done: string[] = [];
     const add = (name: string, cost: number) =>
