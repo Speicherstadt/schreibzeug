@@ -101,3 +101,6 @@ export interface PdfReadingClasses {
     },
   ): void;
 }
+
+/** common/HistoryCommon.js: die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
+export type NoteChangeTypes = { historyitem_Pdf_Text_Annot_State: number };

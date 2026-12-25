@@ -650,10 +650,10 @@ but the index (`src/collab/saved-log.ts` `forOutsider`): their copy may lack cha
 counts, and an engine still loading would keep a change that is undone before its `auth`
 (`common/docscoapi.js` `_updateAuthChanges`).
 
-`cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
-come back. A save whose copy was made before the restart and arrives after it can be misjudged: with a
-higher count it does not mark anything as saved and the editor saves once more; made before the first
-undo, it counts by its length.
+`cuts` is in the database with the log, also for a session that has ended, so a save whose copy was made
+before a restart and arrives after it is measured by the same count (when it gets 409 instead:
+[Restarting the server](#restarting-the-server)). A session written down before migration 0012 starts at 0.
+
 An editor loaded before the relay counted cuts sends no `cuts` and skips a message with -1: its saves
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
@@ -735,7 +735,8 @@ limit), `collab-journal-gespeichert.test.ts` the same for a session with everyth
 `collab-journal-ausgeduennt.test.ts` the same once its starting version has been thinned out,
 `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
-`collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
+`collab-journal-budget.test.ts` the memory budget on start, `collab-journal-migration.test.ts` sessions
+from before migration 0012, `collab-restart.test.ts` saves after a
 restart,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input, an undo
 that comes too early and changes to comments.

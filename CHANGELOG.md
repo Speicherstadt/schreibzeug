@@ -13,7 +13,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   filled in meanwhile shows their value again.
 - **PDFs, appending pages together**: when two people append a PDF at the same moment, all pages are in the
   saved file, and undo takes back only your own appended PDF. Before, pages of the other person could be
-  missing in the file although both saw "Gespeichert".
+  missing in the file although both saw "Gespeichert". The editor also keeps working when someone undoes
+  adding a page that another person has removed or moved.
 - **Delete an account**: admins delete an account in the settings under “Accounts” and choose what
   happens to its files: transfer them to another account, with versions, shares, links and signature
   requests, or delete them for good at once. The dialog says beforehand how many files and signature
@@ -50,7 +51,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   version every few seconds.
 - **Fixes**: "Ersetzen", "Alle ersetzen", Enter and the arrows of the search bar no longer collide
   with the search that waits for your typing to pause; autosave also waits while you type in a text
-  box on a PDF page.
+  box on a PDF page. After an undo and a restart of the server, "Gespeichert" no longer shows while
+  the newest version still holds what was undone; the database gets one column on the first start
+  (migration 0012), nothing to do.
 - **Signing and requesting signatures**: an error from the server stays in view, the dialog for
   signing stays open while the signature is being sent (without an answer, for 30 seconds), and
   without a network it says so at once instead of sending later.

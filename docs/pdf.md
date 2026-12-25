@@ -640,6 +640,12 @@ the screen, but was missing in the saved file. So undo asks for the same lock fi
 later, if the engine gave two files the same name (`private_GetNextMergeName`), or if someone else deleted one of the pages, only the pages go. Their content then stays in the saved
 file, unseen, as after deleting a page.
 
+A page keeps its locks when the step that added it is undone while others edit (`keepPageLocks` in
+`packages/editor-core/src/pdf-page-locks.ts`). The engine sets them to null then (pdf/src/history/documentChanges.js
+`CChangesPDFDocumentPageLocks`), and if someone else had removed the page and brought it back, or moved it, drawing
+it failed for everyone (pdf/src/viewer.js `IsDeleteLock`). If someone moved the added page or brought it back
+before, undoing does not take it out: it stays for everyone, without the notes and form fields that came with it.
+
 Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
 engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
 the text was damaged, or the editor failed. When the person leaves the field, what they typed counts for everyone;
@@ -679,6 +685,7 @@ Firefox and WebKit too; `e2e/pdf-paste-lines.spec.ts` pastes several lines into 
 `e2e/pdf-undone-append.spec.ts` has one person append a PDF and undo it, another append one, and checks the pages in
 the saved file and after opening it again; `e2e/pdf-append-together.spec.ts` has two people append at once, and one
 append without a connection; `e2e/pdf-append-undo.spec.ts` undoes one of several appended PDFs;
+`e2e/pdf-page-undo.spec.ts` undoes an added page that someone else removed or moved;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone

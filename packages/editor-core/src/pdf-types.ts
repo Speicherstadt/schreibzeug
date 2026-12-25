@@ -23,7 +23,8 @@ import type {
   PdfOpenForm,
   PdfTextField,
 } from "./pdf-form-types";
-import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
+import type { NoteChangeTypes, PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
+import type { PageLockTypes } from "./pdf-page-locks";
 import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
 import type { MergeChangeTypes } from "./pdf-undo-append";
@@ -339,23 +340,22 @@ export interface PdfWindow extends EngineWindow {
     asc_CStroke: new () => EngineStroke;
     /** common/commonDefines.js */
     c_oAscStrokeType: { STROKE_COLOR: number };
+    c_oAscRestrictionType: { View: number };
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
     c_oAscPdfContextMenuTypes: { Common: number; Thumbnails: number };
     /** word/apiDefines.js, das der PDF-Editor mitbenutzt (configs/word.json) */
     c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
-    /** common/commonDefines.js */
-    c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
   AscDFH: PdfCommentWindow["AscDFH"] &
-    MergeChangeTypes & {
+    MergeChangeTypes &
+    PageLockTypes &
+    NoteChangeTypes & {
       historydescription_Pdf_AddPage: number;
       historydescription_Pdf_AddAnnot: number;
       historydescription_Pdf_RemoveComment: number;
       historydescription_Document_PasteHotKey: number;
-      /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
-      historyitem_Pdf_Text_Annot_State: number;
       /** Der Inhalt eines Felds gilt, etwa beim Verlassen. */
       historydescription_Pdf_FieldCommit: number;
       /** Auch ein Optionsfeld. */
