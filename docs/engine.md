@@ -927,9 +927,15 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   connection is down), the field is `readonly` (`src/cell-focus.ts`): the engine starts no edit then, but typed text
   would stay in the field as if it had been taken over. If the focus is already in it when it is free again,
   an edit begins with the first input, not before, because it locks the cell for others. An entry open in the bar goes
-  on while the connection is down, and the engine gets its text once the connection is back; ended before that, the
-  engine drops the whole entry (`cell/view/CellEditorView.js` `close`), as it does in view mode, where the field is
+  on while the connection is down, and the engine gets its text once the connection is back. In view mode the field is
   locked at once.
+- **Leaving a cell without a connection.** While no change is allowed, the engine drops what an open cell holds as soon
+  as Enter, Tab or a click leaves it (`cell/view/CellEditorView.js` `close`), and says nothing. `src/cell-entry.ts` wraps
+  that `close`: the cell stays open instead, as after a formula the engine does not accept (`callback(false)`), and the
+  selection stays with it. Nothing gets into the document without the relay's lock that way. Once the connection is back,
+  the cell is closed and its text taken over, unless a key was pressed since: whoever types on would overwrite a closed
+  cell. Escape still drops the entry. If the session cannot go on because someone else changed the file, a text that was
+  left with Enter goes into this copy only, which counts as unsaved.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula

@@ -1,0 +1,138 @@
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expectEditorReady, openDocument, openOwnFolder, upload } from "./app";
+import { cuttableConnection } from "./connection";
+import { secondPerson, shareWith } from "./share";
+import { formulaBar, goTo } from "./sheet";
+
+const openPreise = async (page: Page, testInfo: TestInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", []);
+};
+
+const places = {
+  "the formula bar": async (page: Page) => {
+    await formulaBar(page).click();
+    await page.keyboard.press("End");
+  },
+  "the cell": (page: Page) => page.keyboard.press("F2"),
+};
+const ends = {
+  Enter: (page: Page) => page.keyboard.press("Enter"),
+  Tab: (page: Page) => page.keyboard.press("Tab"),
+  "a click on another cell": (page: Page) =>
+    page.getByTestId("engine-frame").click({ position: { x: 400, y: 400 } }),
+  "a click on another sheet": (page: Page) => page.getByRole("tab", { name: "Notizen" }).click(),
+};
+
+/** A1 mit angehängtem „eins“ offen, dann ist die Verbindung weg. */
+const cutWhileTyping = async (page: Page, testInfo: TestInfo, open: (page: Page) => Promise<void>) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await open(page);
+  await page.keyboard.type("eins");
+  await expect(formulaBar(page)).toHaveValue("Artikeleins");
+  await connection.cut();
+  return connection;
+};
+
+for (const [place, open] of Object.entries(places)) {
+  for (const [what, end] of Object.entries(ends))
+    test(`${what} without a connection keeps what was typed in ${place}`, async ({ page }, testInfo) => {
+      const connection = await cutWhileTyping(page, testInfo, open);
+      await end(page);
+      await expect(formulaBar(page)).toHaveValue("Artikeleins");
+      await connection.restore();
+      await goTo(page, "A1");
+      await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
+      await expect(formulaBar(page)).toHaveValue("Artikeleins", { timeout: 4_000 });
+    });
+
+  test(`Escape without a connection still drops what was typed in ${place}`, async ({ page }, testInfo) => {
+    const connection = await cutWhileTyping(page, testInfo, open);
+    await page.keyboard.press("Escape");
+    await expect(formulaBar(page)).toHaveValue("Artikel");
+    await connection.restore();
+    await expect(formulaBar(page)).toHaveValue("Artikel");
+  });
+
+  test(`Enter without a connection counts once it is back, in ${place}`, async ({ page }, testInfo) => {
+    const connection = await cutWhileTyping(page, testInfo, open);
+    await page.keyboard.press("Enter");
+    await connection.restore();
+    // Ohne weiteres Zutun übernommen: Die nächste Eingabe gehört einer neuen Bearbeitung.
+    await page.keyboard.press("Delete");
+    await expect(formulaBar(page)).toHaveValue("");
+    await page.keyboard.press("Control+z");
+    await expect(formulaBar(page)).toHaveValue("Artikeleins");
+  });
+
+  test(`typing on after Enter without a connection does not overwrite what was typed in ${place}`, async ({
+    page,
+  }, testInfo) => {
+    const connection = await cutWhileTyping(page, testInfo, open);
+    await page.keyboard.press("Enter");
+    // In der Zelle selbst nimmt die Engine ohne Verbindung keine Zeichen an, in der Leiste schon.
+    await page.keyboard.type("zwei");
+    const text = await formulaBar(page).inputValue();
+    expect(text).toMatch(/^Artikeleins(zwei)?$/);
+    await connection.restore();
+    await page.keyboard.type("drei");
+    await page.keyboard.press("Enter");
+    await goTo(page, "A1");
+    await expect(formulaBar(page)).toHaveValue(`${text}drei`);
+  });
+}
+
+test("Enter without a connection keeps what was typed in the formula bar only since then", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await places["the formula bar"](page);
+  await connection.cut();
+  await page.keyboard.type("eins");
+  await page.keyboard.press("Enter");
+  await expect(formulaBar(page)).toHaveValue("Artikeleins");
+  await connection.restore();
+  // Von selbst übernommen: „Entf“ leert die Zelle, statt in der offenen ein Zeichen zu löschen.
+  await page.keyboard.press("Delete");
+  await expect(formulaBar(page)).toHaveValue("");
+  await page.keyboard.press("Control+z");
+  await expect(formulaBar(page)).toHaveValue("Artikeleins");
+});
+
+test("if someone else changed the cell meanwhile, neither entry is lost without a word", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  const ben = await secondPerson(browser, testInfo);
+  await shareWith(page, ben.email, "Darf bearbeiten");
+  await ben.page.goto(page.url());
+  await expectEditorReady(ben.page, []);
+  await goTo(page, "A1");
+  await places["the formula bar"](page);
+  await page.keyboard.type("eins");
+  await connection.cut();
+  await page.keyboard.press("Enter");
+
+  await goTo(ben.page, "A1");
+  await places["the formula bar"](ben.page);
+  await ben.page.keyboard.type("Ben");
+  await ben.page.keyboard.press("Enter");
+  connection.allow();
+
+  // Die Engine setzt die Sitzung nicht fort: Annas Text bleibt bei ihr stehen, und sie erfährt, dass er fehlt.
+  await expect(page.getByText(/Die gemeinsame Sitzung ist vorbei/).first()).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikeleins");
+  await goTo(ben.page, "A1");
+  await expect(formulaBar(ben.page)).toHaveValue("ArtikelBen");
+  await ben.page.context().close();
+});

@@ -832,6 +832,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   asc_getActiveWorksheetIndex(): number;
   /** common/apiBase.js: nicht im Ansichtsmodus, auch nicht, nachdem das Relay endgültig getrennt hat. */
   canEdit(): boolean;
+  /** common/apiBase.js: false while only viewed and while the connection is down; the cell editor drops its text then. */
+  canUndoRedoByRestrictions(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
   asc_renameWorksheet(name: string): boolean;
@@ -853,7 +855,14 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: { isOpened: boolean; isTopLineActive: boolean };
+    cellEditor: {
+      isOpened: boolean;
+      isTopLineActive: boolean;
+      /** The steps of the open entry that can be undone; empty before anything is typed. */
+      undoList: unknown[];
+      /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
+      close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
+    };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive, so weit cell-lock.ts es braucht. */
