@@ -46,7 +46,10 @@ type Columns = {
 };
 
 /** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate. */
-const TAX_LABEL = /(?<!\p{L})(?:ust|mwst|m\.w\.st)|steuer(?!frei)/iu;
+const TAX_LABEL =
+  /(?<!\p{L})(?:ust|mwst|m\.w\.st|u\.st(?!\p{L})|vat(?!\p{L})|(?:umsatz|mehrwert)st(?!\p{L}))|steuer(?!frei)/iu;
+/** "zzgl. USt-Betrag" ist die Steuer selbst, "Betrag zzgl. USt" der Betrag ohne sie. */
+const TAX_AMOUNT = new RegExp(`(?:${TAX_LABEL.source})\\P{L}{0,3}betrag`, "iu");
 /** Mit diesem Wort beginnt eine Spalte mit dem Steuersatz: nicht "Baustelle", "Muster" oder "Zusatzsteuer". */
 const TAX_WORD = /(?<!\p{L})(?:ust|mwst|m\.w\.st|(?:umsatz|mehrwert)?steuer(?!frei))/iu;
 
@@ -73,6 +76,7 @@ const isGrossLabel = (label: string): boolean =>
 const isNetLabel = (label: string): boolean =>
   !isGrossLabel(label) &&
   !/^(?:gesamt)?(?:rabatt|nachlass|skonto)/i.test(label) &&
+  !TAX_AMOUNT.test(label) &&
   (!TAX_LABEL.test(label) || /netto|ohne|(?<!\p{L})o\.|zzgl|e[xk][ck]l/iu.test(label));
 
 /** Satzenden und Zellen; der Punkt einer Abkürzung wie "inkl." trennt nicht, auch nicht der in "MwSt. enthalten". */

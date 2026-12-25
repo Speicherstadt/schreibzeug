@@ -35,8 +35,8 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       them is right isn't guessed. Without a net total in the line there is nothing to compare, and the price
       is taken as it is.
     - The line's total is a net amount: a “Netto” column goes before “Gesamt”, and columns with the VAT
-      (“USt-Betrag”), a gross amount (“Brutto”, “Gesamt inkl. MwSt.”), a discount (“Rabattbetrag”), a weight
-      or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
+      (“USt-Betrag”, “zzgl. USt-Betrag”), a gross amount (“Brutto”, “Gesamt inkl. MwSt.”), a discount
+      (“Rabattbetrag”), a weight or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
       unit price if quantity × “Netto” gives exactly “Gesamt”.
     - A price with VAT stays empty, because net amounts can't be calculated from rounded gross prices to the
       cent: a heading with “brutto” or “inkl. MwSt.”, or a sentence that says it of the prices (“Alle Preise

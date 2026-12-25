@@ -125,6 +125,26 @@ describe("the column with a line's net total", () => {
     expect(priceProblems(priced, ["Buch", "2", "25,00 €", ...cells])).toEqual([]);
   });
 
+  it.each([
+    "USt-Betrag",
+    "MwSt.-Betrag",
+    "Steuerbetrag",
+    "U.St.-Betrag",
+    "VAT-Betrag",
+    "Umsatzst. Betrag",
+    "Mehrwertst.-Betrag",
+    "zzgl. USt-Betrag",
+    "zzgl. MwSt. (Betrag)",
+  ])("is not the VAT under %j", (column) => {
+    const start = ["Beschreibung", "Menge"];
+    expect(netOf([...start, "Gesamt", column], ["Buch", "1", "50,00 €", "3,50 €"])).toBe(5000);
+    expect(netOf([...start, column, "Gesamt"], ["Buch", "1", "3,50 €", "50,00 €"])).toBe(5000);
+    // Steht nur die Steuer da, bleibt der Preis offen.
+    expect(netOf([...start, column], ["Buch", "1", "3,50 €"])).toBeUndefined();
+    const priced = [...start, "Einzelpreis", column];
+    expect(priceProblems(priced, ["Buch", "1", "50,00 €", "3,50 €"])).toEqual([]);
+  });
+
   it.each(["Brutto", "Bruttobetrag", "Gesamt inkl. MwSt.", "Gesamt (brutto)"])(
     "is not %j, but the line is there with an open price",
     (column) => {
@@ -143,6 +163,9 @@ describe("the column with a line's net total", () => {
     "Betrag (steuerfrei)",
     "Summe inkl. Material",
     "Betrag August",
+    "Betrag (privat)",
+    "Betrag zzgl. MwSt.",
+    "Nettobetrag zzgl. USt",
   ])("may be %j", (column) =>
     expect(netOf(["Beschreibung", "Menge", column], ["Buch", "2", "50,00 €"])).toBe(5000),
   );
