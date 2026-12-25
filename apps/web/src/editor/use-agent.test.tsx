@@ -51,12 +51,13 @@ const Open = ({ matches, modified, connected, save = async () => false, onReplac
     store: { get: () => state },
     runBuilder: async () => [{ type: "paragraph", text: "Hallo" }],
     search: {
-      find: () => matches,
+      count: () => matches,
       replace: () => false,
       replaceCounted: async (_query: unknown, replacement: string) => {
         onReplace?.(replacement);
         return matches;
       },
+      isWaiting: () => false,
       end: () => {},
     },
   } as unknown as AgentDeps["editor"];
