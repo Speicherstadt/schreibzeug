@@ -106,7 +106,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   zu ihr. Ein Knopf, der sendet, wird dort und in „Verschieben“ `aria-disabled` (`aria-disabled:opacity-40`), nicht
   `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und
   „Versionen“ prüfen mit `useShown` (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen
-  anderen Dialog und öffnet keine Datei.
+  anderen Dialog, und eine spät angelegte Datei öffnet sich nicht.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
