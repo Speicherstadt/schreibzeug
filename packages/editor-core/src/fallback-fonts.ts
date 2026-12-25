@@ -3,11 +3,15 @@
  * (common/libfont/character.js), auch für Zeichen, die niemand sieht oder geschrieben hat.
  */
 
+/** common/libfont/character.js `CSymbolRange`. */
+type SymbolRange = { Start: number; End: number; Name: string };
+
 /** common/libfont/character.js `FontPickerByCharacter`. */
 export type FontPicker = {
   getFontBySymbol(char: number): string;
-  /** Die Bereiche, für die schon eine Schrift vorgemerkt ist. */
-  UsedRanges: { Start: number; End: number }[];
+  /** Alle Bereiche mit ihrer Ersatzschrift und die, für die sie schon vorgemerkt ist. */
+  Ranges: SymbolRange[];
+  UsedRanges: SymbolRange[];
 };
 
 /** common/libfont/textmeasurer.js. */
@@ -19,7 +23,11 @@ type TextMeasurer = {
 
 export type FallbackFontWindow = {
   AscFonts: { FontPickerByCharacter: FontPicker; MEASURE_FONTSIZE: number; NO_GRAPHEME: number };
-  AscCommon: { g_oTextMeasurer: TextMeasurer };
+  AscCommon: {
+    g_oTextMeasurer: TextMeasurer;
+    /** common/GlobalLoaders.js: fragt nur, lädt nichts. */
+    g_font_loader: { CheckFontsNeedLoading(fonts: { name: string }[]): boolean };
+  };
 };
 
 /**
@@ -43,19 +51,25 @@ const MEASURED = [0xe400, 0xac00];
 /**
  * Merkt für das Messen von Leerzeichen keine Schrift vor. Fehlen die beiden Zeichen in der Schrift des Textes,
  * wären das zwei koreanische, 18 MB (#556). U+AC00 ist auch eine übliche Silbe: Steht sie im Text, hat die
- * Engine ihre Schrift schon dafür vorgemerkt.
+ * Engine ihre Schrift schon dafür vorgemerkt. Ist die Schrift schon geladen, misst sie damit; sonst wäre ein
+ * Leerzeichen neben koreanischem Text beim Tippen breiter als nach dem nächsten Öffnen.
  */
 export const skipFontsForMeasuring = ({ AscFonts, AscCommon }: FallbackFontWindow): void => {
   const measurer = AscCommon.g_oTextMeasurer;
   const { FontPickerByCharacter: picker, MEASURE_FONTSIZE, NO_GRAPHEME } = AscFonts;
   const find = measurer.GetGraphemeByUnicode;
+  const rangeOf = (char: number, ranges: SymbolRange[]) =>
+    ranges.find(({ Start, End }) => Start <= char && char <= End);
+  const isLoaded = (char: number) => {
+    const range = rangeOf(char, picker.Ranges);
+    return range !== undefined && !AscCommon.g_font_loader.CheckFontsNeedLoading([{ name: range.Name }]);
+  };
   const isMissing = (char: number, name: string, style: number) => {
     measurer.SetFontInternal(name, MEASURE_FONTSIZE, style);
     return !measurer.m_oManager.m_pFont?.GetGIDByUnicode(char);
   };
   measurer.GetGraphemeByUnicode = (char, name, style) => {
-    const isOnlyMeasured =
-      MEASURED.includes(char) && !picker.UsedRanges.some(({ Start, End }) => Start <= char && char <= End);
+    const isOnlyMeasured = MEASURED.includes(char) && !rangeOf(char, picker.UsedRanges) && !isLoaded(char);
     return isOnlyMeasured && isMissing(char, name, style)
       ? NO_GRAPHEME
       : find.call(measurer, char, name, style);

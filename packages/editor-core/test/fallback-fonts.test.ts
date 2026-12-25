@@ -3,7 +3,7 @@ import { skipFontsForControlCharacters, skipFontsForMeasuring } from "../src/fal
 
 describe("skipFontsForControlCharacters", () => {
   it("finds a font for characters one can see, but none for a line break", () => {
-    const picker = { getFontBySymbol: (char: number) => `Schrift für ${char}`, UsedRanges: [] };
+    const picker = { getFontBySymbol: (char: number) => `Schrift für ${char}`, Ranges: [], UsedRanges: [] };
     skipFontsForControlCharacters({ AscFonts: { FontPickerByCharacter: picker } });
     expect([13, 10, 32, 65].map((char) => picker.getFontBySymbol(char))).toEqual([
       "",
@@ -18,7 +18,7 @@ describe("skipFontsForMeasuring", () => {
   const SYLLABLE = 0xac00;
   const NO_GRAPHEME = 0;
   /** Was die Engine für ein Zeichen misst, dessen Ersatzschrift sie sonst suchte (7), und wofür sie es tat. */
-  const measured = (char: number, { ownGlyph = 0, picked = false } = {}) => {
+  const measured = (char: number, { ownGlyph = 0, picked = false, loaded = false } = {}) => {
     const asked: number[] = [];
     const g_oTextMeasurer = {
       m_oManager: { m_pFont: null as { GetGIDByUnicode(): number } | null },
@@ -30,11 +30,13 @@ describe("skipFontsForMeasuring", () => {
         return 7;
       },
     };
-    const UsedRanges = picked ? [{ Start: SYLLABLE, End: 0xd7a3 }] : [];
+    const Ranges = [{ Start: SYLLABLE, End: 0xd7a3, Name: "NanumGothic" }];
+    const UsedRanges = picked ? Ranges : [];
+    const g_font_loader = { CheckFontsNeedLoading: () => !loaded };
     skipFontsForMeasuring({
-      AscCommon: { g_oTextMeasurer },
+      AscCommon: { g_oTextMeasurer, g_font_loader },
       AscFonts: {
-        FontPickerByCharacter: { getFontBySymbol: () => "", UsedRanges },
+        FontPickerByCharacter: { getFontBySymbol: () => "", Ranges, UsedRanges },
         MEASURE_FONTSIZE: 576,
         NO_GRAPHEME,
       },
@@ -52,6 +54,10 @@ describe("skipFontsForMeasuring", () => {
 
   it("finds the syllable when Korean text already has its font", () => {
     expect(measured(SYLLABLE, { picked: true }).grapheme).toBe(7);
+  });
+
+  it("measures with the Korean font when it is loaded anyway", () => {
+    expect(measured(SYLLABLE, { loaded: true }).grapheme).toBe(7);
   });
 
   it("leaves every other character to the engine", () => {
