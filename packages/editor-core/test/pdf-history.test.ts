@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   commentsOfDocument,
   forgetUndoneSteps,
+  joinInDocumentHistory,
   recordOnlyOwnSteps,
   undoBehindField,
 } from "../src/pdf-history";
@@ -197,5 +198,20 @@ describe("forgetUndoneSteps", () => {
 
   it("keeps it for redo as long as nothing comes from others", () => {
     expect(applying(false)).toEqual(["apply", "done"]);
+  });
+});
+
+describe("joinInDocumentHistory", () => {
+  it("looks for what was undone in the document's history, then goes on in the field's", () => {
+    const win = { AscCommon: { History: FIELD as object } };
+    const calls: unknown[] = [];
+    const api = {
+      getPDFDoc: () => ({ History: DOCUMENT }),
+      _unlockDocument: (isWaiting?: boolean) => void calls.push([isWaiting, win.AscCommon.History]),
+    };
+    joinInDocumentHistory(win as never, api as never);
+    api._unlockDocument(true);
+    expect(calls).toEqual([[true, DOCUMENT]]);
+    expect(win.AscCommon.History).toBe(FIELD);
   });
 });

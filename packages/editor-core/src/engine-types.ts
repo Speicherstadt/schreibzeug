@@ -13,6 +13,7 @@ import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
+import type { SendingRelay, SharedHistory } from "./own-changes";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
 import type { GlobalLock, StepHistory } from "./relay-lock";
 import type { DisplayModes, RevisionTypes } from "./review";
@@ -292,12 +293,14 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   ): void;
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
+  /** common/apiBase.js: Jemand kommt dazu; kürzt vorher das Protokoll um das, was noch zurückzunehmen ist. */
+  _unlockDocument(isWaiting?: boolean): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
   CoAuthoringApi: {
     getParticipantName(id: string): string;
     askLock(...args: unknown[]): void;
     unSaveLock(): void;
-  };
+  } & SendingRelay;
   /** common/apiBase.js: Das nächste Speichern nimmt die letzte eigene, schon gesendete Änderung zurück. */
   forceSaveUndoRequest?: boolean;
   /** common/apiBase.js `_autoSave`: alle 40 ms, solange nichts gesendet wird. */
@@ -569,7 +572,7 @@ export interface EngineWindow extends Window {
      * common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts), and
      * whether the engine waits for an answer about locks (pasting.ts; the spreadsheet always says no).
      */
-    CollaborativeEditing?: ForeignCursors & CollaborativeUndo;
+    CollaborativeEditing?: ForeignCursors & CollaborativeUndo & { CoHistory: SharedHistory };
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
     History: SendingHistory & StepHistory;
     align_Right: number;
