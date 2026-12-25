@@ -33,11 +33,23 @@ describe("fillControlsBeforeComments", () => {
   it.each([
     ["the end of a comment", END],
     ["a picture", IMAGE],
+    ["a formula", "<m:oMath><m:r><m:t>a</m:t></m:r></m:oMath>"],
+    ["a page break", '<w:r><w:br w:type="page"/></w:r>'],
     ["text only after the comment", START + END + TEXT],
   ])("puts a character without width into a control with %s", (_, inside) => {
     expect(fillControlsBeforeComments(control(paragraph(inside)) + COMMENT)).toBe(
       control(paragraph(MARKER + inside)) + COMMENT,
     );
+  });
+
+  // Der Kommentar steht im leeren Absatz, in einer Formel, an einem Bild oder in einer Tabellenzelle dahinter.
+  it.each([
+    ["a formula", paragraph(`${START}<m:oMath><m:r><m:t>a</m:t></m:r></m:oMath>${END}`)],
+    ["a picture", paragraph(START + IMAGE + END)],
+    ["an empty table cell", `<w:tbl><w:tr><w:tc>${COMMENT}</w:tc></w:tr></w:tbl>`],
+  ])("fills a control that holds only a table with an empty cell before a comment on %s", (_, after) => {
+    const table = (inner: string) => `<w:tbl><w:tr><w:tc>${paragraph(inner)}</w:tc></w:tr></w:tbl>`;
+    expect(fillControlsBeforeComments(control(table("")) + after)).toBe(control(table(MARKER)) + after);
   });
 
   it("fills only the last of several, which is enough", () => {
