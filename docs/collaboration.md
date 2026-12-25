@@ -169,6 +169,9 @@ A few rare cases go unnoticed, as they did without the lock:
 - The relay has taken a save, but its answer is lost with the connection, and before the engine is back, the others
   store a version with these changes and all leave: the engine continues in a new session on that version and sends
   the changes again, and the document holds them twice.
+- The connection breaks more than once, and someone else saves between two breaks, before the relay has heard which length the
+  engine knows: the relay then cannot tell whether an answer is missing. Changes sent again may be in the log twice, or a new
+  change with the same text as the one before counts as arrived.
 
 Refused the lock, an engine asks again after about 40 ms (`common/apiBase.js` `_autoSave`), or after a second if it
 is sending its changes again after a reconnect (`common/docscoapi.js` `_onAuth`), so the lock costs little on a
@@ -220,14 +223,22 @@ several parts, only the part without an answer, then the rest. The relay knows: 
 lock, it names the length of the log it last heard of (`syncChangesIndex`). If the log was longer when it came back,
 an answer was lost, and if the changes are also that person's newest in the log, the relay only acknowledges them
 (`apps/server/src/collab/resend.ts`); otherwise the others would get them twice. The same text alone proves nothing:
-pressing Delete twice before two equal letters gives two equal changes. With a `deleteIndex`, the changes have to be
-in the log at exactly that place. This comes before the check for a save too late, because what others saved since is
+pressing Delete twice before two equal letters gives two equal changes. With a `deleteIndex`, it is enough that the
+changes are in the log at exactly that place. The acknowledgement names that place only if nothing came after the
+changes; otherwise the engine would count on from there, and its next save would cut the others' changes. An engine
+that names the whole log, with its own change at the end, has had its answer. This comes before the check for a save too late, because what others saved since is
 behind these changes. Only if parts are still missing and someone else has saved, the engine has to reopen the
 document: the others apply all parts with the last one.
 
 While the connection is gone, the engine starts its `Disconnect` action and accepts no edits
 (`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
-lost” until the action ends. The engine comes back with its old session ID. The relay
+lost” until the action ends. The PDF editor leaves an open form field or text box then and would drop what was
+typed there, so the editor takes it over just before (`document.ts` `leavesInputWhenLost`). A spreadsheet cell stays open
+and is taken over once the connection is gone for good. Either way the editor answers the engine's requests for locks itself
+(`packages/editor-core/src/lost-locks.ts`): without an answer, the engine would take its last change back after ten
+seconds (`common/docscoapi.js` `askLock`).
+
+The engine comes back with its old session ID. The relay
 restores the session if it issued that ID or the file's previous session,
 which ended with everything saved at the version the new session opens, and the client was there up to
 its last change (a session that started fresh because the previous one waited an hour with
@@ -545,6 +556,8 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
 `collab-left-while-reconnecting.test.ts` a file replaced after someone left it while reconnecting,
+`collab-last-save-after-replace.test.ts` the last save of someone who comes back to a replaced file,
+`collab-resend.test.ts` and `collab-resend-angriff.test.ts` changes sent again,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves and the held input.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
@@ -560,6 +573,8 @@ each other's text; one loses its connection for six seconds, comes back with wha
 before, and keeps editing; one cannot go on after a restart and is told so; a change is saved without
 anyone pressing “Save”; two people fill a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
+`e2e/ended-open-input.spec.ts` breaks the connection while a PDF field or a cell is open, for a moment and for good,
+alone and with two people.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.
