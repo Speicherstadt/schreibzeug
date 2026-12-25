@@ -74,6 +74,10 @@ export interface PdfViewer {
   file: PdfFile;
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
+  /** Ob die Maustaste auf den Seiten gedrückt ist. */
+  isMouseDown: boolean;
+  /** Rollt beim Markieren weiter, wenn die Maus neben den Seiten ist; die Engine ruft es im Takt auf. */
+  selectWheel: () => void;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
