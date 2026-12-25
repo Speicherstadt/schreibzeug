@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { type CellTextEditor, keepWholeCharacters } from "../src/cell-text";
 
+/** Getippt wird in der Zelle, nicht in der Leiste. */
+const inCell = {
+  skipTLUpdate: true,
+  isTopLineActive: false,
+  input: document.createElement("textarea"),
+  cursorPos: 0,
+  selectionBegin: 0,
+  selectionEnd: 0,
+};
+
 /** Wie sdkjs cell/view/CellEditorView.js: jedes Zeichen einzeln, danach vielleicht ein Vorschlag. */
 const editorWith = (suggestion = "") => {
   const added: string[] = [];
   /** Die Engine merkt sich für „Rückgängig“ die Methode selbst und vergleicht sie später. */
   const remembered = new Set<unknown>();
   const editor: CellTextEditor = {
-    skipTLUpdate: true,
+    ...inCell,
     EnterText(codes) {
       remembered.add(this._addChars);
       for (const code of [codes].flat()) this._addChars(String.fromCharCode(code));
@@ -38,7 +48,7 @@ describe("typing into a cell", () => {
   it("leaves what the engine first takes over from the formula bar as it is", () => {
     const added: unknown[][] = [];
     const editor: CellTextEditor = {
-      skipTLUpdate: true,
+      ...inCell,
       // `_syncEditors` holt in `EnterText` erst nach, was nur in der Formelleiste steht, und nennt die Stelle.
       EnterText(code) {
         this._addChars("日", 2);
@@ -56,7 +66,7 @@ describe("typing into a cell", () => {
     const added: string[] = [];
     const editorThat = (enterText: () => boolean) => {
       const editor: CellTextEditor = {
-        skipTLUpdate: true,
+        ...inCell,
         EnterText: enterText,
         _addChars: (text) => added.push(text),
       };
@@ -77,7 +87,7 @@ describe("typing into a cell", () => {
   it("tells how much it added, which input methods count on", () => {
     // `Replace_CompositeText` merkt sich damit, wie viel es beim nächsten Mal ersetzt.
     const editor: CellTextEditor = {
-      skipTLUpdate: true,
+      ...inCell,
       EnterText: () => false,
       _addChars: (text) => text.length,
     };
