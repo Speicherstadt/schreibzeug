@@ -44,8 +44,9 @@ const withoutMac = (pfx: Asn1): Asn1 => sequence(...children(pfx).slice(0, 2));
  * node-forge nimmt ein Passwort für alles, und bei PBES2 seine Zeichen, wie sie sind. Andere Programme,
  * darunter OpenSSL, nehmen dort UTF-8 (RFC 8018, 3) und nur für die Prüfsumme BMPString (RFC 7292, B.1).
  * Scheitert also nicht die Prüfsumme, sondern erst das Entschlüsseln, wird es noch einmal mit UTF-8 versucht;
- * die Prüfsumme bleibt dann weg: Sie hat schon gestimmt oder fehlt. Hilft auch UTF-8 nicht beim Entschlüsseln,
- * gilt der erste Fehler.
+ * die Prüfsumme bleibt dann weg. Sie fängt Tippfehler im Passwort ab und das hat sie schon getan; vor
+ * Fälschung schützt sie nicht, denn eine Datei ohne sie gilt auch. Hilft UTF-8 nicht beim Entschlüsseln, gilt
+ * der erste Fehler.
  */
 const decrypt = (pfx: Asn1, password: string): forge.pkcs12.Pkcs12Pfx => {
   try {
@@ -53,7 +54,7 @@ const decrypt = (pfx: Asn1, password: string): forge.pkcs12.Pkcs12Pfx => {
   } catch (first) {
     if (messageOf(first).includes("MAC")) throw first;
     try {
-      return forge.pkcs12.pkcs12FromAsn1(withoutMac(pfx), forge.util.encodeUtf8(password));
+      return forge.pkcs12.pkcs12FromAsn1(withoutMac(pfx), toBinary(new TextEncoder().encode(password)));
     } catch (second) {
       throw WRONG_PASSWORD.test(messageOf(second)) ? first : second;
     }
