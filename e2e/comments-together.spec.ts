@@ -212,4 +212,42 @@ for (const editor of EDITORS) {
     await expect(texts(page)).toHaveCount(0);
     expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
   });
+
+  test(`an answer in a ${editor.editor} leaves the comment resolved, sent late and when undone`, async ({
+    page: anna,
+    browser,
+  }, testInfo) => {
+    // Was Anna sendet, lässt sich anhalten: So antwortet sie, bevor sie von „Erledigt“ hört.
+    const held: Array<() => void> = [];
+    const line = { slow: false };
+    await anna.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const relay = socket.connectToServer();
+      socket.onMessage((message) => {
+        if (line.slow) held.push(() => relay.send(message));
+        else relay.send(message);
+      });
+    });
+    const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
+    line.slow = true;
+    await write(anna, "Von Anna");
+    await send(anna);
+    await expect(texts(anna)).toHaveText(["Frage", "Von Anna"]);
+    await ben.bringToFront();
+    await card(ben).getByRole("button", { name: "Als erledigt markieren" }).click();
+    await expect(card(ben)).toHaveAttribute("data-resolved", "true");
+    // Erst wenn das Relay „Erledigt“ hat, kommt Annas Antwort dort an.
+    await ben.waitForTimeout(1_500);
+    line.slow = false;
+    for (const deliver of held.splice(0)) deliver();
+    const expectResolved = async (thread: string[]) => {
+      for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Erledigt", ...thread]);
+    };
+    await expectResolved(["Frage", "Von Anna"]);
+
+    await anna.bringToFront();
+    await canUndo(anna);
+    await anna.getByRole("button", { name: "Rückgängig" }).click();
+    await expectResolved(["Frage"]);
+    await expectForAll(["Erledigt", "Frage"]);
+  });
 }
