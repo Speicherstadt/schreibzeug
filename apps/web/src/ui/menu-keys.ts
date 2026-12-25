@@ -13,11 +13,21 @@ export const nextIndex = (key: string, current: number, count: number, axis: "ve
   return null;
 };
 
+/**
+ * Fokussiert und scrollt nur so weit wie nötig. Von selbst schöbe der Browser auch die Seite hinter einem gekürzten
+ * Menü, und mit ihr das Menü aus dem Bild.
+ */
+export const focusInView = (element: HTMLElement) => {
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({ block: "nearest", inline: "nearest" });
+};
+
 /** Moves the focus among the elements for an arrow key; true when the key was one of them. */
 export const moveFocus = (key: string, elements: HTMLElement[], axis: "vertical" | "horizontal"): boolean => {
   const current = elements.indexOf(document.activeElement as HTMLElement);
   const next = nextIndex(key, current, elements.length, axis);
   if (next === null) return false;
-  elements[next]?.focus();
+  const element = elements[next];
+  if (element) focusInView(element);
   return true;
 };
