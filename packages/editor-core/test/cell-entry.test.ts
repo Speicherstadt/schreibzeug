@@ -12,7 +12,8 @@ const engine = () => {
     callback?.(true);
     return true;
   });
-  const cellEditor = { undoList: [] as unknown[], loadFonts: false, close };
+  const input = document.querySelector("textarea");
+  const cellEditor = { undoList: [] as unknown[], loadFonts: false, input, close };
   const api = {
     wb: { cellEditor },
     canEdit: () => now.isConnected,

@@ -970,7 +970,8 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   way. Escape still drops the entry.
 - **An open cell once the connection is back.** Enter and Tab are made up for, with their step to the next cell:
   without it, the next entry would overwrite the text. This waits until the font for text typed meanwhile has loaded,
-  because the engine reads the bar only then. After a click, or if a key was pressed since, the cell stays open.
+  because the engine reads the bar only then. After a click, or if a key was pressed since, the cell stays open;
+  scrolling does not count.
 - **An open cell when the session cannot go on**
   ([Losing the connection](collaboration.md#losing-the-connection)). If the relay refuses the engine, a text left with
   Enter or Tab goes into this copy only, which counts as unsaved; after that, in view mode, an open cell closes as the

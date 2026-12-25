@@ -4,6 +4,9 @@ import { hasOpenText } from "./open-cell";
 
 const MODIFIERS: readonly string[] = ["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"];
 
+/** Der Text der offenen Zelle: die Leiste, oder die Fläche über der Zelle (sdkjs cell/view/CellEditorView.js). */
+const ENTRY_SELECTOR = `#${FORMULA_INPUT_ID}, #ce-canvas-outer`;
+
 /** So oft fragt es nach, ob die Schrift für offline getippten Text geladen ist. */
 const FONT_POLL_MS = 50;
 
@@ -46,16 +49,21 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
     },
     true,
   );
-  // Ein Klick in den Text selbst, oder auf einen Bezug für die Formel, beendet in der Engine nichts: Danach geht es
-  // hier weiter.
-  for (const goesOn of ["beforeinput", "pointerdown"])
-    win.document.addEventListener(
-      goesOn,
-      () => {
-        entry.leave = null;
-      },
-      true,
-    );
+  win.document.addEventListener(
+    "beforeinput",
+    () => {
+      entry.leave = null;
+    },
+    true,
+  );
+  // Ein Klick in den Text selbst beendet in der Engine nichts: Danach geht es hier weiter. Rollen zählt nicht.
+  win.document.addEventListener(
+    "pointerdown",
+    ({ target }) => {
+      if ((target as Element).closest(ENTRY_SELECTOR)) entry.leave = null;
+    },
+    true,
+  );
   win.document.getElementById(FORMULA_INPUT_ID)?.addEventListener("input", () => {
     entry.isUnread = !api.canEdit();
   });
@@ -78,7 +86,10 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
       if (callback && key) {
         // Tab, das die Zelle nicht verlässt, überließe die Engine dem Browser: Der Fokus ginge aus der Tabelle.
         key.preventDefault();
+        const { value } = editor.input;
         entry.leave = () => {
+          // Ein Bezug, der seitdem in die Formel geklickt ist, ändert den Text: Auch dann geht es hier weiter.
+          if (editor.input.value !== value) return;
           win.AscCommon.check_KeyboardEvent(key);
           editor.close(true, callback);
         };
