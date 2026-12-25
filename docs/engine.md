@@ -354,6 +354,14 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells.
 
+x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
+.docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
+all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `relateComments`
+(`packages/ooxml`), which adds it. The standard allows comments in these parts; Word ignores their marks
+([MS-OI29500, 2.1.316](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/84a35ef3-9c12-4b59-ab4c-4a88f520d06c)).
+An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
+style, and LibreOffice fails on it; in notes it opens.
+
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
@@ -693,6 +701,13 @@ Document Server (`UploadImageFiles`). Saving maps the URL back to the name
 (`Shapes/SerializeWriter.js` `getImageLocal`), so that the image lands in the file's `media/`. How the others
 in a session get it is described under [Collaboration](collaboration.md#saving).
 
+In the text editor the engine leaves the new picture selected, as after a click on one. Typing then only
+took the selection away and dropped the letter, in a text box all of them (`common/Drawings/CommonController.js`
+`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter and
+line, page and column breaks go on there; a section break does nothing while a picture is selected
+(`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
+picture, where the engine puts them.
+
 ## Keyboard focus { #keyboard-focus }
 
 The engine receives keys through a hidden text field in its frame (`common/text_input2.js`, ID
@@ -700,7 +715,8 @@ The engine receives keys through a hidden text field in its frame (`common/text_
 from the app: if a toolbar button had the focus, typing went nowhere. `editor-core`
 listens for `pointerdown` in the frame and, if nothing in the frame holds the keys, focuses the engine's
 input (`api.getFocusElement()`, `common/apiBase.js`); the engine's own `focus` handler then turns
-its key events back on (`keepFocusOnClick` in `src/frame.ts`). It checks once more when the
+its key events back on (`keepFocusOnClick` in `src/frame.ts`; a running [slide show](#slide-show) is the
+exception). It checks once more when the
 main button is released: a click into the presentation's notes leaves the focus on the page's body
 afterwards. A right-click is left alone there, because then the app's context menu has the focus.
 On release it only does so while the frame still has the focus: the filter button in a table's
@@ -745,9 +761,16 @@ the focus there. Without that a new sheet would get another one with every space
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 
-The document does not get the focus while another dialog is still open over it (the engine takes keys
-behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a
-touch screen (`pointer: coarse`) it only gets the focus after Escape, which takes a real keyboard; otherwise
+The engine also takes the focus on its own: at the end of loading (`common/text_input2.js`,
+`InitBrowserInputContext`) and whenever it wants keys again (`setInterfaceEnableKeyEvents`). A modal
+`<dialog>` makes the page behind it inert, but not the document in the frame, which would get what is typed
+unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
+dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
+the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
+screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
+
+In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
+touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
 the on-screen keyboard would open. A tapped button keeps the focus there.
 
 ## Keyboard shortcuts { #keyboard-shortcuts }
@@ -794,7 +817,18 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
 - **Formula bar.** The engine types into an input field it finds by ID in its own document
   (`config["id-input"]`, `document.getElementById`), so the formula bar belongs to the
   frame page (`engine/frame/editor/cell/main/index.html`), with the name box next to it. The name box shows
-  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`.
+  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
+  after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
+  the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
+- **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
+  focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
+  that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
+  bar has the focus. Left in the bar, the next entry would be lost: editing starts there only with a `focus` event.
+  The engine also remembers the bar's focus (`input.isFocused`) and forgets it only through an edit, which a locked
+  cell never starts, so a `blur` without an open edit resets it. On a phone the field just loses the focus, so that the
+  on-screen keyboard closes, and likewise when the focus is on the app's page, where it stays. While a cell is
+  edited in the bar, focus on the engine's input (after a menu, or a cell tapped into a formula on a phone) goes back
+  to the bar, because that input takes no characters then (`cell/api.js` `asc_IsFocus`).
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
@@ -1028,9 +1062,20 @@ focus to the frame's window and takes it from any element there. The app puts th
 full screen and starts the presentation as soon as it has the size of the screen
 (`StartDemonstrationFromBeginning`, `StartDemonstrationFromCurrentSlide`). Leaving full screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
-leaves full screen. A start while a presentation runs or is starting starts nothing
-(`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
-start; a running presentation gets the focus back. If you may only view, you can present too.
+leaves full screen. If you may only view, you can present too.
+
+- **Starting twice:** A start while a presentation runs or is starting starts nothing
+  (`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
+  start; a running presentation gets the focus back.
+- **Held keys:** A key still held from “Present”, such as Enter, does nothing until it is released or another
+  key is pressed, or its repeats would run through the slides. The same goes for the key
+  that ends the show: Enter would add slides in the thumbnails (`slide/Drawing/DrawingDocument.js`), the
+  space bar would type into the text.
+- **No slides:** “Present” is disabled; the engine would return without reporting an end.
+- **Tap or click on a slide:** The frame's window gets the focus, not the engine's input, which would open the
+  keyboard on a touch screen (`src/frame.ts`). On a phone the tap is left to the engine, which moves no focus.
+- **After the end:** The document has the focus again, unless it has moved outside the frame meanwhile, and
+  except on a touch screen.
 
 ## PDFs { #pdfs }
 
@@ -1080,10 +1125,12 @@ E2E specs run the real engine in Chromium:
 
 | Spec | What it covers |
 |---|---|
+| `e2e/word-picture.spec.ts` | typing next to a selected picture |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
+| `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
-| `e2e/presentation.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
