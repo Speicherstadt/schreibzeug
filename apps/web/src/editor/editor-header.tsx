@@ -155,13 +155,16 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
+  const { noAccess = false } = file;
+  // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
+  const editable = !readOnly && !noAccess;
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
       menus={[
         fileMenu(file, onDownload, pdf, ready, downloads, archive?.item ?? null),
-        ...menus,
+        ...(noAccess ? [] : menus),
         helpMenu(setDialog, screenReader),
       ]}
     />
@@ -182,14 +185,14 @@ export const EditorHeader = ({
         </span>
         <div className="flex min-w-0 flex-1 flex-col sm:basis-48">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <FileTitle name={name} onRename={readOnly ? undefined : onRename} onError={setRenameError} />
+            <FileTitle name={name} onRename={editable ? onRename : undefined} onError={setRenameError} />
             <SaveStatus
               document={document}
               failure={failure}
               saving={saving}
               saveFailure={saveFailure}
               readOnly={readOnly}
-              noAccess={file.noAccess}
+              noAccess={noAccess}
             />
           </div>
           <div className="hidden sm:block">{menuBar}</div>
@@ -208,7 +211,7 @@ export const EditorHeader = ({
           >
             {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
           </Button>
-          {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
+          {editable && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (
@@ -227,7 +230,7 @@ export const EditorHeader = ({
       {document.failed ? (
         <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
       ) : (
-        !readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
+        editable && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
       )}
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />

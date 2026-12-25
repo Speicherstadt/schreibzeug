@@ -10,6 +10,7 @@ import { m } from "../paraglide/messages";
 import { useNotice } from "../ui/use-notice";
 import { ConvertPage } from "./convert-page";
 import { VIEWS } from "./editor-views";
+import { withoutAccess } from "./file-menu";
 import type { OpenedFile } from "./opened-file";
 import { Failure, Loading } from "./page-states";
 import { useEditorPage } from "./use-editor-page";
@@ -135,7 +136,7 @@ const OpenedPage = ({ fileId, file, node, noAccess, onRestored }: OpenedPageProp
         fileId={fileId}
         name={node?.name ?? file.name}
         onSave={store}
-        fileActions={{ ...page.actions, noAccess }}
+        fileActions={noAccess ? withoutAccess(page.actions) : page.actions}
         onRename={page.onRename}
         onCreateFile={createFile}
         folderId={file.owned ? file.parentId : null}

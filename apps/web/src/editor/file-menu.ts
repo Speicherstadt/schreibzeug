@@ -30,6 +30,14 @@ export type FileActions = {
 /** Eine Kopie wäre die der neuesten Version, nicht der angezeigten: in der Versionsansicht keine. */
 export const withoutCopy = (actions: FileActions): FileActions => ({ ...actions, onCopy: undefined });
 
+/** Ohne Zugriff auf die Datei lehnt der Server ab, was sonst mit ihr geht. */
+export const withoutAccess = (actions: FileActions): FileActions => ({
+  ...withoutCopy(actions),
+  onShare: undefined,
+  onShowVersions: undefined,
+  noAccess: true,
+});
+
 /**
  * What the open document offers besides the file itself: a PDF to download or print, and a PDF/A
  * for archiving. A PDF needs no second PDF to download.

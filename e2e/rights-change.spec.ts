@@ -42,10 +42,16 @@ const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, na
 const statusOf = (page: Page) => page.getByTestId("editor-status");
 const hint = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
-const expectOnlyViewing = async (page: Page) => {
-  await expect(statusOf(page)).toHaveText("Nur ansehen");
+/** Nichts zum Bearbeiten mehr: weder Menüs noch Werkzeugleiste noch „Speichern“. */
+const expectNoEditing = async (page: Page) => {
   await expect(page.getByRole("menubar").getByRole("menuitem")).toHaveText(["Datei", "Hilfe"]);
   await expect(page.getByRole("button", { name: "Speichern", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Fett" })).toHaveCount(0);
+};
+
+const expectOnlyViewing = async (page: Page) => {
+  await expect(statusOf(page)).toHaveText("Nur ansehen");
+  await expectNoEditing(page);
 };
 
 for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"])
@@ -106,5 +112,6 @@ test("who may not open the file any more reads that, and keeps the document on t
   await mayNothing();
   await expect(hint(ben, "Du hast keinen Zugriff mehr auf diese Datei.")).toBeVisible();
   await expect(statusOf(ben)).toHaveText("Kein Zugriff mehr");
+  await expectNoEditing(ben);
   expect(await documentText(ben)).toContain("Hallo Schreibzeug");
 });

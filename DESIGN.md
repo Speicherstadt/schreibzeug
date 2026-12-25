@@ -71,7 +71,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst;
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
   Darf jemand die offene Datei nur noch ansehen, öffnet sie sich so neu, und ein Hinweis unten (`PageNotice`,
-  `role="status"`, 10 s) nennt den Grund; ohne Zugriff bleibt das Dokument stehen, und der Speicherstatus sagt es.
+  `role="status"`, 10 s) nennt den Grund; ohne Zugriff bleibt das Dokument
+  ohne Knöpfe zum Bearbeiten stehen, und der Speicherstatus sagt es.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 
