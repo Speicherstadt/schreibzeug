@@ -877,6 +877,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
       /** true while the font for the formula bar's new text loads; the text is read after that. */
       loadFonts: boolean;
       input: HTMLTextAreaElement;
+      getText(): string;
       textRender: { getEndOfText(): number };
       replaceText(pos: number, len: number, text: string): number;
       /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */

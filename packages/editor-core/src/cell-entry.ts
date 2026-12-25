@@ -7,8 +7,13 @@ const MODIFIERS: readonly string[] = ["Shift", "Control", "Alt", "AltGraph", "Me
 /** So oft fragt es nach, ob die Schrift für offline getippten Text geladen ist. */
 const FONT_POLL_MS = 50;
 
-/** Liest die Leiste, ohne auf die Schrift zu warten, so wie die Engine danach (CellEditorView.js `_onInputTextArea`). */
+/**
+ * Liest die Leiste, ohne auf die Schrift zu warten, so wie die Engine danach (CellEditorView.js `_onInputTextArea`).
+ * Ohne neuen Text nicht: Das Ersetzen nimmt einzelnen Zeichen ihre Formatierung, und die Schrift kann noch für die
+ * Zelle davor laden.
+ */
 const readBar = ({ wb: { cellEditor } }: CellEngineApi): void => {
+  if (cellEditor.getText() === cellEditor.input.value) return;
   cellEditor.replaceText(0, cellEditor.textRender.getEndOfText(), cellEditor.input.value);
 };
 
