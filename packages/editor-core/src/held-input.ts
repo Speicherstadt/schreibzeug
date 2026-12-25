@@ -190,9 +190,14 @@ const inputOf = (held?: Held): Input | null => {
   return held && ["text", "written", "composed"].includes(held.type) ? "text" : null;
 };
 
-const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queue => {
+const createQueue = (
+  win: InputWindow,
+  api: Api,
+  bar: HTMLElement | null | undefined,
+  onHeld: (isHeld: boolean) => void,
+): Queue => {
   const queue: Held[] = [];
-  const state = { composing: false, replaying: false, retrying: false };
+  const state = { composing: false, replaying: false, retrying: false, told: false };
   /**
    * Nur ansehen lässt auch die ausgefallene Engine, und ohne Verbindung sagt die Statuszeile, dass
    * nichts ankommt: Dann wartet nichts, sonst erschiene viel später, was längst vergessen ist.
@@ -203,6 +208,13 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     const input = inputOf(queue[0]);
     return input && isTextLocked(api, input) ? input : null;
   };
+  /** Sagt, wenn sich ändert, ob Getipptes wartet; bis es im Dokument steht, ist es auch nicht gespeichert. */
+  const tell = () => {
+    const isHeld = queue.some((held) => inputOf(held) !== null);
+    if (isHeld === state.told) return;
+    state.told = isHeld;
+    onHeld(isHeld);
+  };
   /**
    * Nur eine offene Zelle nimmt auch ohne Verbindung Text an, aber kein Enter (cell/view/CellEditorView.js close): Was
    * vor der ersten Taste oder dem ersten Klick nur auf seine Schrift wartet, gehört noch hinein.
@@ -212,6 +224,7 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     const isCellOpen = !api.isViewMode && api.asc_getCellEditMode?.() === true;
     const end = isCellOpen ? queue.findIndex(({ type }) => type !== "written" && type !== "text") : 0;
     if (end !== -1) queue.length = end;
+    tell();
   };
   const flush = () => {
     dropWhileClosed();
@@ -247,7 +260,10 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     },
     () => hasWaitedFor(api, stuckInput() ?? "text"),
   );
-  const look = () => watch(isBlocked() ? null : stuckInput() !== null, queue[0]);
+  const look = () => {
+    tell();
+    watch(isBlocked() ? null : stuckInput() !== null, queue[0]);
+  };
   // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
   const refused = createRefusedKeys((key) => !mayWrite(key.event) && queue.unshift(key));
   const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush, {
@@ -292,9 +308,17 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
   };
 };
 
-/** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt; `bar` ist ihre Formelleiste, wenn sie eine hat. */
-export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null): void => {
-  const queue = createQueue(win, api, bar);
+/**
+ * Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt; `bar` ist ihre Formelleiste, wenn sie eine
+ * hat, und `onHeld` erfährt, ob welche warten.
+ */
+export const holdInput = (
+  win: InputWindow,
+  api: Api,
+  bar?: HTMLElement | null,
+  onHeld: (isHeld: boolean) => void = () => {},
+): void => {
+  const queue = createQueue(win, api, bar, onHeld);
   const state = { composing: false };
   const runLater = (run: () => void) => queue.push({ type: "command", run });
   /** Text, den die Engine selbst zurückhält, bis eine Schrift da ist: ein Wort einer Eingabemethode, die Formelleiste. */

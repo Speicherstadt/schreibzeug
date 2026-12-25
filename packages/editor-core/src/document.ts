@@ -216,7 +216,10 @@ const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
   spellCheck: spellCheck !== false && mode !== "view",
   phone: phone === true,
 });
-type OpenedAs = ReturnType<typeof openedAs>;
+type OpenedAs = ReturnType<typeof openedAs> & {
+  /** Ob gerade Getipptes wartet, das noch nicht im Dokument steht (held-input.ts). */
+  onHeld: (isHeld: boolean) => void;
+};
 
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
@@ -702,7 +705,8 @@ export const openDocument = <
         // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
-        binding.contentReady(api, win, openedAs(options));
+        const onHeld = (value: boolean) => dispatch({ type: "held", value });
+        binding.contentReady(api, win, { ...openedAs(options), onHeld });
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);

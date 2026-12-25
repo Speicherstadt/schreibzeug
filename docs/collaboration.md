@@ -346,6 +346,9 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
 
+Until it is in the document, what waits counts as not saved (`core-state.ts` `held`): the status line says so, and
+closing the tab asks first.
+
 In someone else's paragraph, keys that change the text wait, and so do the shortcuts for common formatting such as
 bold, alignment and font size (`locked-text.ts`); in a presentation only those shortcuts wait. The same goes for all
 headers and footers while someone else edits one of them, and for a text box. Until something waits, the person can

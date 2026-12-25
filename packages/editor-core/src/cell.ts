@@ -314,12 +314,12 @@ const cellBinding: EditorBinding<
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
-  contentReady: (api, win, { shared }) => {
+  contentReady: (api, win, { shared, onHeld }) => {
     restCellShortcuts(api, win.Asc);
     keepWholeCharacters(api.wb.cellEditor);
     keepBarCursor(api.wb.cellEditor);
     keepWaitingForFonts(api);
-    if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID));
+    if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID), onHeld);
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);
