@@ -6,7 +6,7 @@ import { test } from "./test";
 
 /**
  * Am Handy hat eine Tabelle Griffe über den Spalten und neben den Zeilen. Die Mobilansicht setzt die Tabelle
- * schmaler als die Seite; ins Dokument kommt trotzdem nur, was man zieht (word-mobile-view.ts, #495).
+ * schmaler als die Seite; ins Dokument kommt trotzdem nur, was man zieht (word-mobile-table.ts, #495).
  */
 
 test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });

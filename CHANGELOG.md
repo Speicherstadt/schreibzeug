@@ -7,6 +7,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
+  the document. Before, the whole table became about half as wide, and a row with much text several times as
+  high.
+
 ## 0.1.40 – 2026-12-25
 
 - **Editing together**: what you type while someone else edits the same document or presentation is no
