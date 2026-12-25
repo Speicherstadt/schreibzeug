@@ -413,15 +413,17 @@ deletes a placeholder with everything around it as soon as someone types. Date, 
 checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
 mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
 that the empty control ends.
-From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around
-a comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
+From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around a
+comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
 `prepareOdtComments` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
 gives a comment without marked text the end it lacks. It leaves some comments as they are, and they still get lost:
-those in text boxes and shapes, and those in the header or footer of a page style the text comes back to, such as
-portrait, landscape, portrait. With marks there, the engine crashes when someone types, because it has the text around
-the marks more than once. A part with XML comments, CDATA or a document type stays as it is as well, and so does one
-over 32 MB or with more than 200,000 marks. x2t writes neither replies nor “resolved” into an .odt: a reply becomes a
-comment of its own, and a resolved comment is open again.
+those in text boxes and shapes, and all in headers and footers when the text may come back to a page style, such as
+portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
+engine crashes when someone types, because it has the text around the marks more than once. Headers and footers get
+their marks when the text has one page style, or a first page and then one other. A part with XML comments, CDATA, a
+document type or processing instructions stays as it is as well, and so does one over 32 MB or with more than 200,000
+marks. x2t writes neither replies nor “resolved” into an .odt: a reply becomes a comment of its own, and a resolved
+comment is open again.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
 and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
 the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
