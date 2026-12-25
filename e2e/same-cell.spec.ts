@@ -11,11 +11,18 @@ import {
 } from "./app";
 import { partXml } from "./docx";
 
+/** Was geschieht, sobald die Engine einer Seite nach einer Sperre fragt. */
+const onLockAsked = new WeakMap<Page, () => void>();
+const lockAsked = (page: Page) => new Promise<void>((resolve) => onLockAsked.set(page, resolve));
+
 /** Lässt jede Nachricht zwischen Engine und Relay so viele Millisekunden später ankommen. */
 const slowDown = (page: Page, ms: number) =>
   page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
-    socket.onMessage((message) => setTimeout(() => server.send(message), ms));
+    socket.onMessage((message) => {
+      if ((JSON.parse(String(message)) as { type?: string }).type === "getLock") onLockAsked.get(page)?.();
+      setTimeout(() => server.send(message), ms);
+    });
     server.onMessage((message) => setTimeout(() => socket.send(message), ms));
   });
 
@@ -37,21 +44,34 @@ const goTo = async (page: Page, reference: string) => {
   await box.press("Enter");
 };
 
-/** Der Wert in der Kopie einer Seite, ohne die Auswahl zu bewegen (cell/model/Workbook.js getValue); nur für Tests. */
-const valueAt = async (page: Page, reference: string): Promise<string> => {
+type Sheet = { getRange2(cell: string): { getValue(): string } };
+type EngineWindow = { Asc: { editor: { canSave: boolean; wbModel: { getActiveWs(): Sheet } } } };
+
+const engineOf = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
   if (!frame) throw new Error("No engine frame.");
-  return frame.evaluate((cell) => {
-    type Sheet = { getRange2(cell: string): { getValue(): string } };
-    const { Asc } = window as unknown as { Asc: { editor: { wbModel: { getActiveWs(): Sheet } } } };
-    return Asc.editor.wbModel.getActiveWs().getRange2(cell).getValue();
-  }, reference);
+  return frame;
+};
+
+/** Der Wert in der Kopie einer Seite, ohne die Auswahl zu bewegen (cell/model/Workbook.js getValue); nur für Tests. */
+const valueAt = async (page: Page, reference: string): Promise<string> =>
+  (await engineOf(page)).evaluate(
+    (cell) => (window as unknown as EngineWindow).Asc.editor.wbModel.getActiveWs().getRange2(cell).getValue(),
+    reference,
+  );
+
+/** Während die Engine speichert, überhört sie Strg+Z (common/apiBase.js `canSave`). */
+const saveEnded = async (page: Page) => {
+  const engine = await engineOf(page);
+  await expect
+    .poll(() => engine.evaluate(() => (window as unknown as EngineWindow).Asc.editor.canSave))
+    .toBe(true);
 };
 
 /** Zwei Personen in einer neuen Tabelle, jede in ihrem eigenen Browser. */
 const withTwoPeople = async (
   { page, browser, baseURL }: { page: Page; browser: Browser; baseURL: string | undefined },
-  { delay, testInfo }: { delay: number; testInfo: TestInfo },
+  { delay, bensDelay = delay, testInfo }: { delay: number; bensDelay?: number; testInfo: TestInfo },
   run: (ben: Page) => Promise<void>,
 ) => {
   await slowDown(page, delay);
@@ -61,7 +81,7 @@ const withTwoPeople = async (
   await expectEditorReady(page, errors);
   const own = await browser.browserType().launch();
   try {
-    await run(await openInOwnBrowser(own, new URL(page.url(), baseURL).href, delay, testInfo));
+    await run(await openInOwnBrowser(own, new URL(page.url(), baseURL).href, bensDelay, testInfo));
   } finally {
     await own.close();
   }
@@ -132,7 +152,7 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
   baseURL,
 }, testInfo) => {
   test.setTimeout(180_000);
-  await withTwoPeople({ page, browser, baseURL }, { delay: 150, testInfo }, async (ben) => {
+  await withTwoPeople({ page, browser, baseURL }, { delay: 150, bensDelay: 250, testInfo }, async (ben) => {
     const expectCells = async (cells: Record<string, string>) => {
       for (const who of [page, ben])
         for (const [cell, text] of Object.entries(cells))
@@ -146,7 +166,8 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
     const inOneCell = async (cell: string, meanwhile: () => Promise<void>) => {
       for (const who of [page, ben]) await goTo(who, cell);
       await page.waitForTimeout(1_500);
-      await Promise.all([typeDown(page, ["7"], 30), ben.waitForTimeout(60).then(meanwhile)]);
+      // Ben fragt nach Anna, und seine Leitung ist langsamer: So kommt ihre Frage sicher zuerst an.
+      await Promise.all([lockAsked(page).then(meanwhile), typeDown(page, ["7"], 30)]);
       // Bis beide Antworten da sind; ein verlorenes Zeichen fiele sonst erst danach auf.
       await page.waitForTimeout(2_000);
     };
@@ -163,6 +184,8 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
 
     // Danach nimmt Rückgängig nur den eigenen letzten Wert zurück.
     await inOneCell("H1", () => typeDown(ben, ["8", "12"], 60));
+    await expectCells({ H1: "7", H2: "12" });
+    await saveEnded(ben);
     await ben.keyboard.press("ControlOrMeta+z");
     await expectCells({ H1: "7", H2: "" });
 
@@ -174,10 +197,10 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
     await goTo(ben, "K1");
     await page.waitForTimeout(1_500);
     await Promise.all([
-      typeDown(page, ["7"], 30),
-      ben.waitForTimeout(60).then(async () => {
+      lockAsked(page).then(async () => {
         for (const key of ["Delete", "ArrowDown", "8"]) await ben.keyboard.press(key);
       }),
+      typeDown(page, ["7"], 30),
     ]);
     await expectCells({ K1: "", K2: "7" });
 
