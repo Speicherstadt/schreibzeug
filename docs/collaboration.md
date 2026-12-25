@@ -194,11 +194,18 @@ what is typed then:
   (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
   few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
   someone picks a font not loaded yet.
+- **While it loads a font for a character typed**, such as the first „ or €
+  (`common/text_input2.js` `checkTextInput`). That happens to one person alone, too: every file is edited in a
+  session.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
   (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
   even if others' changes arrive in between.
 - **While undo waits for a save**, when the change to undo is already with the relay
   (`word/Editor/Document.js` `Document_Undo`, `forceSaveUndoRequest`).
+
+A font that fails to load three times would block the engine for good: it reports `LoadingFontError` and goes on
+waiting. `packages/editor-core/src/engine-errors.ts` gives the font up, so the engine draws the character with
+another one, or as a box, until the file is opened again.
 
 In a presentation, letters and Backspace get through in the last two cases
 (`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.

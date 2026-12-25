@@ -442,12 +442,20 @@ export interface DocumentUrls {
   addUrls(urls: Record<string, string>): void;
 }
 
+/** common/Drawings/Externals.js CFontFileLoader: Status -1 before loading, 2 meanwhile, 0 once loaded, 1 given up. */
+export type FontFile = {
+  Id: string;
+  Status: number;
+  /** How often loading failed. */
+  LoadingCounter: number;
+  GetMaxLoadingCount(): number;
+};
+
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
 export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
   fontFilesPath: string;
-  /** common/Drawings/Externals.js CFontFileLoader: Status 0 or 1 once loaded. */
-  fontFiles: Array<{ Id: string; Status: number }>;
+  fontFiles: FontFile[];
 }
 
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */

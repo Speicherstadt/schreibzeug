@@ -1,4 +1,11 @@
+import type { EngineWindow, FontLoader } from "./engine-types";
 import { EDITING_ERROR } from "./events";
+
+/** common/errorCodes.js `LoadingFontError`: eine Schriftdatei kam auch beim dritten Versuch nicht. */
+const FONT_ERROR = -26;
+
+/** common/Drawings/Externals.js CFontFileLoader: aufgegeben, die Engine wartet nicht mehr darauf. */
+const GIVEN_UP = 1;
 
 /** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
 const CRITICAL_ERROR_LEVEL = -1;
@@ -18,10 +25,26 @@ const keepInput = (endInput: () => void): void => {
   }
 };
 
-/** Was auf `asc_onError` folgt: Ein kritischer Fehler beendet das Öffnen, ein Ausfall die Eingabe. */
+/**
+ * Gibt die Schriften auf, die nicht laden. Die Engine meldet den Fehler, lässt die Datei aber auf „lädt“
+ * stehen und wartet ohne Ende (common/GlobalLoaders.js check_loaded_list): So lange nimmt sie keine Taste
+ * an, und schon ein kurzer Aussetzer des Netzes beim ersten „ sperrte das Dokument bis zum Neuladen. Danach
+ * zeichnet sie das Zeichen mit einer anderen Schrift, oder als Kästchen, wenn es keine hat.
+ */
+const giveUpFonts = ({ fontFiles }: FontLoader): void => {
+  for (const file of fontFiles) {
+    if (file.LoadingCounter >= file.GetMaxLoadingCount()) file.Status = GIVEN_UP;
+  }
+};
+
+/**
+ * Was auf `asc_onError` folgt: Ein kritischer Fehler beendet das Öffnen, ein Ausfall die Eingabe, und ohne
+ * eine Schrift, die nicht lädt, geht es weiter.
+ */
 export const engineErrorHandler =
-  (onFailure: (message: string) => void, endInput: () => void) =>
+  (onFailure: (message: string) => void, endInput: () => void, win: Pick<EngineWindow, "AscCommon">) =>
   (id: number, level: number): void => {
     if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
     if (id === EDITING_ERROR) keepInput(endInput);
+    if (id === FONT_ERROR) giveUpFonts(win.AscCommon.g_font_loader);
   };

@@ -486,7 +486,7 @@ export const createFakeEngine = (): FakeEngine => {
         fontFiles: [
           { Id: "000", Status: 0 },
           { Id: "001", Status: -1 },
-          { Id: "002", Status: 1 },
+          { Id: "002", Status: 0 },
         ],
       },
     },
