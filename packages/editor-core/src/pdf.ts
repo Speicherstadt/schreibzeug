@@ -25,6 +25,7 @@ import { forgetUndoneSteps, recordOnlyOwnSteps, undoBehindField } from "./pdf-hi
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
 import { prepareNotes } from "./pdf-notes";
+import { keepPageLocks } from "./pdf-page-locks";
 import { followClicks } from "./pdf-paint";
 import { pasteTextIntoFields } from "./pdf-paste";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
@@ -290,6 +291,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       repairShapes(win);
       prepareNotes(win);
       mergePdfCommentChanges(win);
+      keepPageLocks(win);
       readDespiteUnreadable(win);
       finishFailedActions(win, api);
       resetKnownFields(win);

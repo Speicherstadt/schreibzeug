@@ -18,6 +18,7 @@ import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "
 import type { LockCheck, MergeLock } from "./pdf-append";
 import type { PdfOpenForm } from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
+import type { PageLockChanges } from "./pdf-page-locks";
 import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
 import type { MergeChangeTypes, SentHistory } from "./pdf-undo-append";
@@ -363,7 +364,8 @@ export interface PdfWindow extends EngineWindow {
   };
   /** common/HistoryCommon.js */
   AscDFH: PdfCommentWindow["AscDFH"] &
-    MergeChangeTypes & {
+    MergeChangeTypes &
+    PageLockChanges["AscDFH"] & {
       historydescription_Pdf_AddPage: number;
       historydescription_Pdf_AddAnnot: number;
       historydescription_Pdf_RemoveComment: number;
