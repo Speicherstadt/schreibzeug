@@ -132,3 +132,31 @@ it("frees a paragraph only for what stays in it, until the engine changes the lo
   lock.Set_Type(3);
   expect(isTextLocked(api, "text")).toBe(true);
 });
+
+it("does not free the edge of a paragraph, whatever is next to it", () => {
+  const { api, state } = twoParagraphs();
+  // Neben einer Tabelle oder am Ende des Dokuments ist kein Absatz; die Engine nähme trotzdem den ganzen.
+  const [first] = api.WordControl.m_oLogicDocument.GetCurrentParagraph();
+  Object.assign(first as object, { Get_DocumentNext: () => null });
+  state.atEnd = true;
+  expect(freeText(api, "text")).toBe(true);
+  expect(freeText(api, key("Delete"))).toBe(false);
+  state.atEnd = false;
+  expect(freeText(api, key("Delete"))).toBe(true);
+});
+
+it("does not write into another paragraph instead of a selected text box", () => {
+  const { api, state } = twoParagraphs();
+  Object.assign(api.WordControl.m_oLogicDocument, { IsTextSelectionUse: () => false });
+  state.selected = true;
+  expect(freeText(api, "text")).toBe(false);
+  expect(state.selected).toBe(true);
+});
+
+it("lets the browser zoom, on the numeric keypad as well", () => {
+  const zoom = (name: string, keyCode: number) =>
+    isTextLocked(textWith("here", {}), key(name, { keyCode, ctrlKey: true }));
+  // Der Tastencode des Minus dort ist der Buchstabe „m“ als Zeichen.
+  expect([zoom("-", 189), zoom("-", 109), zoom("+", 107)]).toEqual([false, false, false]);
+  expect(zoom("m", 77)).toBe(true);
+});

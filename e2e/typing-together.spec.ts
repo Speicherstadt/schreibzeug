@@ -965,6 +965,31 @@ test("a paragraph the other person deletes is not joined with the next one while
   await expect.poll(() => paragraphs(ben), { timeout: 30_000 }).toEqual(await paragraphs(page));
 });
 
+test("Delete in the last paragraph does not remove what the other person writes there meanwhile (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    relay.ben = await holdMessages(each);
+  });
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await paragraphs(ben)).at(-1)).toBe("");
+  await page.waitForTimeout(1500);
+  relay.ben?.hold("isSaveLock");
+  await ben.keyboard.press("Control+End");
+  await ben.keyboard.press("Control+e");
+  await ben.keyboard.type("Ben");
+  await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+  await page.keyboard.press("Delete");
+  // Bis die Frist um ist; ohne Text danach zeigt es nichts an.
+  await page.waitForTimeout(11_000);
+  relay.ben?.release("isSaveLock");
+  await expect.poll(async () => (await paragraphs(page)).at(-1)).toBe("Ben");
+  await expect.poll(() => paragraphs(ben)).toEqual(await paragraphs(page));
+});
+
 test("what was typed before a refused Enter stays when a save was already asked for", async ({
   page,
   browser,
@@ -992,8 +1017,6 @@ test("what was typed before a refused Enter stays when a save was already asked 
   relay.release("saveLock");
   await page.waitForTimeout(300);
   relay.release("getLock");
-  await page.waitForTimeout(3000);
-  console.log("SAVEASK", JSON.stringify(await paragraphs(page)), JSON.stringify(await paragraphs(ben)));
   await expectText(page, ben, ["abc", "deHallo Schreibzeug", ""]);
 });
 
