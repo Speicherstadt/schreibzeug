@@ -384,7 +384,8 @@ When the log is ahead, the author of the newest change saves three seconds later
 else after fifteen, in case that person has left. Every new change restarts the wait.
 While a text field of a PDF form or a text box on a PDF page is open for typing, that person's
 editor waits until it is left, because saving ends the typing and the keys after it would be lost
-([PDF](pdf.md)); the others save as usual.
+([PDF](pdf.md)); the others save as usual. A cell open for typing in a spreadsheet is another case
+([below](#saving-with-an-open-cell)).
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 
@@ -394,7 +395,7 @@ waits for the `unSaveLock`. While someone edits alone, the engine on its own sen
 seconds after the last key; a version saved before that would hold changes the log does not count
 yet, and the same content would be saved again right after. A PDF field being typed into is taken over
 first, as saving does anyway. The save does not wait if the connection is lost, if the session is over for
-this editor ([Losing the connection](#losing-the-connection)), or while someone is typing into a cell,
+this editor ([Losing the connection](#losing-the-connection)), or while a cell is open,
 which sending would close. If the engine cannot send right now (`_saveCheck`: a slide show is running, say,
 or a shape is being dragged in a spreadsheet), it waits only for changes of others, as described below.
 
@@ -413,6 +414,27 @@ than the log has. Then the log stays ahead, and someone saves again. All of this
 most. If the relay does not answer by then, it saves anyway and goes on saving, but slowly, after
 fifteen seconds: until the relay answers, the engine does not always tell whether something new came
 after the copy.
+
+#### Saving with an open cell { #saving-with-an-open-cell }
+
+What is typed into a cell is not in the document until the cell is left, and as long as it is open the
+engine sends nothing, applies nothing of the others and calls the document modified
+(`cell/api.js` `_autoSaveInner`, `asc_isDocumentModified`). So the editor decides itself
+(`packages/editor-core/src/cell-saving.ts`):
+
+- **Saving on its own** leaves the cell alone and saves what is in the document once. After that only a
+  new change counts (`position`: the engine's undo history), so an open cell does not make a version every few
+  seconds. If a change of the others is still to be applied, it waits, because its copy would lack it.
+- **Saving by hand**, a download too, takes the text in: it leaves the cell, as the engine does before its own save
+  (`_prepareSave`), and opens it again in the same step with the same text, cursor and selection.
+  If the person types on, the cell gets its number format of before back when it is left: “10.1” is a
+  date, and “10.123” would otherwise be shown as one.
+- The cell stays as it is if its formula does not hold yet, during a pause in the connection (leaving it
+  would drop the text), while an input method is composing, or while cells on another sheet are being picked for
+  a formula.
+
+Text in an open cell that no copy has counts as unsaved (`typing` in `core-state.ts`): the status says so, and
+the browser asks before the tab closes. A cell that is only open does not.
 
 ### Undo after a save { #undo-after-a-save }
 
