@@ -25,8 +25,10 @@ const createPresentation = () => {
       const moved = [...indexes].reverse().map((index) => this.removeSlide(index));
       this.Slides.splice(to, 0, ...moved.reverse());
     },
+    // Das Ziehen geht in der Engine nicht über `moveSlides`.
     shiftSlides(to: number, indexes: number[]) {
-      this.moveSlides(indexes, to);
+      const moved = [...indexes].reverse().map((index) => this.removeSlide(index));
+      this.Slides.splice(to, 0, ...moved.reverse());
       return to;
     },
   };
