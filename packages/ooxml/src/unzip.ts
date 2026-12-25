@@ -184,10 +184,18 @@ const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
 /** Ein gefundener Eintrag; `bytes` packt ihn aus. */
 export type FoundEntry = { path: string; header: Uint8Array; bytes: () => Uint8Array };
 
-/** Der Name in UTF-8, auch wo der Packer das Kennzeichen dafür wegließ; so nennt ihn das Dokument. */
+/**
+ * Der Name in UTF-8, auch wo der Packer das Kennzeichen dafür wegließ; so nennt ihn das Dokument. Was kein
+ * UTF-8 ist, wird wie in `entryAt` als Latin-1 gelesen, sonst hießen verschiedene Teile danach gleich.
+ */
 const pathOf = (header: Uint8Array): string => {
   const length = (header[28] ?? 0) | ((header[29] ?? 0) << 8);
-  return new TextDecoder().decode(header.subarray(46, 46 + length));
+  const name = header.subarray(46, 46 + length);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(name);
+  } catch {
+    return strFromU8(name, true);
+  }
 };
 
 /**
