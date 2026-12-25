@@ -47,4 +47,12 @@ describe("an invoice read from a .docx", () => {
     const field = `${formula}${char("separate")}${result}${char("end")}`;
     expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(-5000);
   });
+
+  it("reads the invoice number beside a text box", async () => {
+    const { docxContent, draftFromDocument } = await loadEinvoiceWriter();
+    const box = `<w:txbxContent><w:p><w:r><w:t>Vielen Dank!</w:t></w:r></w:p></w:txbxContent>`;
+    const xml = `<w:document ${W}><w:body><w:p><w:r>${box}</w:r><w:r><w:t>Rechnung Nr. 4711</w:t></w:r></w:p></w:body></w:document>`;
+    const { draft } = draftFromDocument(docxContent(zipSync({ "word/document.xml": strToU8(xml) })));
+    expect(draft.number).toBe("4711");
+  });
 });
