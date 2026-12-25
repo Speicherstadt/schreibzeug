@@ -1,4 +1,4 @@
-import type { CommentApi, EngineCommentData } from "./engine-types";
+import type { CellCommentApi, CommentApi, EngineCommentData } from "./engine-types";
 import type { Comment, CommentEntry } from "./state";
 
 /**
@@ -74,7 +74,10 @@ export const writeComment = (
 export type CommentAuthor = { id: string; name: string };
 
 export type CommentCommands = {
-  /** A comment on the selection (or at the cursor); returns its id, or null when the engine refused. */
+  /**
+   * Ein Kommentar zur Auswahl oder am Cursor. Gibt seine ID zurück, "" wenn die Engine sie nicht nennt, und
+   * null, wenn sie ihn ablehnt: Der Text steht dann nirgends.
+   */
   add: (text: string) => string | null;
   reply: (id: string, text: string) => void;
   setResolved: (id: string, resolved: boolean) => void;
@@ -82,6 +85,19 @@ export type CommentCommands = {
   /** Führt zur Stelle des Kommentars; in der Präsentation zu seiner Folie. */
   select: (id: string) => void;
 };
+
+/**
+ * Die Aufrufe der Tabelle (cell/api.js asc_addComment): false heißt abgelehnt. Sonst nennt sie keine ID, und
+ * wenn mehrere daran arbeiten, legt sie den Kommentar erst nach der Antwort des Servers an. Auf einer Zelle, die
+ * schon einen hat, verwirft sie ihn, ohne es zu sagen (cell/model/CellComment.js addComment, #482).
+ */
+export const cellCommentApi = (api: CellCommentApi, isProtected = () => false): CommentApi => ({
+  // Auf einem geschützten Blatt legt sie keinen an und sagt nichts (cell/model/CellComment.js addComment).
+  asc_addComment: (data) => (isProtected() || api.asc_addComment(data) === false ? null : ""),
+  asc_changeComment: (id, data) => api.asc_changeComment(id, data),
+  asc_removeComment: (id) => api.asc_removeComment(id),
+  asc_selectComment: (id) => api.asc_selectComment(id),
+});
 
 export const createCommentCommands = (
   api: CommentApi,
@@ -107,10 +123,13 @@ export const createCommentCommands = (
 
   return {
     add: (text) => {
-      const id =
-        api.asc_addComment(
-          writeComment(create, { ...entry(text), quote: null, resolved: false, guid: "", replies: [] }),
-        ) ?? null;
+      const before = getComments();
+      const told = api.asc_addComment(
+        writeComment(create, { ...entry(text), quote: null, resolved: false, guid: "", replies: [] }),
+      );
+      // Präsentation und PDF geben auch bei einer Ablehnung undefined zurück, das PDF aber auch, wenn der Text
+      // eine Antwort auf die ausgewählte Notiz wurde. Dann hat die Engine die Kommentare schon neu gemeldet.
+      const id = told ?? (getComments() === before ? null : "");
       if (id !== null) onAdded();
       return id;
     },

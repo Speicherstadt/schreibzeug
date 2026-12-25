@@ -78,7 +78,7 @@ export const MailMergeBar = ({
               </Button>
             </>
           )}
-          <Button variant="primary" disabled={busy} onClick={onCreate}>
+          <Button variant="primary" busy={busy} onClick={onCreate}>
             {busy ? m.mail_merge_bar_creating() : m.mail_merge_bar_create()}
           </Button>
           <Button variant="ghost" aria-label={m.mail_merge_bar_close()} onClick={onClose}>
