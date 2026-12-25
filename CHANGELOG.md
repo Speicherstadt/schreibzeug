@@ -62,6 +62,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Two people in one cell**: whoever starts typing in a cell of a sheet first gets it. The other
   person's entry disappears at once, and both see the same value, as does the file; before, each kept
   seeing their own ([shared editing](https://schreibzeug.app/collaboration.html#two-in-one-cell)).
+- **Security, shared editing**: one account can no longer keep the server so busy that everyone else
+  has to wait. Each account gets a share of the server's time, and very large questions for locks cost
+  less ([shared editing](https://schreibzeug.app/collaboration.html)).
 - Added to the Home Screen or the Dock in Safari, Schreibzeug has its own icon.
 - The engine is Euro-Office 9.3.10.
 - Dependency updates (Bun 1.5 in the image).
