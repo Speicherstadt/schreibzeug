@@ -24,7 +24,7 @@ export type SlideMenuContext = {
   spelling: SpellingCommands | null;
   onClipboardRefused: (action: ClipboardAction) => void;
   onFind: (mode: "find" | "replace") => void;
-  /** Starts the slide show full screen; null while the presentation opens. */
+  /** Starts the slide show full screen; null while the presentation opens and without slides. */
   onPresent: ((from: "current" | "beginning") => void) | null;
   /** Opens the comments with the field for a new one on the current slide. */
   onAddComment: () => void;

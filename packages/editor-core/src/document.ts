@@ -225,6 +225,8 @@ export type EditorBinding<
   /** What the editor sets once the document is shown (spell check, zoom, …). */
   contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
+  /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
+  typingIn?: (api: Api, win: W) => HTMLElement | null;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
   /**
@@ -572,7 +574,7 @@ export const openDocument = <
         insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
-        focus: () => api.getFocusElement().focus(),
+        focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
         close: () => {
           shortcuts.stop();
           mediaUrls.release();
