@@ -202,3 +202,22 @@ test("a line break the engine drops does not get into a cell someone else is edi
   await goTo(page, "B3");
   await expect(formulaBar(page)).toHaveValue("unten");
 });
+
+test("a click into the formula bar after Enter goes on in the next cell, and does not replace it", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  await goTo(page, "B3");
+  await page.keyboard.type("steht schon da");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B2");
+  await slowFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type("野");
+  await page.keyboard.press("Enter");
+  await formulaBar(page).click();
+  await page.keyboard.type("X");
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("B4");
+  expect(await storedCells(page)).toEqual({ B2: "野", B3: "steht schon daX" });
+});
