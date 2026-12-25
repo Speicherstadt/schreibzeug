@@ -225,6 +225,13 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
+  x2t loses the headers and footers of an .odt with several sections in two places, so
+  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`). When reading, x2t takes two page
+  styles with the same page layout for one section; `separateOdtSections` gives each a layout of its own. When
+  writing, it leaves out a section that has both a header and a footer unless `w:titlePg` is there, even switched
+  off. x2t goes through a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the
+  switched off `w:titlePg` in between and removes the empty first pages x2t makes of it. A continuous section with
+  a header or footer of its own starts a new page in the .odt: OpenDocument has them only per page style.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -1308,6 +1315,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
