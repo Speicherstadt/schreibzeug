@@ -158,6 +158,24 @@ describe("openWordDocument in a shared session", () => {
    * Sekunde, word/api.js _autoSaveInner). Nimmt sie es vorher zurück, sendet sie nichts mehr: Vom
    * Relay kommt kein Hinweis, dass die Version nicht mehr passt.
    */
+  it("stays unsaved when typing went on during a save and the answer to the next one is lost", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    const unsaved = () => hasUnsavedChanges(editor.store.get());
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    const first = await editor.save();
+    // Weitergetippt, während die Kopie hochlädt; dann ist die Verbindung weg, gesendet wird nichts mehr.
+    Object.assign(api, { unsent: true, modified: true });
+    api.emit("asc_onDocumentModifiedChanged");
+    api.emit("asc_onStartAction", 0, 20);
+    relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+    // Das Zeichen der Engine ist danach weg, obwohl sie noch etwas zu senden hat.
+    editor.markSaved(first);
+    expect(unsaved()).toBe(true);
+    editor.markMaybeSaved(await editor.save());
+    expect(unsaved()).toBe(true);
+  });
+
   describe("with a change stored before the engine sent it", () => {
     /** Tippen und Rückgängig, wie die Engine es meldet (word/api.js CheckChangedDocument). */
     const setUnsent = (
@@ -499,6 +517,65 @@ describe("openWordDocument", () => {
     expect(engine.api().calls).toContainEqual(["ToRendererPart", true, true]);
   });
 
+  it.each([
+    ["the second try works", 1, "PDF"],
+    ["both tries fail", 2, "attempt 1"],
+  ])("draws a PDF once more when x2t stops: %s", async (_case, failures, ends) => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          if (attempts.length <= failures) throw new Error(`attempt ${attempts.length}`);
+          return new TextEncoder().encode("PDF");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    const end = await editor.exportPdf?.().then(
+      (bytes) => new TextDecoder().decode(bytes),
+      (error: Error) => error.message,
+    );
+    expect(end).toBe(ends);
+    expect(attempts).toEqual([
+      [1, 2, 3],
+      [1, 2, 3],
+    ]);
+  });
+
+  it("draws no PDF once more after the document was closed", async () => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        // Beim Schließen endet der Konverter, und der Rahmen kommt weg (apps/web use-engine-editor.ts).
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          Object.assign(engine.window, { closed: true });
+          throw new Error("The converter was closed.");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    await expect(editor.exportPdf?.()).rejects.toThrow("The converter was closed.");
+    expect(attempts).toHaveLength(1);
+  });
+
   it("has no PDF without a converter for it", async () => {
     const { editor } = await openReady();
     expect(editor.exportPdf).toBeNull();
@@ -695,6 +772,13 @@ describe("openWordDocument", () => {
     engine.api().emit("asc_onCanUndo", true);
     expect(editor.store.get().text).toMatchObject({ bold: true, fontSize: 14 });
     expect(editor.store.get().document.canUndo).toBe(true);
+  });
+
+  it("keeps the font size where the engine tells none, as for text of several sizes", async () => {
+    const { engine, editor } = await openReady();
+    engine.api().emit("asc_onFontSize", 14);
+    engine.api().emit("asc_onFontSize", undefined as unknown as number);
+    expect(editor.store.get().text.fontSize).toBe(14);
   });
 
   it("notifies subscribers when the state changes", async () => {

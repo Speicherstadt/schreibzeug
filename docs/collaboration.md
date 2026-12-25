@@ -30,6 +30,57 @@ Everyone opens the same bytes and applies the same changes in the same order, so
 all copies match, except in the rare cases under [One saves at a time](#one-saves-at-a-time). A PDF takes the same path, without the conversion: the engine opens
 the PDF itself, and saving writes the changes into it ([PDFs](pdf.md#together)).
 
+### Waiting for the first editor { #waiting-for-the-first-editor }
+
+Whoever edits alone takes back an undo by cutting the log, and the engine sends that only up to two
+seconds later ([Undo after a save](#undo-after-a-save)). Someone who got the log before that would
+keep the undone change in their copy. So the second editor waits, as with DocsCoServer
+(`DocsCoServer.js` `endAuth`, `checkEndAuthLock`): the relay answers their `auth` with `waitAuth`
+and tells the first editor with `connectState` (`waitAuth: true`). That engine switches to
+co-editing (`common/apiBase.js` `_unlockDocument`), cuts what it still has to take back, and says so
+with `unlock` in `unLockDocument` or at the end of a `saveChanges`. Only then does everyone waiting
+get the log (`src/collab/joining.ts`).
+
+- Viewers do not wait: their engine follows a cut. Nor does anyone who joins two or more editors, unless
+  the first one is still being waited for: then they wait along (with DocsCoServer they get the log at once).
+- An engine answers as soon as it is not busy: usually within milliseconds, also in a hidden tab. On
+  a slow device in the middle of typing in a large document it took up to 18 seconds. If the first
+  editor leaves, or has not answered after 20 seconds (`JOIN_WAIT_MS`), the others get in. Each part of
+  a save that comes in parts starts the 20 seconds again, as in DocsCoServer, but after 45 seconds in all
+  (`JOIN_LIMIT_MS`) the others get in anyway: their editor gives up opening after 60.
+- An editor that is late (a sleeping computer, say) stays in the session, but until it answers
+  it gets none of the others' changes, only who was let in when the wait ended and how much is saved. Its engine would count its `deleteIndex` from the new end of the log, and
+  nobody could tell what it takes back. The relay keeps nothing aside for it, only where in the log it
+  is behind, so a silence of hours costs no memory beyond the log and its upper limit. With its
+  answer it gets what it missed and goes on. It has to go, with `drop`, if the copies would differ
+  afterwards: if it takes back what the others already have, or adds something of its own after changes
+  its copy does not have yet. Then it has to open the document again; what it had not sent is only in
+  its own copy. The relay counts that copy as holding nothing of the log (`refuseSave`), because it may lack
+  what the engine took back: its save gets 409 while others are editing or once a saved version holds
+  any of the log.
+- An editor that reconnects while others edit has to switch too, because it may have undone something
+  just before the connection broke. If the others were in its `auth`, its engine would switch without
+  saying what it takes back (`_onAuthParticipantsChanged`). So the `auth` names only itself and the
+  viewers, and a `connectState` with everyone and `waitAuth: true` follows. Until it answers, whoever
+  was waiting for its old connection waits for the new one (the 20 seconds start again, the 45 do not),
+  and otherwise it counts as late. If it comes back as a viewer, nobody waits for it.
+- When it switches, an engine that is not late can also take back something of its own that another editor already has,
+  for example if both had lost the connection and it came back first. Then it has to open the document again
+  ([One saves at a time](#one-saves-at-a-time)): whoever edits ignores a cut.
+- If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
+  first editor's leaving would let them in, and they would get the log.
+
+In a spreadsheet, one case is still open: when someone joins right after an undo, entries saved earlier can be
+missing for whoever opens the file later, and from the file.
+
+Two more gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
+
+- The first editor's answer is lost on its way. The engine has already forgotten what it was taking back
+  (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex` (seen in a text document): the
+  second editor gets the log with the undone change in it.
+- Someone is away while the log is cut and comes back. The relay checks only the time of the last change by someone
+  else, which can be the same as before the cut, and their copy keeps the undone change. That also holds for viewers.
+
 ## The engine side { #the-engine-side }
 
 `sdkjs` talks to the Document Server over socket.io (`common/docscoapi.js`). It takes the
@@ -63,7 +114,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | From the engine | The relay answers |
 |---|---|
 | (connection) | `license`: a valid license with editing rights. |
-| `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. |
+| `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. A second editor may first get `waitAuth` ([Waiting for the first editor](#waiting-for-the-first-editor)). |
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | to the sender `saveLock: false` if it may send now, `true` if someone else is saving: the engine asks again on its own. See [One saves at a time](#one-saves-at-a-time). |
 | `unSaveLock` | gives the save lock back; `unSaveLock` (-1) to the sender. |
@@ -143,22 +194,29 @@ because its change builds on a text that is gone. That happens if someone else t
 after the 60 seconds and is still saving or has saved, or if an engine whose connection broke while it was saving
 sends the same changes again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. An
 undo counts too, although it brings no changes: its `deleteIndex` would cut what the others have saved.
+An engine that has not switched yet, because it came back or did not answer in time, gets `drop` instead of
+the error once someone else has saved, with the same result ([Waiting for the first editor](#waiting-for-the-first-editor)).
 DocsCoServer drops such a save only while someone else holds the lock, and otherwise takes it.
 
 The same goes for `unLockDocument`: when someone joins, an engine that was alone until then names the end of its own
-changes as `deleteIndex`, even if it takes nothing back (`common/apiBase.js` `_unlockDocument`). If the newcomer has
-saved before that arrives, their change stays in the log; if the engine did take something back, it is refused.
+changes as `deleteIndex`, even if it takes nothing back (`common/apiBase.js` `_unlockDocument`). A newcomer waits for
+that, so they can have saved before it arrives only if the engine is late
+([Waiting for the first editor](#waiting-for-the-first-editor)); nobody waits for someone who only reconnects. Either
+way their change stays in the log. If the engine did take something back, it has to reopen the document: a late one
+gets `drop`, any other gets error 4004.
 
 The refused engine has received the others' changes but never applies them. Its editor counts them all the
 same and saves what is left once ([Losing the connection](#losing-the-connection)), so the relay remembers how much of the log the copy
 really holds (`refuseSave`): if it lacks a change, that save gets 409 while others are editing or once a
-saved version holds the change, and otherwise the session keeps waiting with the changes the copy lacks. If the engine loses the connection and comes back, it is refused
-again.
+saved version holds the change, and otherwise the session keeps waiting with the changes the copy lacks. After a refused
+`unLockDocument` the copy counts as holding nothing, as for a late engine. If the engine loses the connection and comes
+back, it is refused again.
 
 A few rare cases go unnoticed, as they did without the lock:
 
-- An engine is back and someone else saves, but the connection breaks again before the changes the engine sends
-  again arrive: the next attempt is taken.
+- An engine is back while nobody else is editing. Someone else comes back too and saves, but the first connection
+  breaks again before the changes that engine sends again arrive: the next attempt is taken. If others were
+  editing when it came back, it is refused.
 - An engine is overtaken after the 60 seconds, still receives the other's change, and then loses the connection:
   after it is back, its old save is taken.
 - A save in several parts stops before its last one, and someone else saves next. The engines apply the parts only
@@ -208,8 +266,8 @@ The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try 
 3.5 seconds after the break, it gives up (`maxAttempts` in
 `apps/web/src/editor/use-session-file.ts`), and the page has to be reloaded. While the
 connection is gone, the engine starts its `Disconnect` action and accepts no edits
-(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
-lost” until the action ends. The engine comes back with its old session ID. The relay
+(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Reconnecting…”
+until the action ends. The engine comes back with its old session ID. The relay
 restores the session if it issued that ID or the file's previous session,
 which ended with everything saved at the version the new session opens, and the client was there up to
 its last change (a session that started fresh because the previous one waited an hour with
@@ -227,9 +285,9 @@ sends an engine away with `drop`, the engine stays in view mode for good
 that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
 the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
 different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
-save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
-viewer: the connection) has ended; until then, or if the save fails, it shows the
-unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
+save, the status line says that the page has to be reloaded, and the line under the header that editing
+(for a viewer: the connection) has ended; until then the status line shows the unsaved changes, and if
+the save fails, the line under the header says why. After 4004 or a `drop`, the engine signs off with
 `close` and may leave its socket open; the relay sends it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
@@ -247,13 +305,16 @@ the same IDs.
 
 ## Typing while the engine is busy { #typing-while-the-engine-is-busy }
 
-In a shared text document or presentation the engine repeatedly takes no input for a moment and drops
+In a text document, presentation or spreadsheet the engine repeatedly takes no input for a moment and drops
 what is typed then:
 
 - **While it applies the others' changes**, until the fonts and images they need are loaded
-  (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
-  few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
-  someone picks a font not loaded yet.
+  (`common/CollaborativeEditingBase.js` `Apply_Changes`, in a spreadsheet `cell/model/Workbook.js`
+  `DeserializeHistory`, for fonts only; `common/text_input2.js` `onKeyDown`). That is a few milliseconds,
+  but longer whenever someone picks a font not loaded yet or types a character that needs one.
+- **While it loads a font for a character typed**, such as the first „ or € in a text document, 野 in a cell or the
+  first 日 in a presentation (`common/text_input2.js` `checkTextInput`, `common/libfont/character.js` `loadFonts`).
+  That happens to one person alone, too: each of these files is edited in a session.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
   (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
   even if others' changes arrive in between.
@@ -262,7 +323,14 @@ what is typed then:
   the [save lock](#one-saves-at-a-time) first: usually a moment, but up to a minute if their engine hangs.
 
 In a presentation, letters and Backspace get through in the last two cases
-(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
+(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not. A spreadsheet takes input in both.
+
+A font that fails to load three times would block the engine for good: it reports `LoadingFontError` and goes on
+waiting. `packages/editor-core/src/engine-errors.ts` gives the font up until the file is opened again and lets
+the engine draw with Liberation Sans, its Arial, instead. A character missing there too shows as a box, and in a
+PDF made meanwhile it can be missing. The document keeps the text and the font's name. A file that needs a font to
+open still does not open while that font is missing. A request that never gets an answer does not count as failed:
+the input goes on waiting for it.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text. The browser still decides which text a key
@@ -273,10 +341,19 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
 
+In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
+sheets, a new sheet, the search, undo and redo, and inserting or deleting rows and columns wait the same way
+(`afterHeldInput`); other commands, such as “Bold”, do not. A click into the name box works at once, and
+one into the formula bar unless something still waits for the cell. Before a click into the sheet that waited, the
+sheet is scrolled back to where the person clicked (`held-view.ts`). In the formula bar the browser writes the text itself, and the engine takes all of it once the
+font is there. Only the key that ends the entry waits there, with everything typed after it, which after Enter or
+Tab goes into the next cell (`held-formula-bar.ts`).
+
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
 engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited is dropped and is
-not in the copy to download either.
+not in the copy to download either. One exception: if the connection is lost while a cell is open, text that only
+waited for its font, up to the first key such as Enter or click, still goes into that cell.
 
 Cutting and pasting are dropped meanwhile, as the engine does: both depend on the clipboard at the moment of
 the key, and handed over later they could bring its old content into the document. Copying takes its turn;
@@ -366,7 +443,7 @@ Each editor counts the log from the relay's messages
 (`packages/editor-core/src/session-progress.ts`): `authChanges` carries the whole log,
 `saveChanges` and `unSaveLock` the length of the log after the newest change. The engine's own
 “modified” flag does not help here: in fast co-editing it drops
-as soon as the relay has a change. “Unsaved changes” and the warning before
+as soon as the relay has a change. “Not saved yet” and the warning before
 closing the tab therefore mean: the engine has changes it has not sent, or
 the log is ahead of the saved version.
 
@@ -433,8 +510,9 @@ its copy knew. A copy made before a cut that arrives after it becomes the newest
 hold what was undone, so its index is -1 too, and the next save follows. `length` is there because
 the engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
 
-A connection outside the session, before its `auth` or refused, gets nothing of what the others
-cause but the index (`src/collab/saved-log.ts` `forOutsider`): its copy may lack changes the length
+A connection outside the session, before its `auth` or refused, and an editor that is late
+([Waiting for the first editor](#waiting-for-the-first-editor)) get nothing of what the others cause
+but the index (`src/collab/saved-log.ts` `forOutsider`): their copy may lack changes the length
 counts, and an engine still loading would keep a change that is undone before its `auth`
 (`common/docscoapi.js` `_updateAuthChanges`).
 
@@ -451,11 +529,10 @@ A copy can still hold changes the engine has not sent: the save could not wait f
 engine sends nothing and the relay never hears of it, while the newest version still holds the text.
 So a copy notes where the log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the
 engine then has nothing to send and the log has not moved, the document counts as changed and is
-saved again.
-
-One case is open: whoever joins in the second between an undo and the engine sending it gets the log
-with the change in it and keeps it in their copy, because the relay does not make them wait
-(DocsCoServer does, `waitAuth`). Their next save brings the undone change back.
+saved again. The same goes if the engine has sent the text meanwhile and then cuts it again: the log is
+back where the copy noted it, only with one more cut.
+Both hold too if the answer to the save is lost: the server may have stored the copy
+(`markMaybeSaved` in `document.ts`).
 
 ## Restarting the server { #restarting-the-server }
 
@@ -515,7 +592,8 @@ locks, `collab-limits.test.ts` the log's upper limit and the end of idle session
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
 `collab-save-lock.test.ts` who may save when, `collab-save-refused.test.ts` what follows a save too late,
-`collab-undo.test.ts` a log cut by an undo,
+`collab-undo.test.ts` a log cut by an undo, `collab-join.test.ts` waiting for the first editor,
+`collab-join-late.test.ts` who counts as late, `collab-join-taken-back.test.ts` an undo others already have,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-gespeichert.test.ts` the same for a session with everything saved,
 `collab-journal-ausgeduennt.test.ts` the same once its starting version has been thinned out,
@@ -528,7 +606,7 @@ restart,
 browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
 much typed again, with a redo, right after saving by hand, before the engine was allowed to send, while
-a save is running and with two people.
+a save is running and with two people, and compares the copies when someone joins right after an undo.
 `e2e/save-once.spec.ts` counts the versions after a job of the assistant and after typing and saving
 at once, and checks that nothing is lost when someone keeps typing, also into the next PDF field or
 cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the

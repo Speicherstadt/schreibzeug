@@ -1,15 +1,19 @@
 /**
- * Was jemand tippt, während die Engine beim gemeinsamen Bearbeiten nichts annimmt.
+ * Was jemand tippt, während die Engine nichts annimmt, in Text, Präsentation und Tabelle.
  *
- * Sie verwirft dann Tasten und Text, in drei Fällen:
+ * Sie verwirft dann Tasten und Text, in vier Fällen:
  * - Sie übernimmt Änderungen der anderen. `Apply_Changes` startet die Aktion „ApplyChanges“
  *   (common/CollaborativeEditingBase.js), die erst endet, wenn Schriften und Bilder dazu geladen sind
  *   (OnEnd_Load_Objects), und bei `isLongAction` verwirft ihr Eingabefeld alles (common/text_input2.js
  *   onKeyDown, onInput). Meist sind das wenige Millisekunden, mit neuen Schriften bis zu Sekunden.
+ * - Sie lädt eine Schrift für ein getipptes Zeichen, etwa das erste „ (common/text_input2.js checkTextInput,
+ *   common/libfont/character.js loadFonts); auch dann gilt `isLongAction`, und auch, wenn niemand sonst da ist.
  * - Sie wartet auf eine Sperre vom Relay, etwa nach Enter oder „Fett“ (OnEnd_CheckLock in
  *   word/Editor/CollaborativeEditing.js und slide/Editor/CollaborativeEditing.js). So lange gilt die
  *   globale Sperre, und der Text prüft sie (word/Editor/Document.js CanPerformAction).
  * - Sie speichert erst, bevor sie etwas zurücknimmt, das schon beim Relay ist (Document_Undo).
+ * Die letzten beiden gibt es in der Tabelle nicht: Sie nimmt Text auch an, während sie auf eine Sperre wartet, und
+ * ihr `Get_GlobalLock` ist immer false (cell/model/DrawingObjects/GlobalCounters.js).
  *
  * Hier wartet die Eingabe so lange und geht danach in derselben Reihenfolge an die Engine, auf dem Weg,
  * den der Browser nimmt: erst die Taste, dann der Text, wenn die Engine sie nicht selbst verarbeitet
@@ -18,9 +22,11 @@
  * Bildschirmtastaturen wie sonst.
  */
 
-import type { SearchApi } from "./engine-types";
 import { isCopy, isCutOrPaste } from "./held-clipboard";
-import { holdCommands, type MovingApi } from "./held-commands";
+import { type HeldSearchApi, holdCommands, type MovingApi } from "./held-commands";
+import { type FocusApi, holdPress, isField, keepingFocus } from "./held-focus";
+import { holdFormulaBar } from "./held-formula-bar";
+import { again, isComposingKey, isModifier, mayWrite } from "./held-keys";
 import { holdPresses } from "./held-presses";
 import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
 
@@ -42,7 +48,7 @@ export type HeldInputApi = {
   isViewMode: boolean;
   /** Schreibt Text am Cursor, als Codepoints. */
   asc_enterText(codes: number[]): void;
-} & Pick<SearchApi, "asc_findText" | "asc_replaceText" | "asc_endFindText">;
+};
 
 /** common/libfont/character.js: sucht zu Zeichen die Schrift und lädt sie. */
 export type HeldInputFonts = {
@@ -50,15 +56,22 @@ export type HeldInputFonts = {
     FontPickerByCharacter: {
       checkTextLight(codes: number[], isCodes: true): boolean;
       loadFonts(context: null, callback: () => void): void;
+      /** Was die Engine nach dem Laden selbst nachholt, etwa den Text der Formelleiste. */
+      CallbackObj: { _callback: unknown };
     };
   };
 };
 
 type Api = HeldInputApi &
+  HeldSearchApi &
   MovingApi &
+  FocusApi &
   RelayApi & {
-    getFocusElement(): HTMLElement;
-    Copy(): boolean | undefined;
+    /** Text und Präsentation; in der Tabelle heißt es `asc_Copy`. */
+    Copy?(): boolean | undefined;
+    asc_Copy?(): boolean | undefined;
+    /** Nur in der Tabelle: ob gerade eine Zelle bearbeitet wird, auch in der Leiste. */
+    asc_getCellEditMode?(): boolean;
     asc_registerCallback(name: "asc_onStartAction" | "asc_onEndAction", callback: () => void): void;
   };
 
@@ -73,20 +86,26 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
 /** Text, den der Browser ins Eingabefeld geschrieben hat, und wie viele Zeichen er dafür löschte. */
 type Written = { removed: number; text: string };
 
-type Held =
+export type Held =
   | { type: "key"; event: KeyboardEvent }
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
+  /** Text, der selbst auf seine Schrift wartet: was vor ihm im Eingabefeld stand und was danach. */
+  | { type: "written"; known: string; value: string }
   /** Ein Wort, das schon vor der Sperre angefangen war und in ihr fertig wurde; `value` steht dann im Feld. */
   | { type: "composed"; value: string; fontsAsked?: boolean }
   | { type: "copy" }
   /** Ein Befehl oder Klick, der die Auswahl versetzt. */
   | { type: "command"; run: () => void };
 
-type Queue = {
+export type Queue = {
   /** Ob eine Eingabe jetzt warten muss. */
   isHolding: () => boolean;
-  /** Ob etwas wartet, das noch an die Engine geht. */
+  /** Ob die Engine gerade alles annimmt. */
+  isOpen: () => boolean;
+  /** Ob etwas wartet, das noch an die Engine geht; nicht mehr, während es das tut. */
   hasWaiting: () => boolean;
+  /** Ob etwas wartet, auch ohne Verbindung. */
+  isPending: () => boolean;
   /** Was im Eingabefeld steht, sobald die Engine das wartende Wort bekommt; null, wenn keins wartet. */
   composed: () => string | null;
   push: (held: Held) => void;
@@ -98,17 +117,6 @@ type Queue = {
 /** Für `onInput` der Engine, die von einem Ereignis nur den Namen und diese beiden Methoden braucht. */
 const inputEvent = (type: string) => ({ type, preventDefault: () => {}, stopPropagation: () => {} });
 
-/** Umschalttasten allein: Sie bewirken nichts, und jede Taste danach nennt sie selbst. */
-const isModifier = ({ key }: KeyboardEvent) => ["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(key);
-
-/** Ob der Browser zu der Taste Text schreiben kann; Strg+Alt ist unter Windows AltGr. */
-const mayWrite = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
-  [...key].length === 1 && !metaKey && (!ctrlKey || altKey);
-
-/** Tasten einer Eingabemethode oder Bildschirmtastatur; was sie bedeuten, sagt erst die Komposition. */
-const isComposingKey = (event: KeyboardEvent) =>
-  event.isComposing || event.key === "Process" || event.key === "Unidentified" || event.key === "Dead";
-
 /** Was sich von `before` zu `after` geändert hat; alles ab der ersten anderen Stelle gilt als neu. */
 const changeOf = (before: string, after: string): Written => {
   const [old, now] = [[...before], [...after]];
@@ -117,22 +125,10 @@ const changeOf = (before: string, after: string): Written => {
   return { removed: old.length - kept, text: now.slice(kept).join("") };
 };
 
-/** Dieselbe Taste noch einmal: Ein Ereignis, das schon lief, lässt sich nicht erneut auslösen. */
-const again = (type: "keydown" | "keyup", event: KeyboardEvent) =>
-  new KeyboardEvent(type, {
-    key: event.key,
-    code: event.code,
-    keyCode: event.keyCode,
-    which: event.which,
-    location: event.location,
-    ctrlKey: event.ctrlKey,
-    shiftKey: event.shiftKey,
-    altKey: event.altKey,
-    metaKey: event.metaKey,
-    modifierAltGraph: event.getModifierState("AltGraph"),
-    bubbles: true,
-    cancelable: true,
-  });
+const fill = (field: HTMLElement, value: string): void => {
+  if ("value" in field) field.value = value;
+  else field.textContent = value;
+};
 
 /**
  * Nimmt aus dem Eingabefeld, was der Browser gerade hineingeschrieben hat; danach steht dort wieder,
@@ -142,26 +138,8 @@ const again = (type: "keydown" | "keyup", event: KeyboardEvent) =>
 const takeText = (input: TextInput, field: HTMLElement, known: string): Written => {
   const change = changeOf(known, input.getAreaValue());
   if (!change.removed && !change.text) return change;
-  if (field instanceof HTMLTextAreaElement || "value" in field) {
-    (field as HTMLTextAreaElement).value = known;
-    return change;
-  }
-  field.textContent = known;
-  return { ...change, text: change.text.replaceAll("\u00a0", " ") };
-};
-
-/**
- * Lässt die Engine ihr Eingabefeld nicht fokussieren, wenn der Fokus inzwischen woanders ist: Sie tut
- * es nach Enter und vielen anderen Tasten (common/text_input2.js clear).
- */
-const keepingFocus = (win: InputWindow, field: HTMLElement, run: () => void): void => {
-  const isElsewhere = !win.document.hasFocus() || win.document.activeElement !== field;
-  if (isElsewhere) field.focus = () => {};
-  try {
-    run();
-  } finally {
-    Reflect.deleteProperty(field, "focus");
-  }
+  fill(field, known);
+  return "value" in field ? change : { ...change, text: change.text.replaceAll("\u00a0", " ") };
 };
 
 /** Lädt einmal die Schriften, die den Zeichen fehlen; true, solange die Eingabe darauf warten muss. */
@@ -196,13 +174,22 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
       if (codes.length > 0) api.asc_enterText(codes);
       return true;
     }
+    case "written": {
+      // Zurück ins Eingabefeld: Die Engine muss den Text dort kennen, um ihn später zu ändern oder zu löschen,
+      // wie es Bildschirmtastaturen ohne eigene Taste tun.
+      const { known, value } = held;
+      fill(field, input.Text === known ? value : input.Text + changeOf(known, value).text);
+      input.onInput(inputEvent("input"));
+      return true;
+    }
     case "composed":
       // Ohne die Schrift beendete die Engine das Wort, bevor sie es schreibt, und ließe den Anfang stehen.
       if (asksForFonts(win, held, codesOf(held.value))) return false;
       input.onInput(inputEvent("compositionend"));
       return true;
     case "copy":
-      api.Copy();
+      if (api.Copy) api.Copy();
+      else api.asc_Copy?.();
       return true;
     case "command":
       held.run();
@@ -210,7 +197,7 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
   }
 };
 
-const createQueue = (win: InputWindow, api: Api): Queue => {
+const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queue => {
   const queue: Held[] = [];
   const state = { composing: false, replaying: false };
   /**
@@ -218,17 +205,28 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
    * nichts ankommt: Dann wartet nichts, sonst erschiene viel später, was längst vergessen ist.
    */
   const isClosed = () => api.isViewMode || api.isActionWithRestriction();
+  /**
+   * Nur eine offene Zelle nimmt auch ohne Verbindung Text an, aber kein Enter (cell/view/CellEditorView.js close): Was
+   * vor der ersten Taste oder dem ersten Klick nur auf seine Schrift wartet, gehört noch hinein.
+   */
+  const dropWhileClosed = () => {
+    if (!isClosed()) return;
+    const isCellOpen = !api.isViewMode && api.asc_getCellEditMode?.() === true;
+    const end = isCellOpen ? queue.findIndex(({ type }) => type !== "written" && type !== "text") : 0;
+    if (end !== -1) queue.length = end;
+  };
   const flush = () => {
-    if (isClosed()) queue.length = 0;
+    dropWhileClosed();
     const input = win.AscCommon.g_inputContext;
     if (!input || state.composing || state.replaying) return;
     state.replaying = true;
     try {
-      keepingFocus(win, api.getFocusElement(), () => {
+      keepingFocus(win, api, bar, (takeInput) => {
         // Enter, Einfügen oder neue Zeichen sperren selbst wieder; der Rest wartet auf dessen Ende.
         while (queue.length > 0 && !isBlocked()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
+          takeInput();
           if (!replay(win, api, input, held)) queue.unshift(held);
         }
       });
@@ -244,16 +242,18 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
   const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush);
   const isBlocked = () => api.isLongAction() || isWaiting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
-  api.asc_registerCallback("asc_onStartAction", () =>
-    queueMicrotask(() => {
-      if (isClosed()) queue.length = 0;
-    }),
-  );
-  api.asc_registerCallback("asc_onEndAction", () => queueMicrotask(flush));
+  api.asc_registerCallback("asc_onStartAction", () => queueMicrotask(dropWhileClosed));
+  api.asc_registerCallback("asc_onEndAction", () => {
+    // Solange die Trennung noch gilt: Wurde die Zelle in der Zeit geschlossen, stünde der Text sonst in einer anderen.
+    dropWhileClosed();
+    queueMicrotask(flush);
+  });
 
   return {
+    isOpen: () => !state.replaying && !isClosed() && queue.length === 0 && !isBlocked(),
     isHolding: () => !state.replaying && !isClosed() && (queue.length > 0 || isBlocked()),
-    hasWaiting: () => queue.length > 0 && !isClosed(),
+    hasWaiting: () => !state.replaying && queue.length > 0 && !isClosed(),
+    isPending: () => queue.length > 0,
     composed: () => queue.find((held) => held.type === "composed")?.value ?? null,
     push: (held) => queue.push(held),
     write: (change) => {
@@ -270,12 +270,16 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
   };
 };
 
-/** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt. */
-export const holdInput = (win: InputWindow, api: Api): void => {
-  const queue = createQueue(win, api);
+/** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt; `bar` ist ihre Formelleiste, wenn sie eine hat. */
+export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null): void => {
+  const queue = createQueue(win, api, bar);
   const state = { composing: false };
   const runLater = (run: () => void) => queue.push({ type: "command", run });
-  holdCommands(api, queue.hasWaiting, runLater);
+  /** Text, den die Engine selbst zurückhält, bis eine Schrift da ist: ein Wort einer Eingabemethode, die Formelleiste. */
+  const isLoadingText = () =>
+    queue.isHolding() && Boolean(win.AscFonts.FontPickerByCharacter.CallbackObj._callback);
+  const hasWaiting = () => queue.hasWaiting() || isLoadingText();
+  holdCommands(api, hasWaiting, runLater, queue.hasWaiting, queue.isPending);
   /** Was die Engine vom Text im Eingabefeld kennt oder mit „composed“ noch bekommt. */
   const known = (input: TextInput) => queue.composed() ?? input.Text;
 
@@ -327,6 +331,23 @@ export const holdInput = (win: InputWindow, api: Api): void => {
       queue.push({ type: "composed", value: input.getAreaValue() });
     else queue.write(takeText(input, api.getFocusElement(), known(input)));
   });
+  // Fehlt dem Text eine Schrift, ließe ihn die Engine so lange im Eingabefeld stehen, und wer in der Zeit woanders
+  // hinklickt, verliert ihn. Deshalb wartet er hier wie alles, was danach kommt.
+  win.addEventListener(
+    "input",
+    (event) => {
+      const input = win.AscCommon.g_inputContext;
+      if (!input || event.target !== api.getFocusElement() || state.composing || !queue.isOpen()) return;
+      const { Text: known } = input;
+      const value = input.getAreaValue();
+      // Einen Umbruch am Ende verwirft die Engine (common/text_input2.js onInput); auch er bräuchte eine Schrift.
+      if (value.endsWith("\n") || !asksForFonts(win, {}, codesOf(changeOf(known, value).text))) return;
+      event.stopImmediatePropagation();
+      fill(api.getFocusElement(), known);
+      queue.push({ type: "written", known, value });
+    },
+    true,
+  );
   intercept("input", (_event, input) => {
     if (!state.composing) queue.write(takeText(input, api.getFocusElement(), known(input)));
   });
@@ -335,5 +356,11 @@ export const holdInput = (win: InputWindow, api: Api): void => {
   // Engine (common/clipboard_base.js _private_onpaste), und das sieht die Person sofort.
   intercept("cut", (event) => event.preventDefault());
   intercept("paste", (event) => event.preventDefault());
-  holdPresses(win, queue.hasWaiting, runLater);
+  // In die Leiste erst, wenn nichts mehr für die Zelle wartet: Sonst käme es an den Cursor, den der Klick dort setzt.
+  const isOwnField = (target: EventTarget | null) =>
+    target === bar ? !queue.hasWaiting() : target !== api.getFocusElement() && isField(target);
+  const pressAgain = (target: EventTarget | null, replay: () => void) =>
+    holdPress(win, api, bar, { target, replay }, runLater);
+  holdPresses(win, hasWaiting, pressAgain, isOwnField);
+  if (bar) holdFormulaBar(win, queue, bar, isLoadingText, api);
 };

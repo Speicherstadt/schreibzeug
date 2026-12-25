@@ -30,7 +30,8 @@ import {
 } from "./media";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
-import { fontsForPdf } from "./print";
+import type { ResizeOptions } from "./pdf-zoom";
+import { fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
 import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
@@ -114,7 +115,12 @@ export type OpenedDocument<S extends CoreState> = {
   save: () => Promise<SavedDocument>;
   /** The copy from `save` is stored: "modified" turns false until the next change. */
   markSaved: (saved: SavedDocument) => void;
-  resize: () => void;
+  /**
+   * Ob die Kopie aus `save` ankam, weiß niemand. Nimmt ein Rückgängig zurück, was die Engine noch nicht
+   * gesendet hatte, bleibt das Dokument deshalb „geändert“: Die neueste Version enthält es vielleicht.
+   */
+  markMaybeSaved: (saved: SavedDocument) => void;
+  resize: (options?: ResizeOptions) => void;
   close: () => void;
   /**
    * The document in another format, e.g. a spreadsheet as CSV (the active sheet's values, with ";"
@@ -234,7 +240,7 @@ export type EditorBinding<
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
   contentReady: (api: Api, win: W, opened: OpenedAs) => void;
-  resize: (api: Api) => void;
+  resize: (api: Api, options?: ResizeOptions) => void;
   /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
   typingIn?: (api: Api, win: W) => HTMLElement | null;
   /** Marks the current state as saved in the engine, where the editor can. */
@@ -325,6 +331,8 @@ const createDocInfo = (win: EngineWindow, options: OpenOptions, format: Document
 /**
  * The document as a PDF: the editor's print commands with the fonts it drew with, turned into a
  * PDF by x2t. The fonts come from the frame's own font folder, which the browser has cached.
+ * An manchen beschädigten Bildern der geöffneten Datei bricht x2t ab. Der zweite Versuch nennt ihm keins ihrer
+ * Bilder: Sie bleiben schwarz, aber alles andere kommt.
  */
 const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   win: EngineWindow,
@@ -334,11 +342,22 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   withMedia: WithMedia,
 ): OpenedDocument<CoreState>["exportPdf"] => {
   if (!printCommands || !renderPdf) return null;
+  const draw = (urls: Pick<DocumentUrls, "getLocal">) => ({
+    binary: documentBinary(api),
+    commands: namePicturesInCommands(win.AscCommon.CMetafile, urls, () => printCommands(api)),
+  });
   return async (pdfa = false) => {
-    const binary = documentBinary(api);
-    const commands = printCommands(api);
+    const { binary, commands } = draw(win.AscCommon.g_oDocumentUrls);
     const fonts = await engineFonts(win);
-    return withMedia((media) => renderPdf(binary, commands, fonts, media, pdfa));
+    return withMedia(
+      (media) => renderPdf(binary, commands, fonts, media, pdfa),
+      async (media) => {
+        // Beim Schließen endet der Konverter und der Rahmen kommt weg; das ist kein Bild, an dem x2t abbricht.
+        if (win.closed) throw new Error("The document was closed.");
+        const unnamed = draw({ getLocal: () => undefined });
+        return renderPdf(unnamed.binary, unnamed.commands, fonts, media, pdfa);
+      },
+    );
   };
 };
 
@@ -538,6 +557,35 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/** Was nach dem Hochladen einer Kopie gilt: angekommen, oder niemand weiß es (OpenedDocument). */
+const savedMarks = (
+  store: { get: () => CoreState },
+  dispatch: (event: CoreEvent) => void,
+  readModified: () => void,
+  api: Pick<PendingApi, "_haveChanges">,
+  markUnchanged: () => void,
+): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
+  markSaved: ({ seen, unsentAt }) => {
+    markUnchanged();
+    dispatch({ type: "stored", seen, unsentAt });
+    readModified();
+    // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
+    // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
+    if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
+  },
+  markMaybeSaved: ({ unsentAt }) => {
+    // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
+    if (unsentAt) dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
+    // Auch dann neu lesen: Beim Senden meldet die Engine es, bevor sie fertig ist (word/api.js isDocumentModified).
+    readModified();
+    // Ihr Zeichen kann seit einem `markSaved` weg sein, obwohl sie noch etwas zu senden hat.
+    if (api._haveChanges()) dispatch({ type: "modified", value: true });
+  },
+});
+
+/** Ob das Dokument offen ist, also weder noch lädt noch beim Öffnen gescheitert ist. */
+const isOpen = (store: Pick<Store<CoreState>, "get">) => () => store.get().status === "ready";
+
 /**
  * Opens an Office file in the engine of an already mounted frame. The engine of this build reads
  * only its binary format — its OOXML readers are not part of Euro-Office — so the file is converted
@@ -618,15 +666,8 @@ export const openDocument = <
             early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
           }),
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: ({ seen, unsentAt }) => {
-          binding.markUnchanged(api);
-          dispatch({ type: "stored", seen, unsentAt });
-          readModified();
-          // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
-          // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
-          if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
-        },
-        resize: () => binding.resize(api),
+        ...savedMarks(store, dispatch, readModified, api, () => binding.markUnchanged(api)),
+        resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
@@ -668,7 +709,7 @@ export const openDocument = <
         });
       });
       const endInput = () => binding.endInput?.(api);
-      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput, isOpen(store), win));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

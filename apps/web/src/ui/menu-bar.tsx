@@ -43,7 +43,7 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
   const [open, setOpen] = useState<string | null>(null);
   const [byKeyboard, setByKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const leaveToDocument = useReturnFocus(open !== null);
+  const leaveToDocument = useReturnFocus(open !== null, true);
   const openMenu = (name: string | null, keyboard: boolean) => {
     setByKeyboard(keyboard);
     setOpen(name);
@@ -62,10 +62,18 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
       if (byKeyboard && ref.current?.contains(document.activeElement))
         barButtons(ref.current)[index]?.focus();
     };
+    // F6 führt in einer Notiz auf derselben Seite weiter; in den anderen Editoren sagt es `blur`. Ohne Ziel
+    // verlässt der Fokus die Seite, oder der Eintrag ist weg.
+    const bar = ref.current;
+    const onFocusOut = ({ relatedTarget }: FocusEvent) => {
+      if (relatedTarget && !bar?.contains(relatedTarget as Node)) close();
+    };
+    bar?.addEventListener("focusout", onFocusOut);
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
     window.addEventListener("blur", close);
     return () => {
+      bar?.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", close);
