@@ -36,7 +36,10 @@ describe("useLeaveAfterSave", () => {
     await act(async () => root.render(<RouterProvider router={router} />));
     const leave = () => act(async () => router.history.push("/folder"));
     const openOther = () => act(async () => router.history.push("/other"));
-    return { leave, open: openOther, path: () => router.state.location.pathname };
+    /** Wie der Wechsel zu einer Kopie (text-page.tsx), der auf das Speichern nicht wartet. */
+    const openAtOnce = () =>
+      act(async () => router.history.push("/other", undefined, { ignoreBlocker: true }));
+    return { leave, open: openOther, openAtOnce, path: () => router.state.location.pathname };
   };
 
   beforeEach(() => {
@@ -82,6 +85,16 @@ describe("useLeaveAfterSave", () => {
     await leave();
     await openOther();
     await act(async () => setSaving.set(false));
+    expect(path()).toBe("/other");
+  });
+
+  it("führt aus dem nächsten Editor nicht weg, wenn dieser vor dem Speichern zu ihm gewechselt hat", async () => {
+    const { leave, openAtOnce, path } = await open();
+    await leave();
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    await openAtOnce();
+    expect(path()).toBe("/other");
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(path()).toBe("/other");
   });
 });
