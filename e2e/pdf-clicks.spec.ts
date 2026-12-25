@@ -21,6 +21,7 @@ import { pagePoint } from "./pdf-page";
 /** Die Mitten zweier Kästchen auf der ersten Seite, in PDF-Punkten von links unten. */
 const BOXES = { a: [400, 640], b: [400, 540] } as const;
 const NAME_FIELD = [240, 716] as const;
+const CITY_FIELD = [240, 698] as const;
 const EMPTY = [500, 790] as const;
 
 type Pdf = {
@@ -205,6 +206,59 @@ test("a click into a field whose font still loads puts the cursor where it was m
   await expect.poll(async () => (await cityField(page)).isReady).toBe(true);
   await page.keyboard.type("X");
   await expect.poll(async () => (await cityField(page)).text).toBe(`X${CITY}`);
+});
+
+/** Schreibt „X“, sobald ein Feld offen ist, und sagt, in welchem es steht. */
+const typeIntoOpenField = async (page: Page) => {
+  await expect.poll(() => openField(page)).toBeTruthy();
+  await expect.poll(async () => (await cityField(page)).isReady).toBe(true);
+  await page.keyboard.type("X");
+  const written = async () =>
+    (await engineFrame(page)).evaluate(() =>
+      (window as unknown as PdfFrame).Asc.editor
+        .getPDFDoc()
+        .widgets.filter((widget) => widget.GetValue()?.includes("X"))
+        .map((widget) => widget.GetFullName()),
+    );
+  await expect.poll(async () => (await written()).length).toBe(1);
+  return written();
+};
+
+test("a click into a field whose font still loads does not open the one the mouse went to", async ({
+  page,
+}, testInfo) => {
+  await openPdf(page, testInfo, await formInCalibri());
+  await page.route(/\/fonts\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
+  await page.mouse.click(...(await onPage(page, [200, 655])));
+  expect((await cityField(page)).isLoading).toBe(true);
+  await page.mouse.move(...(await onPage(page, [200, 715])));
+  expect(await typeIntoOpenField(page)).toEqual(["ort"]);
+});
+
+test("a click while the engine keeps drawing does not open the field the mouse went to", async ({
+  page,
+}, testInfo) => {
+  await openPdf(page, testInfo, await readFile(join(import.meta.dirname, "../test-files/formular.pdf")));
+  // Die Schriften vorab laden, damit nur das Zeichnen den Klick aufhält.
+  await page.mouse.click(...(await onPage(page, NAME_FIELD)));
+  await expect.poll(() => openField(page)).toBe("name");
+  await page.mouse.click(...(await onPage(page, EMPTY)));
+  await expect.poll(() => openField(page)).toBeUndefined();
+  await expect.poll(async () => (await cityField(page)).isReady).toBe(true);
+  const [from, to] = [await onPage(page, NAME_FIELD), await onPage(page, CITY_FIELD)];
+  await (await engineFrame(page)).evaluate(() => {
+    const { Viewer } = (window as unknown as PdfFrame).Asc.editor.getPDFDoc();
+    const end = Date.now() + 600;
+    const draw = () => Viewer.paint(null, () => {});
+    const timer = setInterval(() => (Date.now() > end ? clearInterval(timer) : draw()), 1);
+    draw();
+  });
+  await page.mouse.click(...from);
+  await page.mouse.move(...to);
+  expect(await typeIntoOpenField(page)).toEqual(["name"]);
 });
 
 test("a click without a connection is not made up for later, somewhere else", async ({ page }, testInfo) => {
