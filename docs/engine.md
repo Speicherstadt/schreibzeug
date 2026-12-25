@@ -376,8 +376,8 @@ A .docx may have the marks of a comment between paragraphs instead of in one (IS
 save. So before a .docx is converted, `prepareComments` (`packages/ooxml`) moves a start into the next paragraph
 and an end into the one before. The same happens to a comment without a start or an end, the way LibreOffice
 writes one on a place without marked text; `prepareComments` adds what is missing. If a comment is there more
-than once, as after a template with a loop, only the first counts: two pairs of marks for one comment crash the
-engine while typing. A part with XML comments, CDATA or a document type, or with a prefix other than `w:`, stays
+than once, as after a template with a loop, it adds or moves marks only for the first: with two starts of one
+comment in paragraphs, the engine crashes while typing. A part with XML comments, CDATA or a document type, or with a prefix other than `w:`, stays
 as it is, and such a comment is still lost.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
