@@ -165,8 +165,6 @@ const symbolIn = (parts: Parts): { main?: Stored | undefined; svg?: Stored | und
   throw new Error("The picture is gone.");
 };
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47];
-
 for (const kind of ["docx", "xlsx", "pptx"] as const) {
   test(`a .${kind} with an SVG and a PNG beside it, as Office writes it, can be saved again and again`, async ({
     page,
@@ -176,18 +174,68 @@ for (const kind of ["docx", "xlsx", "pptx"] as const) {
     const first = symbolIn(await changeAndSave(page));
     expect(strFromU8(first.svg?.bytes ?? new Uint8Array())).toBe(strFromU8(SVG));
     expect(first.main?.extension).toBe("png");
-    expect([...(first.main?.bytes ?? []).slice(0, 4)]).toEqual(PNG_SIGNATURE);
+    expect([...(first.main?.bytes ?? [])]).toEqual([...png]);
 
     await page.reload();
     await expectEditorReady(page, collectErrors(page));
     const second = symbolIn(await changeAndSave(page));
     expect(strFromU8(second.svg?.bytes ?? new Uint8Array())).toBe(strFromU8(SVG));
+    expect([...(second.main?.bytes ?? [])]).toEqual([...png]);
   });
 }
 
-test("a .docx with nothing but an SVG can be saved", async ({ page }, testInfo) => {
-  await openMade(page, testInfo, "svg.docx", await fileWith("docx", { main: ["svg", SVG] }));
+test("a .docx with nothing but an SVG that takes forever to draw can be saved", async ({
+  page,
+}, testInfo) => {
+  // Neun Ebenen, die jede die vorige zehnmal zeigen: Eine Milliarde Rechtecke in 1 KB.
+  const levels = Array.from(
+    { length: 9 },
+    (_, level) => `<g id="g${level + 1}">${`<use href="#g${level}"/>`.repeat(10)}</g>`,
+  );
+  const svg = strToU8(
+    strFromU8(SVG).replace(
+      "</svg>",
+      `<defs><rect id="g0" width="9" height="9"/>${levels.join("")}</defs><use href="#g9"/></svg>`,
+    ),
+  );
+  await openMade(page, testInfo, "svg.docx", await fileWith("docx", { main: ["svg", svg] }));
   const saved = symbolIn(await changeAndSave(page));
-  expect(strFromU8(saved.svg?.bytes ?? new Uint8Array())).toBe(strFromU8(SVG));
+  expect(strFromU8(saved.svg?.bytes ?? new Uint8Array())).toBe(strFromU8(svg));
   expect(saved.main?.extension).toBe("png");
+});
+
+test("an SVG used again on the next slide and as a fill stays one there too", async ({ page }, testInfo) => {
+  const pictures = { main: ["png", solidPng(96, 96, [0, 0, 200])], svg: SVG } satisfies Pictures;
+  const parts: Parts = unzipSync(await fileWith("pptx", pictures));
+  const slides = {
+    2: picture("p", pictures),
+    3: `<p:sp><p:nvSpPr><p:cNvPr id="91" name="Form"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${shape}<a:blipFill>${blip(pictures)}</a:blipFill></p:spPr></p:sp>`,
+  };
+  const add = (part: string, end: string, xml: string) => {
+    parts[part] = strToU8(strFromU8(parts[part] ?? new Uint8Array()).replace(end, `${xml}${end}`));
+  };
+  for (const [slide, xml] of Object.entries(slides)) {
+    add(`ppt/slides/slide${slide}.xml`, "</p:spTree>", xml);
+    add(
+      `ppt/slides/_rels/slide${slide}.xml.rels`,
+      "</Relationships>",
+      `<Relationship Id="bild" Type="${OFFICE}/image" Target="/ppt/media/bild.png"/><Relationship Id="symbol" Type="${OFFICE}/image" Target="/ppt/media/symbol.svg"/>`,
+    );
+  }
+  await openMade(page, testInfo, "mehrmals.pptx", zipSync(parts));
+  for (const time of ["first", "second"]) {
+    const saved = await changeAndSave(page);
+    for (const slide of [1, 2, 3]) {
+      const id = /svgBlip[^>]*r:embed="([^"]*)"/.exec(
+        strFromU8(saved[`ppt/slides/slide${slide}.xml`] ?? new Uint8Array()),
+      )?.[1];
+      const relations = strFromU8(saved[`ppt/slides/_rels/slide${slide}.xml.rels`] ?? new Uint8Array());
+      const target = new RegExp(`Id="${id}"[^>]*Target="\\.\\./(media/[^"]+)"`).exec(relations)?.[1];
+      expect(strFromU8(saved[`ppt/${target}`] ?? new Uint8Array()), `${time} time, slide ${slide}`).toBe(
+        strFromU8(SVG),
+      );
+    }
+    await page.reload();
+    await expectEditorReady(page, collectErrors(page));
+  }
 });
