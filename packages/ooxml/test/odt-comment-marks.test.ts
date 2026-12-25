@@ -2,8 +2,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { prepareOdtComments } from "../src";
 
-/** Wie x2t: Erst ein neues Textstück mit Inhalt lässt es die Marken davor schreiben. */
-const FLUSH = "<text:span><text:soft-page-break/></text:span>";
+/** Wie x2t: Erst ein neues Textstück lässt es die Marken davor schreiben. */
+const FLUSH = "<text:span></text:span>";
 const TEXT = "<dc:creator>Anna</dc:creator><text:p>Stimmt das?</text:p></office:annotation>";
 const start = (name: string) => `<office:annotation office:name="${name}" loext:resolved="false">${TEXT}`;
 const end = (name: string) => `<office:annotation-end office:name="${name}"/>`;
@@ -34,8 +34,15 @@ describe("prepareOdtComments", () => {
     expect(xml).toBe(paragraph(`Ein${whole(names[0])}wurf${whole(names[1])}`));
   });
 
-  it("adds the end to a comment that has only a name", () => {
-    expect(prepared(paragraph(`${start("a")}Ein`))).toBe(paragraph(`${start("a")}${end("a")}${FLUSH}Ein`));
+  it.each(["a", "Anna's"])("adds the end to a comment that has only the name %s", (name) => {
+    expect(prepared(paragraph(`${start(name)}Ein`))).toBe(paragraph(`${start(name)}${end(name)}${FLUSH}Ein`));
+  });
+
+  // x2t führt die Namen für die ganze Datei; mit gleichen bekäme einer das Ende des anderen.
+  it("names comments differently in the text and in the header", () => {
+    const odt = prepareOdtComments(pack({ "content.xml": paragraph(point), "styles.xml": paragraph(point) }));
+    const nameIn = (part: string) => /office:name="([^"]+)"/.exec(partOf(odt, part))?.[1];
+    expect(nameIn("content.xml")).not.toBe(nameIn("styles.xml"));
   });
 
   it("prepares headers and footers as well", () => {

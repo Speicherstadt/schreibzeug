@@ -24,11 +24,12 @@ const TEXT = [
     `${comment("Am Anfang")}Ein ${comment("Markiert", "a")}Ent${comment("Im Wort")}wurf${end("a")} hier`,
   ),
   paragraph(`Über ${comment("Zwei Absätze", "b")}zwei`),
-  paragraph(`Absätze${end("b")} und${comment("Am Ende")}`),
+  paragraph(`${comment("Eine Antwort", "d")}Absätze${end("b")}${end("d")} und${comment("Am Ende")}`),
 ].join("");
 const HEADER = paragraph(
   `Kopf ${comment("In der Kopfzeile", "c")}zeile${end("c")}${comment("Am Ende der Kopfzeile")}`,
 );
+const FOOTER = paragraph(`${comment("In der Fußzeile")}Fuß`);
 const COMMENTS = [
   "Am Anfang",
   "Markiert",
@@ -37,20 +38,32 @@ const COMMENTS = [
   "Am Ende",
   "In der Kopfzeile",
   "Am Ende der Kopfzeile",
+  "In der Fußzeile",
+  "Eine Antwort",
 ];
 
-/** angebot.odt mit eigenem Text und eigener Kopfzeile. */
-const withComments = () => {
+/** Eine Seitenvorlage für die erste Seite, auf die „Standard“ folgt, und ein Absatz, der sie benutzt. */
+const FIRST_PAGE =
+  '<style:master-page style:name="Erste" style:page-layout-name="Mpm1" style:next-style-name="Standard"/>';
+const FIRST_PARAGRAPH =
+  '<style:style style:name="InErste" style:family="paragraph" style:master-page-name="Erste"/>';
+
+/** angebot.odt mit eigenem Text, eigener Kopf- und Fußzeile und einer Vorlage für die erste Seite. */
+const withText = (content: string) => {
   const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/angebot.odt")));
   const text = (part: string) => strFromU8(parts[part] ?? new Uint8Array());
   return zipSync({
     ...parts,
     mimetype: [parts.mimetype ?? new Uint8Array(), { level: 0 }],
-    "content.xml": strToU8(text("content.xml").replace("</text:sequence-decls>", `$&${TEXT}`)),
+    "content.xml": strToU8(
+      text("content.xml")
+        .replace("</office:automatic-styles>", `${FIRST_PARAGRAPH}$&`)
+        .replace("</text:sequence-decls>", `$&${content}`),
+    ),
     "styles.xml": strToU8(
       text("styles.xml").replace(
         /(<style:master-page style:name="Standard"[^>]*)\/>/,
-        `$1><style:header>${HEADER}</style:header></style:master-page>`,
+        `$1><style:header>${HEADER}</style:header><style:footer>${FOOTER}</style:footer></style:master-page>${FIRST_PAGE}`,
       ),
     ),
   });
@@ -81,7 +94,7 @@ const storedComments = async (page: Page, fileId: string) => {
 test("the comments LibreOffice wrote into an .odt stay through two saves", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   const file = testInfo.outputPath("kommentare.odt");
-  writeFileSync(file, withComments());
+  writeFileSync(file, withText(TEXT));
   await openOwnFolder(page, testInfo);
   await upload(page, file, "kommentare.odt");
   await openDocument(page, "kommentare.odt", errors);
@@ -98,10 +111,32 @@ test("the comments LibreOffice wrote into an .odt stay through two saves", async
       "Am Ende": "",
       "In der Kopfzeile": "zeile",
       "Am Ende der Kopfzeile": "",
+      "In der Fußzeile": "",
+      "Eine Antwort": "Absätze",
     });
     await page.reload();
     await expectEditorReady(page, errors);
   }
   await page.getByRole("button", { name: "Kommentare", exact: true }).click();
   await expect(page.getByRole("article")).toHaveCount(COMMENTS.length);
+});
+
+// Mit einem Seitenumbruch an der Marke wechselte der Konverter dort die Seitenvorlage.
+test("a comment in an .odt starts no new page", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  const file = testInfo.outputPath("seiten.odt");
+  writeFileSync(
+    file,
+    withText(`<text:p text:style-name="InErste">Eins</text:p>${paragraph(`Zwei${comment("Am Ende")}`)}`),
+  );
+  await openOwnFolder(page, testInfo);
+  await upload(page, file, "seiten.odt");
+  await openDocument(page, "seiten.odt", errors);
+  const fileId = openFileId(page);
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 600 } });
+  await page.keyboard.type("x");
+  await save(page);
+  const content = strFromU8(unzipSync(await storedDocx(page, fileId))["content.xml"] ?? new Uint8Array());
+  expect(content).toContain("Am Ende");
+  expect(content.match(/style:master-page-name="/g)).toHaveLength(1);
 });
