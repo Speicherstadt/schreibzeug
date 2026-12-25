@@ -161,9 +161,12 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
       },
       (error) => {
         // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
-        if (!isGone(error) && shown.current) return;
+        // Ging nur die Antwort verloren, geht die Zeile vielleicht mit der neuen Liste: Dann steht es an beiden Stellen.
+        const isOpen = shown.current;
+        if (!isGone(error) && !wasLost(error) && isOpen) return;
+        if (wasLost(error) && table.list === "folder") table.leaving(node.id);
         reportFailure(table, node, m.node_actions_move_failed, m.node_actions_move_unsure)(error);
-        if (shown.current) onClose();
+        if (isGone(error) && isOpen) onClose();
       },
     );
   };

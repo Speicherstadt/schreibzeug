@@ -9,8 +9,8 @@ import type { Notice, TableContext } from "./table-notice";
 
 /** `id`: jede Bestätigung ist neu, auch mit demselben Text wie die davor. */
 type Confirmed = Notice & { id: number };
-/** `row`: der Eintrag, um den es geht; `back`: das Ziel von „Schließen“, wenn es die ganze Liste betrifft. */
-type Failure = { text: string; id: number; row: string | undefined; back: Notice["back"] };
+/** `unheard`: kam hinter einem Dialog; `row`: der Eintrag, um den es geht; `back`: das Ziel von „Schließen“, wenn es die ganze Liste betrifft. */
+type Failure = { text: string; id: number; row: string | undefined; back: Notice["back"]; unheard: boolean };
 /** Eine Zeile, die gleich geht, und wohin der Fokus dann soll: die folgenden, dann die davor. */
 type Leaving = { id: string; next: readonly string[] };
 
@@ -51,17 +51,22 @@ export const useTableMessages = (
     focusRow(body.current, next);
   }, [leaving, shown, body, emptyNote]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies(shown): mit der neuen Liste kann der Dialog weg sein
   // Hinter einem modalen Dialog hört ein Screenreader die Meldung nicht. Ist er zu, kommt sie noch einmal als neue.
   useEffect(() => {
-    if (!failure || !isBehindDialog()) return;
+    if (!failure?.unheard) return;
     const sayAgain = () => {
       if (isBehindDialog()) return;
-      setFailure((current) => (current === failure ? { ...current, id: current.id + 1 } : current));
+      setFailure((current) =>
+        current === failure ? { ...current, id: current.id + 1, unheard: false } : current,
+      );
     };
+    // Ging der Dialog mit seiner Zeile, schließt ihn niemand: Dann ist er mit der neuen Liste (`shown`) weg.
+    sayAgain();
     // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
     document.addEventListener("close", sayAgain, true);
     return () => document.removeEventListener("close", sayAgain, true);
-  }, [failure]);
+  }, [failure, shown]);
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
   const settle = () => setFailure((current) => (current === failure ? null : current));
@@ -73,8 +78,9 @@ export const useTableMessages = (
         setFailure((last) => ({
           text: next.text,
           id: (last?.id ?? 0) + 1,
-          row: next.stays,
+          row: next.stays ?? next.about,
           back: next.back,
+          unheard: isBehindDialog(),
         }));
         return;
       }

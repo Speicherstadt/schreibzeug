@@ -11,12 +11,14 @@ import type { SortList } from "./sort";
 export type NoticeLook = "said" | "shown" | "error";
 /**
  * `stays`: bei einem Fehler die Zeile, die nun doch bleibt (zu `leaving`); dorthin führt „Schließen“ zurück.
+ * `about`: ebenso, wenn offen ist, ob die Zeile bleibt.
  * `back`: wohin es stattdessen führt, wenn der Fehler die ganze Liste betrifft und keine Zeile.
  */
 export type Notice = {
   text: string;
   look: NoticeLook;
   stays?: string;
+  about?: string;
   back?: RefObject<HTMLElement | null>;
 };
 
@@ -26,20 +28,23 @@ export const isGone = (error: unknown): boolean => isApiFailure(error) && error.
 /**
  * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
  * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten. `unsure` steht da, wenn nur die
- * Antwort verloren ging.
+ * Antwort verloren ging; ob die Zeile bleibt, zeigt dann die neue Liste.
  */
 export const rowFailure = (
   error: unknown,
   { id, name }: { id: string; name: string },
   say: (texts: { name: string; reason: string }) => string,
   unsure?: (texts: { name: string }) => string,
-): Notice => ({
-  look: "error",
-  text: unsure && wasLost(error) ? unsure({ name }) : say({ name, reason: messageOf(error) }),
-  ...(isApiFailure(error) && error.error.kind === "not_found" && error.error.code !== "target_not_found"
-    ? {}
-    : { stays: id }),
-});
+): Notice => {
+  if (unsure && wasLost(error)) return { look: "error", text: unsure({ name }), about: id };
+  return {
+    look: "error",
+    text: say({ name, reason: messageOf(error) }),
+    ...(isApiFailure(error) && error.error.kind === "not_found" && error.error.code !== "target_not_found"
+      ? {}
+      : { stays: id }),
+  };
+};
 
 /**
  * What a row tells its table (node-table.tsx): a message for the line above the table, seen and
