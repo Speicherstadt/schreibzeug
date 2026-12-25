@@ -92,7 +92,8 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
     commands.createBlank(folderId, name, format),
   );
 
-  const title = listing.data?.folder?.name ?? rootLabel(info);
+  // Bis der Name bekannt ist oder wenn der Ordner nicht aufgeht: nicht die eigenen Dateien.
+  const title = folderId === null ? rootLabel(info) : (listing.data?.folder?.name ?? m.file_badge_folder());
   const role = listing.data?.folder?.role ?? "owner";
   // Someone who may only look adds nothing; the buttons wait for the listing to know.
   const canAdd = listing.data !== undefined && role !== "view";
