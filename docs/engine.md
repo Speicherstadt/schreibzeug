@@ -766,12 +766,13 @@ a picture beside the SVG for them, a PNG or a JPEG. x2t loses that one when open
 saving it gets a tiny empty PNG in the SVG's place and only copies it (`withSvgStandIns`). Then the SVG and the picture
 beside it go back into the file, with the reference to the SVG where x2t leaves it out: when the picture is there again,
 as a fill, as a background, as a bullet or in a chart (`e2e/svg-save.spec.ts`,
-`packages/ooxml/test/svg-pictures.test.ts`). The empty PNG stays if there was no such picture beside the SVG, or if they
-add up to more than 128 MB. The browser draws none, because a prepared SVG of 2 KB would freeze the tab.
+`packages/ooxml/test/svg-pictures.test.ts`). The empty PNG stays if there was no such picture beside the SVG, or if
+the pictures or the parts naming them are too large to read (128 MB of pictures). The browser draws none, because a
+prepared SVG of 2 KB would freeze the tab.
 
 Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG beside it, a .pptx with an SVG and a chart
-filled with one, which x2t leaves out when opening, and files with an EMF or WMF, which x2t turns into an SVG when
-opening. Whether it survives that depends on the file, so a saved copy might never open again.
+or SmartArt filled with a picture, which x2t leaves out when opening, and files with an EMF or WMF, which x2t turns into
+an SVG when opening. Whether it survives that depends on the file, so a saved copy might never open again.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
