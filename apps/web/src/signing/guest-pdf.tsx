@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { UserProvider } from "../account/context";
 import type { OpenedFile } from "../editor/opened-file";
 import { useEngineEditor } from "../editor/use-engine-editor";
+import { useLinkOpening } from "../editor/use-links";
 import { m } from "../paraglide/messages";
 
 export type GuestPdfProps = {
@@ -16,7 +17,7 @@ export type GuestPdfProps = {
 
 /**
  * Das PDF des Vorgangs zum Ansehen, in der Engine wie jedes PDF, aber nur lesend und ohne Sitzung:
- * keine Werkzeuge, kein Speichern, keine gemeinsame Bearbeitung.
+ * keine Werkzeuge, kein Speichern, keine gemeinsame Bearbeitung. Links darin öffnen sich in einem neuen Tab.
  */
 export const GuestPdf = ({ name, bytes, signerName, onReady }: GuestPdfProps) => {
   const user = useMemo(() => ({ id: "signer", name: signerName, email: "" }), [signerName]);
@@ -32,6 +33,7 @@ const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName
   const file = useMemo<OpenedFile>(() => ({ name, bytes, readOnly: true }), [name, bytes]);
   const { editor, failure } = useEngineEditor(container, file, "pdf", openPdfDocument, initialPdfState);
   useEffect(() => onReady(editor), [editor, onReady]);
+  useLinkOpening(editor);
   const status = failure ? "failed" : editor ? "ready" : "loading";
   return (
     // Am Handy hat `main` keine feste Höhe; ohne eigene greift `height: 100%` des Frames nicht (150 px, #193).

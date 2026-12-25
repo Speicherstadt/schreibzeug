@@ -283,7 +283,8 @@ are (a button per page shows it), and names the level (above) and that it does n
 form ([§ 126 BGB](https://www.gesetze-im-internet.de/bgb/__126.html)), which takes a qualified
 electronic signature ([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)). Beside it, on a phone below it with most of the screen, the PDF opens
 in the engine, read-only and without an editing session, as the request holds it, with the
-signatures before. In a request in order, someone whose turn has not come reads to open the link
+signatures before. Its links open in a new tab, as in the editor (`useLinkOpening`), and tell the target
+nothing about the page. In a request in order, someone whose turn has not come reads to open the link
 again when the person who asked says it is their turn; until then “Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
 editor, here without the last signature of this browser, which may be someone else's, and without
 keeping the new one; “Sign and finish” sends the strokes and keeps the dialog with the drawing open
@@ -569,6 +570,7 @@ and 1280 px and 44 px high on a phone. `e2e/sign-link.spec.ts` opens a link in a
 and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
 link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
 a small phone the room for the PDF, the page buttons and a pad in proportion;
+`e2e/sign-document-links.spec.ts` follows a link in the PDF with a click and a tap;
 `apps/web/src/editor/signature-pad.test.ts` the points of a pad shown smaller;
 `apps/web/src/editor/signature-fields.test.ts` where a field lands and how it moves; `apps/server/test/signing.test.ts` goes through
 requests and links: who may create, read and
