@@ -25,6 +25,7 @@ import {
   reportResolvedAnswers,
   saveReopenedNotes,
   shareAnswerIds,
+  shareStateWithComment,
 } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
@@ -297,6 +298,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       saveReopenedNotes(win);
       addAnswersLast(win);
       shareAnswerIds(win);
+      shareStateWithComment(win);
       mergePdfCommentChanges(win, api);
     });
   },

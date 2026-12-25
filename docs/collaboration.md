@@ -215,7 +215,8 @@ up with the order of the relay. The time does not decide: clocks differ.
 
 Two more things got in the way: the engine drops someone else's change to a comment while an own one is not sent yet
 (`common/CollaborativeEditingBase.js` `private_AddOverallChange`), and refuses or takes back, without a word, a change
-to a comment whose lock someone else holds. Both are off for changes to comments. Whoever deletes a comment
+to a comment whose lock someone else holds. Both are off for changes to comments. In a PDF it also sends whether a
+note is resolved a second time on its own, so an answer could reopen it for some; `src/pdf-notes.ts` leaves that out. Whoever deletes a comment
 also takes an answer with it that someone writes at the same moment.
 
 While the engine takes in changes of others, it refuses every edit, a comment's too, and says nothing. In the text,

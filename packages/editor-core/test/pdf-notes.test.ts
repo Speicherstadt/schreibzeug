@@ -5,6 +5,7 @@ import {
   reportResolvedAnswers,
   saveReopenedNotes,
   shareAnswerIds,
+  shareStateWithComment,
 } from "../src/pdf-notes";
 import { fakeCommentData } from "./fake-engine";
 
@@ -168,5 +169,26 @@ describe("shareAnswerIds", () => {
   it("leaves the engine's own id to an answer without one", () => {
     expect(add()).toEqual({ ids: ["off_1", "off_2"], tag: "off_2" });
     expect(add("")).toEqual({ ids: ["off_1", "off_2"], tag: "off_2" });
+  });
+});
+
+describe("shareStateWithComment", () => {
+  it("records the change of the comment, but not the state on its own", () => {
+    const [COMMENT_DATA, STATE] = [1, 2];
+    const recorded: number[] = [];
+    const add = ({ Type }: { Type: number }) => void recorded.push(Type);
+    const AscCommon = { History: { Add: add } };
+    const prototype = {
+      EditCommentData: () => {
+        AscCommon.History.Add({ Type: COMMENT_DATA });
+        AscCommon.History.Add({ Type: STATE });
+      },
+    };
+    const AscDFH = { historyitem_Pdf_Text_Annot_State: STATE };
+    shareStateWithComment({ AscCommon, AscDFH, AscPDF: { CAnnotationBase: { prototype } } } as never);
+    prototype.EditCommentData();
+    expect(recorded).toEqual([COMMENT_DATA]);
+    // Sonst trägt eine Änderung den Stand weiter, etwa an einer eingefügten Notiz.
+    expect(AscCommon.History.Add).toBe(add);
   });
 });

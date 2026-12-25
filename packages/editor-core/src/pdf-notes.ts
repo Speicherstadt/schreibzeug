@@ -130,3 +130,26 @@ export const shareAnswerIds = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
     };
   }
 };
+
+/**
+ * Überträgt den Stand nur mit dem Kommentar. Die Engine schickt ihn mit jeder Antwort noch einmal für sich
+ * (pdf/src/annotations/base.js EditCommentData, text.js SetState), an einer Notiz ohne Stand schon mit der
+ * ersten: Hatte sie inzwischen jemand erledigt, war sie dort wieder offen und bei den anderen erledigt (#511).
+ * Beim Einspielen setzt jede Person den Stand ohnehin aus dem Kommentar.
+ */
+export const shareStateWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscDFH" | "AscPDF">): void => {
+  const answered = win.AscPDF.CAnnotationBase.prototype;
+  const edit = answered.EditCommentData;
+  answered.EditCommentData = function (data) {
+    const { History } = win.AscCommon;
+    const add = History.Add;
+    History.Add = function (change) {
+      if (change.Type !== win.AscDFH.historyitem_Pdf_Text_Annot_State) add.call(this, change);
+    };
+    try {
+      edit.call(this, data);
+    } finally {
+      History.Add = add;
+    }
+  };
+};
