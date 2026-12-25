@@ -40,6 +40,13 @@ test("every file page names itself in the tab", async ({ page }, testInfo) => {
   await expect(page).toHaveTitle("Datei öffnen – Schreibzeug");
 });
 
+test("a folder that does not open is not called after one's own files", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await page.goto("/folders/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page).toHaveTitle("Ordner – Schreibzeug");
+});
+
 test("an editor has the file's name, also after renaming, an older version its number", async ({
   page,
 }, testInfo) => {
