@@ -161,7 +161,8 @@ opened. Closing it puts the focus on the row it was about, or else on the first 
 failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
 its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
 that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
-succeeds then, nothing opens and the line above the list says that it was created. When an entry is gone, the focus
+succeeds then, nothing opens and the line above the list says that it was created (while another dialog is open, once
+that closes). When an entry is gone, the focus
 goes on to the next row, after a failed copy too.
 
 If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
@@ -175,8 +176,9 @@ An alert that appears above the list while a dialog is open is put in again when
 reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the
 page, and shortens a long name in the middle, so that the reason stays readable on a phone.
 
-If a list that is already shown cannot be loaded again because the server is away, a quiet note says that it is not
-up to date (`ListFailure` in `apps/web/src/files/page.tsx`); any other reason, and a list that never loaded, is an alert.
+If a list that is already shown cannot be loaded again because the server is away or the browser is offline, a quiet
+note says that it is not up to date (`ListFailure` in `apps/web/src/files/page.tsx`), also in the search. A refusal by
+the server, and a list that never loaded, is an alert.
 
 If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
 sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),

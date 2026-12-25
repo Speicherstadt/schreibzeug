@@ -8,6 +8,7 @@ import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
 import { useShown } from "../ui/use-shown";
 import { FileBadge } from "./file-badge";
@@ -161,14 +162,9 @@ const TemplateForm = ({ create, onCreated, onLateFailure, onClose }: TemplateDia
         />
       </label>
       {error && (
-        <p
-          key={error.attempt}
-          id="template-name-error"
-          role="alert"
-          className="m-0 text-sm text-[var(--danger)]"
-        >
+        <Failure key={error.attempt} id="template-name-error">
           {error.message}
-        </p>
+        </Failure>
       )}
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>{m.common_cancel()}</Button>

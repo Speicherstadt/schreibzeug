@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { isLost, messageOf } from "../api/client";
-import { type Listed, StaleList } from "../ui/stale-list";
+import { type Listed, staleText } from "../ui/stale-list";
+import { usePageStatus } from "./page-status";
 
 /** The title row of a file page, with its actions on the right; as high with buttons as without. */
 export const PageHeader = ({ title, children }: { title: string; children?: ReactNode }) => (
@@ -12,12 +13,13 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
 
 /**
  * Warum eine Liste nicht lädt. Steht sie von vorhin noch da und ist nur der Server weg, ist es ein Hinweis: Was jemand
- * hier auslöste und nicht ging, meldet sich selbst.
+ * hier auslöste und nicht ging, meldet sich selbst. Angesagt wird er in der Zeile des Rahmens (page-status.tsx).
  */
 export const ListFailure = ({ query }: { query: Listed }) => {
-  if (!query.error) return null;
-  if (query.data !== undefined && isLost(query.error)) return <StaleList query={query} />;
-  return <PageMessage tone="error">{messageOf(query.error)}</PageMessage>;
+  const stale = !query.error || isLost(query.error) ? staleText(query) : null;
+  usePageStatus(stale ?? "");
+  if (stale) return <p className="m-0 text-sm text-[var(--muted-foreground)]">{stale}</p>;
+  return query.error && <PageMessage tone="error">{messageOf(query.error)}</PageMessage>;
 };
 
 /**

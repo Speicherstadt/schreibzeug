@@ -9,6 +9,7 @@ import { sending, wasLost } from "../api/lost";
 import { NameDialog } from "../files/name-dialog";
 import { NEW_FILES } from "../files/new-files";
 import { ShareDialog } from "../files/share-dialog";
+import { shortName } from "../files/table-notice";
 import { VersionsDialog } from "../files/versions-dialog";
 import { m } from "../paraglide/messages";
 import { useNotice } from "../ui/use-notice";
@@ -88,8 +89,8 @@ export const useFileActions = ({
         (error: unknown) =>
           sayFailure(
             wasLost(error)
-              ? m.node_actions_copy_unsure({ name: node.name })
-              : m.node_actions_copy_failed({ name: node.name, reason: messageOf(error) }),
+              ? m.node_actions_copy_unsure({ name: shortName(node.name) })
+              : m.node_actions_copy_failed({ name: shortName(node.name), reason: messageOf(error) }),
           ),
       );
     },

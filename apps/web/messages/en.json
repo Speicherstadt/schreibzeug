@@ -13,7 +13,7 @@
   "common_ok": "OK",
   "common_done": "Done",
   "common_stale_list": "List not updated: {reason}",
-  "common_unsure": "No answer from the server: it may have worked anyway.",
+  "common_unsure": "No answer from the server: it may have worked anyway. Check the file list.",
   "common_back": "Back",
   "common_copy": "Copy",
   "common_apply": "Apply",

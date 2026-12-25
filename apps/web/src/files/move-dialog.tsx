@@ -136,7 +136,7 @@ const useMove = (node: FileNode, onClose: () => void) => {
   );
   const shown = useShown();
   /** Wohin der Eintrag vielleicht schon verschoben ist. */
-  const [unsure, setUnsure] = useState<{ into: string | null } | null>(null);
+  const [unsure, setUnsure] = useState<readonly (string | null)[]>([]);
   const moveTo = (parentId: string | null, place: string) => {
     move.mutateAsync([parentId]).then(
       () => {
@@ -148,12 +148,13 @@ const useMove = (node: FileNode, onClose: () => void) => {
         // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
         // Ging nur die Antwort verloren, geht die Zeile vielleicht mit der neuen Liste: Dann steht es an beiden Stellen.
         const isOpen = shown.current;
-        if (wasLost(error)) setUnsure({ into: parentId });
-        else if (isApiFailure(error) && (!unsure || unsure.into === parentId)) {
-          // Die Absage gilt auch für den Versuch davor in denselben Ordner. Der in einen anderen kann gewirkt haben, und ohne
+        if (wasLost(error)) setUnsure([...unsure, parentId]);
+        else if (isApiFailure(error)) {
+          // Die Absage gilt auch für die Versuche davor in denselben Ordner. Die in andere können gewirkt haben, und ohne
           // Netz ging dieser nicht hinaus: Dann bleibt es offen.
-          setUnsure(null);
-          table.refused(node.id);
+          const open = unsure.filter((into) => into !== parentId);
+          setUnsure(open);
+          if (open.length === 0) table.refused(node.id);
         }
         if (!isGone(error) && !wasLost(error) && isOpen) return;
         if (wasLost(error) && table.list === "folder") table.leaving(node.id);
@@ -162,7 +163,7 @@ const useMove = (node: FileNode, onClose: () => void) => {
       },
     );
   };
-  const isUnsure = wasLost(move.error) || (unsure !== null && !isApiFailure(move.error));
+  const isUnsure = wasLost(move.error) || (unsure.length > 0 && !isApiFailure(move.error));
   return { move, moveTo, isUnsure };
 };
 

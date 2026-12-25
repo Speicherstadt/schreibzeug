@@ -71,14 +71,18 @@ export const useTableMessages = (
   useOnceUncovered(failure?.unheard === true, () =>
     setFailure((current) => (current === failure && current ? { ...current, unheard: false } : current)),
   );
-  const [held, setHeld] = useState<Notice | null>(null);
+  const [held, setHeld] = useState<readonly Notice[]>([]);
   const say = (next: Notice) => {
     confirmed.current += 1;
     confirm({ ...next, id: confirmed.current });
   };
-  useOnceUncovered(held !== null, () => {
-    if (held) say(held);
-    setHeld(null);
+  useOnceUncovered(held.length > 0, () => {
+    // Eine Zeile für alle: Nacheinander hörte man nur die letzte.
+    say({
+      look: held.some(({ look }) => look === "shown") ? "shown" : "said",
+      text: held.map(({ text }) => text).join(", "),
+    });
+    setHeld([]);
   });
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
@@ -93,7 +97,7 @@ export const useTableMessages = (
         return;
       }
       if (next.look === "shown") settle();
-      if (isBehindDialog()) setHeld(next);
+      if (isBehindDialog()) setHeld((last) => [...last, next]);
       else say(next);
     },
     succeeded: settle,
@@ -193,7 +197,7 @@ export const TableMessages = ({
     if (!hadFocus.current) return;
     hadFocus.current = false;
     if (close.current) close.current.focus({ preventScroll: true });
-    else onDismiss({ preventScroll: true });
+    else onDismiss();
   });
   return (
     <>

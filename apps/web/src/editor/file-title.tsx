@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { fieldProps, type InputError, sendingFailed } from "../api/input-error";
 import { wasLost } from "../api/lost";
+import { shortName } from "../files/table-notice";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useLeaveToDocument } from "../ui/return-focus";
@@ -36,13 +37,16 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
   const [draft, setDraft] = useState(base);
   // Der gespeicherte Name rückt nach, außer im Feld steht schon etwas anderes, das noch nicht gespeichert ist.
   const shown = useRef(base);
+  /** Der Name des letzten Versuchs. */
+  const tried = useRef<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: nur wenn ein anderer Name gespeichert ist
   useEffect(() => {
     const before = shown.current;
     shown.current = base;
     setDraft((typed) => (typed === before || typed.trim() === base ? base : typed));
     // Im Feld steht jetzt der gespeicherte Name: Es ging nur die Antwort verloren, oder das Feld rückte nach.
-    if (draft === before || draft.trim() === base) onError(null);
+    // Oder er kam doch an, während schon weitergetippt wird.
+    if (draft === before || draft.trim() === base || tried.current === base) onError(null);
   }, [base]);
   // Nur der letzte Versuch meldet sich: Ein früherer, der später scheitert, sagt nichts über den Namen im Feld.
   const attempt = useRef(0);
@@ -57,6 +61,7 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
     const mine = attempt.current;
     onError(null);
     if (!next || next === base) return setDraft(base);
+    tried.current = next;
     try {
       await onRename(`${next}${extension}`);
     } catch (failure) {
@@ -65,7 +70,7 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
       const { message, input } = sendingFailed(failure);
       onError({
         message: wasLost(failure)
-          ? m.node_actions_rename_unsure({ name })
+          ? m.node_actions_rename_unsure({ name: shortName(name) })
           : m.file_title_failed({ reason: message }),
         input,
       });

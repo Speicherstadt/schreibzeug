@@ -146,7 +146,7 @@ const CreateDialogs = ({
     const made = await making;
     // Ist der Dialog zu, zeigt nur noch die neue Zeile, dass es geklappt hat.
     if (isOpen()) table?.succeeded();
-    else table?.announce({ look: "shown", text: m.node_actions_copied({ name: made.name }) });
+    else table?.announce({ look: "shown", text: m.node_actions_copied({ name: shortName(made.name) }) });
     return made;
   };
   const reportLate = (failure: unknown, name: string) =>
