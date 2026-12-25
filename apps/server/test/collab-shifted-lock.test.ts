@@ -80,4 +80,15 @@ describe("someone else's lock after rows or columns moved", () => {
     const session = afterBensSave(rows(step(ADD, 0)), inserting);
     expect(session.locks["anna-1"]?.block).toEqual(inserting);
   });
+
+  /** JSON kann ein Objekt liefern, das sich weder vergleichen noch in Text wandeln lässt. */
+  const BROKEN = { valueOf: 1, toString: 1 };
+  it.each([
+    ["range", { ...cell("anna-1", 4), rangeOrObjectId: { c1: 0, c2: 0, r1: BROKEN, r2: BROKEN } }],
+    ["sheet", { ...cell("anna-1", 4), sheetId: BROKEN }],
+  ])("does not keep others from saving and typing with a broken %s", (_name, broken) => {
+    const session = afterBensSave(rows(step(ADD, 0)), broken);
+    expect(session.changes).toHaveLength(1);
+    expect(getsCell(session, 4)).toBe(true);
+  });
 });
