@@ -639,6 +639,17 @@ export interface EngineAutoFilterValue {
 /** Was `asc_onContextMenu` der Tabelle mitgibt: das Mausereignis, oder ein Tastenereignis ohne Punkt. */
 export type CellContextMenuEvent = { clientX?: number; clientY?: number } | undefined;
 
+/** cell/view/WorksheetView.js: wo das Blatt im Gitter steht, in Gerätepixeln. */
+export interface EngineSheetView {
+  /** Die Ecke der ersten Zelle, unter und neben den Köpfen. */
+  cellsLeft: number;
+  cellsTop: number;
+  /** So breit und hoch sind die fixierten Spalten und Zeilen, 0 ohne. */
+  getFrozenPaneOffset(): { offsetX: number; offsetY: number };
+  /** common/Charts/DrawingObjects.js: um so viel verschiebt sie Objekte; ganz oben links ist es die Ecke. */
+  objectRender: { getScrollOffset(): { getX(): number; getY(): number } };
+}
+
 /** common/commonDefines.js `asc_CRect`: ein Rechteck im Gitter. */
 export interface EngineCellRect {
   asc_getX(): number;
@@ -777,6 +788,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
     cellEditor: { isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
+    /** Das sichtbare Blatt. */
+    getWorksheet(): EngineSheetView;
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. */
   asc_closeCellEditor(cancel?: boolean): void;

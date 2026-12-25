@@ -1,4 +1,10 @@
-import type { CellContextMenuEvent, CellEngineApi, CellFindOptions, CellWindow } from "./engine-types";
+import type {
+  CellContextMenuEvent,
+  CellEngineApi,
+  CellFindOptions,
+  CellWindow,
+  EngineSheetView,
+} from "./engine-types";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, type ViewCommands } from "./view";
 
@@ -103,6 +109,20 @@ export const toCellContextMenuRequest = (event: CellContextMenuEvent): ContextMe
     : { x: event.clientX, y: event.clientY, area: "body" };
 
 /**
+ * Der Ort eines Objekts, in Gerätepixeln: Die Engine zieht das Rollen auch bei einem Objekt in fixierten
+ * Zeilen oder Spalten ab (common/Charts/DrawingObjects.js getScreenPosition), das aber stehen bleibt.
+ */
+const withoutFrozenScroll = (sheet: EngineSheetView, x: number, y: number): [x: number, y: number] => {
+  const { offsetX, offsetY } = sheet.getFrozenPaneOffset();
+  const scroll = sheet.objectRender.getScrollOffset();
+  const [left, top] = [x - scroll.getX(), y - scroll.getY()];
+  return [
+    offsetX > 0 && left < offsetX ? sheet.cellsLeft + left : x,
+    offsetY > 0 && top < offsetY ? sheet.cellsTop + top : y,
+  ];
+};
+
+/**
  * Das Kontextmenü mit der Tastatur: unter der aktiven Zelle, bei einem gewählten Bild oder Diagramm an
  * ihm, und in der Mitte des Gitters, wenn beides nicht zu sehen ist (cell/api.js asc_getActiveCellCoord,
  * ab der Ecke des Gitters). Ein Objekt kommt als Punkt ohne Größe und in Gerätepixeln
@@ -110,14 +130,16 @@ export const toCellContextMenuRequest = (event: CellContextMenuEvent): ContextMe
  * getCellCoord).
  */
 export const cellContextMenuAt = (
-  api: Pick<CellEngineApi, "asc_getActiveCellCoord">,
+  api: Pick<CellEngineApi, "asc_getActiveCellCoord"> & { wb: Pick<CellEngineApi["wb"], "getWorksheet"> },
   grid: Pick<DOMRect, "left" | "top" | "width" | "height">,
   pixelRatio: number,
 ): ContextMenuRequest => {
   const rect = api.asc_getActiveCellCoord();
   const [width, height] = [rect.asc_getWidth(), rect.asc_getHeight()];
-  const scale = width === 0 && height === 0 ? pixelRatio : 1;
-  const [x, y] = [rect.asc_getX() / scale, rect.asc_getY() / scale];
+  const isObject = width === 0 && height === 0;
+  const corner: [number, number] = [rect.asc_getX(), rect.asc_getY()];
+  const place = isObject ? withoutFrozenScroll(api.wb.getWorksheet(), ...corner) : corner;
+  const [x, y] = place.map((value) => (isObject ? value / pixelRatio : value)) as typeof corner;
   const seen = x + width >= 0 && y + height >= 0 && x <= grid.width && y <= grid.height;
   return {
     x: grid.left + (seen ? x : grid.width / 2),
