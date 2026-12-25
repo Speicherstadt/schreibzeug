@@ -116,7 +116,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     window.addEventListener("resize", onResize);
     // Auch eine Zeile, die in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice), ändert den Platz;
     // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
-    const sizes = new ResizeObserver(onResize);
+    const sizes = new ResizeObserver(() => editor.resize({ keepPlace: true }));
     sizes.observe(host);
     return () => {
       window.removeEventListener("resize", onResize);

@@ -30,6 +30,7 @@ import {
 } from "./media";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
+import type { ResizeOptions } from "./pdf-zoom";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
@@ -119,7 +120,7 @@ export type OpenedDocument<S extends CoreState> = {
    * gesendet hatte, bleibt das Dokument deshalb „geändert“: Die neueste Version enthält es vielleicht.
    */
   markMaybeSaved: (saved: SavedDocument) => void;
-  resize: () => void;
+  resize: (options?: ResizeOptions) => void;
   close: () => void;
   /**
    * The document in another format, e.g. a spreadsheet as CSV (the active sheet's values, with ";"
@@ -239,7 +240,7 @@ export type EditorBinding<
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
   contentReady: (api: Api, win: W, opened: OpenedAs) => void;
-  resize: (api: Api) => void;
+  resize: (api: Api, options?: ResizeOptions) => void;
   /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
   typingIn?: (api: Api, win: W) => HTMLElement | null;
   /** Marks the current state as saved in the engine, where the editor can. */
@@ -650,7 +651,7 @@ export const openDocument = <
           }),
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
         ...savedMarks(store, dispatch, readModified, api, () => binding.markUnchanged(api)),
-        resize: () => binding.resize(api),
+        resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.

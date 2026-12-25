@@ -32,7 +32,8 @@ it("keeps it above zero without room, and fits again with more", () => {
 
 it("lets zooming out end at the whole page, whatever the zoom was in less room", () => {
   const smallestIn = (width: number, height: number) => {
-    const viewer = viewerIn(40, 20);
+    const place = { zoom: 1, scrollY: 0, m_oScrollVerApi: { scrollToY: () => {} } };
+    const viewer = Object.assign(viewerIn(40, 20), place);
     // Der kleinste Zoom aus einem schmaleren Rahmen.
     const control = { m_nZoomValueMin: 5 };
     const Resize = () => {

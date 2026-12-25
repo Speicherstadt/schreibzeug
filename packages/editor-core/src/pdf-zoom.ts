@@ -4,6 +4,11 @@ export type FittingZoom = {
   calculateZoomToHeight(): number;
 };
 
+export type ResizeOptions = {
+  /** Nur der Platz um das Dokument hat sich geändert, nicht das Fenster: Die Stelle bleibt stehen. */
+  keepPlace?: boolean | undefined;
+};
+
 /** Kleiner passt die Engine auch Textdokumente nicht ein (word/Drawing/HtmlPage.js zoom_FitToPage). */
 const SMALLEST_ZOOM = 0.05;
 
@@ -20,10 +25,17 @@ export const keepPagesVisible = (viewer: FittingZoom): void => {
   }
 };
 
+/** pdf/src/viewer.js `CHtmlPage`: wie weit das PDF gerollt ist, und in welchem Zoom. */
+export type PlaceInPdf = {
+  readonly zoom: number;
+  readonly scrollY: number;
+  m_oScrollVerApi: { scrollToY(y: number): void };
+};
+
 /** pdf/api.js: was `resizePdf` von der Engine braucht. */
 export type ResizeApi = {
   Resize(): void;
-  getDocumentRenderer(): FittingZoom;
+  getDocumentRenderer(): FittingZoom & PlaceInPdf;
   /** word/Drawing/HtmlPage.js: der kleinste Zoom, den die Engine gemeldet hat, in Prozent. */
   WordControl: { m_nZoomValueMin: number };
 };
@@ -33,8 +45,15 @@ export type ResizeApi = {
  * es auf den kleinsten je gemeldeten Zoom (word/Drawing/HtmlPage.js `zoom_Out`), nach den Kommentaren am
  * Handy also auf 5 %. Bei Textdokumenten vergisst die Engine ihn beim Anpassen (dort `OnResize`), beim
  * PDF nicht (pdf/api.js `Resize`).
+ *
+ * Am Handy rückt die Engine die Stelle um die halbe Änderung der Höhe weiter (pdf/src/viewer.js `resize`,
+ * `shiftY`), gedacht fürs Drehen. Mit `keepPlace` nimmt es das zurück, solange der Zoom gleich bleibt.
  */
-export const resizePdf = (api: ResizeApi): void => {
+export const resizePdf = (api: ResizeApi, { keepPlace }: ResizeOptions = {}): void => {
+  const viewer = api.getDocumentRenderer();
+  const { zoom, scrollY } = viewer;
   api.Resize();
-  api.WordControl.m_nZoomValueMin = Math.round(api.getDocumentRenderer().calculateZoomToHeight() * 100);
+  if (keepPlace && viewer.zoom === zoom && viewer.scrollY !== scrollY)
+    viewer.m_oScrollVerApi.scrollToY(scrollY);
+  api.WordControl.m_nZoomValueMin = Math.round(viewer.calculateZoomToHeight() * 100);
 };
