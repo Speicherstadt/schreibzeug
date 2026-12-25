@@ -1,0 +1,74 @@
+import { join } from "node:path";
+import { expect, type Page } from "@playwright/test";
+import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
+import {
+  collectErrors,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
+import { test } from "./test";
+
+const formular = join(import.meta.dirname, "../test-files/formular.pdf");
+
+/** Schreibt „Ort“ in ein neues Textfeld und verlässt es. Langsam, weil dort Tasten verloren gehen können (#606). */
+const writeTextBox = async (page: Page) => {
+  const tools = page.getByRole("toolbar", { name: "PDF-Werkzeuge" });
+  await tools.getByRole("button", { name: "Textfeld", exact: true }).click();
+  await page.keyboard.type("Ort", { delay: 250 });
+  await page.waitForTimeout(1_000);
+  await page.keyboard.press("Escape");
+};
+
+/** Was in den Textfeldern der gespeicherten Datei als Text steht (/Contents, ISO 32000-1, 12.5.6.6). */
+const storedTexts = async (page: Page) => {
+  const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+  const annots = pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray).asArray();
+  return annots
+    .map((ref) => pdf.context.lookup(ref, PDFDict))
+    .filter((dict) => dict.lookup(PDFName.of("Subtype")) === PDFName.of("FreeText"))
+    .map((dict) => (dict.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText());
+};
+
+test("a text box keeps its text in the file when the other person saves", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await writeTextBox(page);
+  await save(page);
+  expect(await storedTexts(page)).toEqual(["Ort"]);
+  await ben.page.bringToFront();
+  await save(ben.page);
+  expect(await storedTexts(page)).toEqual(["Ort"]);
+});
+
+test("a text box has its text in the file after undo and redo", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  await writeTextBox(page);
+  // Wie viele Schritte es sind, entscheidet die Engine.
+  const clickToTheEnd = async (name: string) => {
+    const button = page.getByRole("button", { name, exact: true }).first();
+    await expect(button).toBeEnabled();
+    await expect(async () => {
+      if (await button.isEnabled()) await button.click({ timeout: 1_000 });
+      await expect(button).toBeDisabled({ timeout: 300 });
+    }).toPass();
+  };
+  await clickToTheEnd("Rückgängig");
+  await clickToTheEnd("Wiederholen");
+  await save(page);
+  expect(await storedTexts(page)).toEqual(["Ort"]);
+});
