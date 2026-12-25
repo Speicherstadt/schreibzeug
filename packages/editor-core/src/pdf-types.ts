@@ -1,3 +1,4 @@
+import type { PdfCommentWindow } from "./comment-changes";
 import type { PdfScriptAction } from "./document-scripts";
 import type {
   CommentApi,
@@ -260,7 +261,7 @@ export type PdfShortcut =
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
+  AscCommon: EngineWindow["AscCommon"] & PdfCommentWindow["AscCommon"] & { CreateGUID(): string };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -276,7 +277,10 @@ export interface PdfWindow extends EngineWindow {
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: { historydescription_Pdf_AddPage: number; historydescription_Pdf_AddAnnot: number };
+  AscDFH: PdfCommentWindow["AscDFH"] & {
+    historydescription_Pdf_AddPage: number;
+    historydescription_Pdf_AddAnnot: number;
+  };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */

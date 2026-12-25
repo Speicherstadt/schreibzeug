@@ -24,6 +24,7 @@ import {
   toCellContextMenuRequest,
 } from "./cell-view";
 import { createEngineColor } from "./colors";
+import { mergeCellCommentChanges } from "./comment-changes";
 import { cellCommentEvents, commentEvents } from "./comment-state";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import {
@@ -33,7 +34,7 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
-import { withoutCustomFunctions } from "./document-scripts";
+import { beforeOpening, withoutCustomFunctions } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { CellEngineApi, CellEventArgs, CellWindow, EngineWindow } from "./engine-types";
 import { uniqueSorted } from "./events";
@@ -154,7 +155,7 @@ const cellBinding: EditorBinding<
     // Stored until the full API has loaded (cell/api.js asc_setLocale, tmpLCID).
     api.asc_setLocale(GERMAN_LCID);
     keepSelectionCallbacks(api);
-    return withoutCustomFunctions(api);
+    return beforeOpening(withoutCustomFunctions(api), () => mergeCellCommentChanges(win, api));
   },
   initialState: initialSheetState,
   reduce: reduceSheetState,

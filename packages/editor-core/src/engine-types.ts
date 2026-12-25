@@ -1,3 +1,4 @@
+import type { CellCommentWindow, CommentWindow } from "./comment-changes";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
@@ -490,6 +491,7 @@ export interface EngineWindow extends Window {
 
 /** The text editor's frame (engine/frame/editor/word/main). */
 export interface WordWindow extends EngineWindow {
+  AscDFH: CommentWindow["AscDFH"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => WordEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -518,7 +520,8 @@ export interface WordWindow extends EngineWindow {
   /** word/Editor/Paragraph/ComplexFields/types.js */
   AscWord: { fieldtype_MERGEFIELD: number };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
-  AscCommon: EngineWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
+  AscCommon: EngineWindow["AscCommon"] &
+    CommentWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
 }
 
 /** A field of the document (word/Editor/Field.js `ParaField`). */
@@ -819,7 +822,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
 }
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
-export interface CellWindow extends EngineWindow {
+export interface CellWindow extends EngineWindow, CellCommentWindow {
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
@@ -946,6 +949,7 @@ export interface SlideEngineApi
 
 /** The presentation editor's frame (engine/frame/editor/slide/main). */
 export interface SlideWindow extends EngineWindow {
+  AscDFH: CommentWindow["AscDFH"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */
@@ -962,4 +966,5 @@ export interface SlideWindow extends EngineWindow {
     CAscSlideProps: new () => EngineSlideProps;
     CAscSlideTransition: new () => EngineSlideTransition;
   } & DesignConstants;
+  AscCommon: EngineWindow["AscCommon"] & CommentWindow["AscCommon"];
 }

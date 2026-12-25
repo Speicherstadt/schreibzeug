@@ -1,3 +1,4 @@
+import { mergePdfCommentChanges } from "./comment-changes";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import type { MediaFiles } from "./converter";
 import {
@@ -291,15 +292,18 @@ const newEntry = (win: PdfWindow) => {
  */
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
-  createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+  createApi: (win, options) => {
+    const api = new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) });
+    return beforeOpening(api, () => {
       silencePdfScripts(win);
       reportOpenNotes(win);
       reportResolvedAnswers(win);
       saveReopenedNotes(win);
       addAnswersLast(win);
       shareAnswerIds(win);
-    }),
+      mergePdfCommentChanges(win, api);
+    });
+  },
   initialState: initialPdfState,
   reduce: reducePdfState,
   events: (_win, api) => ({

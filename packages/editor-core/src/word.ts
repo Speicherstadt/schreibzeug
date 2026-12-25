@@ -1,5 +1,6 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
+import { mergeCommentChanges } from "./comment-changes";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
@@ -14,6 +15,7 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
+import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
@@ -180,7 +182,7 @@ const wordBinding: EditorBinding<
       ...mobileConfig(options),
     });
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
-    return api;
+    return beforeOpening(api, () => mergeCommentChanges(win, api));
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
