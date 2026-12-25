@@ -129,6 +129,14 @@ test("adds, renames and deletes sheets", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "Blatt bearbeiten" }).click();
   await page.getByRole("menuitem", { name: "Löschen" }).click();
   await expect(page.getByRole("tab")).toHaveText(["Ausgaben"]);
+
+  // Das letzte bleibt; der Fokus steht auf „OK“, der Hinweis ist deshalb die Beschreibung des Dialogs.
+  await page.getByRole("button", { name: "Blatt bearbeiten" }).click();
+  await page.getByRole("menuitem", { name: "Löschen" }).click();
+  const refused = page.getByRole("dialog", { name: "Blatt löschen" });
+  await expect.soft(refused).toHaveAccessibleDescription("Das letzte Blatt kann nicht gelöscht werden.");
+  await expect(refused.getByRole("button", { name: "OK" })).toBeFocused();
+  await refused.getByRole("button", { name: "OK" }).click();
   await save(page);
 
   const workbook = partXml(await storedDocx(page, fileId), "xl/workbook.xml");
