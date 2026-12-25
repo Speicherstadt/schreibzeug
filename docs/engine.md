@@ -870,7 +870,8 @@ again, and only x2t knows which ones the document still needs. So a PNG, JPG, GI
 x2t empty: if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image. `media/` also holds the file's embedded objects, videos and sounds, which x2t writes empty
-without an error; if one of those cannot be read, nothing is saved.
+without an error. If one of those, or a picture in another format (SVG, EMF, WMF, WebP), cannot be read, nothing is
+saved.
 
 x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
 opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core

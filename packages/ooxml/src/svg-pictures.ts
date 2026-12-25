@@ -214,7 +214,7 @@ const newKey = () =>
  * `fallbacks` sind die Bilder daneben aus der geöffneten Datei. Null, wenn kein SVG dabei ist.
  */
 export const withSvgStandIns = (media: MediaFiles, fallbacks: SvgFallbacks) => {
-  // Ein leeres hat nicht geladen; daran soll x2t abbrechen (packages/editor-core/src/media.ts withMediaOf).
+  // An einem leeren soll x2t abbrechen. Eins, das nicht lädt, kommt gar nicht erst hierher (packages/editor-core/src/media.ts withMediaOf).
   const names = Object.keys(media).filter(
     (name) => name.endsWith(".svg") && media[name]?.length && !isFromMetafile(name, media),
   );
