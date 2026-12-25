@@ -3,6 +3,7 @@ import { expect, type Locator, test } from "@playwright/test";
 import {
   collectErrors,
   createFile,
+  createFolder,
   credentialsFor,
   expectEditorReady,
   openDocument,
@@ -74,6 +75,32 @@ test("an invalid name for a file from a template is described by its message", a
   await field.fill("a/b");
   await dialog.getByRole("button", { name: "Anlegen und öffnen" }).click();
   await expectDescribed(dialog, field, "Der Name enthält ein unzulässiges Zeichen.");
+});
+
+test("a file name in the title that is taken is described by its message", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFolder(page, "Belegt.xlsx");
+  await upload(page, umsatz, "umsatz.xlsx");
+  await openDocument(page, "umsatz.xlsx", errors);
+  const title = page.getByLabel("Dateiname");
+  const says = "Nicht umbenannt: In diesem Ordner gibt es schon etwas mit diesem Namen.";
+  await title.fill("Belegt");
+  await title.press("Enter");
+  await expect(page.locator("header").getByRole("alert")).toHaveText(says);
+  // Der abgelehnte Name bleibt im Feld: Wer dorthin zurückkehrt, hört, warum er nicht gilt.
+  await expect(title).toHaveValue("Belegt");
+  await expect.soft(title).toHaveAttribute("aria-invalid", "true");
+  await expect.soft(title).toHaveAccessibleDescription(says);
+  await title.press("Escape");
+  await expect(title).toHaveAccessibleDescription("");
+
+  // Fällt der Server aus, liegt es nicht am Namen.
+  await page.route("**/api/nodes/*", (route) => route.abort());
+  await title.fill("Neu");
+  await title.press("Enter");
+  await expect(page.locator("header").getByRole("alert")).toBeVisible();
+  await expect(title).not.toHaveAttribute("aria-invalid", "true");
 });
 
 /** Wie ein Knopf oder Link dasteht: ob man seinen Rand sieht, wie weit die Schrift davon weg ist, wie hoch er ist. */

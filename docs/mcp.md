@@ -207,6 +207,11 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   user and a file goes to that user's tab that joined last, and waits
   up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
   begun it drops it and answers that nothing was changed, one that has gets five more seconds.
+  The hub also takes a job that changes something back when the client stops waiting, which the SDK's
+  client does after 60 s by default: from protocol 2026-07-28 it drops the request, before that it sends
+  `notifications/cancelled`, which `apps/server src/mcp-calls.ts` matches to the call by the access token
+  and the request's number. A lost connection alone cancels nothing before 2026-07-28, as the
+  specification says.
   Without a tab the answer is
   `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it. A tab whose engine failed
   ([The editing engine](engine.md#when-the-engine-fails)) takes no jobs until it is reloaded, so the answer is the same.
@@ -219,9 +224,15 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
   does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, by the
   clock, in case the network is gone or the computer slept and no message arrives. The next job asks
-  again; a tab that has lost its connection gets none until the document is reopened. If the MCP client
-  gives up before the hub does (the TypeScript SDK waits 60 seconds by default), the hub does not learn of
-  it: an “Allow” within the two minutes still carries the job out.
+  again; a tab that has lost its connection gets none until it is connected again.
+- **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
+  time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
+  (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
+  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
+  someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
+  person who gave it. The channel for editing together gives up after three tries ([Losing the
+  connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
+  change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
@@ -242,13 +253,16 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
-  undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
+  undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The job does not select a match as
+  the search bar does, or what the person types next would overwrite the new text. The response counts what was
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
-  placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself, and
-  only matches that left a change in the history: the engine finds the end of a paragraph (`^p`), but
-  cannot take it out, and would put a new text before it, so a search with `^p` is an error. A
-  new text with a sign that can only be searched for, such as `^#` for any digit, is an
-  error, because the engine refuses it.
+  placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself.
+  Both texts are taken as they are written: `^p` or `^#`, which in the search bar stand for the end of a
+  paragraph and any digit (`word/Editor/Search/Pattern.js`), are plain text here, passed on with every `^`
+  doubled. A tab and a line break go on as `^t` and `^l`: the engine
+  finds and sets them only that way, and drops both from a new text that goes into a formula. The end of a
+  paragraph, a page break and a column break can be neither found nor set, although the outline shows such a
+  break like a line break; new paragraphs go in with `insert_content`.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
@@ -297,6 +311,9 @@ the engine and finds its heading style and its table again.
 `apps/server/test/mcp-edit.test.ts` stands in for the tab at the hub: the link when nothing is open, the
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
 answer, a job taken back when its time is up, the outline for a read-only token.
+`apps/server/test/mcp-give-up.test.ts` has the SDK's client give up over HTTP, with both protocol versions.
+`apps/server/test/mcp-cancel.test.ts` sends cancellations from a foreign origin, with other tokens, with odd
+numbers and across protocol versions.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
@@ -312,9 +329,11 @@ undo takes the insert back, “Pause”, and the answer as soon as no tab is ope
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
 and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
-approval, cells outside the sheet, a replacement that changes nothing, a placeholder, no connection,
-no answer about a lock, a paragraph someone else has locked, and a job taken back or a tab disconnected
-before the approval.
+approval, cells outside the sheet, a replacement that changes nothing, signs of the search bar, a tab and a
+line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, a job
+taken back or a tab disconnected before the approval, a tab that comes back after a break, and a job the
+client cancels after a break or while the tab connects again.
+`e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.

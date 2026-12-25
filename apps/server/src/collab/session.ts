@@ -361,7 +361,7 @@ const takenBack = (before: number, after: number): Outgoing[] =>
 
 /**
  * Die Antwort auf Änderungen, die schon im Protokoll stehen (resend.ts): dieselbe wie beim ersten Mal,
- * nur bekommen die anderen sie nicht noch einmal, bloß die Sperren, die frei werden.
+ * nur bekommen die anderen sie nicht noch einmal; von freien Sperren erfahren alle (unten `saveChanges`).
  */
 const acknowledgeResent = (
   session: Session,
@@ -379,7 +379,7 @@ const acknowledgeResent = (
   return {
     session: { ...session, locks },
     out: [
-      ...(released.length ? [others({ type: "releaseLock", locks: released })] : []),
+      ...(released.length ? [{ to: "all" as const, message: { type: "releaseLock", locks: released } }] : []),
       self({ type: "unSaveLock", index, time: now, syncChangesIndex }),
     ],
   };
@@ -453,6 +453,9 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
         // Spreadsheets send how rows and columns moved, for the others to follow (DocsCoServer saveChanges).
         excelAdditionalInfo: data.excelAdditionalInfo,
       }),
+      // DocsCoServer tells only the others. But a `getLock` answer sent before this save arrived names the
+      // saver's lock again after its engine dropped it, and its next Enter there would be refused.
+      ...(released.length ? [self({ type: "releaseLock", locks: released })] : []),
       self({ type: "unSaveLock", index: changesIndex, time: now, syncChangesIndex: changes.length }),
       ...cutMessages(session, next),
     ],

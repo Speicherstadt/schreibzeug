@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Die Bildpunkte einer Aufnahme als [r, g, b], Zeile für Zeile; der Browser entpackt das PNG. */
 const pixelsOf = (page: Page, png: Buffer): Promise<number[][]> =>
@@ -22,12 +22,33 @@ const luminance = (pixel: number[]) => {
 };
 
 /** Wie viele Bildpunkte sich zwischen zwei gleich großen Aufnahmen mit mindestens 3 : 1 ändern (WCAG 2.2, 1.4.11). */
-export const changedPixels = async (page: Page, before: Buffer, after: Buffer): Promise<number> => {
+const changedPixels = async (page: Page, before: Buffer, after: Buffer): Promise<number> => {
   const [first, second] = await Promise.all([pixelsOf(page, before), pixelsOf(page, after)]);
   return first.filter((pixel, index) => {
     const [one, two] = [luminance(pixel), luminance(second[index] ?? pixel)];
     return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05) >= 3;
   }).length;
+};
+
+/**
+ * Den Tastaturfokus auf dem Element sieht man: Gegenüber demselben Element ohne Fokus ändern sich mindestens so viele
+ * Bildpunkte deutlich, wie sein halber Umfang lang ist.
+ */
+export const expectFocusTold = async (page: Page, element: Locator, message: string): Promise<void> => {
+  await page.mouse.move(0, 0);
+  const box = await element.boundingBox();
+  if (!box) throw new Error("Das Element ist nicht zu sehen.");
+  const clip = { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 };
+  const before = await page.screenshot({ clip, animations: "disabled" });
+  await element.focus();
+  // Erst nach einer Taste gilt der Fokus als Tastaturfokus.
+  await page.keyboard.press("Shift");
+  await expect.poll(() => element.evaluate((node) => node.matches(":focus-visible"))).toBe(true);
+  const after = await page.screenshot({ clip, animations: "disabled" });
+  await element.blur();
+  expect
+    .soft(await changedPixels(page, before, after), message)
+    .toBeGreaterThanOrEqual(Math.round(box.width + box.height));
 };
 
 /** Welcher Anteil einer Aufnahme genau die Farbe ihres ersten Bildpunkts hat. */

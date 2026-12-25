@@ -11,6 +11,7 @@ import {
 import type { AgentCommand as AgentJobCommand } from "@schreibzeug/files-api";
 import { Bot } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useUser } from "../account/context";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -41,7 +42,7 @@ const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, na
 const NOT_CONNECTED: AgentOutcome = {
   ok: false,
   // i18n-ignore: Antwort an den Assistenten
-  text: "Der Tab hat gerade keine Verbindung zum Server und nimmt so lange keine Änderungen an; nichts geändert. Versuch es gleich noch einmal.",
+  text: "Der Tab hat gerade keine Verbindung zum Server und nimmt so lange keine Änderungen an; nichts geändert. Versuch es einmal später; bleibt es dabei, muss die Person die Seite neu laden.",
 };
 
 /**
@@ -63,6 +64,8 @@ const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
  */
 export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreateFile, name }: AgentDeps) => {
   const { agentUrl, info } = useFiles();
+  // Wer das Dokument geöffnet hat: Nur für diese Person gilt, was sie dem Assistenten hier erlaubt.
+  const { current: person } = useRef(useUser().id);
   const { consent, consentRef, decisions, question, decide, answer, answered } = useAgentConsent();
   const [working, setWorking] = useState(false);
   /** Endet mit dem letzten Auftrag: Während einer noch läuft, kann die Engine den nächsten verwerfen. */
@@ -111,7 +114,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   useEffect(() => {
     if (!ready || !fileId) return;
     return takeJobs({
-      url: agentUrl(fileId),
+      url: agentUrl(fileId, person),
       consent: () => consentRef.current,
       decisions: () => decisions.current,
       answered,
@@ -129,7 +132,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         }
       },
     });
-  }, [ready, fileId, agentUrl, answered, consentRef, decisions]);
+  }, [ready, fileId, person, agentUrl, answered, consentRef, decisions]);
 
   // Ist die Engine ausgefallen (readOnly), gibt es nichts mehr zu erlauben oder anzuhalten.
   const bar =
