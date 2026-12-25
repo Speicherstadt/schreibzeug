@@ -130,3 +130,36 @@ test("a menu says which of its entries are a choice", async ({ page }, testInfo)
     expect(await violations(page, "header")).toEqual([]);
   }
 });
+
+test("a second upload during the first counts on", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  const waiting: (() => void)[] = [];
+  await page.route("**/api/files", async (route) => {
+    await new Promise<void>((done) => waiting.push(done));
+    await route.continue();
+  });
+  const finishOne = async () => {
+    await expect.poll(() => waiting.length).toBeGreaterThan(0);
+    waiting.shift()?.();
+  };
+  await listen(page);
+  const input = page.getByTestId("upload-input");
+  await input.setInputFiles([testFile("hello.docx"), testFile("preise.xlsx")]);
+  await input.setInputFiles([testFile("formular.pdf")]);
+  const texts = [
+    "2 Dateien werden hochgeladen …",
+    "3 Dateien werden hochgeladen …",
+    "2 Dateien werden hochgeladen …",
+    "Eine Datei wird hochgeladen …",
+  ];
+  await expect.poll(() => heard(page)).toEqual(texts.slice(0, 2));
+  await finishOne();
+  await expect.poll(() => heard(page)).toEqual(texts.slice(0, 3));
+  await finishOne();
+  await expect.poll(() => heard(page)).toEqual(texts);
+  await finishOne();
+  for (const name of ["hello.docx", "preise.xlsx", "formular.pdf"])
+    await expect(row(page, name)).toBeVisible();
+  expect(await heard(page)).toEqual(texts);
+  await expect(page.getByText(/hochgeladen …/)).toHaveCount(0);
+});
