@@ -59,6 +59,24 @@ describe("svgFallbacks", () => {
     expect(svgFallbacks(made)).toEqual(beside([svg, png(1)]));
   });
 
+  // „中“ wird in der Adresse neun Zeichen lang: 180 Zeichen passen, 360 nicht.
+  it.each([
+    [20, 1],
+    [40, 0],
+  ])("measures a folder of %i letters the way it stands in the address", (length, found) => {
+    const folder = "中".repeat(length);
+    const file = pack({
+      [`${folder}/a.xml`]: blip("rId1", "rId2"),
+      [`${folder}/_rels/a.xml.rels`]: relationships(
+        relationship("rId1", "/a.png"),
+        relationship("rId2", "/a.svg"),
+      ),
+      "a.png": new Uint8Array([1]),
+      "a.svg": svg,
+    });
+    expect(svgFallbacks(file).size).toBe(found);
+  });
+
   it("leaves a file it cannot read to the converter", () => {
     expect(svgFallbacks(strToU8("keine Office-Datei"))).toEqual(beside());
   });

@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
-import { withSvgStandIns } from "../src";
+import { isPictureLost, withSvgStandIns } from "../src";
 import {
   beside,
   blip,
@@ -13,6 +13,9 @@ import {
   relationships,
   svg,
 } from "./svg-parts";
+
+const MEDIA = "http://schemas.microsoft.com/office/2007/relationships/media";
+const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 const read = (file: Uint8Array) =>
   Object.fromEntries(
@@ -252,6 +255,52 @@ describe("withSvgStandIns", () => {
     }));
     expect(parts["ppt/slides/slide1.xml"]).toMatch(/<p14:media [^>]*r:embed="rId3"/);
     expect(parts["ppt/slides/slide1.xml"]).toContain(blip("rId2", "rId4"));
+  });
+
+  // Kennungen und Reihenfolge wie von x2t geschrieben: ein Film mit SVG davor, danach ein Ton mit SVG.
+  it("keeps each sound and film apart when several icons are SVGs", () => {
+    const standIns = withSvgStandIns({ "display8image1.svg": svg }, new Map());
+    const at = standIns?.media["display8image1.svg"] ?? new Uint8Array();
+    const shown = (kind: string, link: string, wrong: string) =>
+      `<p:nvPr><a:${kind}File r:link="${link}"></a:${kind}File><p14:media r:embed="${wrong}"></p14:media></p:nvPr>`;
+    const file = pack({
+      "ppt/slides/slide1.xml": `${shown("video", "rId5", "rId4")}${blip("rId2", "rId4")}${shown("audio", "rId9", "rId8")}${blip("rId6", "rId8")}`,
+      "ppt/slides/_rels/slide1.xml.rels": relationships(
+        relationship("rId2", "../media/image1.svg"),
+        `<Relationship Id="rId3" Type="${MEDIA}" Target="../media/media1.mp4"/>`,
+        relationship("rId4", "../media/media2.svg"),
+        `<Relationship Id="rId5" Type="${OFFICE}/video" Target="../media/media1.mp4"/>`,
+        relationship("rId6", "../media/image1.svg"),
+        `<Relationship Id="rId7" Type="${MEDIA}" Target="../media/media3.mp3"/>`,
+        relationship("rId8", "../media/media2.svg"),
+        `<Relationship Id="rId9" Type="${OFFICE}/audio" Target="../media/media3.mp3"/>`,
+      ),
+      "ppt/media/image1.svg": at,
+      "ppt/media/media2.svg": at,
+      "ppt/media/media1.mp4": strToU8("Film"),
+      "ppt/media/media3.mp3": strToU8("Ton"),
+    });
+    const slide = strFromU8(
+      unzipSync(standIns?.restore(file) ?? file)["ppt/slides/slide1.xml"] ?? new Uint8Array(),
+    );
+    expect([...slide.matchAll(/<p14:media r:embed="([^"]*)"/g)].map(([, id]) => id)).toEqual([
+      "rId3",
+      "rId7",
+    ]);
+  });
+
+  it("tells a lost picture from another failure", () => {
+    const standIns = withSvgStandIns({ "image1.svg": svg }, new Map());
+    const at = standIns?.media["image1.svg"] ?? new Uint8Array();
+    const failure = (path: string) => {
+      try {
+        standIns?.restore(pack({ [path]: at }));
+      } catch (error) {
+        return isPictureLost(error);
+      }
+    };
+    expect(failure("word/media/image1.svg")).toBe(true);
+    expect(failure("word/media/anders.svg")).toBe(false);
   });
 
   it("has nothing to do without an SVG", () => {
