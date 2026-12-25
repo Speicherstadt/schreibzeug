@@ -10,8 +10,8 @@ import type { Notice, TableContext } from "./table-notice";
 
 /** `id`: jede Bestätigung ist neu, auch mit demselben Text wie die davor. */
 type Confirmed = Notice & { id: number };
-/** `unheard`: kam hinter einem Dialog; `row`: der Eintrag, um den es geht; `back`: das Ziel von „Schließen“, wenn es die ganze Liste betrifft. */
-type Failure = { text: string; id: number; row: string | undefined; back: Notice["back"]; unheard: boolean };
+/** `unheard`: kam hinter einem Dialog; `id` bleibt, wenn sie danach noch einmal kommt. */
+type Failure = Notice & { id: number; unheard: boolean };
 /** Eine Zeile, die gleich geht, und wohin der Fokus dann soll: die folgenden, dann die davor. */
 type Leaving = { id: string; next: readonly string[] };
 
@@ -26,9 +26,7 @@ const useSayAgain = (failure: Failure | null, setFailure: Dispatch<SetStateActio
     if (!failure?.unheard) return;
     const sayAgain = () => {
       if (isBehindDialog()) return;
-      setFailure((current) =>
-        current === failure ? { ...current, id: current.id + 1, unheard: false } : current,
-      );
+      setFailure((current) => (current === failure ? { ...current, unheard: false } : current));
     };
     // Bei jedem Rendern: Ging der Dialog mit seiner Zeile, ist er weg, ohne dass ein `close` kommt.
     sayAgain();
@@ -51,6 +49,7 @@ export const useTableMessages = (
 ) => {
   const [notice, confirm] = useNotice<Confirmed>();
   const confirmed = useRef(0);
+  const failed = useRef(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
 
@@ -75,19 +74,14 @@ export const useTableMessages = (
   useSayAgain(failure, setFailure);
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
-  const settle = () => setFailure((current) => (current === failure ? null : current));
+  const settle = () => setFailure((current) => (current?.id === failure?.id ? null : current));
   const context: TableContext = {
     list,
     announce: (next) => {
       if (next.look === "error") {
         if (next.stays) setLeaving((last) => last.filter(({ id }) => id !== next.stays));
-        setFailure((last) => ({
-          text: next.text,
-          id: (last?.id ?? 0) + 1,
-          row: next.stays ?? next.about,
-          back: next.back,
-          unheard: isBehindDialog(),
-        }));
+        failed.current += 1;
+        setFailure({ ...next, id: failed.current, unheard: isBehindDialog() });
         return;
       }
       if (next.look === "shown") settle();
@@ -95,6 +89,10 @@ export const useTableMessages = (
       confirm({ ...next, id: confirmed.current });
     },
     succeeded: settle,
+    refused: (id) => {
+      setLeaving((last) => last.filter((entry) => entry.id !== id));
+      setFailure((current) => (current?.about === id ? null : current));
+    },
     leaving: (id) => {
       const index = shown.findIndex((node) => node.id === id);
       const next = [...shown.slice(index + 1), ...shown.slice(0, index).reverse()].map((node) => node.id);
@@ -103,7 +101,7 @@ export const useTableMessages = (
   };
   /** Der Knopf geht mit der Meldung: Der Fokus geht vorher zu `back` oder ihrer Zeile, sonst an den Anfang der Liste. */
   const dismiss = (options?: FocusOptions) => {
-    const row = shown.find(({ id }) => id === failure?.row) ?? shown[0];
+    const row = shown.find(({ id }) => id === (failure?.stays ?? failure?.about)) ?? shown[0];
     if (failure?.back) failure.back.current?.focus(options);
     else if (row) focusRow(body.current, row.id, options);
     else emptyNote.current?.focus(options);
@@ -132,7 +130,8 @@ export const TableMessages = ({
   onDismiss: (options?: FocusOptions) => void;
 }) => {
   const bar = useRef<HTMLDivElement>(null);
-  const said = failure?.id;
+  // Kommt sie nach einem Dialog noch einmal, ist sie für Screenreader eine neue.
+  const said = failure ? `${failure.id} ${failure.unheard}` : undefined;
   // Mit großer Schrift am Handy beginnt die Liste unter dem Fensterrand. Wer gerade tippt, behält sein Feld im Bild.
   useEffect(() => {
     if (isTyping()) return;
@@ -155,7 +154,7 @@ export const TableMessages = ({
       </p>
       {failure && (
         <div
-          key={failure.id}
+          key={said}
           ref={bar}
           role="alert"
           className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:23rem)]:sticky"

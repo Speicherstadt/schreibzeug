@@ -2,7 +2,7 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Folder } from "lucide-react";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
-import { messageOf } from "../api/client";
+import { isApiFailure, messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { wasLost } from "../api/lost";
@@ -118,7 +118,10 @@ const useFocusAfterRetry = (list: RefObject<HTMLElement | null>, canRetry: boole
     };
   }, [list, canRetry]);
 
-/** Verschiebt den Eintrag und sagt, was daraus wurde: über der Liste, oder im Dialog (`move.isError`), solange er offen ist. */
+/**
+ * Verschiebt den Eintrag und sagt, was daraus wurde: über der Liste, oder im Dialog (`move.isError`), solange er
+ * offen ist. `isUnsure`: Dieser Versuch oder einer davor hat vielleicht gewirkt.
+ */
 const useMove = (node: FileNode, onClose: () => void) => {
   const { commands } = useFiles();
   const table = useTableNotice();
@@ -132,7 +135,7 @@ const useMove = (node: FileNode, onClose: () => void) => {
     { waitForLists: false },
   );
   const shown = useShown();
-  const unsure = useRef(false);
+  const [wasUnsure, setWasUnsure] = useState(false);
   const moveTo = (parentId: string | null, place: string) => {
     move.mutateAsync([parentId]).then(
       () => {
@@ -144,24 +147,25 @@ const useMove = (node: FileNode, onClose: () => void) => {
         // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
         // Ging nur die Antwort verloren, geht die Zeile vielleicht mit der neuen Liste: Dann steht es an beiden Stellen.
         const isOpen = shown.current;
-        if (!isGone(error) && !wasLost(error) && isOpen) {
-          // Die Absage gilt: Was der Versuch davor über der Liste offenließ, ist damit beantwortet.
-          if (unsure.current) table.succeeded();
-          unsure.current = false;
-          return;
+        if (wasLost(error)) setWasUnsure(true);
+        else if (isApiFailure(error)) {
+          // Die Absage gilt auch für den Versuch davor. Ohne Netz ging dieser nicht hinaus, und es bleibt offen.
+          setWasUnsure(false);
+          table.refused(node.id);
         }
-        unsure.current = wasLost(error);
+        if (!isGone(error) && !wasLost(error) && isOpen) return;
         if (wasLost(error) && table.list === "folder") table.leaving(node.id);
         reportFailure(table, node, m.node_actions_move_failed, m.node_actions_move_unsure)(error);
         if (isGone(error) && isOpen) onClose();
       },
     );
   };
-  return { move, moveTo };
+  const isUnsure = wasLost(move.error) || (wasUnsure && !isApiFailure(move.error));
+  return { move, moveTo, isUnsure };
 };
 
 const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
-  const { move, moveTo } = useMove(node, onClose);
+  const { move, moveTo, isUnsure } = useMove(node, onClose);
   const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
   const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
   const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
@@ -229,7 +233,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
       </ul>
       {move.isError && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {wasLost(move.error)
+          {isUnsure
             ? m.node_actions_move_unsure({ name: shortName(node.name) })
             : m.move_dialog_failed({ reason: messageOf(move.error) })}
         </p>
