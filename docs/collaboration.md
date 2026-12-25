@@ -384,9 +384,10 @@ can be undone any more, because the engine then no longer uses the shared histor
 After taking back, the engine restores the selection. If table cells or text in them were selected that are
 gone now, as after inserting a column in a text or on a slide, it can throw: `SetContentSelection`
 (`word/Editor/Table.js`) takes the column's number for a row's, and the table may have fewer rows. It then
-keeps the request, and the next save takes back one more change. So `editor-core` drops the selection inside a
-table before every such undo and clears the request even after an error. Whoever formats cells and undoes it
-has to select them again.
+keeps the request, and the next save takes back one more change. So `editor-core` drops a selection that reaches into
+a table before every such undo and clears the request even after an error. Whoever formats cells and undoes it
+has to select them again. If the cursor ends up in a cell that a vertically merged one covers, it moves to the
+visible one, or nobody would see what is typed next.
 
 ## When an engine fails { #when-an-engine-fails }
 
