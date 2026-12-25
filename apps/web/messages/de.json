@@ -641,6 +641,7 @@
   "folder_page_folder_name": "Name des Ordners",
   "folder_page_create": "Anlegen",
   "folder_page_create_open": "Anlegen und öffnen",
+  "folder_page_create_failed": "„{name}“ nicht angelegt: {reason}",
   "invite_links_copy": "Link {number} kopieren ({summary})",
   "invite_links_copied": "Link {number} kopiert.",
   "invite_links_days_one": "1 Tag",

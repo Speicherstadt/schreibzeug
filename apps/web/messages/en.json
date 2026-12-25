@@ -641,6 +641,7 @@
   "folder_page_folder_name": "Folder name",
   "folder_page_create": "Create",
   "folder_page_create_open": "Create and open",
+  "folder_page_create_failed": "“{name}” was not created: {reason}",
   "invite_links_copy": "Copy link {number} ({summary})",
   "invite_links_copied": "Link {number} copied.",
   "invite_links_days_one": "1 day",

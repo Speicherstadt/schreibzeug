@@ -37,9 +37,8 @@ limits that are described below.
   ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)). With the keyboard, too, an entry chosen in the
   menu bar, Enter or Escape in the file's name and the last tracked change accepted or rejected at the cursor
   lead into the document. Deleting a comment with the keyboard leads to the next one, else the one before, after
-  the only one to the button that closes the comments; sending an answer back into
-  its field, or on a touch screen to the comment. On a touch screen the document only gets
-  the focus after Escape, because the on-screen keyboard would open.
+  the only one to the button that closes the comments; sending an answer leads back into its field, or on a
+  touch screen to the comment. On a touch screen the document only gets the focus after Escape, because the on-screen keyboard would open.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
@@ -57,6 +56,9 @@ limits that are described below.
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
   goes back to the button (`src/ui/menu.tsx`); in an editor, used with the mouse, it goes into the document.
 - On a phone, buttons in the file list and in the dialog for moving, and the entries of menus, are at least 44 px high.
+- A menu under its button never runs past the left or right edge of the window, also at 320 px and after a phone is
+  turned; with type twice as large, its entries wrap (`src/ui/use-popover.ts`). A long menu can still run past the
+  bottom of a small window.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
