@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { fieldProps, type InputError, sendingFailed } from "../api/input-error";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
@@ -82,13 +83,11 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
           leaveToDocument();
         }
         if (event.key === "Escape") {
-          setDraft(base);
-          // The blur after Escape finds the old name and changes nothing.
-          const field = event.currentTarget;
-          requestAnimationFrame(() => {
-            field.blur();
-            leaveToDocument({ escaped: true });
-          });
+          // Sofort und nicht erst im nächsten Bild: Was gleich danach getippt wird, käme sonst noch in den Namen.
+          // Das Verlassen findet so den alten Namen und ändert nichts.
+          flushSync(() => setDraft(base));
+          event.currentTarget.blur();
+          leaveToDocument({ escaped: true });
         }
       }}
       className={`-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold hover:border-[var(--input)] aria-invalid:border-[var(--danger)] ${FOCUS_RING}`}
