@@ -1,4 +1,5 @@
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { mergePdfCommentChanges } from "./comment-changes";
+import type { CommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -16,12 +17,12 @@ import { savePdfA } from "./pdf-a";
 import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
+import { createPdfComments, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { editFieldAfterTab } from "./pdf-fields";
-import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
-import { newNoteEntry, prepareNotes } from "./pdf-notes";
+import { prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
@@ -296,6 +297,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       readForeignReplies(win);
       repairShapes(win);
       prepareNotes(win);
+      mergePdfCommentChanges(win);
       readDespiteUnreadable(win);
       finishFailedActions(win, api);
       resetKnownFields(win);
@@ -344,12 +346,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         () => store.get().search.current >= 0,
       ),
       typing: () => isTyping(win, api),
-      comments: createCommentCommands(
-        pdfCommentApi(api, commentsOfDocument(win, api)),
-        () => store.get().comments,
-        options.user,
-        () => newNoteEntry(win),
-      ),
+      comments: createPdfComments(win, api, () => store.get().comments, options.user),
       onContextMenu,
       onLinkOpen: pdfLinkOpens(win, api),
     };

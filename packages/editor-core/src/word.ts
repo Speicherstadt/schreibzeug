@@ -1,6 +1,8 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
+import { mergeCommentChanges } from "./comment-changes";
 import { addAtPlace } from "./comment-place";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
@@ -181,6 +183,7 @@ const createWordComments = (
     () => {
       if (document().IsTextSelectionUse()) document().MoveCursorRight(false, false);
     },
+    waitForUnlock(() => win.AscCommon.CollaborativeEditing),
   );
   return {
     ...commands,
@@ -227,7 +230,10 @@ const wordBinding: EditorBinding<
       ...mobileConfig(options),
     });
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
-    return beforeOpening(api, () => skipFontsForMeasuring(win));
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+    });
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
