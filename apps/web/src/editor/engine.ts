@@ -1,5 +1,11 @@
-import { type Converter, converterPath, createConverter, type WorkerLike } from "@schreibzeug/editor-core";
-import { repairComments } from "@schreibzeug/ooxml";
+import {
+  type Converter,
+  type ConvertFormat,
+  converterPath,
+  createConverter,
+  type WorkerLike,
+} from "@schreibzeug/editor-core";
+import { repairComments, repairOdtComments } from "@schreibzeug/ooxml";
 import { withoutBitmaps } from "./bitmaps";
 
 /**
@@ -8,7 +14,13 @@ import { withoutBitmaps } from "./bitmaps";
  */
 export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
 
-/** A converter (x2t in a worker) from the engine the app was built with; its .docx open in LibreOffice too. */
+/** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
+const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
+  docx: repairComments,
+  odt: repairOdtComments,
+};
+
+/** A converter (x2t in a worker) from the engine the app was built with. */
 export const newConverter = (): Converter => {
   const converter = withoutBitmaps(
     createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike),
@@ -17,7 +29,7 @@ export const newConverter = (): Converter => {
     ...converter,
     convert: async (bytes, from, to, media, csvDelimiter) => {
       const converted = await converter.convert(bytes, from, to, media, csvDelimiter);
-      return to === "docx" ? { ...converted, bytes: repairComments(converted.bytes) } : converted;
+      return { ...converted, bytes: REPAIRS[to]?.(converted.bytes) ?? converted.bytes };
     },
   };
 };
