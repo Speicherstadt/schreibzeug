@@ -1,0 +1,87 @@
+import type { TextEditor } from "@schreibzeug/text-editor";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type TextSave, useTextSave } from "./use-text-save";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const FORM = { encoding: "utf-8", bom: false, lineEnding: "\n" } as unknown as Parameters<
+  typeof useTextSave
+>[0]["form"];
+const changedSince = () =>
+  Object.assign(new Error("409"), {
+    status: 409,
+    error: { kind: "conflict", code: "changed_since", message: "changed" },
+  });
+
+/** Der Text im Editor und der gespeicherte: Weichen sie ab, ist etwas offen (text-editor `modified`). */
+const texts = { now: "", stored: "" };
+const editor = {
+  state: () => ({ modified: texts.now !== texts.stored }),
+  text: () => texts.now,
+  markSaved: (text: string) => {
+    texts.stored = text;
+  },
+} as unknown as TextEditor;
+const store = vi.fn<(bytes: Uint8Array, over: string) => Promise<unknown>>();
+let saving: TextSave;
+
+const Probe = ({ revision }: { revision: number }) => {
+  saving = useTextSave({
+    editor,
+    form: FORM,
+    openedSha256: "0",
+    modified: { value: texts.now !== texts.stored, revision },
+    readOnly: false,
+    store,
+  });
+  return null;
+};
+
+describe("useTextSave: der Speicherfehler", () => {
+  let root: Root;
+  let revision = 0;
+  const type = (text: string) => {
+    texts.now = text;
+    revision += 1;
+    return act(async () => root.render(<Probe revision={revision} />));
+  };
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    Object.assign(texts, { now: "", stored: "" });
+    store.mockReset();
+    root = createRoot(document.createElement("div"));
+    await type("");
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("sagt nach einem Konflikt weiter, dass nichts gespeichert wird, auch nach „Rückgängig“ und Weitertippen", async () => {
+    store.mockRejectedValue(changedSince());
+    await type("a");
+    await wait(2_000);
+    expect(saving.failure).toBe("Nicht gespeichert: Die Datei wurde inzwischen geändert.");
+    await type("");
+    await type("ab");
+    await wait(60_000);
+    // Von selbst speichert der Editor nach dem Konflikt nicht mehr.
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(saving.failure).toBe("Nicht gespeichert: Die Datei wurde inzwischen geändert.");
+  });
+
+  it("sagt es auch, wenn nach „Rückgängig“ jemand selbst speichert und dann weitertippt", async () => {
+    store.mockRejectedValue(changedSince());
+    await type("a");
+    await wait(2_000);
+    await type("");
+    expect(saving.failure).toBeNull();
+    await act(async () => void (await saving.save()));
+    await type("ab");
+    expect(saving.failure).toBe("Nicht gespeichert: Die Datei wurde inzwischen geändert.");
+  });
+});
