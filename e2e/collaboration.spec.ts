@@ -166,6 +166,8 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
 
   const status = ben.getByTestId("editor-status");
   const linksBefore = links.length;
+  // Direkt vor dem Abriss getippt: Nach der Rückkehr muss es noch gespeichert werden.
+  await typeAtStart(ben, "Kurz davor. ");
   server.away = true;
   await (links.at(-1) as WebSocketRoute).close();
   // The engine takes no edits while the others cannot see them; the status line says why.
@@ -186,7 +188,7 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
       },
       { timeout: 30_000, intervals: [1_000] },
     )
-    .toContain("Wieder da. Hallo Schreibzeug");
+    .toContain("Wieder da. Kurz davor. Hallo Schreibzeug");
   expect([...errors, ...benErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 

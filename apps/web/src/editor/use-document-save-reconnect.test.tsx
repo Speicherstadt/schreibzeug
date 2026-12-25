@@ -62,6 +62,17 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     await show(true);
     expect(saving.failure).toBe("Nicht gespeichert: voll");
   });
+
+  it("vergisst ihn auch, wenn der Editor aufgibt und nichts offen ist: Dann zählt nur noch neu laden", async () => {
+    store.mockRejectedValue(new TypeError("Failed to fetch"));
+    await show(false);
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await act(async () => root.render(<Probe connected={false} ended />));
+    expect(saving.failure).toBeNull();
+  });
 });
 
 describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
