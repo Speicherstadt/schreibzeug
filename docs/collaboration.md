@@ -54,7 +54,9 @@ get the log (`src/collab/joining.ts`).
   is behind, so a silence of hours costs no memory beyond the log and its upper limit. With its
   answer it gets what it missed and goes on. It has to go, with `drop`, if the copies would differ
   afterwards: if it takes back what the others already have, or adds something of its own after changes
-  its copy does not have yet. Then it has to open the document again; what it had not sent is only in
+  its copy does not have yet. (After a reconnect, what it sends again and the log already holds is only
+  acknowledged, [Losing the connection](#losing-the-connection): its engine switches after that answer.) Then
+  it has to open the document again; what it had not sent is only in
   its own copy. The relay counts that copy as holding nothing of the log (`refuseSave`), because it may lack
   what the engine took back: its save gets 409 while others are editing or once a saved version holds
   any of the log.
