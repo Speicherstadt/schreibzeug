@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHub } from "../src/collab/hub";
 import { startServer } from "./harness";
 import { ANNA, BEN, change, type Journaled, last, startJournaled } from "./journal-harness";
+import { letIn } from "./switching";
 
 /*
  * Ein Rückgängig streicht Änderungen aus dem Protokoll, die die Engine schon gesendet hat (sdkjs
@@ -48,6 +49,8 @@ const typedAndSaved = async (changes: string[]) => {
 describe("Rückgängig nach dem Speichern", () => {
   it("sagt allen, dass die neueste Version nicht mehr zum Protokoll passt, bis eine sie ersetzt", async () => {
     const anna = await typedAndSaved(["a1", "a2"]);
+    // Ben sieht nur zu: Solange Anna allein bearbeitet, kürzt ihre Engine das Protokoll.
+    s.setAccess((_file, user) => ({ version: 6, role: user === BEN.id ? "view" : "edit" }));
     const ben = await s.join(file, BEN);
     s.hub.message(anna.id, undoTo(0));
     expect(last(anna.messages, "unSaveLock")).toMatchObject({ syncChangesIndex: 0 });
@@ -162,6 +165,7 @@ describe("Rückgängig nach dem Speichern", () => {
     s.hub.message(anna.id, undoTo(0));
     expect(ben.messages.slice(heard).filter(({ type }) => type === "saveChanges")).toEqual([]);
     s.hub.message(ben.id, { type: "auth", user: { id: "ben" } });
+    letIn(s.hub, file);
     expect(last(ben.messages, "authChanges")).toMatchObject({ changes: [] });
     expect(saved(ben)).toEqual({ type: SAVED, index: 0, length: 0, cuts: 1 });
   });

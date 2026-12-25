@@ -6,6 +6,7 @@ import { ENGINE_CLOSE, SOCKET_CLOSE } from "../src/collab/limits";
 import type { Database } from "../src/db/database";
 import { roleOf } from "../src/files/access";
 import { startServer, type TestServer } from "./harness";
+import { letIn } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const auth = (user: string) => ({ type: "auth", user: { id: user } });
@@ -49,6 +50,7 @@ describe("checking open connections again", () => {
         connection.close,
       )) as string;
       hub.message(id, auth(user));
+      letIn(hub, FILE);
       return { id, ...connection };
     };
     return { hub, roles, join };
@@ -82,6 +84,14 @@ describe("checking open connections again", () => {
     expect(ben.closed).toEqual([[SOCKET_CLOSE.revoked, "Access changed to view"]]);
   });
 
+  it("leaves someone who could only look from the start", async () => {
+    const { hub, roles, join } = setup();
+    roles.set("vera", "view");
+    const vera = await join("vera");
+    await hub.revalidate();
+    expect(vera.closed).toEqual([]);
+  });
+
   it("leaves everyone else as they are", async () => {
     const { hub, join } = setup();
     const anna = await join("anna");
@@ -89,6 +99,84 @@ describe("checking open connections again", () => {
     await hub.revalidate();
     expect([anna.closed, ben.closed]).toEqual([[], []]);
     expect(hub.session(FILE)?.participants).toHaveLength(2);
+  });
+});
+
+/*
+ * Wer auf den Ersten wartet (joining.ts), kommt hinein, sobald der geht. Verlieren beide zugleich den
+ * Zugriff, darf der Weggang des Ersten ihm nicht noch das Protokoll bringen.
+ */
+describe("wer noch wartet und den Zugriff verliert", () => {
+  const setup = () => {
+    const roles = new Map<string, FileAccess["role"]>([
+      ["anna", "edit"],
+      ["ben", "edit"],
+    ]);
+    const failing = new Set<string>();
+    const hub = createHub({
+      access: async (_fileId, userId) => {
+        if (failing.has(userId)) throw new Error("database is locked");
+        const role = roles.get(userId);
+        return role ? { version: 1, role } : null;
+      },
+    });
+    const join = async (user: string) => {
+      const connection = socket();
+      const id = (await hub.open(
+        FILE,
+        { id: user, name: user },
+        connection.send,
+        connection.close,
+      )) as string;
+      hub.message(id, auth(user));
+      return { id, ...connection };
+    };
+    return { hub, roles, failing, join };
+  };
+  const types = ({ messages }: { messages: Array<Record<string, unknown>> }) =>
+    messages.map(({ type }) => type);
+
+  it("bekommt das Protokoll nicht mehr, wenn der Erste ihn im selben Moment verliert", async () => {
+    const { hub, roles, join } = setup();
+    const anna = await join("anna");
+    hub.message(anna.id, save("secret"));
+    const ben = await join("ben");
+    expect(types(ben).at(-1)).toBe("waitAuth");
+    roles.clear();
+    await hub.revalidate();
+    expect([anna.closed, ben.closed]).toEqual(Array(2).fill([[SOCKET_CLOSE.revoked, "Access revoked"]]));
+    expect(types(ben)).not.toContain("authChanges");
+  });
+
+  it("bekommt es auch nicht, wenn alle Anmeldungen einer Person enden", async () => {
+    const { hub, join } = setup();
+    const first = await join("anna");
+    hub.message(first.id, save("secret"));
+    const second = await join("anna");
+    hub.closeUser("anna");
+    expect(second.closed).toEqual([[SOCKET_CLOSE.signedOut, "Signed out"]]);
+    expect(types(second)).not.toContain("authChanges");
+  });
+
+  it("kommt hinein, wenn nur der Erste ihn verliert", async () => {
+    const { hub, roles, join } = setup();
+    const anna = await join("anna");
+    hub.message(anna.id, save("text"));
+    const ben = await join("ben");
+    roles.delete("anna");
+    await hub.revalidate();
+    expect(ben.closed).toEqual([]);
+    expect(types(ben)).toContain("authChanges");
+  });
+
+  it("geht auch, wenn sich der Zugriff eines anderen gerade nicht prüfen lässt", async () => {
+    const { hub, roles, failing, join } = setup();
+    await join("anna");
+    const ben = await join("ben");
+    failing.add("anna");
+    roles.delete("ben");
+    await expect(hub.revalidate()).rejects.toThrow("database is locked");
+    expect(ben.closed).toEqual([[SOCKET_CLOSE.revoked, "Access revoked"]]);
   });
 });
 
