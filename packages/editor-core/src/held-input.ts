@@ -71,6 +71,8 @@ type Api = HeldInputApi &
     /** Text und Präsentation; in der Tabelle heißt es `asc_Copy`. */
     Copy?(): boolean | undefined;
     asc_Copy?(): boolean | undefined;
+    /** Nur in der Tabelle: ob gerade eine Zelle bearbeitet wird, auch in der Leiste. */
+    asc_getCellEditMode?(): boolean;
     asc_registerCallback(name: "asc_onStartAction" | "asc_onEndAction", callback: () => void): void;
   };
 
@@ -294,7 +296,7 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
   const isLoadingText = () =>
     queue.isHolding() && Boolean(win.AscFonts.FontPickerByCharacter.CallbackObj._callback);
   const hasWaiting = () => queue.hasWaiting() || isLoadingText();
-  holdCommands(api, hasWaiting, runLater);
+  holdCommands(api, hasWaiting, runLater, queue.hasWaiting);
   /** Was die Engine vom Text im Eingabefeld kennt oder mit „composed“ noch bekommt. */
   const known = (input: TextInput) => queue.composed() ?? input.Text;
 
@@ -375,5 +377,5 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
   holdPresses(win, hasWaiting, runLater, (target) =>
     target === bar ? !queue.hasWaiting() : target !== api.getFocusElement() && isField(target),
   );
-  if (bar) holdFormulaBar(win, queue, bar, isLoadingText);
+  if (bar) holdFormulaBar(win, queue, bar, isLoadingText, api);
 };

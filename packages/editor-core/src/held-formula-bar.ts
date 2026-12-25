@@ -15,7 +15,13 @@ export const holdFormulaBar = (
   queue: Queue,
   bar: HTMLElement,
   isLoading: () => boolean,
+  api: { getFocusElement(): HTMLElement; asc_getCellEditMode?(): boolean },
 ): void => {
+  /** Lehnt die Engine die Eingabe ab, etwa eine falsche Formel, geht es in der Leiste weiter. */
+  const finish = (event: KeyboardEvent) => () => {
+    bar.dispatchEvent(again("keydown", event));
+    if (api.asc_getCellEditMode?.()) bar.focus();
+  };
   win.addEventListener(
     "keydown",
     (event) => {
@@ -24,8 +30,11 @@ export const holdFormulaBar = (
       if (isFirst && !(isLoading() && endsEditing(event))) return;
       event.stopImmediatePropagation();
       event.preventDefault();
-      if (isFirst) queue.push({ type: "command", run: () => bar.dispatchEvent(again("keydown", event)) });
-      else {
+      if (isFirst) {
+        queue.push({ type: "command", run: finish(event) });
+        // Was Eingabemethoden und Bildschirmtastaturen danach schreiben, meldet keine Taste: Es stünde sonst in der Leiste.
+        api.getFocusElement().focus();
+      } else {
         queue.push({ type: "key", event });
         if (mayWrite(event)) queue.write({ removed: 0, text: event.key });
       }

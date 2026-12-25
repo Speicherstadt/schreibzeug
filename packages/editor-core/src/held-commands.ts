@@ -28,12 +28,19 @@ export type HeldSearchApi = {
   asc_endFindText(): void;
 };
 
-type Holding = { hasWaiting: () => boolean; later: (run: () => void) => void };
+type Holding = {
+  hasWaiting: () => boolean;
+  later: (run: () => void) => void;
+  isQueued: () => boolean;
+};
 
 const holdingIn = new WeakMap<object, Holding>();
 
 /** Ob Getipptes wartet; eine Suche fände jetzt noch nichts (text-search.ts). */
 export const hasHeldInput = (api: object): boolean => holdingIn.get(api)?.hasWaiting() ?? false;
+
+/** Ob schon Tasten warten, nicht nur Text, den die Formelleiste noch aufnimmt. */
+export const hasQueuedInput = (api: object): boolean => holdingIn.get(api)?.isQueued() ?? false;
 
 /**
  * Tut etwas erst, wenn da ist, was davor getippt wurde. So warten die Befehle der Tabelle, die eine Zelle schließen
@@ -54,8 +61,9 @@ export const holdCommands = (
   api: HeldSearchApi & MovingApi,
   hasWaiting: () => boolean,
   later: (run: () => void) => void,
+  isQueued: () => boolean = hasWaiting,
 ): void => {
-  holdingIn.set(api, { hasWaiting, later });
+  holdingIn.set(api, { hasWaiting, later, isQueued });
   const inTurn = (run: () => void) => (hasWaiting() ? later(run) : run());
   for (const name of MOVING) {
     const command = api[name];

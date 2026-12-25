@@ -1,4 +1,5 @@
 import type { CellEngineApi, CellWindow } from "./engine-types";
+import { hasQueuedInput } from "./held-commands";
 
 /** Die Felder der Leiste und das Blatt in der Rahmenseite (engine/frame/editor/cell/main/index.html). */
 export const FORMULA_INPUT_ID = "ce-cell-content";
@@ -49,8 +50,10 @@ export const returnFocusToSheet = (win: CellWindow, api: CellEngineApi, phone: b
   // Das Eingabefeld der Engine nimmt keine Zeichen an, solange in der Leiste geschrieben wird (cell/api.js
   // asc_IsFocus). Am Handy bekommt es den Fokus nach einer in die Formel getippten Zelle (cell/view/mobileTouch.js),
   // sonst nach einem Menü. Am Ende einer Bearbeitung ist `isOpened` schon vor `_setEditorFocus` false.
+  // Wartet schon das Ende der Eingabe, gehört alles danach in die nächste Zelle und damit ins Eingabefeld.
   document.addEventListener("focusin", ({ target }) => {
     const editor = cellEditor();
+    if (hasQueuedInput(api)) return;
     if (editor?.isOpened && editor.isTopLineActive && target === api.getFocusElement()) bar.focus();
   });
   // Die Engine merkt sich den Fokus der Leiste und vergisst ihn nur durch eine Bearbeitung (CellEditorView.js).
