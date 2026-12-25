@@ -226,7 +226,7 @@ export type PdfShortcut =
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   AscCommon: EngineWindow["AscCommon"] & {
-    /** common/editorscommon.js: the name of a new annotation. */
+    /** common/apiCommon.js: the name of a new annotation. */
     CreateGUID(): string;
     /** word/Editor/History.js: der Verlauf nimmt nur auf, solange der Zähler 0 ist. */
     History: { TurnOffHistory: number };
