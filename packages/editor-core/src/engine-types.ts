@@ -18,7 +18,7 @@ import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
-import type { PictureDocument } from "./word-picture";
+import type { PastingApi, PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
  * member here is traceable to Euro-Office/sdkjs (file named per member). Only this package touches
@@ -346,6 +346,7 @@ export interface CharacterApi {
 export interface WordEngineApi
   extends EngineApiBase<WordEventArgs>,
     HeldInputApi,
+    PastingApi,
     SpellingApi,
     CharacterApi,
     ViewApi,

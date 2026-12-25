@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PictureDocument, typeBehindPictures } from "../src/word-picture";
+import { type PastingApi, type PictureDocument, typeBehindPictures } from "../src/word-picture";
 
 type Drawing = PictureDocument["DrawingObjects"]["selectedObjects"][number];
 
@@ -27,9 +27,15 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], isLocked = false) => {
     },
     AddToParagraph: (_, ...rest) => calls.push(["Zeichen", ...rest].join(" ")),
     AddNewParagraph: (...args) => calls.push(["Absatz", ...args].join(" ")),
+    getCompositeInput: () => compositeInput,
+    GetAllDrawingObjects: () => allDrawings,
+    SelectDrawings: () => calls.push("ausgewählt"),
   };
-  typeBehindPictures(document);
-  return { calls, document };
+  const allDrawings: unknown[] = ["Bild"];
+  const compositeInput = { begin: () => Boolean(calls.push("Eingabemethode")) };
+  const api: PastingApi = { asc_PasteData: (...args) => calls.push(["eingefügt", ...args].join(" ")) };
+  typeBehindPictures(document, api);
+  return { calls, document, api, allDrawings };
 };
 
 describe("typing with a drawing selected", () => {
@@ -63,6 +69,36 @@ describe("typing with a drawing selected", () => {
     const { calls, document } = fakeDocument(["Bild"]);
     document.AddNewParagraph(false, true);
     expect(calls).toEqual(["abgewählt", "dahinter", "Absatz false true"]);
+  });
+
+  it("puts what an input method or the clipboard writes behind a picture", () => {
+    const composing = fakeDocument(["Bild"]);
+    expect(composing.document.getCompositeInput().begin()).toBe(true);
+    expect(composing.calls).toEqual(["abgewählt", "dahinter", "Eingabemethode"]);
+    const pasting = fakeDocument(["Bild"]);
+    pasting.api.asc_PasteData("Text", "neu");
+    expect(pasting.calls).toEqual(["abgewählt", "dahinter", "eingefügt Text neu"]);
+  });
+
+  it("selects what was pasted only if a picture came with it", () => {
+    const { calls, document, api, allDrawings } = fakeDocument([]);
+    api.asc_PasteData("Absatz");
+    document.SelectDrawings();
+    expect(calls).toEqual(["eingefügt Absatz"]);
+    api.asc_PasteData("Bild");
+    allDrawings.push("eingefügt");
+    document.SelectDrawings();
+    expect(calls).toEqual(["eingefügt Absatz", "eingefügt Bild", "ausgewählt"]);
+    // Ohne Einfügen davor, etwa von einem Plugin.
+    document.SelectDrawings();
+    expect(calls).toHaveLength(4);
+  });
+
+  it("keeps the picture selected for both in a paragraph someone else has locked", () => {
+    const { calls, document, api } = fakeDocument(["Bild"], true);
+    document.getCompositeInput().begin();
+    api.asc_PasteData("Text", "neu");
+    expect(calls).toEqual(["Eingabemethode", "eingefügt Text neu"]);
   });
 
   it("leaves a line break to the engine in a paragraph someone else has locked", () => {

@@ -295,7 +295,7 @@ const wordBinding: EditorBinding<
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
-    typeBehindPictures(api.WordControl.m_oLogicDocument);
+    typeBehindPictures(api.WordControl.m_oLogicDocument, api);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);
