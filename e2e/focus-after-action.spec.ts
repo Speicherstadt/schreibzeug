@@ -125,6 +125,35 @@ test("deleting comments with the keyboard leads to the next card, else the one b
   await expect(panel(page).getByRole("button", { name: "Kommentare schließen" })).toBeFocused();
 });
 
+test("the card keeps the focus while the person is in another window, and is no stop after it", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo);
+  for (const text of ["Eins", "Zwei"]) await addComment(page, text);
+  const [first = "", second = ""] = await panel(page).getByRole("article").locator("p").allInnerTexts();
+  await card(page, first).getByRole("button", { name: "Kommentar löschen" }).press("Enter");
+  const next = card(page, second);
+  await expect(next).toBeFocused();
+  // Playwright hält jede Seite im Fokus. Wechselt das Fenster, kommt `blur`, und die Karte bleibt `activeElement`.
+  await next.evaluate(async (element) => {
+    element.dispatchEvent(new FocusEvent("blur"));
+    for (const _ of [1, 2]) await new Promise(requestAnimationFrame);
+  });
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(next).not.toHaveAttribute("tabindex");
+});
+
+test("a screen reader hears of the card that got the focus that it is resolved", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo);
+  await addComment(page, "Bitte prüfen");
+  await expect(card(page, "Bitte prüfen")).toHaveAccessibleDescription("Bitte prüfen");
+  await card(page, "Bitte prüfen").getByRole("button", { name: "Als erledigt markieren" }).click();
+  await expect(card(page, "Bitte prüfen")).toHaveAccessibleDescription("Erledigt Bitte prüfen");
+});
+
 test("a click on a comment's text puts no ring around the card", async ({ page }, testInfo) => {
   await open(page, testInfo);
   await addComment(page, "Bitte prüfen");
