@@ -27,7 +27,7 @@ limits that are described below.
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was. In a window narrower than 640 px (a phone,
   or 400 % zoom) the menu bar and the toolbar are folded away: F6 then goes to the *Tools* button, which
-  unfolds them. From there Tab leads to *Save*, and Shift+Tab to the comments, the file name and *Back*.
+  unfolds them. From there Tab leads to *Save*, and Shift+Tab to the buttons before it, the file name and *Back*.
   After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
   used before.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
