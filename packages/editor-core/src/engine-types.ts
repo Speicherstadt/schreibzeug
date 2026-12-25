@@ -921,13 +921,23 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
       getText(): string;
       textRender: { getEndOfText(): number };
       replaceText(pos: number, len: number, text: string): number;
+      /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
+      move(): void;
       /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
       close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
     };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
-    getWorksheet(index?: number): LockableSheet & CommentedSheet;
+    getWorksheet(index?: number): LockableSheet & CommentedSheet & { _scrollToRange(range: object): void };
+    /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
+    Search(options: CellFindOptions): {
+      Count: number;
+      Elements: Record<number, { col: number; row: number }>;
+      /** Meldet den Treffer mit `asc_onSetSearchCurrent`. */
+      SetCurrent(id: number): void;
+    };
+    GetSearchElementId(isNext: boolean): number | null;
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
@@ -997,6 +1007,13 @@ export interface CellWindow extends EngineWindow {
     c_oAscInsertOptions: { InsertColumns: number; InsertRows: number };
     c_oAscDeleteOptions: { DeleteColumns: number; DeleteRows: number };
     asc_CFindOptions: new () => CellFindOptions;
+    /** cell/utils/utils.js: Zellen von Spalte und Zeile bis Spalte und Zeile. */
+    Range: new (
+      c1: number,
+      r1: number,
+      c2: number,
+      r2: number,
+    ) => object;
     c_oAscFindLookIn: { Formulas: number; Value: number };
     c_oAscSortOptions: { Ascending: number; Descending: number };
     c_oAscSelectionSortExpand: {

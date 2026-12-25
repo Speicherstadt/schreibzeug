@@ -967,8 +967,8 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
 - **Leaving a cell without a connection.** While no change is allowed, the engine drops what an open cell holds as soon
   as Enter, Tab or a click leaves it (`cell/view/CellEditorView.js` `close`), and says nothing. `src/cell-entry.ts` wraps
   that `close`: if the text was changed, the cell stays open instead, as after a formula the engine does not accept
-  (`callback(false)`), and the selection stays with it. Nothing gets into the document without the relay's lock that
-  way. Escape still drops the entry.
+  (`callback(false)`), and the selection stays with it; a search only marks its matches meanwhile and scrolls to them.
+  Nothing gets into the document without the relay's lock that way. Escape still drops the entry.
 - **An open cell once the connection is back.** Enter and Tab are made up for, with their step to the next cell:
   without it, the next entry would overwrite the text. This waits until the font for text typed meanwhile has loaded,
   because the engine reads the bar only then. After a click, or if a key was pressed since, the cell stays open;
