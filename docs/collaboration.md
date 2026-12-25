@@ -140,8 +140,10 @@ The lock (`src/collab/save-lock.ts`) is free again
 A save too late is refused with error 4004, like a reconnection after someone else changed the
 document ([Losing the connection](#losing-the-connection)): its engine has to reopen the document,
 because its change builds on a text that is gone. That happens if someone else took over the lock
-after the 60 seconds and is still saving or has saved, or if an engine whose connection broke while it was saving
-sends the same changes again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. An
+after the 60 seconds and is still saving or has saved, or if a connection broke while its engine was saving, the
+changes never arrived, and the engine sends them again (`common/docscoapi.js` `_reSaveChanges`) after someone else has
+saved. If they did arrive, the relay acknowledges them, whoever has saved since
+([Losing the connection](#losing-the-connection)). An
 undo counts too, although it brings no changes: its `deleteIndex` would cut what the others have saved.
 DocsCoServer drops such a save only while someone else holds the lock, and otherwise takes it.
 
@@ -166,8 +168,9 @@ A few rare cases go unnoticed, as they did without the lock:
   log already holds. If the first engine goes on, it is refused.
 - An engine is back and waits for the lock again, and the person saves by hand in that moment: the version counts as
   holding the others' changes the engine has received but not applied yet, until the next save.
-- The relay has taken a save, but the connection breaks before its answer arrives: the engine sends the same
-  changes again, and the log holds them twice.
+- The relay has taken a save, but its answer is lost with the connection, and before the engine is back, the others
+  store a version with these changes and all leave: the engine continues in a new session on that version and sends
+  the changes again, and the document holds them twice.
 
 Refused the lock, an engine asks again after about 40 ms (`common/apiBase.js` `_autoSave`), or after a second if it
 is sending its changes again after a reconnect (`common/docscoapi.js` `_onAuth`), so the lock costs little on a
@@ -214,9 +217,15 @@ reopened. If the rest cannot be saved then, the status line says to download a c
 in this tab. Opening a file gives up after three retries.
 
 If the connection drops before the engine has its `unSaveLock`, it sends the same changes again once it
-is back (`reSave`, `common/docscoapi.js` `_onServerClose`), without knowing whether they arrived. If
-they are already the newest of that person in the log, the relay only acknowledges them
-(`apps/server/src/collab/resend.ts`); otherwise the others would get them twice.
+is back (`reSave` 2, `common/docscoapi.js` `_onServerClose`), without knowing whether they arrived; of a save in
+several parts, only the part without an answer, then the rest. The relay knows: when the engine asks for the save
+lock, it names the length of the log it last heard of (`syncChangesIndex`). If the log was longer when it came back,
+an answer was lost, and if the changes are also that person's newest in the log, the relay only acknowledges them
+(`apps/server/src/collab/resend.ts`); otherwise the others would get them twice. The same text alone proves nothing:
+pressing Delete twice before two equal letters gives two equal changes. With a `deleteIndex`, the changes have to be
+in the log at exactly that place. This comes before the check for a save too late, because what others saved since is
+behind these changes. Only if parts are still missing and someone else has saved, the engine has to reopen the
+document: the others apply all parts with the last one.
 
 While the connection is gone, the engine starts its `Disconnect` action and accepts no edits
 (`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
