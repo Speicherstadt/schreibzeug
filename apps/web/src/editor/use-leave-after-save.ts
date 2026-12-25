@@ -8,7 +8,8 @@ const LEAVE_TIMEOUT_MS = 10_000;
  * Verlässt den Editor erst, wenn ein laufendes Speichern fertig ist, auf jedem Weg innerhalb der App, auch
  * mit der Zurück-Taste des Browsers: Eine Kopie, die noch auf das Relay wartet (editor-core send-pending.ts),
  * nähme der Server danach vielleicht nicht mehr an, weil mit dem Editor die Sitzung endete oder der Kopie eine
- * Änderung fehlt (apps/server collab/restart.ts isOld). Vor dem Schließen des Tabs warnt save-status.tsx.
+ * Änderung fehlt (apps/server collab/restart.ts isOld). Nur der Wechsel einer Textdatei zu ihrer Kopie wartet
+ * nicht (text-page.tsx). Vor dem Schließen des Tabs warnt save-status.tsx.
  */
 export const useLeaveAfterSave = (saving: boolean): void => {
   const waiting = useRef(new Set<() => void>());
@@ -31,5 +32,7 @@ export const useLeaveAfterSave = (saving: boolean): void => {
       setTimeout(() => resolve(false), until.current - Date.now());
     });
   }, []);
+  // Endet der Editor vorher, etwa beim Wechsel zu einer Kopie, führt der wartende Weg nicht aus dem nächsten weg.
+  useEffect(() => () => drop.current(), []);
   useBlocker({ shouldBlockFn, disabled: !saving, enableBeforeUnload: false });
 };

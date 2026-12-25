@@ -18,11 +18,12 @@ export const decodeWebFont = (bytes: Uint8Array): Uint8Array => {
 
 /**
  * The font files the document has drawn with: the ones the engine loaded (common/Drawings/
- * Externals.js CFontFileLoader, Status 0 or 1 = loaded). Exactly these end up in a PDF of it.
+ * Externals.js CFontFileLoader, Status 0), not those it gave up (engine-errors.ts). Exactly these end up in
+ * a PDF of it.
  */
-export const loadedFontFiles = (loader: FontLoader): string[] =>
+export const loadedFontFiles = (loader: Pick<FontLoader, "fontFiles">): string[] =>
   loader.fontFiles
-    .filter((file) => file.Status === 0 || file.Status === 1)
+    .filter((file) => file.Status === 0)
     .map((file) => file.Id)
     // The PDF editor lists the fonts a PDF embeds too ("Embedded: Helvetica"); they have no file.
     .filter((id) => !id.includes(":"));
@@ -32,7 +33,7 @@ export const loadedFontFiles = (loader: FontLoader): string[] =>
  * `fontFilesPath`, relative to the frame's page), decoded for x2t. The browser has them cached.
  */
 export const fontsForPdf = async (
-  loader: FontLoader,
+  loader: Pick<FontLoader, "fontFiles" | "fontFilesPath">,
   base: string,
   fetchFont: (url: string) => Promise<ArrayBuffer>,
 ): Promise<FontFile[]> =>

@@ -1,3 +1,4 @@
+import type { CellTextEditor } from "./cell-text";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
@@ -476,12 +477,27 @@ export interface DocumentUrls {
   addUrls(urls: Record<string, string>): void;
 }
 
+/** common/Drawings/Externals.js CFontFileLoader: Status -1 before loading, 2 meanwhile, 0 once loaded, 1 given up. */
+export type FontFile = {
+  Id: string;
+  Status: number;
+  /** How often loading failed; the fonts a PDF embeds do not count it (CFontFileLoaderEmbed). */
+  LoadingCounter?: number;
+  /** Which loaded bytes it draws with (`g_fonts_streams`), -1 for none. */
+  stream_index?: number;
+};
+
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
 export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
   fontFilesPath: string;
-  /** common/Drawings/Externals.js CFontFileLoader: Status 0 or 1 once loaded. */
-  fontFiles: Array<{ Id: string; Status: number }>;
+  fontFiles: FontFile[];
+  /**
+   * The fonts by name: `map_font_index` says where in `fontInfos`, `indexR` where the regular style's file is,
+   * `faceIndexR` which font in that file it is.
+   */
+  fontInfos: Array<{ indexR: number; faceIndexR: number }>;
+  map_font_index: Record<string, number>;
 }
 
 /** common/text_input2.js: das Eingabefeld der Engine (pdf-keyboard.ts). */
@@ -800,6 +816,31 @@ export type EngineBuilderApi = {
   GetActiveSheet(): { GetUsedRange(): { GetText(): string | string[][] } };
 };
 
+/** cell/view/WorksheetView.js: ein Blatt, so weit cell-lock.ts es braucht. */
+export type LockableSheet = {
+  model: { getId(): string; getRange2(range: string): { bbox: object } };
+  /** cell/model/CollaborativeEditing.js */
+  collaborativeEditing: {
+    getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
+    getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
+  };
+  _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
+};
+
+/** cell/view/WorksheetView.js: ein Blatt mit seinen Kommentaren (comments.ts). */
+export type CommentedSheet = {
+  model: { selectionRange: { activeCell: { col: number; row: number } } };
+  /** cell/model/CellComment.js `CCellCommentator` */
+  cellCommentator: {
+    getComment(
+      col: number,
+      row: number,
+      excludeHidden: boolean,
+      withoutViewCheck: boolean,
+    ): { asc_getId(): string } | null;
+  };
+};
+
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
 export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
@@ -865,19 +906,11 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: { isOpened: boolean; isTopLineActive: boolean };
+    cellEditor: CellTextEditor & { isOpened: boolean; isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
-    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive, so weit cell-lock.ts es braucht. */
-    getWorksheet(index?: number): {
-      model: { getId(): string; getRange2(range: string): { bbox: object } };
-      /** cell/model/CollaborativeEditing.js */
-      collaborativeEditing: {
-        getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
-        getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
-      };
-      _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
-    };
+    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
+    getWorksheet(index?: number): LockableSheet & CommentedSheet;
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;

@@ -27,3 +27,20 @@ it("does not send a job to the tab when the client is already gone", async () =>
   expect(got).toEqual([]);
   expect(await answer).toMatchObject({ ok: false });
 });
+
+// Bis der abgerissene Tab zurück ist, geht outline an den anderen; der weiß nichts von dem Auftrag und wartet nicht (#424).
+it("says that another open tab does not wait for the job of a tab that lost its connection", async () => {
+  const hub = createAgentHub();
+  const other: AgentRequest[] = [];
+  hub.join("anna", "datei", (request) => other.push(request));
+  await vi.advanceTimersByTimeAsync(1);
+  const tab = hub.join("anna", "datei", () => {});
+  const job = hub.dispatch("anna", "datei", { type: "exportPdf", pdfa: false });
+  hub.leave(tab);
+  void hub.dispatch("anna", "datei", { type: "outline" });
+  expect(other).toMatchObject([{ type: "job", command: { type: "outline" } }]);
+  expect(await job).toMatchObject({
+    ok: false,
+    error: { message: expect.stringMatching(/noch nicht zeigt.*anderer offener Tab antwortet sofort/) },
+  });
+});

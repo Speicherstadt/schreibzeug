@@ -8,7 +8,14 @@ import { CommentsPanel } from "./comments-panel";
 
 const host = document.createElement("div");
 let root: Root;
-const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
+const commands = {
+  add: vi.fn(),
+  existing: vi.fn(() => null),
+  reply: vi.fn(),
+  setResolved: vi.fn(),
+  remove: vi.fn(),
+  select: vi.fn(),
+};
 const comment = (id: string, text: string): Comment =>
   ({ id, text, author: "Anna", time: 0, quote: "", resolved: false, replies: [] }) as unknown as Comment;
 const eins = comment("1", "Eins");

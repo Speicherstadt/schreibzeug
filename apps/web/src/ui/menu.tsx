@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, type ButtonProps, TOUCH_SIZE } from "./button";
-import { moveFocus } from "./menu-keys";
+import { focusInView, moveFocus } from "./menu-keys";
 import { keepInWindow, popoverPanel, usePopover } from "./use-popover";
 
 export type MenuItem = {
@@ -18,8 +18,9 @@ export type MenuItem = {
   choice?: string;
 };
 
+/** `scroll-mt-0`: Der Abstand der Knöpfe in der Dateiliste (node-table.tsx) schöbe sonst die Seite unter dem Menü weg. */
 const itemClass = (danger: boolean | undefined) =>
-  `flex min-h-11 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 ${danger ? "text-[var(--danger)]" : ""}`;
+  `flex scroll-mt-0! min-h-11 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 ${danger ? "text-[var(--danger)]" : ""}`;
 
 /** One entry: an action, or a setting with a check mark when `checked` is given. */
 const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone: () => void }) => {
@@ -54,7 +55,7 @@ const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone:
 };
 
 /** Wide enough to read, never wider than the panel around it (`popoverPanel`: its margins, padding and border). */
-const LIST_WIDTH = "min-w-[min(13rem,calc(100vw-2rem-2px))]";
+const LIST_WIDTH = "min-w-[min(13rem,calc(100vw-2rem-2px-var(--scrollbar,0px)))]";
 
 const SIDEWAYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 
@@ -83,7 +84,8 @@ export const MenuList = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (focusFirst && ref.current) entriesOf(ref.current)[0]?.focus();
+    const first = focusFirst && ref.current ? entriesOf(ref.current)[0] : undefined;
+    if (first) focusInView(first);
   }, [focusFirst]);
   const marks = groups.some((group) => group.some((item) => item.checked !== undefined || item.icon));
   return (
@@ -127,7 +129,7 @@ export type MenuButtonProps = Omit<ButtonProps, "onClick" | "children"> & {
   groups: MenuItem[][];
   /** Which edge the menu lines up with; "right" for buttons at the right end of a row. */
   align?: "left" | "right";
-  /** Opens upwards, for buttons at the bottom of the window. */
+  /** Opens upwards, for buttons at the bottom of the window; others do so where there is more room (`keepInWindow`). */
   up?: boolean;
   /** A finger's size on a phone (`TOUCH_SIZE`), with the menu under the taller button. */
   touch?: boolean;
@@ -137,27 +139,6 @@ export type MenuButtonProps = Omit<ButtonProps, "onClick" | "children"> & {
 
 /** Keys that open a menu button's menu at its first entry (WAI-ARIA APG, menu button). */
 const OPENING_KEYS = new Set(["Enter", " ", "ArrowDown"]);
-
-/**
- * Whether the open menu goes up: asked for, or measured after it opened, when it would end below
- * the window and fits above the button (the last row of a list on a phone). Sideways, `keepInWindow` places it.
- */
-const useUpwards = (open: boolean, up: boolean) => {
-  const panel = useRef<HTMLDivElement>(null);
-  const [flipped, setFlipped] = useState(false);
-  useLayoutEffect(() => {
-    if (!open) {
-      setFlipped(false);
-      return;
-    }
-    const leave = keepInWindow(panel.current);
-    const box = panel.current?.getBoundingClientRect();
-    const button = panel.current?.parentElement?.getBoundingClientRect();
-    if (box && button && box.bottom > window.innerHeight && button.top - box.height > 0) setFlipped(true);
-    return leave;
-  }, [open]);
-  return { panel, upwards: up || flipped };
-};
 
 /**
  * A button that opens a menu under it. Opened with Enter, Space or down, the first entry has the
@@ -180,12 +161,7 @@ export const MenuButton = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const { open, toggle, close, ref } = usePopover(trigger);
   const [byKeys, setByKeys] = useState(false);
-  const { panel, upwards } = useUpwards(open, up);
-  const vertical = upwards
-    ? `top-auto bottom-9 ${touch ? "max-sm:bottom-12" : ""}`
-    : touch
-      ? "max-sm:top-12"
-      : "";
+  const vertical = up ? `top-auto bottom-9 ${touch ? "max-sm:bottom-12" : ""}` : touch ? "max-sm:top-12" : "";
   const position = `${align === "right" ? "right-0 left-auto" : ""} ${vertical}`;
   const done = () => {
     close();
@@ -214,7 +190,7 @@ export const MenuButton = ({
         {children}
       </Button>
       {open && (
-        <div ref={panel} data-panel className={`${popoverPanel} ${position}`}>
+        <div ref={keepInWindow} data-panel className={`${popoverPanel} ${position}`}>
           {header && <div className="mb-1 max-w-64 border-b border-[var(--border)] px-2 pb-2">{header}</div>}
           <MenuList label={label} groups={groups} onDone={done} focusFirst={byKeys} />
         </div>
