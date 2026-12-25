@@ -56,8 +56,11 @@ export const guardCopy = (win: PdfWindow, api: PdfEngineApi): void => {
   const cut = api.asc_SelectionCut.bind(api);
   const { Text } = win.AscCommon.c_oAscClipboardDataFormat;
 
-  const copyText = (clipboard: EngineClipboard, formats: number) =>
-    checkCopy({ pushData: (format, text) => clipboard.pushData(format, plainText(text)) }, formats & Text);
+  // Das Dokument fragt das Feld selbst. `asc_CheckCopy` fragt die Auswahl auf den Seiten, und dort steht
+  // ein Feld nur nach einem Klick, nicht nach der Tabulatortaste (pdf/src/document.js SelectNextForm).
+  const copyText = (clipboard: EngineClipboard, formats: number) => {
+    if (formats & Text) clipboard.pushData(Text, plainText(api.getPDFDoc().GetSelectedText(false, {}) ?? ""));
+  };
 
   api.asc_CheckCopy = (clipboard, formats) => {
     const source = sourceOf(api);
