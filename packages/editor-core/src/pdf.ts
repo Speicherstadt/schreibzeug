@@ -11,6 +11,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
+import { savePdfA } from "./pdf-a";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
@@ -20,6 +21,7 @@ import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from ".
 import { newNoteEntry, prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { pasteTextIntoFields } from "./pdf-paste";
+import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
@@ -296,6 +298,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
       skipFontsForControlCharacters(win);
+      readEmptyCommentsAsNone(win);
       readForeignReplies(win);
       prepareNotes(win);
     }),
@@ -370,6 +373,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
+    removeCommentsInFile(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
@@ -383,11 +387,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     copy: () => copyPdf(api, options, withMedia),
     cutsTyping: () => isTyping(win, api),
   }),
-  // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
-  pdfA: async (api, options, fonts, media) => {
-    if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");
-    return options.writePdfA(options.bytes, api.getDocumentRenderer().Save(), fonts, media);
-  },
+  pdfA: savePdfA,
 };
 
 /** Opens a PDF in the PDF editor of a frame mounted with kind "pdf" (see document.ts). */

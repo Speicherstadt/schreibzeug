@@ -74,7 +74,7 @@ const FAILURES: { how: string; answer: (route: Route) => Promise<void>; says: st
   {
     how: "gar nicht",
     answer: (route) => route.abort(),
-    says: "Keine Antwort vom Server: Vielleicht hat es trotzdem geklappt.",
+    says: "Keine Antwort vom Server: Vielleicht hat es trotzdem geklappt. Sieh in der Dateiliste nach.",
   },
 ];
 
