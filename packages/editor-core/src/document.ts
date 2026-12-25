@@ -29,6 +29,7 @@ import {
   type WithMedia,
   withMediaOf,
 } from "./media";
+import { forgetCutChanges } from "./own-changes";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
 import type { ResizeOptions } from "./pdf-zoom";
@@ -544,6 +545,7 @@ const connectEngine = (
  */
 const startCoEditing = (win: EngineWindow, api: EngineApiBase<CommonEventArgs>): void => {
   retryBlockedUndo(api, win.AscCommon.CollaborativeEditing, () => win.AscCommon.History);
+  forgetCutChanges(api, win.AscCommon.CollaborativeEditing, win.AscCommon.History);
   api.asc_SetFastCollaborative(true);
   api.asc_setAutoSaveGap(1);
 };

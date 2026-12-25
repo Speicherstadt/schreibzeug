@@ -13,6 +13,7 @@ import type {
   ViewApi,
 } from "./engine-types";
 import type { FallbackFontWindow } from "./fallback-fonts";
+import type { SentHistory } from "./own-changes";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { PdfOpenForm } from "./pdf-form-types";
@@ -115,7 +116,7 @@ export interface PdfFile {
 }
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
-export interface PdfHistory extends SendingHistory {
+export interface PdfHistory extends SendingHistory, SentHistory {
   /** Hält eine Änderung fest; `Type` ist ihre Art (common/HistoryCommon.js historyitem_…). */
   Add(change: { Type: number }): void;
   Points: unknown[];

@@ -467,6 +467,21 @@ outside the table, the error still comes, and the person who undid sees the remo
 changes; no text is lost. If the cursor ends up in a cell that a vertically merged one covers, it moves to the
 visible one, or nobody would see what is typed next.
 
+With several people, "Undo" takes back only the person's own changes: the engine keeps everyone's changes in one shared
+history and remembers where in it its own ones are (`common/collaborativeHistory.js` `OwnRanges`). But if someone
+undoes alone what the engine has already sent, it does not keep up with the [cut log](#undo-after-a-save):
+
+- With the next save it shortens the history but not the places of its own changes. When someone else joined and
+  typed, their text took those places, and the next undo deleted it for everyone.
+- When someone joins before that save (`common/apiBase.js` `_unlockDocument`), it shortens neither, and the next undo
+  took back once more what was already undone.
+
+So `packages/editor-core/src/own-changes.ts` shortens both to the length of the log first.
+
+In a spreadsheet the engine also cut the log a second time after someone joined, down to where the person had started
+alone (`cell/model/History.js` `RemovePointsByDeleteIndex` keeps `SavedIndex`). Whoever came next opened the file
+without it. `own-changes.ts` clears that index, as a text document does itself.
+
 ## When an engine fails { #when-an-engine-fails }
 
 After an error it did not catch, an engine leaves the session on its own
@@ -710,7 +725,7 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input, an undo
-that comes too early and changes to comments.
+that comes too early, the shared history after an undo and changes to comments.
 `e2e/comments-together.spec.ts` has two people answer and resolve the same comment in every editor,
 `e2e/comments-undone.spec.ts` undoes an answer meanwhile.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
@@ -718,6 +733,9 @@ browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
 much typed again, with a redo, right after saving by hand, before the engine was allowed to send, while
 a save is running and with two people, and compares the copies when someone joins right after an undo.
+`e2e/undo-others.spec.ts` undoes a saved change alone, has someone else join and write, and undoes everything left, in
+every editor: what the other person wrote has to stay. In a spreadsheet a third person who joins then has to see
+what was written before the undo.
 `e2e/save-once.spec.ts` counts the versions after a job of the assistant and after typing and saving
 at once, and checks that nothing is lost when someone keeps typing, also into the next PDF field or
 cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the

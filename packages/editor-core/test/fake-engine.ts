@@ -307,6 +307,7 @@ export const createFakeEngine = (): FakeEngine => {
           getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""),
           askLock: () => {},
           unSaveLock: () => {},
+          unLockDocument: () => {},
         },
         _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),
