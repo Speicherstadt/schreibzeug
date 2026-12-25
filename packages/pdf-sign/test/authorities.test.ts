@@ -246,3 +246,21 @@ describe("a certificate bag that holds no certificate", () => {
     expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", intact: true }]);
   });
 });
+
+describe("a second certificate with issuer and number of the signer's", () => {
+  // Die Signatur nennt ihr Zertifikat mit Aussteller und Nummer (RFC 5652, 5.3); kleine eigene Stellen
+  // geben jedem die 1, auch sich selbst. Das kürzere mit EC-Schlüssel steht im SET OF vorn.
+  const first = ["-set_serial", "1"];
+
+  it.each<[string, string[], string[]]>([
+    ["the EC root itself", first, []],
+    ["another person's, with an EC key", [], ["Gustav"]],
+  ])("does not take the signer's place: %s", async (_name, root, others) => {
+    issue("Stelle", EC, AUTHORITY, undefined, root);
+    for (const other of others) issue(other, EC, PERSON, "Stelle", first);
+    issue("Frida", RSA, PERSON, "Stelle", first);
+    const pdf = await signWith(fileOf("Frida", [...others, "Stelle"]));
+    verify(pdf, "Stelle");
+    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Frida", intact: true }]);
+  });
+});
