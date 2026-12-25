@@ -303,9 +303,9 @@ Making the copy of a PDF ends typing into a field. So a save also makes one befo
 that one, with what it held then, if someone is typing into a field again afterwards
 (`copyAfterSending`).
 
-Leaving the editor ends the session, and the server would refuse a copy that is still waiting. So every
-way out within the app, the browser's back button included, waits for a running save, ten seconds at
-most (`use-leave-after-save.ts`).
+Once its editor has left, the server may refuse a copy that is still waiting: its session may have ended,
+or the copy may lack a change. So every way out within the app, the browser's back button included, waits
+for a running save, ten seconds at most (`use-leave-after-save.ts`).
 
 What others change meanwhile is in the log before the engine has applied it. So the save also waits
 until it has (`_haveOtherChanges`), and then names in `x-schreibzeug-session-save` only the changes its
