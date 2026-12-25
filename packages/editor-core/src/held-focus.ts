@@ -59,8 +59,10 @@ export const holdPress = (
 ): void => {
   if (bar && target === bar) {
     later(() => {
-      // Erst der Fokus öffnet die Zelle in der Leiste (cell/view/WorkbookView.js); er schaltet die Eingabe ab.
-      bar.focus();
+      // Erst der Fokus öffnet die Zelle in der Leiste (cell/view/WorkbookView.js); er schaltet die Eingabe ab. Ist die
+      // Person inzwischen in einem anderen Feld, bleibt er dort, und die Engine bekommt nur das Ereignis.
+      if (document.hasFocus() && !isField(document.activeElement)) bar.focus();
+      else bar.dispatchEvent(new Event("focus"));
       api.asc_enableKeyEvents?.(true, true);
       replay();
     });
