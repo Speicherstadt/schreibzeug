@@ -6,6 +6,7 @@ import {
   type WorkerLike,
 } from "@schreibzeug/editor-core";
 import {
+  prepareComments,
   repairComments,
   repairOdtComments,
   type SvgFallbacks,
@@ -18,6 +19,11 @@ import {
  * good (engine-plugin.ts, apps/server/src/web.ts cacheControlOf).
  */
 export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
+
+/** Womit eine Datei vor dem Konverter mit allem im Editor ankommt. */
+const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
+  docx: prepareComments,
+};
 
 /** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
 const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
@@ -39,7 +45,13 @@ export const newConverter = (): Converter => {
       if (HOLDS_FALLBACKS.includes(from))
         for (const [svg, picture] of svgFallbacks(bytes)) fallbacks.set(svg, picture);
       const standIns = media && HOLDS_FALLBACKS.includes(to) ? withSvgStandIns(media, fallbacks) : null;
-      const converted = await converter.convert(bytes, from, to, standIns?.media ?? media, csvDelimiter);
+      const converted = await converter.convert(
+        PREPARATIONS[from]?.(bytes) ?? bytes,
+        from,
+        to,
+        standIns?.media ?? media,
+        csvDelimiter,
+      );
       const restored = standIns?.restore(converted.bytes) ?? converted.bytes;
       return { ...converted, bytes: REPAIRS[to]?.(restored) ?? restored };
     },

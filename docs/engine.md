@@ -370,6 +370,17 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 filters them. `asc_showComments(false)` marks commented cells. The engine does not go to a
 resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
 
+A .docx may have the marks of a comment between paragraphs instead of in one (ISO/IEC 29500-1,
+`EG_RangeMarkupElements`). x2t still reads them there, but the engine reads them only inside a paragraph
+(`word/Editor/Serialize2.js`): the comment is in the sidebar without the text it marks and gone after the next
+save. So before a .docx is converted, `prepareComments` (`packages/ooxml`) moves a start into the next paragraph
+and an end into the one before. The same happens to a comment without a start or an end, the way LibreOffice
+writes one on a place without marked text; `prepareComments` adds what is missing. If a comment is there more
+than once, as after a template with a loop, it adds or moves marks only for the first, and not even those when
+another paragraph already has them: with two starts of one comment in paragraphs, the engine crashes while typing.
+A part with XML comments, CDATA or a document type, or with a prefix other than `w:`, stays
+as it is, and such a comment is still lost.
+
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
 all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `repairComments`
@@ -1291,6 +1302,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-refused.spec.ts`, `e2e/comment-refused-reason.spec.ts`, `e2e/comment-protected-sheet.spec.ts` | a comment the engine refuses: in a locked paragraph or content control, while the engine is held or the connection is lost, on a protected sheet |
 | `e2e/pdf-empty-comment.spec.ts` | a comment on a PDF annotation with an empty text |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
+| `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |

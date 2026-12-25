@@ -70,6 +70,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     userName: "",
     solved: false,
     guid: "",
+    userData: "",
   };
   const replies: EngineCommentData[] = [];
   return {
@@ -82,6 +83,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     asc_getUserName: () => fields.userName,
     asc_getSolved: () => fields.solved,
     asc_getGuid: () => fields.guid,
+    asc_getUserData: () => fields.userData,
     asc_getRepliesCount: () => replies.length,
     asc_getReply: (index) => replies[index] as EngineCommentData,
     asc_putText: (value) => {
@@ -107,6 +109,9 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     },
     asc_putGuid: (value) => {
       fields.guid = value;
+    },
+    asc_putUserData: (value) => {
+      fields.userData = value;
     },
     asc_addReply: (reply) => {
       replies.push(reply);

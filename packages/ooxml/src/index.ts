@@ -1,3 +1,4 @@
+export { prepareComments } from "./comment-marks";
 export { repairComments } from "./comment-parts";
 export { blankDocx, type DocxExtras, docx, paragraphXml, type Run } from "./docx";
 export { blocksOf, type DocxBlock, type DocxContent, docxContent, headingStyles } from "./docx-text";
