@@ -148,4 +148,5 @@ test("turning the phone keeps the menu of a row further down in the window", asy
       }),
     )
     .toBe(true);
+  await expect(button).toBeInViewport({ ratio: 1 });
 });
