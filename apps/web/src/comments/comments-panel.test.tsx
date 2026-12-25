@@ -1,3 +1,4 @@
+import type { Comment } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,15 +9,34 @@ import { CommentsPanel } from "./comments-panel";
 const host = document.createElement("div");
 let root: Root;
 
-const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
+const commands = {
+  add: vi.fn(),
+  existing: vi.fn<() => string | null>(() => null),
+  reply: vi.fn(),
+  setResolved: vi.fn(),
+  remove: vi.fn(),
+  select: vi.fn(),
+};
+
+const commentOn = (id: string, resolved: boolean): Comment => ({
+  id,
+  authorId: "u1",
+  author: "Anna",
+  text: `Kommentar ${id}`,
+  time: 0,
+  quote: id,
+  resolved,
+  guid: "",
+  replies: [],
+});
 
 const onComposed = vi.fn();
 
-const showComposing = (readOnly: boolean, locked = false) =>
+const showComposing = (readOnly: boolean, locked = false, comments: Comment[] = []) =>
   act(async () =>
     root.render(
       <CommentsPanel
-        comments={[]}
+        comments={comments}
         active={[]}
         commands={commands}
         readOnly={readOnly}
@@ -91,4 +111,27 @@ describe("CommentsPanel", () => {
     await type(field, "Bitte noch einmal prüfen");
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
+
+  it.each([
+    ["open", false, "Antworte dort"],
+    ["resolved", true, "Öffne ihn wieder"],
+  ])(
+    "shows the %s comment that already has the place, right below the field",
+    async (_, resolved, advice) => {
+      commands.add.mockReturnValueOnce(null).mockReturnValueOnce("");
+      commands.existing.mockReturnValueOnce("B4");
+      const comments = [commentOn("A2", false), commentOn("B4", resolved)];
+      await showComposing(false, false, comments);
+      const field = await send("Zweiter");
+      expect(field.value).toBe("Zweiter");
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(advice);
+      const [first, second] = host.querySelectorAll("article");
+      expect(first?.textContent).toContain("Kommentar B4");
+      expect(first?.dataset.active).toBe("true");
+      expect(second?.dataset.active).toBe("false");
+
+      await send("Zweiter");
+      expect(host.querySelector("article")?.textContent).toContain("Kommentar A2");
+    },
+  );
 });
