@@ -1253,6 +1253,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
+| `e2e/comment-same-cell.spec.ts` | two people comment on the same empty cell at the same moment |
 | `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, in all four editors |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |

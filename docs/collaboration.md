@@ -223,6 +223,12 @@ presentation and PDF editors an answer, resolving and deleting therefore wait un
 The command waits, not the call to the engine: the call carries the whole comment and would take away an answer that
 came in meanwhile. Spreadsheets do not refuse changes to a comment then.
 
+A cell holds one comment, but two people can comment on the same empty cell at the same moment. The first to send
+keeps the comment, and the text of the second becomes an answer to it (`src/comment-same-cell.ts`). The second does
+that alone: a foreign comment on a cell whose own one is not sent yet came first, because everyone takes in the
+others' changes before sending ([One saves at a time](#one-saves-at-a-time)). It happens before the engine sends, so
+the others never see two.
+
 ## Losing the connection { #losing-the-connection }
 
 The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try fails too, about
