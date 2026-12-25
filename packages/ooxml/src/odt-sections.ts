@@ -80,7 +80,8 @@ const partOf = (file: Uint8Array, part: string): string =>
   strFromU8(boundedUnzip(file, (name) => name === part)[part] ?? new Uint8Array());
 
 const STYLE = new RegExp(`<style:style(?=\\s)(${ATTRIBUTES})>`, "g");
-const USED_STYLE = /\s(?:text|table):style-name\s*=\s*("[^"]*"|'[^']*')/g;
+const BLOCK = new RegExp(`<(?:text:p|text:h|table:table)(?=\\s)(${ATTRIBUTES})>`, "g");
+const usedStyle = attribute("(?:text|table):style-name");
 const styleName = attribute("style:name");
 const parentName = attribute("style:parent-style-name");
 const startedPage = attribute("style:master-page-name");
@@ -95,15 +96,18 @@ const pageStartsIn = (content: string, styles: string): number => {
   );
   const based = tags.filter((tag) => starting.has(unquoted(parentName(tag))));
   const names = new Set([...starting, ...based.map((tag) => unquoted(styleName(tag)))]);
-  return [...content.matchAll(USED_STYLE)].filter(([, name]) => names.has(unquoted(name))).length;
+  return [...content.matchAll(BLOCK)].filter(([, tag = ""]) => names.has(unquoted(usedStyle(tag)))).length;
 };
 
 /**
- * Entitäten in Namen und XML-Kommentare im Text schreibt kein Textprogramm (`style:name` ist ein NCName), und die Suche
- * verstünde sie anders als x2t.
+ * Entitäten und Zeilenumbrüche in Namen und XML-Kommentare im Text schreibt kein Textprogramm (`style:name` ist ein
+ * NCName), und die Suche verstünde sie anders als x2t.
  */
-const ENTITY_IN_NAME = /(?:style:name|style-name|page-name)\s*=\s*(?:"[^"<]*&|'[^'<]*&)/;
-const isUnclear = (xml: string): boolean => OPAQUE.test(xml) || ENTITY_IN_NAME.test(xml);
+const ODD_NAME = /(?:style:name|style-name|page-name)\s*=\s*(?:"[^"<]*[&\t\r\n]|'[^'<]*[&\t\r\n])/;
+/** Anderes als UTF-8 läse die Suche falsch. */
+const OTHER_ENCODING = /\0|^\ufeff?<\?xml\s[^>]*encoding\s*=\s*["'](?!utf-8["'])/i;
+const isUnclear = (xml: string): boolean =>
+  OPAQUE.test(xml) || OTHER_ENCODING.test(xml) || ODD_NAME.test(xml);
 
 /** Ob x2t die Datei mit getrennten Abschnitten noch speichern kann: Jeder bekommt dabei eigene Kopf- und Fußzeilen. */
 const canBeSaved = (content: string, styles: string): boolean => {
