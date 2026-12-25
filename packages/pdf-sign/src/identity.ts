@@ -69,6 +69,9 @@ const readCertificate = ({ cert, asn1 }: forge.pkcs12.Bag): forge.pki.Certificat
   }
 };
 
+/** Womit die Datei einen Schlüssel und sein Zertifikat einander zuordnet, wenn sie es tut (RFC 2985, 5.5.2). */
+const localKeyId = ({ attributes }: forge.pkcs12.Bag): string | undefined => attributes.localKeyId?.[0];
+
 const openStore = (p12: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx => {
   try {
     return forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(toBinary(p12)), password);
@@ -88,16 +91,20 @@ const openStore = (p12: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx =>
 const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
   const store = openStore(p12, password);
   const bags = (type: string): forge.pkcs12.Bag[] => store.getBags({ bagType: type })[type] ?? [];
-  const keys = [...bags(BAG.shroudedKey), ...bags(BAG.key)]
-    .map((bag) => bag.key as forge.pki.rsa.PrivateKey | undefined)
-    .filter((key): key is forge.pki.rsa.PrivateKey => Boolean(key?.n));
+  const keyBag = [...bags(BAG.shroudedKey), ...bags(BAG.key)].find((bag) => bag.key?.n);
   const certificates = bags(BAG.certificate).map((bag) => {
     const certificate = readCertificate(bag);
-    return { certificate, asn1: certificate ? certificateAsn1(certificate) : bag.asn1 };
+    return {
+      certificate,
+      asn1: certificate ? certificateAsn1(certificate) : bag.asn1,
+      keyId: localKeyId(bag),
+    };
   });
-  const key = keys[0];
+  const key = keyBag?.key;
   if (!key) refuse("Die Zertifikatsdatei enthält keinen RSA-Schlüssel.", "no_rsa_key");
-  const own = certificates.find((one) => one.certificate && sameKey(key, one.certificate));
+  // Zum selben Schlüssel kann es mehrere geben, etwa ein früheres; ohne Zuordnung gilt das erste.
+  const matching = certificates.filter((one) => one.certificate && sameKey(key, one.certificate));
+  const own = matching.find((one) => one.keyId === localKeyId(keyBag)) ?? matching[0];
   const certificate = own?.certificate;
   if (!certificate) refuse("Die Zertifikatsdatei enthält kein Zertifikat zum Schlüssel.", "no_certificate");
   return {
