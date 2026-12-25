@@ -1,5 +1,4 @@
 import { type CommentCommands, createCommentCommands } from "./comments";
-import type { MediaFiles } from "./converter";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -10,6 +9,7 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
+import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
@@ -33,6 +33,7 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
@@ -228,13 +229,14 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
 export const savePdf = async (
   api: PdfEngineApi,
   options: OpenOptions,
-  media: () => Promise<MediaFiles>,
+  withMedia: WithMedia,
 ): Promise<Uint8Array> => {
   const changes = api.getDocumentRenderer().Save();
   if (!changes) return options.bytes;
-  if (!options.applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
+  const { applyPdfChanges } = options;
+  if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
   // The images the changes refer to go beside them into "media/", where x2t reads them.
-  return options.applyPdfChanges(options.bytes, changes, await media());
+  return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
 };
 
 /**
@@ -309,7 +311,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         addInkSignature(win, api, strokes, color, textsOf(options)),
     },
     pages: createPageCommands(win, api),
-    view: createViewCommands(api),
+    view: createViewCommands(api, win),
     search: createPdfFindCommands(
       api,
       () => new win.AscCommon.CSearchSettings(),
@@ -340,6 +342,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
     api.asc_setViewerTargetType("select");
     scrollOnlyWhileMarking(api.getPDFDoc().Viewer);
+    keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
@@ -347,7 +350,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.zoomFitToWidth();
     skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
-  resize: (api) => api.Resize(),
+  resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
