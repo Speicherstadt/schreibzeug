@@ -14,6 +14,7 @@ import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { leaveThumbnails, leaveThumbnailsWithTab, openPdfContextMenu } from "./pdf-context-menu";
+import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
@@ -349,6 +350,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     onContextMenuKey(win, () => openPdfContextMenu(win, api));
     leaveThumbnailsWithTab(win, api);
     preloadTypingFonts(win, api);
+    guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());

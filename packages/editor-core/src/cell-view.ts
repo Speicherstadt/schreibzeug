@@ -4,7 +4,7 @@ import type {
   CellFindOptions,
   CellWindow,
   ClipboardWindow,
-  EngineSheetView,
+  EngineSheetPlace,
 } from "./engine-types";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
@@ -110,15 +110,12 @@ export const toCellContextMenuRequest = (event: CellContextMenuEvent): ContextMe
     ? null
     : { x: event.clientX, y: event.clientY, area: "body" };
 
-/** Was vom Blatt für den Ort eines Objekts zählt. */
-type SheetPlace = Omit<EngineSheetView, "model">;
-
 /**
  * Der Ort eines Objekts, in Gerätepixeln: Die Engine zieht das Rollen auch bei einem Objekt in fixierten
  * Zeilen oder Spalten ab (common/Charts/DrawingObjects.js getScreenPosition), das aber stehen bleibt. Auf einem
  * Blatt von rechts nach links stehen die fixierten Spalten rechts; dort bleibt es beim Ort der Engine.
  */
-const withoutFrozenScroll = (sheet: SheetPlace, x: number, y: number): [x: number, y: number] => {
+const withoutFrozenScroll = (sheet: EngineSheetPlace, x: number, y: number): [x: number, y: number] => {
   const { offsetX, offsetY } = sheet.getFrozenPaneOffset();
   const scroll = sheet.objectRender.getScrollOffset();
   const [left, top] = [x - scroll.getX(), y - scroll.getY()];
@@ -136,7 +133,7 @@ const withoutFrozenScroll = (sheet: SheetPlace, x: number, y: number): [x: numbe
  * getCellCoord).
  */
 export const cellContextMenuAt = (
-  api: Pick<CellEngineApi, "asc_getActiveCellCoord"> & { wb: { getWorksheet(): SheetPlace } },
+  api: Pick<CellEngineApi, "asc_getActiveCellCoord"> & { wb: { getWorksheet(): EngineSheetPlace } },
   grid: Pick<DOMRect, "left" | "top" | "width" | "height">,
   pixelRatio: number,
 ): ContextMenuRequest => {
