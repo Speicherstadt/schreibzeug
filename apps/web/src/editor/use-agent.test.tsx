@@ -287,7 +287,12 @@ describe("a job that takes long", () => {
     await send("1", "Eins");
     await click("Erlauben");
     await send("2", "Zwei");
-    return { replaced, finish: () => act(async () => saves.shift()?.()) };
+    const finish = async () => {
+      await act(async () => saves.shift()?.());
+      // Nach einem langen Auftrag liest der Tab erst, was inzwischen kam (agent-jobs.ts READING_MS).
+      await seconds(0.1);
+    };
+    return { replaced, finish };
   };
 
   it("is called open, not failed, and the next one waits until it is done", async () => {
@@ -326,6 +331,22 @@ describe("a job that takes long", () => {
     expect(TestSocket.current.replies).toMatchObject([
       { id: "1", ok: false, text: expect.stringContaining("Versuch es gleich noch einmal") },
     ]);
+  });
+
+  it("is shown until the next one goes on without it, and does not hide that one when it ends", async () => {
+    const isWorking = () => host.querySelector('[role="status"]')?.textContent?.includes("Claude bearbeitet");
+    const { finish } = await twoJobs();
+    expect(isWorking()).toBe(true);
+    await seconds(121);
+    // Der zweite ist mit abgelaufen, es läuft also keiner mehr, auf den jemand wartet.
+    expect(isWorking()).toBe(false);
+    await send("3", "Drei");
+    await seconds(1);
+    expect(isWorking()).toBe(true);
+    await finish();
+    expect(isWorking()).toBe(true);
+    await finish();
+    expect(isWorking()).toBe(false);
   });
 
   it("does not hold up the next ones for good when it never ends", async () => {

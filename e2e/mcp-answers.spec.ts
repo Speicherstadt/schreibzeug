@@ -207,6 +207,65 @@ test("a job cancelled while the tab connects again is not done once it is back",
   expect(await paragraphs()).toEqual(["Guten Tag Schreibzeug", HELLO[1], "Von Claude"]);
 });
 
+test("a job cancelled while the one before it computes is not done", async ({ page }, testInfo) => {
+  const { id, call, versions } = await openForAgent(page, testInfo, "hello.docx");
+  const first = call("replace_text", { search: "Hallo", replace: "Guten Tag" });
+  await allow(page);
+  expect((await first).isError).toBe(false);
+  const stored = await versions();
+  // Die nächste Gliederung rechnet 5 s am Stück; so lange liest der Tab keine Nachricht.
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  await frame?.evaluate(() => {
+    type Editor = { callCommand: (script: string, ...rest: unknown[]) => unknown };
+    const { editor } = (window as unknown as { Asc: { editor: Editor } }).Asc;
+    const callCommand = editor.callCommand.bind(editor);
+    editor.callCommand = (script, ...rest) => {
+      editor.callCommand = callCommand;
+      const end = Date.now() + 5_000;
+      while (Date.now() < end) {}
+      return callCommand(script, ...rest);
+    };
+  });
+  const outline = call("outline", {});
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const client = await olderClient(page);
+  const waiting = client.call(7, "insert_content", { id, markdown: "Von Claude", position: "end" });
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  await client.cancel(7);
+  expect((await outline).isError).toBe(false);
+  expect(await (await waiting).text()).toContain("nichts geändert");
+  expect((await call("outline", {})).text).not.toContain("Von Claude");
+  expect(await versions()).toBe(stored);
+});
+
+test("after a tab lost its connection during a job, the outline waits for it and shows the change", async ({
+  page,
+}, testInfo) => {
+  const links: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+    tab.connectToServer();
+    links.push(tab);
+  });
+  const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+  // Das Speichern dauert, der Auftrag ist also noch nicht fertig, wenn die Verbindung abreißt.
+  const saving = Promise.withResolvers<void>();
+  await page.route(/\/api\/files\/[^/]+\/content/, async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    saving.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    await route.continue();
+  });
+  const inserting = call("insert_content", { markdown: "Von Claude", position: "end" });
+  await allow(page);
+  await saving.promise;
+  await links.at(-1)?.close();
+  expect((await inserting).text).toContain("Ruf dann outline auf");
+  await expect.poll(() => links.length).toBe(2);
+  // Die erste Gliederung, die wieder ankommt, wartet, bis auch das Speichern fertig ist.
+  await expect.poll(async () => (await call("outline", {})).isError, { timeout: 20_000 }).toBe(false);
+  expect(await paragraphs()).toEqual([...HELLO, "Von Claude"]);
+});
+
 test("a question that closes does not decline the job that comes right after", async ({ page }, testInfo) => {
   const tabs: WebSocketRoute[] = [];
   const answers: string[] = [];
