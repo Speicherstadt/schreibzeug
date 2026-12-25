@@ -9,8 +9,9 @@ import type { EngineClipboard, PdfEngineApi, PdfWindow } from "./pdf-types";
  * - In einem Formularfeld zeichnet sie den Inhalt, um ihn auch als HTML und in ihrer eigenen Fassung zu
  *   kopieren, und bricht dabei ab (pdf/src/document.js `GetSelectedContent2`). In die Zwischenablage
  *   kommt dann nichts. Ein Feld hat nur Text, also genügt der.
- * - Hervorhebungen, Unter- und Durchstreichungen kann sie nicht kopieren (pdf/src/annotations/base.js
- *   `Copy` kennt sie nicht) und bricht ebenso ab. Sie werden deshalb gar nicht erst angefragt.
+ * - Markierungen im Text, von der Hervorhebung bis zur noch nicht angewendeten Schwärzung, kann sie
+ *   nicht kopieren (pdf/src/annotations/base.js `Copy` kennt sie nicht) und bricht ebenso ab. Sie werden
+ *   deshalb gar nicht erst angefragt, auch nicht zusammen mit anderen Anmerkungen.
  *
  * Kopiert wird mit abgeschaltetem Verlauf (common/Drawings/Format/Format.js `ExecuteNoHistory`). Nach
  * einem Abbruch bliebe er aus: Was danach entsteht, gälte nicht als Änderung und würde weder gespeichert
@@ -31,15 +32,16 @@ const keepHistory = ({ AscCommon: { History, g_oTableId } }: PdfWindow): (() => 
  * Was die Engine kopieren würde (pdf/api.js `asc_CheckCopy`, pdf/src/document.js `GetActiveObject`): Hat
  * die Vorschau den Fokus, sind es Seiten, auch wenn daneben ein Feld offen ist. Aus einem Kennwortfeld
  * kommt nichts, denn sein Text ist nur auf dem Bildschirm verdeckt (pdf/src/forms/text.js `Recalculate`,
- * SetMaskSymbol).
+ * SetMaskSymbol). Markierungen im Text sind alle, die von CAnnotationTextMarkup erben
+ * (pdf/src/annotations/highlights.js); was mit der Strg-Taste dazukommt, steht nur in der Auswahl.
  */
-const sourceOf = (win: PdfWindow, api: PdfEngineApi): "text" | "nothing" | "other" => {
-  const { activeForm, mouseDownAnnot, Viewer } = api.getPDFDoc();
+const sourceOf = (api: PdfEngineApi): "text" | "nothing" | "other" => {
+  const doc = api.getPDFDoc();
+  const { activeForm, mouseDownAnnot, Viewer } = doc;
   if (Viewer.thumbnails?.isInFocus) return "other";
   if (activeForm?.IsInForm()) return activeForm.IsPassword?.() ? "nothing" : "text";
-  const { Highlight, Underline, Strikeout } = win.AscPDF.ANNOTATIONS_TYPES;
-  const marked = !activeForm && mouseDownAnnot?.GetType();
-  return [Highlight, Underline, Strikeout].some((mark) => mark === marked) ? "nothing" : "other";
+  const chosen = [mouseDownAnnot, ...doc.GetController().selectedObjects];
+  return chosen.some((object) => object?.IsTextMarkup?.()) ? "nothing" : "other";
 };
 
 /**
@@ -58,7 +60,7 @@ export const guardCopy = (win: PdfWindow, api: PdfEngineApi): void => {
     checkCopy({ pushData: (format, text) => clipboard.pushData(format, plainText(text)) }, formats & Text);
 
   api.asc_CheckCopy = (clipboard, formats) => {
-    const source = sourceOf(win, api);
+    const source = sourceOf(api);
     if (source === "nothing") return;
     const restore = keepHistory(win);
     try {
@@ -70,6 +72,6 @@ export const guardCopy = (win: PdfWindow, api: PdfEngineApi): void => {
   };
   // Im Ereignis löscht die Engine auch, wenn nichts kopiert wurde.
   api.asc_SelectionCut = () => {
-    if (sourceOf(win, api) !== "nothing") cut();
+    if (sourceOf(api) !== "nothing") cut();
   };
 };

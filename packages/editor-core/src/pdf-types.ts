@@ -106,7 +106,7 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { GetType(): number; IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: { IsTextMarkup(): boolean; IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
   /** Verlässt das Formular- oder Textfeld und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -127,9 +127,9 @@ export interface PdfDocument {
   /**
    * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
    * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
-   * drawings/drawingPrototype.js).
+   * drawings/drawingPrototype.js), `IsTextMarkup` nur Anmerkungen.
    */
-  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
+  GetController(): { selectedObjects: Array<{ IsForm(): boolean; IsTextMarkup?(): boolean }> };
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
