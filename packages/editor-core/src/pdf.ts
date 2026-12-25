@@ -1,5 +1,4 @@
 import { mergePdfCommentChanges } from "./comment-changes";
-import type { CommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -17,10 +16,11 @@ import { savePdfA } from "./pdf-a";
 import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { createPdfComments, pdfCommentEvents } from "./pdf-comments";
+import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { createNotePage } from "./pdf-note-page";
 import { prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
@@ -108,8 +108,8 @@ type PdfParts = {
   pages: PageCommands;
   view: ViewCommands;
   search: FindCommands;
-  /** Notes on the pages; the engine places a new one on the page in view. */
-  comments: CommentCommands;
+  /** Notes on the pages. */
+  comments: PdfCommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** Ein Klick auf einen Link; wer zuhört, öffnet die Adresse. */
@@ -318,6 +318,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
   }),
   setup: ({ win, api, store, dispatch, options }) => {
+    const notePage = createNotePage(api);
     if (options.mode !== "view") finishWordOnTouch(win);
     const onContextMenu = contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
@@ -345,8 +346,9 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         () => store.get().search.current >= 0,
       ),
       typing: () => isTyping(win, api),
-      comments: createPdfComments(win, api, () => store.get().comments, options.user),
-      onContextMenu,
+      comments: createPdfComments(win, api, notePage, () => store.get().comments, options.user),
+      onContextMenu: (listener) =>
+        onContextMenu((request) => listener({ ...request, page: notePage.at(request) })),
       onLinkOpen: pdfLinkOpens(win, api),
     };
   },

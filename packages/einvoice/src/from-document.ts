@@ -1,13 +1,13 @@
 import {
-  type DraftLine,
   type DraftParty,
   type DraftSeller,
-  type InvoiceDraft,
   isIban,
+  type UncheckedDraft,
+  type UncheckedLine,
   type UnitCode,
 } from "./draft";
-import { addDays, DATE_PATTERN, parseDate, parseMoney, parseQuantity, parseRate } from "./german";
-import type { Cents } from "./types";
+import { addDays, DATE_PATTERN, parseDate, parseMoney, parseQuantity, parseRate, soleNumber } from "./german";
+import type { Cents, Millis } from "./types";
 
 /*
  * What a Word invoice says, read from its text for the e-invoice dialog to start from. The patterns
@@ -22,7 +22,7 @@ export type TextBlock = { type: "paragraph"; text: string } | { type: "table"; r
 export type DocumentText = { body: TextBlock[]; headers: TextBlock[]; footers: TextBlock[] };
 
 export type DocumentPrefill = {
-  draft: InvoiceDraft;
+  draft: UncheckedDraft;
   /** The total the document states ("Rechnungsbetrag"), to compare with what the lines add up to. */
   statedTotal: Cents | undefined;
 };
@@ -213,23 +213,32 @@ const isSumRow = (row: string[], columns: Columns): boolean =>
   row.some((cell) => SUM_LABEL.test(cell.trim())) &&
   (columns.quantity < 0 || (row[columns.quantity] ?? "").trim() === "");
 
-const linesFromTable = (rows: string[][], columns: Columns, taxRate: number): DraftLine[] =>
+/** Ohne Angabe und bei einer Pauschale ist es eine Einheit; was sich nicht lesen lässt, bleibt offen. */
+const quantityOf = (text: string): Millis | undefined => {
+  const stated = real(text);
+  const isOne = !stated || (!/\d/.test(stated) && unitOf(stated) === "LS");
+  return isOne ? 1000 : soleNumber(stated, parseQuantity);
+};
+
+const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | undefined): UncheckedLine[] =>
   rows.flatMap((row) => {
     if (isSumRow(row, columns)) return [];
     const description = real(row[columns.description]);
     const quantityText = columns.quantity >= 0 ? (row[columns.quantity] ?? "") : "";
-    const quantity = parseQuantity(quantityText) ?? 1000;
-    const price = columns.price >= 0 ? parseMoney(row[columns.price] ?? "") : undefined;
-    const total = columns.total >= 0 ? parseMoney(row[columns.total] ?? "") : undefined;
+    const quantity = quantityOf(quantityText);
+    const price = columns.price >= 0 ? soleNumber(row[columns.price] ?? "", parseMoney) : undefined;
+    const total = columns.total >= 0 ? soleNumber(row[columns.total] ?? "", parseMoney) : undefined;
     const unitPrice =
-      price ?? (total !== undefined && quantity !== 0 ? Math.round((total * 1000) / quantity) : undefined);
-    if (!description && unitPrice === undefined) return [];
+      price ?? (total !== undefined && quantity ? Math.round((total * 1000) / quantity) : undefined);
+    // Ein Betrag, der sich nicht lesen lässt, ist trotzdem eine Position; ohne sie fehlte er still.
+    const hasAmount = [columns.price, columns.total].some((at) => /\d/.test(row[at] ?? ""));
+    if (!description && !hasAmount) return [];
     return [
       {
         description: description ?? "",
         quantity,
         unit: unitOf(`${quantityText} ${columns.quantityLabel}`),
-        unitPrice: unitPrice ?? 0,
+        unitPrice,
         taxRate,
       },
     ];
@@ -272,7 +281,8 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
 
   const smallBusiness = all.some((text) => SMALL_BUSINESS.test(text));
   const rateMatch = first(all, (text) => TAX_RATE.exec(text) ?? undefined);
-  const taxRate = smallBusiness ? 0 : (parseRate(rateMatch?.[1] ?? rateMatch?.[2] ?? "") ?? 1900);
+  // Bei § 19 steht im Dokument kein Satz; wer im Dialog doch Umsatzsteuer wählt, gibt ihn an.
+  const taxRate = smallBusiness ? undefined : (parseRate(rateMatch?.[1] ?? rateMatch?.[2] ?? "") ?? 1900);
 
   const tables = document.body.flatMap((block) => (block.type === "table" ? [block.rows] : []));
   const lines =
