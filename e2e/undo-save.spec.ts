@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -16,6 +16,7 @@ import {
 import { paragraphTexts, partXml } from "./docx";
 import { isInField } from "./pdf-page";
 import { goTo } from "./sheet";
+import { test } from "./test";
 
 /*
  * Rückgängig nach dem Speichern (#303): Die Engine streicht dabei Änderungen, die sie schon gesendet
@@ -246,12 +247,18 @@ for (const editor of [word, sheet]) {
   test(`${editor.name}, Rückgängig während eines Speicherns wird danach gespeichert`, async ({
     page,
   }, testInfo) => {
-    // Das Speichern bleibt unterwegs, bis das Relay das Protokoll gekürzt hat.
+    // Das Speichern bleibt unterwegs, bis das Relay das Protokoll gekürzt hat. Wo es kürzt, hängt vom
+    // Tippen ab: Auf einem langsamen Rechner geht „Weg“ in zwei Sendungen hinaus, und Rückgängig nimmt
+    // nur die zweite zurück. Auch sie nennt einen `deleteIndex`, das Ende des Protokolls: kürzt nichts.
     const cut = new Promise<void>((resolve) => {
+      let length = 0;
       page.on("websocket", (socket) =>
         socket.on("framesent", ({ payload }) => {
-          const { type, deleteIndex } = JSON.parse(String(payload)) as Record<string, unknown>;
-          if (type === "saveChanges" && deleteIndex === 0) resolve();
+          const message = JSON.parse(String(payload)) as Record<string, unknown>;
+          if (message.type !== "saveChanges") return;
+          const from = typeof message.deleteIndex === "number" ? message.deleteIndex : length;
+          if (from < length) resolve();
+          length = from + (JSON.parse(String(message.changes)) as unknown[]).length;
         }),
       );
     });

@@ -491,6 +491,15 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   `showKeyboard()` turns on when the finger lifts (`word/Drawing/mobileTouchManager.js`); without the
   mode the keyboard opened and closed again right away. So on a phone `keepFocusOnClick` (`src/frame.ts`)
   leaves finger taps to the engine and only focuses for mouse and pen.
+- **PDFs** are the exception: there the engine does not open the keyboard. On the first tap into a form
+  field it finds no cursor (`GetContextMenuType`), and after that, as in a text box, `canEnterText` is
+  false because the pages may only be annotated (`pdf/api.js`). `src/pdf-keyboard.ts` gives the engine's
+  input the focus at the end of a tap (`touchend`, the last moment iOS opens a keyboard) that hits a form
+  field to write into or an open text box (`canWriteWhereTapped` in `src/pdf-typing.ts`), and takes it away
+  after a tap elsewhere; scrolling changes nothing. Neither does a long press that opens the context menu
+  (`asc_onContextMenu` comes before `touchend`): the focus in the document would close the menu again. The
+  keyboard then opens with the next tap into the field.
+  What else a finger needs in a PDF, on a tablet too, is under [PDFs](#pdfs).
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
   and the spreadsheet's cell editing opens and closes the keyboard itself (`cell/view/CellEditorView.js`).
@@ -1184,6 +1193,24 @@ saved:
   `_downloadAs`), done in the browser. `createConverter().applyPdfChanges(original, changes,
   media)` requests it.
 
+Two things in `src/pdf-keyboard.ts` apply to PDFs on every touch device, not only in the
+[mobile mode](#mobile-mode-on-a-phone):
+
+- Where the browser calls itself an iPhone or iPad (`common/browser.js` `isSafariMobile`), the engine
+  puts its input inside the PDF's `canvas` (`common/text_input2.js` `appendInputToCanvas`). A browser does
+  not render it there and no text arrives, so it is moved beside the canvas.
+- A word the on-screen keyboard has not confirmed yet is taken over when a finger comes down. The engine
+  does that only on Android, and only after it has handled the tap and left the field
+  (`common/Scrolls/mobileTouchManagerBase.js` `checkPointerMultiTouchRemove`); then the word was missing in
+  the file or the engine crashed.
+
+`src/pdf-paint.ts` keeps a click or tap that has to wait while the engine draws, on a computer too. The
+engine puts it off (`pdf/src/viewer.js` `canInteract`), but dropped it if the next drawing was already due
+(`afterPaintCallbacks`), for example when changing to the next field right after a word was taken over.
+While the engine waits for a lock from the relay, or for the connection, such a click is still dropped, as
+the engine does: the answer can take long, and the page may have scrolled by then. `e2e/pdf-clicks.spec.ts` checks
+this in the running engine and fails if an engine update moves the replaced function.
+
 After a long press that moves a little, on a phone or a tablet, the engine asks for the bounds of the
 selection to place a menu (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`). It
 computes them from each selected object's matrix (`common/Drawings/CommonController.js`
@@ -1191,6 +1218,11 @@ computes them from each selected object's matrix (`common/Drawings/CommonControl
 have none, and the uncaught error left the PDF view-only (`common/apiBase.js`
 `sendUnhandledError`). So `src/pdf-selection.ts` answers “none” for them, and the engine keeps the
 position it had before: in an open field, the cursor's.
+
+A click that runs later, after the drawing or once the font of the field has loaded (`pdf/src/document.js`
+`checkFieldFont`), carries the place where it was made, but the engine looks for the field under the mouse
+(`pdf/src/viewer.js` `getPageFieldByMouse`), which may have moved on; the text then went into the wrong
+field. So `src/pdf-paint.ts` puts the mouse back to that place in the window while the click runs.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -13,6 +13,7 @@ import {
 } from "./app";
 import { paragraphTexts } from "./docx";
 import { callTool, writeToken } from "./mcp";
+import { test } from "./test";
 
 /*
  * Editing in the open tab (plan "MCP-Server", phase 4): an MCP client changes a document a person
