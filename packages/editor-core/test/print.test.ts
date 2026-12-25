@@ -6,12 +6,13 @@ const loader = {
   fontFiles: [
     { Id: "000", Status: 0 },
     { Id: "001", Status: -1 },
-    { Id: "002", Status: 1 },
-  ],
+    { Id: "002", Status: 0 },
+    { Id: "003", Status: 1 },
+  ].map((file) => ({ ...file, LoadingCounter: 0, GetMaxLoadingCount: () => 3 })),
 };
 
 describe("fonts for a PDF", () => {
-  it("takes the fonts the engine has loaded", () => {
+  it("takes the fonts the engine has loaded, not those it gave up", () => {
     expect(loadedFontFiles(loader)).toEqual(["000", "002"]);
   });
 
