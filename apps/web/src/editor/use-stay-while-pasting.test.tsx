@@ -39,6 +39,7 @@ const openEditor = async (save: () => Promise<boolean>) => {
     routeTree: rootRoute.addChildren([
       at("/file", Editor),
       at("/folder", () => "Ordner"),
+      at("/other", () => "Andere"),
       at("/login", () => "Anmelden"),
     ]),
     history: createMemoryHistory({ initialEntries: ["/file"] }),
@@ -68,7 +69,7 @@ const openEditor = async (save: () => Promise<boolean>) => {
       store.set((state) => ({ ...state, document: { ...state.document, failed: true } }));
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-  return { host, goTo, finishPasting, fail };
+  return { host, goTo, finishPasting, fail, router };
 };
 
 it("leaves only once the pasted content is in the document and stored", async () => {
@@ -104,6 +105,26 @@ it("leaves at once when the engine has failed, and as soon as it fails while som
   await waiting.fail();
   expect(waiting.host.textContent).toBe("Ordner");
   expect(save).not.toHaveBeenCalled();
+});
+
+it("stays on the sign-in page when the session ends while it saves", async () => {
+  const saving: Array<(isSaved: boolean) => void> = [];
+  const { host, goTo, finishPasting } = await openEditor(() => new Promise((done) => saving.push(done)));
+  await goTo("/folder");
+  await finishPasting();
+  await goTo("/login");
+  await act(async () => {
+    saving[0]?.(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(host.textContent).toBe("Anmelden");
+});
+
+it("keeps what the address asks for, such as a search", async () => {
+  const { goTo, finishPasting, router } = await openEditor(async () => true);
+  await goTo("/other?q=Rechnung");
+  await finishPasting();
+  expect(router.state.location.href).toBe("/other?q=Rechnung");
 });
 
 it("does not hold up someone whose session has ended", async () => {

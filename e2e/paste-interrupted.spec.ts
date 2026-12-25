@@ -18,6 +18,8 @@ import { solidPng } from "./png";
 const [TEXT, , SHEET] = EDITORS;
 const HTML = `<p>Davor</p><p><img src="${LOGO_URL}" width="60" height="40"></p><p>Danach</p>`;
 const inserting = (page: Page) => page.getByRole("status").filter({ hasText: "Bilder werden eingefügt" });
+/** So lange wartet pasting.ts höchstens auf das Ende eines Einfügens (`PASTE_END_LIMIT_MS`), dazu etwas Luft. */
+const PASTE_ENDS_MS = 16_000;
 type Place = { x: number; y: number };
 
 /** Fügt Text mit Bild ein und hält das Hochladen auf, bis der Test es weiterlässt. */
@@ -98,7 +100,7 @@ test("Tabelle – a paste into a cell someone else is writing in ends", async ({
   const go = await pasteAndHold(page, SHEET.text);
   go();
   await takesInput(page);
-  await expect(inserting(page)).toHaveCount(0, { timeout: 8_000 });
+  await expect(inserting(page)).toHaveCount(0, { timeout: PASTE_ENDS_MS });
   await leave(page);
   await other.context().close();
 });
@@ -109,7 +111,7 @@ test("Tabelle – a paste into two ranges, which it refuses, ends", async ({ pag
   await selectTwoRanges(page);
   await page.keyboard.press("Control+v");
   await expect(inserting(page)).toBeVisible();
-  await expect(inserting(page)).toHaveCount(0, { timeout: 8_000 });
+  await expect(inserting(page)).toHaveCount(0, { timeout: PASTE_ENDS_MS });
   await leave(page);
 });
 
@@ -123,5 +125,5 @@ test("Tabelle – text it refused earlier does not hold up a picture dropped lat
   await frame(page).click({ position: { x: 300, y: 300 } });
   await dropFile(page, "logo.png", "image/png");
   await expect(inserting(page)).toBeVisible();
-  await expect(inserting(page)).toHaveCount(0, { timeout: 8_000 });
+  await expect(inserting(page)).toHaveCount(0, { timeout: PASTE_ENDS_MS });
 });

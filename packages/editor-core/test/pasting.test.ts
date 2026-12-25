@@ -101,7 +101,7 @@ describe("while pictures are on their way", () => {
     expect(answered).toHaveBeenCalledWith(0, [STORED]);
   });
 
-  it("ends a few seconds after the engine is free, also when it never says the paste is over", async () => {
+  it("ends some seconds after the engine is free, also when it never says the paste is over", async () => {
     const { win, engine, told, pasting } = setUp();
     Object.assign(win.AscCommon.g_specialPasteHelper as object, { pasteStart: true });
     engine.busy = true;
@@ -109,9 +109,22 @@ describe("while pictures are on their way", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(told).toEqual([true]);
     engine.busy = false;
-    await vi.advanceTimersByTimeAsync(1_000);
+    // So lange wartet die Engine auf die Antwort zu den Sperren (common/docscoapi.js `errorTimeOut`).
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(told).toEqual([true]);
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(told).toEqual([true, false]);
+  });
+
+  it("goes on while the engine asks for the locks, which only its global lock tells", async () => {
+    const { win, told, pasting } = setUp();
+    const asking = { now: true };
+    Object.assign(win.AscCommon, { CollaborativeEditing: { Get_GlobalLock: () => asking.now } });
+    pasting.begin()();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(told).toEqual([true]);
+    asking.now = false;
+    await vi.advanceTimersByTimeAsync(200);
     expect(told).toEqual([true, false]);
   });
 
