@@ -120,6 +120,9 @@ const changeOf = (before: string, after: string): Written => {
   return { removed: old.length - kept, text: now.slice(kept).join("") };
 };
 
+/** Ein Feld wie der Zellbezug der Tabelle; das Blatt selbst ist keins. */
+const isField = (target: EventTarget | null) => (target as Element | null)?.nodeName === "INPUT";
+
 const fill = (field: HTMLElement, value: string): void => {
   if ("value" in field) field.value = value;
   else field.textContent = value;
@@ -360,6 +363,9 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
   // Engine (common/clipboard_base.js _private_onpaste), und das sieht die Person sofort.
   intercept("cut", (event) => event.preventDefault());
   intercept("paste", (event) => event.preventDefault());
-  holdPresses(win, hasWaiting, runLater);
+  // In die Leiste erst, wenn nichts mehr für die Zelle wartet: Sonst käme es an den Cursor, den der Klick dort setzt.
+  holdPresses(win, hasWaiting, runLater, (target) =>
+    target === bar ? !queue.hasWaiting() : target !== api.getFocusElement() && isField(target),
+  );
   if (bar) holdFormulaBar(win, queue, bar, isLoadingText);
 };

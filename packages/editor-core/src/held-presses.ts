@@ -23,6 +23,8 @@ export const holdPresses = (
   win: PressWindow,
   hasWaiting: () => boolean,
   later: (run: () => void) => void,
+  /** Felder, die der Browser selbst bedient: Ein nachgereichter Klick setzte dort weder Fokus noch Cursor. */
+  isOwnField: (target: EventTarget | null) => boolean,
 ): void => {
   const state: { down: PointerEvent | null; isHeld: boolean; replaying: boolean } = {
     down: null,
@@ -46,12 +48,12 @@ export const holdPresses = (
   };
 
   listen("pointerdown", (event) => {
-    state.isHeld = hasWaiting();
+    state.isHeld = hasWaiting() && !isOwnField(event.target);
     state.down = state.isHeld ? event : null;
     if (state.isHeld) stop(event);
   });
   listen("mousedown", (event) => {
-    if (state.isHeld || hasWaiting()) stop(event);
+    if (state.isHeld || (hasWaiting() && !isOwnField(event.target))) stop(event);
   });
   for (const name of ["touchstart", "touchend"] as const)
     listen(name, (event) => state.isHeld && event.stopImmediatePropagation());
