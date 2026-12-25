@@ -8,6 +8,7 @@ import {
 import {
   isPictureLost,
   prepareComments,
+  prepareOdtComments,
   repairComments,
   repairOdtComments,
   type SvgFallbacks,
@@ -26,6 +27,7 @@ export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
 /** Womit eine Datei vor dem Konverter mit allem im Editor ankommt. */
 const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: prepareComments,
+  odt: prepareOdtComments,
 };
 
 /** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
