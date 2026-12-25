@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -10,6 +10,7 @@ import {
   signUp,
   upload,
 } from "./app";
+import { test } from "./test";
 
 /** Der Titel des Tabs sagt, wo man ist (WCAG 2.4.2, #190). Die Gastseite prüft sign-link.spec.ts. */
 
