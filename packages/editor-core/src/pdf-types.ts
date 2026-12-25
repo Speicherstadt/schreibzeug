@@ -205,6 +205,7 @@ export interface PdfDocument {
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    SetNeedCommit(isNeeded: boolean): void;
     SetInForm(isInForm: boolean): void;
     AddToRedraw(): void;
     /** Der Text im Feld (word/Editor/DocumentContent.js); die Stelle ist die der Schreibmarke. */
@@ -225,7 +226,14 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsTextMarkup(): boolean; IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: {
+    IsTextMarkup(): boolean;
+    IsFreeText(): boolean;
+    IsInTextBox?(): boolean;
+    GetContents(): string | undefined;
+  } | null;
+  /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
+  CheckComment(annotation: object): void;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
   GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -272,6 +280,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
+  /** Beendet die Eingabe eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
+  End_CompositeInput(): void;
   getCountPages(): number;
   getCurrentPage(): number;
   goToPage(page: number): void;
