@@ -2,7 +2,9 @@ import { commentEvents } from "./comment-state";
 import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import type { CommentApi } from "./engine-types";
+import { leaveThumbnails } from "./pdf-context-menu";
 import { commentsOfDocument } from "./pdf-history";
+import type { NotePage } from "./pdf-note-page";
 import { newNoteEntry } from "./pdf-notes";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 import type { Comment } from "./state";
@@ -43,21 +45,34 @@ export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: Comme
     if (annotation && wasEmpty && annotation.GetContents()) pdf.CheckComment(annotation);
     return id;
   },
+  // Nach dem Sprung gilt die Seite, nicht mehr die Vorschau; das merkt die Engine nicht (pdf/src/document.js GoToAnnot).
+  asc_selectComment: (id) => {
+    leaveThumbnails(api);
+    calls.asc_selectComment(id);
+  },
 });
 
-/** Die Befehle an den Kommentaren eines PDFs. */
+export type PdfCommentCommands = CommentCommands & {
+  /** Merkt sich die Seite, zu der die nächste Notiz gehört: diese, sonst die gelesene. */
+  startNote: (page?: object) => void;
+};
+
+/** Die Kommentare des PDFs als Befehle; eine neue Notiz kommt auf die Seite, zu der sie begonnen wurde. */
 export const createPdfComments = (
   win: PdfWindow,
   api: PdfEngineApi,
+  notePage: NotePage,
   getComments: () => Comment[],
   author: CommentAuthor,
-): CommentCommands =>
-  createCommentCommands(
-    pdfCommentApi(api, commentsOfDocument(win, api)),
+): PdfCommentCommands => ({
+  ...createCommentCommands(
+    pdfCommentApi(api, notePage.adding(commentsOfDocument(win, api))),
     getComments,
     author,
     () => newNoteEntry(win),
     Date.now,
     undefined,
     waitForUnlock(() => win.AscCommon.CollaborativeEditing),
-  );
+  ),
+  startNote: notePage.choose,
+});

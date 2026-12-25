@@ -1,3 +1,4 @@
+import type { SendingHistory } from "./blocked-undo";
 import type { PdfCommentWindow } from "./comment-changes";
 import type { PdfScriptAction } from "./document-scripts";
 import type {
@@ -16,7 +17,8 @@ import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { PdfOpenForm } from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
-import type { PdfRenderer } from "./pdf-renderer-types";
+import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
+import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
 /**
@@ -66,7 +68,7 @@ export interface EngineStroke {
 }
 
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
-export interface PdfViewer {
+export interface PdfViewer extends PdfPages {
   currentPage: number;
   getPageRotate(page: number): number;
   /** The part of the page in view, as fractions of its width and height. */
@@ -84,7 +86,8 @@ export interface PdfViewer {
   afterPaintCallbacks: () => void;
   file: PdfFile;
   /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
-  thumbnails?: { isInFocus: boolean };
+  thumbnails?: PdfThumbnails;
+  canInteract(): boolean;
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
   /** Ob die Maustaste auf den Seiten gedrückt ist. */
@@ -107,12 +110,15 @@ export interface PdfFile {
     noCache: boolean,
     background: number,
   ): HTMLCanvasElement | null;
+  /** Die Zeilen des markierten Texts je Seite, als vier Ecken mit x und y. */
+  getSelectionQuads(): Array<{ page: number; quads: PdfQuad[] }>;
 }
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
-export interface PdfHistory {
+export interface PdfHistory extends SendingHistory {
   /** Hält eine Änderung fest; `Type` ist ihre Art (common/HistoryCommon.js historyitem_…). */
   Add(change: { Type: number }): void;
+  Points: unknown[];
   /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
   Index: number;
   Can_Undo(): boolean;
@@ -123,6 +129,9 @@ export interface PdfHistory {
   TurnOn(): void;
   /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
   TurnOffHistory: number;
+  Create_NewPoint(description: number): boolean;
+  Is_LastPointEmpty(): boolean;
+  Remove_LastPoint(): void;
 }
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
@@ -133,6 +142,8 @@ export interface PdfSelection {
    * nicht jedes Objekt hat eine (pdf-selection.ts).
    */
   selectedObjects: Array<{ IsForm(): boolean; IsTextMarkup?(): boolean; transform?: object }>;
+  /** `textSelection` ist das Objekt, in dessen Text gerade getippt und gelöscht wird. */
+  selection: { textSelection: object | null };
   /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
   getSelectedObjectsBounds: (inText?: boolean) => object | null;
 }
@@ -143,6 +154,8 @@ export type MousePosition = { X: number; Y: number };
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  /** Alle Formularfelder, durch die Tab führt. */
+  widgets: readonly unknown[];
   GetActionsQueue(): PdfActionQueue;
   /** Das Formularfeld mit diesem Namen, falls es eines gibt. */
   GetField(name: string): object | null | undefined;
@@ -167,11 +180,15 @@ export interface PdfDocument {
     /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
     Get_GlobalLock(): boolean;
     Is_SingleUser(): boolean;
+    /** Ob etwas von anderen einzuspielen ist (common/CollaborativeEditingBase.js). */
+    Have_OtherChanges(): boolean;
     /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
     Apply_Changes(done?: () => void): void;
     /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
     Apply_OtherChanges(): void;
   };
+  /** Meldet, ob es etwas zum Zurücknehmen und zum Wiederholen gibt. */
+  Document_UpdateUndoRedoState(): void;
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
   /** Nimmt den letzten Schritt zurück, den das Relay abgelehnt hat. */
@@ -184,6 +201,8 @@ export interface PdfDocument {
   OnMouseUp(x: number, y: number, mouse: MousePosition): void;
   /** Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js). */
   activeForm: PdfOpenForm | null;
+  /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
+  Remove(direction: number, isWord: boolean): void;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
   annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
   /** Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. */
@@ -203,6 +222,8 @@ export interface PdfDocument {
    * already, otherwise the callback follows once they are.
    */
   checkFonts(names: string[], callback: () => void): boolean;
+  StartAction(description: number): void;
+  FinalizeAction(checkEmpty: true): void;
   /** One step of the history: the action, its description (AscDFH), `this` for it. */
   DoAction(action: () => void, description: number, self: unknown): void;
   /** Puts the pages of another PDF in at this position, from 0 (pages pasted in the thumbnails). */
@@ -215,16 +236,23 @@ export interface PdfDocument {
 export type EngineClipboard = { pushData(format: number, data: string): void };
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  /** Jede Taste im Dokument kommt hier an (common/text_input2.js). */
+  onKeyDown(event: KeyboardEvent): unknown;
   /** Legt das Ausgewählte in diesen Formaten (`c_oAscClipboardDataFormat`) in die Zwischenablage. */
   asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */
   asc_SelectionCut(): void;
+  asc_PasteData(format: number, data: string | HTMLElement, extra?: unknown, text?: string): void;
+  asc_enterText(codes: number[], isFromPaste: true): boolean;
+  pre_Paste(fonts: string[], images: string[], pasteThem: () => void): void;
   WordControl: ResizeApi["WordControl"];
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
+  /** pdf/api.js: meldet ein Kontextmenü (`asc_onContextMenu`) an diesem Punkt der Ansicht. */
+  sync_ContextMenuCallback(data: { Type: number; X_abs: number; Y_abs: number }): void;
   getDocumentRenderer(): PdfRenderer;
   /** Beginn und Ende eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
   Begin_CompositeInput(): void;
@@ -310,7 +338,7 @@ export interface PdfWindow extends EngineWindow {
       /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
       g_oTableId: { m_bTurnOff: boolean };
       /** common/clipboard_base.js */
-      c_oAscClipboardDataFormat: { Text: number; Html: number };
+      c_oAscClipboardDataFormat: { Text: number; Html: number; HtmlElement: number };
     };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
@@ -320,7 +348,7 @@ export interface PdfWindow extends EngineWindow {
     c_oAscStrokeType: { STROKE_COLOR: number };
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
-    c_oAscPdfContextMenuTypes: { Thumbnails: number };
+    c_oAscPdfContextMenuTypes: { Common: number; Thumbnails: number };
     /** word/apiDefines.js, das der PDF-Editor mitbenutzt (configs/word.json) */
     c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
     /** common/commonDefines.js */
@@ -331,6 +359,7 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_AddPage: number;
     historydescription_Pdf_AddAnnot: number;
     historydescription_Pdf_RemoveComment: number;
+    historydescription_Document_PasteHotKey: number;
     /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
     historyitem_Pdf_Text_Annot_State: number;
   };
@@ -344,6 +373,8 @@ export interface PdfWindow extends EngineWindow {
   AscPDF: PdfAnnotationClasses & {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
+    /** pdf/src/document.js: ein Punkt einer Seite, ab der Ecke der Ansicht. */
+    GetGlobalCoordsByPageCoords(x: number, y: number, page: number): { X: number; Y: number };
     CPDFDoc: {
       prototype: PdfDocument & {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */

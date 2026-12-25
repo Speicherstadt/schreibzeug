@@ -1,3 +1,4 @@
+import type { CollaborativeUndo, SendingHistory } from "./blocked-undo";
 import type { FontLoadingApi } from "./cell-fonts";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { CommentWindow } from "./comment-changes";
@@ -5,13 +6,14 @@ import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
-import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
+import type { HeldInputFonts } from "./held-fonts";
+import type { HeldInputApi, TextInput } from "./held-input";
 import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
-import type { GlobalLock } from "./relay-lock";
+import type { GlobalLock, StepHistory } from "./relay-lock";
 import type { DisplayModes, RevisionTypes } from "./review";
 import type {
   DesignApi,
@@ -290,7 +292,15 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
-  CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
+  CoAuthoringApi: {
+    getParticipantName(id: string): string;
+    askLock(...args: unknown[]): void;
+    unSaveLock(): void;
+  };
+  /** common/apiBase.js: Das nächste Speichern nimmt die letzte eigene, schon gesendete Änderung zurück. */
+  forceSaveUndoRequest?: boolean;
+  /** common/apiBase.js `_autoSave`: alle 40 ms, solange nichts gesendet wird. */
+  _autoSaveInner(): void;
   /** common/apiBase.js: ob sie lädt oder eine Aktion läuft; Speichern zählt nicht. */
   isLongAction(): boolean;
   asc_LoadDocument(): void;
@@ -558,7 +568,9 @@ export interface EngineWindow extends Window {
      * common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts), and
      * whether the engine waits for an answer about locks (pasting.ts; the spreadsheet always says no).
      */
-    CollaborativeEditing?: ForeignCursors & GlobalLock;
+    CollaborativeEditing?: ForeignCursors & CollaborativeUndo;
+    /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
+    History: SendingHistory & StepHistory;
     align_Right: number;
     align_Left: number;
     align_Center: number;
@@ -591,6 +603,8 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** common/browser.js: Gerätepixel je CSS-Pixel. */
+    AscBrowser: { retinaPixelRatio: number };
     /** Erst da, wenn die Engine ihr Eingabefeld angelegt hat. */
     g_inputContext?: (TextInput & InputContext) | null;
   };
@@ -776,17 +790,35 @@ export interface EngineAutoFilterValue {
   asc_setVisible(visible: boolean): void;
 }
 
+/** Was `asc_onContextMenu` der Tabelle mitgibt: das Mausereignis, oder ein Tastenereignis ohne Punkt. */
+export type CellContextMenuEvent = { clientX?: number; clientY?: number } | undefined;
+
+/** cell/view/WorksheetView.js: wo das Blatt im Gitter steht, in Gerätepixeln. */
+export interface EngineSheetPlace {
+  /** Die Ecke der ersten Zelle, unter und neben den Köpfen. */
+  cellsLeft: number;
+  cellsTop: number;
+  getRightToLeft(): boolean;
+  /** So breit und hoch sind die fixierten Spalten und Zeilen, 0 ohne. */
+  getFrozenPaneOffset(): { offsetX: number; offsetY: number };
+  /** common/Charts/DrawingObjects.js: um so viel verschiebt sie Objekte; ganz oben links ist es die Ecke. */
+  objectRender: { getScrollOffset(): { getX(): number; getY(): number } };
+}
+
+/** common/commonDefines.js `asc_CRect`: ein Rechteck im Gitter. */
+export interface EngineCellRect {
+  asc_getX(): number;
+  asc_getY(): number;
+  asc_getWidth(): number;
+  asc_getHeight(): number;
+}
+
 /** cell/model/autofilters.js asc_CAutoFilterObject: what asc_onSetAFDialog hands over. */
 export interface EngineAutoFilterObject {
   asc_getCellId(): string;
   asc_getDisplayName(): string;
   /** The filter button, relative to the grid's canvas. */
-  asc_getCellCoord(): {
-    asc_getX(): number;
-    asc_getY(): number;
-    asc_getWidth(): number;
-    asc_getHeight(): number;
-  };
+  asc_getCellCoord(): EngineCellRect;
   asc_getValues(): EngineAutoFilterValue[];
   /** common/commonDefines.js c_oAscSortOptions, or something else when not sorted. */
   asc_getSortState(): number | null;
@@ -821,7 +853,7 @@ export type CellEventArgs = CommonEventArgs & {
   /** cell/view/WorkbookView.js: the zoom as a factor, 1 for 100 %. */
   asc_onZoomChanged: [zoom: number];
   /** A right click in the grid, with the mouse event (cell/view/WorkbookView.js onContextMenu). */
-  asc_onContextMenu: [event: { clientX: number; clientY: number } | undefined, type?: number];
+  asc_onContextMenu: [event: CellContextMenuEvent, type?: number];
   /** common/apiBase.js sync_setSearchCurrent, called by WorkbookView.js. */
   asc_onSetSearchCurrent: [current: number, total: number];
   /** How many cells were found and replaced (WorkbookView.js replaceCellText). */
@@ -943,6 +975,8 @@ export interface CellEngineApi
   asc_Paste(): boolean | undefined;
   /** The zoom as a factor, 1 for 100 %. */
   asc_getZoom(): number;
+  /** Die aktive Zelle in CSS-Pixeln, oder ein gewähltes Objekt als Punkt in Gerätepixeln, ab der Ecke des Gitters. */
+  asc_getActiveCellCoord(): EngineCellRect;
   asc_setZoom(zoom: number): void;
   /** The number of matches; selects the next (or previous) one. */
   asc_findText(options: CellFindOptions): number | null;
@@ -977,7 +1011,10 @@ export interface CellEngineApi
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
     getWorksheet(
       index?: number,
-    ): LockableSheet & CommentedSheet & ScrolledSheet & { _scrollToRange(range: object): void };
+    ): LockableSheet &
+      CommentedSheet &
+      ScrolledSheet &
+      EngineSheetPlace & { _scrollToRange(range: object): void };
     /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
     Search(options: CellFindOptions): {
       Count: number;

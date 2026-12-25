@@ -92,7 +92,7 @@ click selects the field to move it.
 | freehand | `asc_StartDrawInk(pen)`, off: `asc_StopInkDrawer()` |
 | rectangle, ellipse, line | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, off: `StartAddAnnot("", undefined, false)`; ended: `asc_onStartAddShapeChanged(false)` |
 | text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page; the document gets the focus, so typing goes into the new box |
-| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the visible page |
+| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the page being read when it was begun, or on the page that was right-clicked. That also holds after a click on a link, which the engine would otherwise write the text into. The engine would take whatever page lies under the last pointer position; that is often another one once the panel has narrowed the pages, or before anyone has clicked into them (`pdf/src/document.js` `AddComment`, `src/pdf-note-page.ts`) |
 | redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
@@ -352,7 +352,9 @@ Afterwards the page says what happened, with the focus on its heading, and nothi
 no longer holds, and opening it again says so, as does every link that does not hold, with whom to
 ask for a new one. Without a network both dialogs say at once that the server cannot be reached, and nothing is sent
 later on its own; the same goes for the owner's dialog (requesting, cancelling, downloading).
-If requesting or cancelling fails, it loads its list again, since the server may have done it all the same.
+If requesting or cancelling fails, it loads its list again, since the server may have done it all the same: after
+a request without an answer the form says to look in the list before trying again, and a request the list shows as
+cancelled counts as cancelled.
 
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
@@ -538,11 +540,11 @@ costs the keys after it. For a line break and to measure a space, the engine loo
 the form field could drop the one key at which it noticed (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`). `skipFontsForControlCharacters` and [`skipFontsForMeasuring`](engine.md#opening-fast-on-a-phone-too)
 have it look for none.
-Tab jumps to the next field.
+Tab jumps to the next field; `editFieldAfterTab` (`src/pdf-fields.ts`) lets Delete, Backspace, Home and End work
+there if you can type in the field, which the engine only allows after a click.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
-run; so a field that another program formats by script shows its raw value; the
-scripts are kept in the saved PDF
+run, so a field formatted by script shows its raw value; the saved PDF keeps the scripts
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
 ## Links { #links }
@@ -560,7 +562,7 @@ a link to sign, links in the PDF open nothing.
   `finishFailedActions` ends it and the next one runs. `resetKnownFields` leaves out fields that “reset”
   names but the PDF doesn't have.
 
-## Copying { #copying }
+## Copying and pasting { #copying }
 
 `packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
 `asc_CheckCopy`, `asc_SelectionCut`):
@@ -570,8 +572,17 @@ a link to sign, links in the PDF open nothing.
 - **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
 - **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
   copied or cut, nor is anything selected together with one; the engine stops with an error there.
-- **After any other error** the engine's history is switched back to what it was. The engine copies with its
-  history off, and an error left it off: what was written next was neither saved nor sent to the others.
+- **After any other error** the engine's history is restored. The engine copies with it off, and an error left it
+  off: what was written next was neither saved nor sent to the others.
+
+A form field and a text box take text only, but the engine pastes it as paragraphs: it joins lines without
+anything between them (`pdf/src/document.js` `InsertContent`) and mostly loses HTML with several paragraphs.
+`packages/editor-core/src/pdf-paste.ts` therefore wraps `asc_PasteData` and enters the plain text like typed text:
+
+- **In a multi-line field** line breaks stay, unless the lines do not fit into a field without scrolling: then
+  each becomes a space.
+- **In a single-line field and a text box** the engine turns each into a space.
+- **While fonts load** the engine takes no keys, so Tab cannot send the text into the next field.
 
 ## Together { #together }
 
@@ -581,12 +592,25 @@ its changes through the relay and plays in those of the others (pdf/src/Collabor
 and every save writes everyone's changes into the PDF the session started with. Notes,
 markups, form values and page operations of one person appear for the others.
 
-Typing into a form field fetches the field's lock from the relay for every key: the PDF editor
+Typing into a form field you clicked fetches the field's lock from the relay for every key: the PDF editor
 checks the lock without the fast-mode exception the text editor uses
 (`CPDFDoc.Document_Is_SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
 request is under way get lost (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock` holds the
 global lock until the answer). A key is lost whenever the answer takes longer than the gap to the
-next key: over a slow connection, and on a busy computer even with the server next door.
+next key: over a slow connection, and on a busy computer even with the server next door. In a
+field reached with Tab the engine asks for no lock, because the field is active but not selected, so no key
+is lost; `editFieldAfterTab` keeps it that way.
+
+What someone undid is forgotten before the changes of the others are played in (`forgetUndoneSteps` in
+`packages/editor-core/src/pdf-history.ts`). The engine would take the undone steps for unsent ones of its own and
+leave out changes of the same kind (`common/CollaborativeEditingBase.js` `private_CollectOwnChanges`,
+`private_AddOverallChange`): a PDF someone else appended arrived without its content, and the next save dropped its
+pages. Redo loses nothing by it: right after playing the changes in, the engine clears its history anyway
+(`Send_Changes`).
+
+Two people who append a PDF at the same moment still lose each other's pages. So do two who append one after the
+other when the first then undoes: the engine takes back the last append, no matter whose it was, and the next save
+writes no change at all into the file, without saying so.
 
 Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
 engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
@@ -617,16 +641,20 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
 `e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
 and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
-Firefox and WebKit too;
+Firefox and WebKit too; `e2e/pdf-paste-lines.spec.ts` pastes several lines into fields and text boxes;
+`e2e/pdf-undone-append.spec.ts` has one person append a PDF and undo it, another append one, and checks the pages in
+the saved file and after opening it again;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
 the PDF is only shared with. `e2e/sign-failure.spec.ts` has the server refuse: when requesting
-signatures, the reason and the button in view on a phone, a tablet and a desktop, the focus kept; when
+signatures, the reason and the button in view on a phone, a tablet and a desktop, the focus kept, and what
+the dialog says when saving or reading the PDF fails before a new request; when
 signing, both in view at 200 % zoom, no way to close the dialog while the signature is on its way, and
 what happens without a network, when signing and when declining. `e2e/sign-sending.spec.ts` looks at the time in between: a double
 click sends once, the footer covers nothing the keyboard reaches, a request made or cancelled without a network, a lost answer, and no answer at all.
-`e2e/sign-lost-answer.spec.ts` closes a dialog before the answer comes, and looks at the owner's list after a lost one. `e2e/sign-here.spec.ts` signs on this device: the page of the link
+`e2e/sign-lost-answer.spec.ts` closes a dialog before the answer comes, looks at the owner's list and messages after a lost one, and has a
+cancellation fail while a new form is open. `e2e/sign-here.spec.ts` signs on this device: the page of the link
 in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
 /M, the warning above the list, in a request in order the link only for the person whose turn it
 is, the list up to date as soon as the editor's tab is shown again, with what happened in the live
@@ -696,7 +724,12 @@ after the undo of a note.
 `e2e/pdf-lines.spec.ts` types across the first line break in a field and the
 first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
 Ctrl+F and goes from match to match.
-`e2e/pdf-long-press.spec.ts` holds a finger on a text
+`e2e/pdf-tab.spec.ts` fills in a form with the keyboard after the first click: deleting and undoing in
+fields reached with Tab and Shift+Tab, deleting where there is nothing to delete, and typing while someone
+else has the form open over a slow network.
+`e2e/pdf-note-page.spec.ts` checks which page a note is saved on, on an emulated phone and in
+windows of two widths, also for a note from the context menu and after a click
+on a link. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf-links.spec.ts` clicks links and buttons with an address, a script or a reset, while editing, in

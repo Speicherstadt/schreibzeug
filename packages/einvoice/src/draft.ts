@@ -1,5 +1,5 @@
 import { parseDate } from "./german";
-import type { BasisPoints, Cents, Millis } from "./types";
+import type { BasisPoints, Cents, Micros } from "./types";
 import { compact, xmlText } from "./xml-text";
 
 /*
@@ -28,10 +28,10 @@ export type UnitCode = keyof typeof UNITS;
 
 export type DraftLine = {
   description: string;
-  quantity: Millis;
+  quantity: Micros;
   unit: UnitCode;
   /** Net price of one unit. */
-  unitPrice: Cents;
+  unitPrice: Micros;
   taxRate: BasisPoints;
 };
 
@@ -71,19 +71,51 @@ export type InvoiceDraft = {
   note?: string | undefined;
 };
 
-/** a × b / 1000, rounded half away from zero, in integers: quantity in thousandths × price. */
-const lineAmount = (quantity: Millis, unitPrice: Cents): Cents => {
-  const product = BigInt(quantity) * BigInt(unitPrice);
-  const sign = product < 0n ? -1n : 1n;
-  return Number(sign * ((sign * product + 500n) / 1000n));
+/** Eine Position, wie jemand sie ausfüllt: Was fehlt oder sich nicht lesen lässt, ist keine 0, sondern offen. */
+export type UncheckedLine = Omit<DraftLine, "quantity" | "unitPrice" | "taxRate"> & {
+  quantity: Micros | undefined;
+  unitPrice: Micros | undefined;
+  taxRate: BasisPoints | undefined;
+  /** Warum der Preis offen ist, obwohl das Dokument einen nennt. */
+  openPrice?: OpenPrice | undefined;
 };
 
-/** base × rate, the rate in hundredths of a percent, rounded half away from zero. */
-const taxOf = (base: Cents, rate: BasisPoints): Cents => {
-  const product = BigInt(base) * BigInt(rate);
-  const sign = product < 0n ? -1n : 1n;
-  return Number(sign * ((sign * product + 5000n) / 10000n));
+/**
+ * Was in der Zeile des Dokuments steht: Menge × Einzelpreis ergeben nicht den Gesamtbetrag (`conflict`), oder der
+ * Preis enthält Umsatzsteuer (`gross`).
+ */
+export type OpenPrice =
+  | { reason: "conflict"; quantity: Micros; unitPrice: Micros; total: Cents }
+  | { reason: "gross"; unitPrice: Micros | undefined };
+
+/** Der Entwurf vor der Prüfung (`draftProblems`); geschrieben wird nur einer, dessen Zahlen alle da sind. */
+export type UncheckedDraft = Omit<InvoiceDraft, "lines"> & { lines: UncheckedLine[] };
+
+/** Ob jede Position Menge, Preis und Steuersatz hat, der Entwurf sich also rechnen und schreiben lässt. */
+export const hasAllNumbers = (draft: UncheckedDraft): draft is InvoiceDraft =>
+  draft.lines.every(
+    ({ quantity, unitPrice, taxRate }) =>
+      quantity !== undefined && unitPrice !== undefined && taxRate !== undefined,
+  );
+
+/** Ganzzahlig geteilt, die Hälfte von null weg gerundet: Mit Gleitkomma läge 3 × 0,335 knapp neben 1,005. */
+const divided = (dividend: bigint, divisor: bigint): number => {
+  const isNegative = dividend < 0n !== divisor < 0n;
+  const [top, bottom] = [dividend < 0n ? -dividend : dividend, divisor < 0n ? -divisor : divisor];
+  const rounded = (top + bottom / 2n) / bottom;
+  return Number(isNegative ? -rounded : rounded);
 };
+
+/** Der Einzelpreis zu einem Betrag, auf sechs Nachkommastellen; `quantity` ist nicht 0. */
+export const unitPriceOf = (total: Cents, quantity: Micros): Micros =>
+  divided(BigInt(total) * 10_000_000_000n, BigInt(quantity));
+
+/** Menge × Einzelpreis, erst hier auf Cent gerundet (BT-131, BR-DEC-23). */
+export const lineAmount = (quantity: Micros, unitPrice: Micros): Cents =>
+  divided(BigInt(quantity) * BigInt(unitPrice), 10_000_000_000n);
+
+/** base × rate, the rate in hundredths of a percent, rounded half away from zero. */
+const taxOf = (base: Cents, rate: BasisPoints): Cents => divided(BigInt(base) * BigInt(rate), 10_000n);
 
 /** UNTDID 5305: E for § 19, else S, or Z for a line at 0 %. */
 export const taxCategory = (mode: TaxMode, rate: BasisPoints): "S" | "Z" | "E" =>
@@ -187,7 +219,7 @@ const partyProblems = (party: DraftParty, at: "seller" | "buyer", who: string): 
   ];
 };
 
-const dateProblems = (draft: InvoiceDraft): DraftProblem[] => {
+const dateProblems = (draft: UncheckedDraft): DraftProblem[] => {
   const { issueDate, dueDate, serviceFrom, serviceTo } = draft;
   // Ein einzelner Tag steht in beiden; das Formular zeigt ihn nur als Anfang.
   const ends =
@@ -206,19 +238,49 @@ const dateProblems = (draft: InvoiceDraft): DraftProblem[] => {
   ];
 };
 
-const lineProblems = (line: DraftLine, index: number): DraftProblem[] => {
+const euros = (value: number, decimals = 2) =>
+  new Intl.NumberFormat("de-DE", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: decimals,
+  }).format(value);
+
+/** Warum der Einzelpreis fehlt: Er passt nicht zum Gesamtbetrag, ist brutto oder nicht zu lesen. */
+const openPriceText = (open: OpenPrice | undefined): string => {
+  if (!open) return " hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).";
+  if (open.reason === "gross") {
+    const found =
+      open.unitPrice === undefined
+        ? "steht nur ein Preis"
+        : `stehen ${euros(open.unitPrice / 1e6, 6)} als Einzelpreis`;
+    return `: Im Dokument ${found} mit Umsatzsteuer. Bitte den Nettopreis für eine Einheit eintragen.`;
+  }
+  const { quantity, unitPrice, total } = open;
+  const price = euros(unitPrice / 1e6, 6);
+  const count = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 6 }).format(quantity / 1e6);
+  return `: Im Dokument stehen ${price} als Einzelpreis und ${euros(total / 100)} als Gesamtbetrag, aber ${count} × ${price} sind ${euros(lineAmount(quantity, unitPrice) / 100)}. Bitte den Preis für eine Einheit eintragen, nach Abzug von Rabatt.`;
+};
+
+const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
+  const { quantity, unitPrice, taxRate, openPrice } = line;
   const position = `Position ${index + 1}`;
   return [
     ...when(!filled(line.description), `${position} hat keine Beschreibung.`, `lines.${index}.description`),
-    ...when(line.quantity === 0, `${position} hat keine Menge.`, `lines.${index}.quantity`),
+    ...when(quantity === 0, `${position} hat keine Menge.`, `lines.${index}.quantity`),
+    ...when(
+      quantity === undefined,
+      `${position} hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).`,
+      `lines.${index}.quantity`,
+    ),
+    ...when(unitPrice === undefined, `${position}${openPriceText(openPrice)}`, `lines.${index}.unitPrice`),
     // BR-27: the item net price (BT-146) is never negative; a discount is an allowance (BG-27).
     ...when(
-      line.unitPrice < 0,
+      unitPrice !== undefined && unitPrice < 0,
       `${position} hat einen negativen Einzelpreis; Rabatte als eigene Position kann Schreibzeug noch nicht schreiben.`,
       `lines.${index}.unitPrice`,
     ),
     ...when(
-      line.taxRate < 0 || line.taxRate > 10_000,
+      taxRate === undefined || taxRate < 0 || taxRate > 10_000,
       `${position} hat keinen gültigen Steuersatz.`,
       `lines.${index}.taxRate`,
     ),
@@ -230,7 +292,7 @@ const lineProblems = (line: DraftLine, index: number): DraftProblem[] => {
  * empty when nothing does. Checked here rather than by the validator, so the dialog can say it before
  * anything is made.
  */
-export const draftProblems = (draft: InvoiceDraft): DraftProblem[] => [
+export const draftProblems = (draft: UncheckedDraft): DraftProblem[] => [
   ...when(!filled(draft.number), "Die Rechnungsnummer fehlt.", "number"),
   ...dateProblems(draft),
   ...when(!/^[A-Z]{3}$/.test(draft.currency), "Die Währung fehlt (drei Buchstaben, z. B. EUR)."),
@@ -250,7 +312,7 @@ export const draftProblems = (draft: InvoiceDraft): DraftProblem[] => [
   ...when(draft.lines.length === 0, "Die Rechnung hat keine Positionen."),
   ...draft.lines.flatMap(lineProblems),
   ...when(
-    totalsOf(draft).gross < 0,
+    hasAllNumbers(draft) && totalsOf(draft).gross < 0,
     "Der Rechnungsbetrag ist negativ; eine Gutschrift kann Schreibzeug noch nicht schreiben.",
   ),
 ];

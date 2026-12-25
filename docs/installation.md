@@ -161,7 +161,9 @@ local server nothing is offered; there Kontext or the desktop app is the app.
 ## Settings { #settings }
 
 All settings are environment variables (`apps/server/src/config.ts`); the image sets
-`PORT=3000`, `SCHREIBZEUG_DATA_DIR=/data` and `SCHREIBZEUG_WEB_DIR=/app/web`.
+`PORT=3000`, `SCHREIBZEUG_DATA_DIR=/data` and `SCHREIBZEUG_WEB_DIR=/app/web`. With Compose, the settings listed in
+`deploy/.env.example` go into `deploy/.env`; any other one goes under `environment` in `deploy/compose.yaml`, because
+in `.env` alone it does not reach the server. `docker compose -f deploy/compose.yaml up -d` applies a change.
 
 | Variable | Default | |
 |---|---|---|
@@ -205,6 +207,14 @@ starts, but no one can sign. Mount the file read-only and readable by uid 1000, 
   -v /etc/schreibzeug/company.p12:/run/secrets/company.p12:ro \
   -e SCHREIBZEUG_SIGNING_P12=/run/secrets/company.p12 \
   -e SCHREIBZEUG_SIGNING_PASSWORD=… \
+```
+
+With Compose, uncomment the line for the file under `volumes` in `deploy/compose.yaml` and set the path in the
+container and the password in `deploy/.env`:
+
+```bash
+SCHREIBZEUG_SIGNING_P12=/run/secrets/company.p12
+SCHREIBZEUG_SIGNING_PASSWORD='…'
 ```
 
 - **A wrong password or an unusable file** stops the server on startup; it does not fall back to

@@ -22,6 +22,7 @@ import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
 import { keepBarCursor, keepWholeCharacters } from "./cell-text";
 import {
+  cellContextMenuAt,
   cellPrintCommands,
   createCellSearchCommands,
   createCellViewCommands,
@@ -55,6 +56,7 @@ import {
   type ContextMenuListener,
   type ContextMenuRequest,
   createListeners,
+  onContextMenuKey,
   type ViewCommands,
 } from "./view";
 import { fontRenderingMode } from "./word";
@@ -237,7 +239,7 @@ const cellBinding: EditorBinding<
     const showReference = connectNameBox(win, api);
     returnFocusToSheet(win, api, options.phone === true);
     lockFormulaBarWhileViewing(win, api);
-    keepEntryWhileDisconnected(win, api);
+    const stayInCell = keepEntryWhileDisconnected(win, api);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
@@ -262,16 +264,27 @@ const cellBinding: EditorBinding<
         value: readCellFormat(api.asc_getCellInfo(), win.AscCommon, win.Asc.c_oAscMergeOptions),
       });
     });
+    const gridCorner = () =>
+      win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
+        left: 0,
+        top: 0,
+        width: 0,
+        height: 0,
+      };
     const filter = createListeners<FilterRequest>();
     api.asc_registerCallback("asc_onSetAFDialog", (config) => {
-      const grid = win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? { left: 0, top: 0 };
-      filter.emit(toFilterRequest(config, api, win.Asc, grid));
+      filter.emit(toFilterRequest(config, api, win.Asc, gridCorner()));
     });
     const contextMenu = createListeners<ContextMenuRequest>();
+    const menuAtCell = () => cellContextMenuAt(api, gridCorner(), win.AscCommon.AscBrowser.retinaPixelRatio);
     api.asc_registerCallback("asc_onContextMenu", (event) => {
-      const request = toCellContextMenuRequest(event);
-      if (request) contextMenu.emit(request);
+      if (event) contextMenu.emit(toCellContextMenuRequest(event) ?? menuAtCell());
     });
+    const openAtCell = () => {
+      stayInCell();
+      contextMenu.emit(menuAtCell());
+    };
+    onContextMenuKey(win, openAtCell, [NAME_BOX_ID, FORMULA_INPUT_ID], () => hasHeldInput(api));
     const isProtected = () => {
       const protection = api.asc_getProtectedSheet();
       return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
@@ -327,12 +340,12 @@ const cellBinding: EditorBinding<
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
-  contentReady: (api, win, { shared }) => {
+  contentReady: (api, win, { shared, onHeld }) => {
     restCellShortcuts(api, win.Asc);
     keepWholeCharacters(api.wb.cellEditor);
     keepBarCursor(api.wb.cellEditor);
     keepWaitingForFonts(api);
-    if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID));
+    if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID), onHeld);
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);

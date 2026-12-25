@@ -303,7 +303,12 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_endFindText: record(calls, "asc_endFindText"),
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        CoAuthoringApi: {
+          getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""),
+          askLock: () => {},
+          unSaveLock: () => {},
+        },
+        _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
@@ -547,6 +552,8 @@ export const createFakeEngine = (): FakeEngine => {
     AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
+      History: { Is_On: () => true, Have_Changes: () => false },
+      AscBrowser: { retinaPixelRatio: 1 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,

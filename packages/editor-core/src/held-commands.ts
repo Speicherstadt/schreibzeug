@@ -47,8 +47,8 @@ export const hasQueuedInput = (api: object): boolean => holdingIn.get(api)?.isQu
 export const hasPendingInput = (api: object): boolean => holdingIn.get(api)?.isPending() ?? false;
 
 /**
- * Tut etwas erst, wenn da ist, was davor getippt wurde. So warten die Befehle der Tabelle, die eine Zelle schließen
- * oder die Auswahl versetzen; an `api` selbst nicht, weil die Engine diese Methoden auch von sich aus ruft und
+ * Tut etwas erst, wenn da ist, was davor getippt wurde. So warten „Rückgängig“ in der Leiste und die Befehle der
+ * Tabelle, die eine Zelle schließen oder die Auswahl versetzen; an `api` selbst nicht, weil die Engine diese Methoden auch von sich aus ruft und
  * ihre Antwort braucht (cell/api.js _prepareSave).
  */
 export const afterHeldInput = (api: object, run: () => void): void => {

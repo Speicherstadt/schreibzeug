@@ -1,5 +1,4 @@
 import { mergePdfCommentChanges } from "./comment-changes";
-import type { CommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -17,12 +16,16 @@ import { savePdfA } from "./pdf-a";
 import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { createPdfComments, pdfCommentEvents } from "./pdf-comments";
+import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
+import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
-import { recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { editFieldAfterTab } from "./pdf-fields";
+import { forgetUndoneSteps, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { createNotePage } from "./pdf-note-page";
 import { prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
+import { pasteTextIntoFields } from "./pdf-paste";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -43,7 +46,7 @@ import {
 } from "./pdf-state";
 import { keepTyped } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
-import { canWriteWhereTapped, isTyping } from "./pdf-typing";
+import { canWriteWhereTapped, isTyping, preloadTypingFonts } from "./pdf-typing";
 import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
@@ -109,8 +112,8 @@ type PdfParts = {
   pages: PageCommands;
   view: ViewCommands;
   search: FindCommands;
-  /** Notes on the pages; the engine places a new one on the page in view. */
-  comments: CommentCommands;
+  /** Notes on the pages. */
+  comments: PdfCommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** Ein Klick auf einen Link; wer zuhört, öffnet die Adresse. */
@@ -179,7 +182,10 @@ export const createPdfCommands = (
     startTool(win, api, tool, color);
     dispatch({ type: "tool", value: tool });
   },
-  addTextBox: () => api.AddFreeTextAnnot(win.AscPDF.FREE_TEXT_INTENT_TYPE.freeText),
+  addTextBox: () => {
+    leaveThumbnails(api);
+    api.AddFreeTextAnnot(win.AscPDF.FREE_TEXT_INTENT_TYPE.freeText);
+  },
   applyRedactions: () => api.ApplyRedact(),
   hasRedactions: () => api.HasRedact(),
   undo: () => api.Undo(),
@@ -265,22 +271,6 @@ const copyPdf = (
 };
 
 /**
- * The characters people type into forms and notes: printable ASCII, German letters and the usual
- * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
- * it is there, the engine drops every further key (common/text_input2.js checkTextInput, onKeyDown),
- * so the second key of a fast typist went missing.
- */
-export const TYPED_CHARACTERS =
-  " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
-  "ÄÖÜäöüß€§°²³µ«»„“”‚‘’–—…•";
-
-/** Loads the fonts for TYPED_CHARACTERS before anyone types, as the picker would on the first key. */
-export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
-  win.AscFonts.FontPickerByCharacter.getFontsByString(TYPED_CHARACTERS);
-  api.getPDFDoc().checkFonts([], () => {});
-};
-
-/**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
  * changes into the original (savePdf).
@@ -319,6 +309,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
   }),
   setup: ({ win, api, store, dispatch, options }) => {
+    const notePage = createNotePage(api);
     if (options.mode !== "view") finishWordOnTouch(win);
     const onContextMenu = contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
@@ -346,8 +337,9 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         () => store.get().search.current >= 0,
       ),
       typing: () => isTyping(win, api),
-      comments: createPdfComments(win, api, () => store.get().comments, options.user),
-      onContextMenu,
+      comments: createPdfComments(win, api, notePage, () => store.get().comments, options.user),
+      onContextMenu: (listener) =>
+        onContextMenu((request) => listener({ ...request, page: notePage.at(request) })),
       onLinkOpen: pdfLinkOpens(win, api),
     };
   },
@@ -359,6 +351,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
+    editFieldAfterTab(api);
+    listenForPdfKeys(win, api);
     preloadTypingFonts(win, api);
     // Die Engine beginnt mit der Hand (pdf/src/viewer.js onDocumentReady, setMouseLockMode), Schreibzeug mit
     // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
@@ -367,10 +361,12 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
+    pasteTextIntoFields(win, api);
     keepPagesVisible(api.getDocumentRenderer());
     keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
+    forgetUndoneSteps(api.getPDFDoc());
     keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);
     saveDespiteUnreadable(win, api);

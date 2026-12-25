@@ -34,7 +34,7 @@ const engine = () => {
   } as unknown as CellEngineApi;
   const check_KeyboardEvent = vi.fn();
   const win = Object.assign(window, { AscCommon: { check_KeyboardEvent } });
-  keepEntryWhileDisconnected(win as unknown as CellWindow, api);
+  const stayInCell = keepEntryWhileDisconnected(win as unknown as CellWindow, api);
   listeners.asc_onDocumentContentReady?.();
   const connect = (isConnected: boolean) => {
     now.isConnected = isConnected;
@@ -48,7 +48,7 @@ const engine = () => {
     if (leaves) cellEditor.close(true, moveOn);
     return { event, moveOn };
   };
-  return { cellEditor, close, connect, press, now, check_KeyboardEvent };
+  return { cellEditor, close, connect, press, now, check_KeyboardEvent, stayInCell };
 };
 
 describe("keepEntryWhileDisconnected", () => {
@@ -82,6 +82,14 @@ describe("keepEntryWhileDisconnected", () => {
     cell.connect(false);
     cell.press("Enter", true);
     cell.press("a");
+    cell.connect(true);
+    expect(cell.close).not.toHaveBeenCalled();
+  });
+
+  it("leaves the cell open after Enter if its context menu followed", () => {
+    cell.connect(false);
+    cell.press("Enter", true);
+    cell.stayInCell();
     cell.connect(true);
     expect(cell.close).not.toHaveBeenCalled();
   });

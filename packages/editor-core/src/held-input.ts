@@ -1,7 +1,7 @@
 /**
  * Was jemand tippt, während die Engine nichts annimmt, in Text, Präsentation und Tabelle.
  *
- * Sie verwirft dann Tasten und Text, in vier Fällen:
+ * Sie verwirft dann Tasten und Text, in fünf Fällen:
  * - Sie übernimmt Änderungen der anderen. `Apply_Changes` startet die Aktion „ApplyChanges“
  *   (common/CollaborativeEditingBase.js), die erst endet, wenn Schriften und Bilder dazu geladen sind
  *   (OnEnd_Load_Objects), und bei `isLongAction` verwirft ihr Eingabefeld alles (common/text_input2.js
@@ -12,7 +12,8 @@
  *   word/Editor/CollaborativeEditing.js und slide/Editor/CollaborativeEditing.js). So lange gilt die
  *   globale Sperre, und der Text prüft sie (word/Editor/Document.js CanPerformAction).
  * - Sie speichert erst, bevor sie etwas zurücknimmt, das schon beim Relay ist (Document_Undo).
- * Die letzten beiden gibt es in der Tabelle nicht: Sie nimmt Text auch an, während sie auf eine Sperre wartet, und
+ * - Der Absatz gehört gerade jemand anderem (locked-text.ts).
+ * Die letzten drei gibt es in der Tabelle nicht: Sie nimmt Text auch an, während sie auf eine Sperre wartet, und
  * ihr `Get_GlobalLock` ist immer false (cell/model/DrawingObjects/GlobalCounters.js).
  *
  * Hier wartet die Eingabe so lange und geht danach in derselben Reihenfolge an die Engine, auf dem Weg,
@@ -25,10 +26,22 @@
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { type HeldSearchApi, holdCommands, type MovingApi } from "./held-commands";
 import { type FocusApi, holdPress, isField, keepingFocus } from "./held-focus";
+import { asksForFonts, codesOf, type HeldInputFonts } from "./held-fonts";
 import { holdFormulaBar } from "./held-formula-bar";
 import { again, isComposingKey, isModifier, mayWrite } from "./held-keys";
 import { holdPresses } from "./held-presses";
-import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
+import { changeOf, fill, takeText, type Written } from "./held-text";
+import {
+  freeText,
+  hasWaitedFor,
+  type Input,
+  isOnlyFreedHere,
+  isTextLocked,
+  type LockedTextApi,
+  watchLockedText,
+} from "./locked-text";
+import { createRefusedKeys, type RefusedKey } from "./refused-key";
+import { followRelayLock, type GlobalLock, type RelayApi, type StepHistory } from "./relay-lock";
 
 /** common/text_input2.js: das Eingabefeld der Engine und was sie von seinem Text schon kennt. */
 export type TextInput = {
@@ -50,21 +63,10 @@ export type HeldInputApi = {
   asc_enterText(codes: number[]): void;
 };
 
-/** common/libfont/character.js: sucht zu Zeichen die Schrift und lädt sie. */
-export type HeldInputFonts = {
-  AscFonts: {
-    FontPickerByCharacter: {
-      checkTextLight(codes: number[], isCodes: true): boolean;
-      loadFonts(context: null, callback: () => void): void;
-      /** Was die Engine nach dem Laden selbst nachholt, etwa den Text der Formelleiste. */
-      CallbackObj: { _callback: unknown };
-    };
-  };
-};
-
 type Api = HeldInputApi &
   HeldSearchApi &
   MovingApi &
+  LockedTextApi &
   FocusApi &
   RelayApi & {
     /** Text und Präsentation; in der Tabelle heißt es `asc_Copy`. */
@@ -80,14 +82,12 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
     AscCommon: {
       g_inputContext?: TextInput | null;
       CollaborativeEditing?: GlobalLock;
+      History?: StepHistory;
     };
   };
 
-/** Text, den der Browser ins Eingabefeld geschrieben hat, und wie viele Zeichen er dafür löschte. */
-type Written = { removed: number; text: string };
-
 export type Held =
-  | { type: "key"; event: KeyboardEvent }
+  | { type: "key"; event: KeyboardEvent; isDue?: RefusedKey["isDue"] }
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
   /** Text, der selbst auf seine Schrift wartet: was vor ihm im Eingabefeld stand und was danach. */
   | { type: "written"; known: string; value: string }
@@ -99,7 +99,9 @@ export type Held =
 
 export type Queue = {
   /** Ob eine Eingabe jetzt warten muss. */
-  isHolding: () => boolean;
+  isHolding: (input?: Input) => boolean;
+  /** Diese Taste bekommt jetzt die Engine. */
+  pressing: (event: KeyboardEvent) => void;
   /** Ob die Engine gerade alles annimmt. */
   isOpen: () => boolean;
   /** Ob etwas wartet, das noch an die Engine geht; nicht mehr, während es das tut. */
@@ -117,43 +119,6 @@ export type Queue = {
 /** Für `onInput` der Engine, die von einem Ereignis nur den Namen und diese beiden Methoden braucht. */
 const inputEvent = (type: string) => ({ type, preventDefault: () => {}, stopPropagation: () => {} });
 
-/** Was sich von `before` zu `after` geändert hat; alles ab der ersten anderen Stelle gilt als neu. */
-const changeOf = (before: string, after: string): Written => {
-  const [old, now] = [[...before], [...after]];
-  const different = old.findIndex((char, index) => char !== now[index]);
-  const kept = different === -1 ? old.length : different;
-  return { removed: old.length - kept, text: now.slice(kept).join("") };
-};
-
-const fill = (field: HTMLElement, value: string): void => {
-  if ("value" in field) field.value = value;
-  else field.textContent = value;
-};
-
-/**
- * Nimmt aus dem Eingabefeld, was der Browser gerade hineingeschrieben hat; danach steht dort wieder,
- * was die Engine kennt. Auf dem iPhone ist es ein bearbeitbares Element und kein Textfeld
- * (common/text_input2.js InputTextElementType); dort schreibt der Browser Leerzeichen als geschützte.
- */
-const takeText = (input: TextInput, field: HTMLElement, known: string): Written => {
-  const change = changeOf(known, input.getAreaValue());
-  if (!change.removed && !change.text) return change;
-  fill(field, known);
-  return "value" in field ? change : { ...change, text: change.text.replaceAll("\u00a0", " ") };
-};
-
-/** Lädt einmal die Schriften, die den Zeichen fehlen; true, solange die Eingabe darauf warten muss. */
-const asksForFonts = (win: InputWindow, held: { fontsAsked?: boolean }, codes: number[]): boolean => {
-  const fonts = win.AscFonts.FontPickerByCharacter;
-  if (held.fontsAsked || codes.length === 0 || !fonts.checkTextLight(codes, true)) return false;
-  held.fontsAsked = true;
-  // Das ist selbst eine Aktion, deren Ende die Engine meldet.
-  fonts.loadFonts(null, () => {});
-  return true;
-};
-
-const codesOf = (text: string) => [...text].map((char) => char.codePointAt(0) as number);
-
 /** Gibt eine Eingabe an die Engine, wie es der Browser täte; false, wenn sie dafür erst etwas lädt. */
 const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boolean => {
   const field = api.getFocusElement();
@@ -164,7 +129,7 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
   };
   switch (held.type) {
     case "key":
-      press(held.event);
+      if (held.isDue?.() !== false) press(held.event);
       return true;
     case "text": {
       const codes = codesOf(held.text);
@@ -197,14 +162,37 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
   }
 };
 
-const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queue => {
+/** Was davon auf einen freien Absatz wartet; Klicks und Befehle versetzen nur den Cursor. */
+const inputOf = (held?: Held): Input | null => {
+  if (held?.type === "key") return held.event;
+  return held && ["text", "written", "composed"].includes(held.type) ? "text" : null;
+};
+
+const createQueue = (
+  win: InputWindow,
+  api: Api,
+  bar: HTMLElement | null | undefined,
+  onHeld: (isHeld: boolean) => void,
+): Queue => {
   const queue: Held[] = [];
-  const state = { composing: false, replaying: false };
+  const state = { composing: false, replaying: false, retrying: false, told: false };
   /**
    * Nur ansehen lässt auch die ausgefallene Engine, und ohne Verbindung sagt die Statuszeile, dass
    * nichts ankommt: Dann wartet nichts, sonst erschiene viel später, was längst vergessen ist.
    */
   const isClosed = () => api.isViewMode || api.isActionWithRestriction();
+  /** Worauf der Anfang der Schlange wartet, wenn die Stelle jemand anderem gehört. */
+  const stuckInput = (): Input | null => {
+    const input = inputOf(queue[0]);
+    return input && isTextLocked(api, input) ? input : null;
+  };
+  /** Sagt, wenn sich ändert, ob Getipptes wartet; bis es im Dokument steht, ist es auch nicht gespeichert. */
+  const tell = () => {
+    const isHeld = queue.some((held) => inputOf(held) !== null);
+    if (isHeld === state.told) return;
+    state.told = isHeld;
+    onHeld(isHeld);
+  };
   /**
    * Nur eine offene Zelle nimmt auch ohne Verbindung Text an, aber kein Enter (cell/view/CellEditorView.js close): Was
    * vor der ersten Taste oder dem ersten Klick nur auf seine Schrift wartet, gehört noch hinein.
@@ -214,6 +202,7 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     const isCellOpen = !api.isViewMode && api.asc_getCellEditMode?.() === true;
     const end = isCellOpen ? queue.findIndex(({ type }) => type !== "written" && type !== "text") : 0;
     if (end !== -1) queue.length = end;
+    tell();
   };
   const flush = () => {
     dropWhileClosed();
@@ -223,9 +212,10 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     try {
       keepingFocus(win, api, bar, (takeInput) => {
         // Enter, Einfügen oder neue Zeichen sperren selbst wieder; der Rest wartet auf dessen Ende.
-        while (queue.length > 0 && !isBlocked()) {
+        while (queue.length > 0 && !isBlocked() && !stuckInput()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
+          state.retrying = "isDue" in held;
           takeInput();
           if (!replay(win, api, input, held)) queue.unshift(held);
         }
@@ -238,8 +228,27 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     } finally {
       state.replaying = false;
     }
+    look();
   };
-  const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush);
+  const watch = watchLockedText(
+    flush,
+    () => {
+      const input = stuckInput();
+      if (input && !freeText(api, input)) queue.shift();
+    },
+    () => hasWaitedFor(api, stuckInput() ?? "text"),
+  );
+  const look = () => {
+    tell();
+    watch(isBlocked() ? null : stuckInput() !== null, queue[0]);
+  };
+  // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
+  const refused = createRefusedKeys((key) => !mayWrite(key.event) && queue.unshift(key));
+  const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush, {
+    ...refused,
+    history: () => win.AscCommon.History,
+    isRefused: (ids) => isOnlyFreedHere(api, ids),
+  });
   const isBlocked = () => api.isLongAction() || isWaiting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
   api.asc_registerCallback("asc_onStartAction", () => queueMicrotask(dropWhileClosed));
@@ -251,16 +260,24 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
 
   return {
     isOpen: () => !state.replaying && !isClosed() && queue.length === 0 && !isBlocked(),
-    isHolding: () => !state.replaying && !isClosed() && (queue.length > 0 || isBlocked()),
+    isHolding: (input) =>
+      !state.replaying &&
+      !isClosed() &&
+      (queue.length > 0 || isBlocked() || (input !== undefined && isTextLocked(api, input))),
+    pressing: (event) => refused.pressing(event, !(state.replaying && state.retrying)),
     hasWaiting: () => !state.replaying && queue.length > 0 && !isClosed(),
     isPending: () => queue.length > 0,
     composed: () => queue.find((held) => held.type === "composed")?.value ?? null,
-    push: (held) => queue.push(held),
+    push: (held) => {
+      queue.push(held);
+      look();
+    },
     write: (change) => {
       const last = queue.at(-1);
       if (last?.type === "key" && mayWrite(last.event))
         queue.splice(-1, 1, { type: "text", key: last.event, ...change });
       else if (change.removed || change.text) queue.push({ type: "text", ...change });
+      look();
     },
     setComposing: (isComposing) => {
       state.composing = isComposing;
@@ -270,9 +287,17 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
   };
 };
 
-/** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt; `bar` ist ihre Formelleiste, wenn sie eine hat. */
-export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null): void => {
-  const queue = createQueue(win, api, bar);
+/**
+ * Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt; `bar` ist ihre Formelleiste, wenn sie eine
+ * hat, und `onHeld` erfährt, ob welche warten.
+ */
+export const holdInput = (
+  win: InputWindow,
+  api: Api,
+  bar?: HTMLElement | null,
+  onHeld: (isHeld: boolean) => void = () => {},
+): void => {
+  const queue = createQueue(win, api, bar, onHeld);
   const state = { composing: false };
   const runLater = (run: () => void) => queue.push({ type: "command", run });
   /** Text, den die Engine selbst zurückhält, bis eine Schrift da ist: ein Wort einer Eingabemethode, die Formelleiste. */
@@ -294,7 +319,13 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
       (event) => {
         const input = win.AscCommon.g_inputContext;
         if (!input || event.defaultPrevented || event.target !== api.getFocusElement()) return;
-        if (!queue.isHolding() || passes(event)) return;
+        // Ausschneiden und Einfügen lehnt die Engine in einem fremden Absatz selbst ab.
+        const isClipboard = name === "cut" || name === "paste";
+        const key = "key" in event ? (event as KeyboardEvent) : null;
+        if (!queue.isHolding(key ?? (isClipboard ? undefined : "text")) || passes(event)) {
+          if (key && name === "keydown") queue.pressing(key);
+          return;
+        }
         event.stopImmediatePropagation();
         hold(event, input);
       },

@@ -146,7 +146,7 @@ const Requests = ({
       {/* Festgehalten wie im Formular: Unter einer langen Liste sähe man die Meldung am Handy nicht. */}
       <div
         data-testid="signature-requests-footer"
-        className="bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap justify-end gap-2 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky"
+        className="bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap justify-end gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 pt-3 pb-5 [@media(min-height:23rem)]:sticky"
       >
         {failure && (
           <p role="alert" className="m-0 w-full text-sm text-[var(--danger)]">

@@ -1,3 +1,4 @@
+import { retryBlockedUndo } from "./blocked-undo";
 import type { CollabChannel } from "./collab";
 import {
   type ApplyPdfChanges,
@@ -216,7 +217,10 @@ const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
   spellCheck: spellCheck !== false && mode !== "view",
   phone: phone === true,
 });
-type OpenedAs = ReturnType<typeof openedAs>;
+type OpenedAs = ReturnType<typeof openedAs> & {
+  /** Ob gerade Getipptes wartet, das noch nicht im Dokument steht (held-input.ts). */
+  onHeld: (isHeld: boolean) => void;
+};
 
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
@@ -538,7 +542,8 @@ const connectEngine = (
  * collaboration/Collaboration.jsx onDocumentReady): changes go out as they happen, every second.
  * Without the autosave gap the engine sends nothing.
  */
-const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
+const startCoEditing = (win: EngineWindow, api: EngineApiBase<CommonEventArgs>): void => {
+  retryBlockedUndo(api, win.AscCommon.CollaborativeEditing, () => win.AscCommon.History);
   api.asc_SetFastCollaborative(true);
   api.asc_setAutoSaveGap(1);
 };
@@ -693,7 +698,7 @@ export const openDocument = <
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
-        if (options.collaboration) startCoEditing(base);
+        if (options.collaboration) startCoEditing(win, base);
         pasted.start();
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
@@ -702,7 +707,8 @@ export const openDocument = <
         // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
-        binding.contentReady(api, win, openedAs(options));
+        const onHeld = (value: boolean) => dispatch({ type: "held", value });
+        binding.contentReady(api, win, { ...openedAs(options), onHeld });
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);
