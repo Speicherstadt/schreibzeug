@@ -1,5 +1,24 @@
 import type { GlobalLock } from "./relay-lock";
 
+type CellSelection = { IsTableCellSelection(): boolean; RemoveSelection(): void };
+
+type UndoDocument = {
+  /** word/Editor/Document.js: der Text, in dem gearbeitet wird, auch in Kopfzeile, Fußnote oder Textfeld. */
+  Controller?: { GetCurrentTopDocContent?(): Partial<CellSelection> | null };
+  /** slide/Editor/Format/Presentation.js: was auf der Folie bearbeitet wird; mit `orTable` die Tabelle selbst. */
+  GetCurrentController?(): {
+    getTargetDocContent?(updateHistory: false, orTable: true): Partial<CellSelection> | null;
+  } | null;
+};
+
+/** Hebt ausgewählte Zellen auf; jede andere Auswahl bleibt. */
+const dropCellSelection = (document: UndoDocument | null | undefined): void => {
+  const holder =
+    document?.Controller?.GetCurrentTopDocContent?.() ??
+    document?.GetCurrentController?.()?.getTargetDocContent?.(false, true);
+  if (holder?.IsTableCellSelection?.()) holder.RemoveSelection?.();
+};
+
 /**
  * Zu zweit nimmt die Engine Gesendetes erst beim nächsten Speichern zurück: Sie sperrt (`Set_GlobalLock`
  * zählt mit), merkt es mit `forceSaveUndoRequest` vor, übernimmt beim Speichern zuerst fremde Änderungen,
@@ -30,14 +49,16 @@ type UndoApi = {
   CoAuthoringApi: { unSaveLock(): void };
   forceSaveUndoRequest?: boolean;
   asc_Save(isAutoSave: boolean): unknown;
-  /** Im Textdokument (word/Editor/Document.js); Präsentation und Tabelle kennen `IsTableCellSelection` nicht. */
-  WordControl?: { m_oLogicDocument?: { IsTableCellSelection?(): boolean; RemoveSelection?(): void } | null };
+  /** Text und Präsentation; die Tabelle hat es nicht. */
+  WordControl?: { m_oLogicDocument?: UndoDocument | null };
   /** Alle 40 ms, solange nichts gespeichert wird (common/apiBase.js `_autoSave`). */
   _autoSaveInner(): void;
   /** Nur in Tabellen: ob gerade eine Zelle offen ist. */
   asc_getCellEditMode?(): boolean;
   /** Nur in Tabellen: Eigenes, das noch zu senden ist, seit fremde Änderungen den Verlauf geleert haben. */
   wbModel?: { aCollaborativeActions: unknown[] };
+  /** Nur in Tabellen (cell/model/CollaborativeEditing.js). */
+  collaborativeEditing?: { sendChanges(isUserSave: boolean, isAfterAskSave: true): void };
 };
 
 export type CollaborativeUndo = GlobalLock & { Undo(): void; Is_SingleUser(): boolean };
@@ -72,19 +93,21 @@ export const retryBlockedUndo = (
     api.wbModel !== undefined &&
     (history().Have_Changes(true) || api.wbModel.aCollaborativeActions.length > 0);
   const takeBack = () => {
-    const document = api.WordControl?.m_oLogicDocument;
-    if (document?.IsTableCellSelection?.()) document.RemoveSelection?.();
     try {
+      dropCellSelection(api.WordControl?.m_oLogicDocument);
       undo.call(editing);
     } finally {
       api.forceSaveUndoRequest = false;
     }
   };
   editing.Undo = () => {
-    const isOvertaken = hasNewCells();
-    if (canUndo() && !isOvertaken) return takeBack();
-    state.isBlocked = !isOvertaken;
-    api.CoAuthoringApi.unSaveLock();
+    if (!canUndo()) {
+      state.isBlocked = true;
+      api.CoAuthoringApi.unSaveLock();
+    } else if (hasNewCells()) {
+      // Das Speichern, das gerade läuft, sendet statt des Zurücknehmens das Neue.
+      api.collaborativeEditing?.sendChanges(false, true);
+    } else takeBack();
   };
   editing.Set_GlobalLock = (isLocked) => {
     setLock.call(editing, isLocked);

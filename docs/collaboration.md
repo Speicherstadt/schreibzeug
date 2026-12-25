@@ -307,7 +307,7 @@ A spreadsheet accepts input while the undo waits, but then sends only the undo a
 is dropped: everyone keeps seeing the old value, and it can be undone again.
 
 After taking back, the engine restores the selection. If cells were selected that are gone now, as after
-inserting a column in a text, it throws (`word/Editor/Table.js` `SetContentSelection`), keeps the request, and
+inserting a column in a text or on a slide, it throws (`word/Editor/Table.js` `SetContentSelection`), keeps the request, and
 the next save takes back one more change. So `blocked-undo.ts` drops a selection of cells first and clears the
 request even after an error.
 
