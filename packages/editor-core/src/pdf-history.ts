@@ -118,3 +118,18 @@ export const forgetUndoneSteps = (doc: PdfDocument): void => {
     apply.call(together, done);
   };
 };
+
+/**
+ * Kommt jemand dazu, während hier ein Feld offen ist, sucht die Engine im Verlauf des Dokuments, was sie noch
+ * zurückzunehmen hat. Sonst sucht sie im gerade benutzten, dem des Felds (common/apiBase.js `_unlockDocument`), und
+ * findet nichts: Wer etwas Gesendetes zurückgenommen und gleich in ein Feld geklickt hatte, nahm es erst mit dem
+ * nächsten Senden zurück. Wer dazukam, hatte es da schon und behielt es, die Datei nicht.
+ */
+export const joinInDocumentHistory = (
+  win: PdfWindow,
+  api: Pick<PdfEngineApi, "_unlockDocument" | "getPDFDoc">,
+): void => {
+  const unlock = api._unlockDocument;
+  api._unlockDocument = (isWaiting) =>
+    inDocumentHistory(win, api.getPDFDoc(), () => unlock.call(api, isWaiting));
+};
