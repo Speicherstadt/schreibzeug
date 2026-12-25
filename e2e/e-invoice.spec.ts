@@ -4,15 +4,9 @@ import { expect, type Locator, type Page, type TestInfo, test } from "@playwrigh
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 import { violations } from "./axe";
-import { readEmbeddedInvoice } from "./einvoice";
+import { openDialog, readEmbeddedInvoice } from "./einvoice";
 
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
-
-const openDialog = async (page: Page) => {
-  await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Als E-Rechnung (ZUGFeRD) …" }).click();
-  return page.getByRole("dialog", { name: "Als E-Rechnung (ZUGFeRD)" });
-};
 
 const xmpOf = async (pdf: Uint8Array) => {
   const stream = (await PDFDocument.load(pdf)).catalog.lookup(PDFName.of("Metadata"));
@@ -224,8 +218,16 @@ test("asks for a price, a quantity and a tax rate it cannot read, and shows no s
   const sums = dialog.getByLabel("Summen");
   await expect(sums).toContainText("1.125,74 €");
   for (const [label, good, message] of [
-    ["Einzelpreis, Position 1", "189,00", "Position 1 hat keinen lesbaren Einzelpreis (z. B. 1.234,50)."],
-    ["Menge, Position 1", "4", "Position 1 hat keine lesbare Menge (z. B. 2,5)."],
+    [
+      "Einzelpreis, Position 1",
+      "189,00",
+      "Position 1 hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).",
+    ],
+    [
+      "Menge, Position 1",
+      "4",
+      "Position 1 hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).",
+    ],
     ["Umsatzsteuer, Position 1", "19", "Position 1 hat keinen gültigen Steuersatz."],
   ] as const) {
     const field = dialog.getByLabel(label, { exact: true });

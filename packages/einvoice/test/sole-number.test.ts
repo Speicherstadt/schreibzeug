@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMoney, parseQuantity, parseRate } from "../src";
+import { parseExact, parseMoney, parseRate } from "../src";
 import { soleNumber } from "../src/german";
 
 describe("soleNumber", () => {
@@ -54,7 +54,7 @@ describe("soleNumber", () => {
 
   it("takes a percentage for a rate, not for an amount or a quantity", () => {
     expect(soleNumber("10 %", parseMoney)).toBeUndefined();
-    expect(soleNumber("30 %", parseQuantity)).toBeUndefined();
+    expect(soleNumber("30 %", parseExact)).toBeUndefined();
     expect(soleNumber("19 %", parseRate)).toBe(1900);
   });
 
@@ -79,13 +79,13 @@ describe("soleNumber", () => {
   });
 
   it.each([
-    ["30 Sek.", 30_000],
-    ["1 Monteur", 1000],
-  ])("reads the quantity %j", (text, millis) => {
-    expect(soleNumber(text, parseQuantity)).toBe(millis);
+    ["30 Sek.", 30_000_000],
+    ["1 Monteur", 1_000_000],
+  ])("reads the quantity %j", (text, micros) => {
+    expect(soleNumber(text, parseExact)).toBe(micros);
   });
 
   it.each(["12 m2", "12m2", "12 m3", "12 cm2"])("reads the 12 of %j", (text) => {
-    expect(soleNumber(text, parseQuantity)).toBe(12_000);
+    expect(soleNumber(text, parseExact)).toBe(12_000_000);
   });
 });

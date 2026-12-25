@@ -1,4 +1,4 @@
-import type { Cents, Millis } from "./types";
+import type { Cents, Micros } from "./types";
 
 /*
  * Numbers, amounts and dates as Germans write them on invoices: "1.234,56 €", "2,5", "23.10.2026",
@@ -44,10 +44,12 @@ export const parseMoney = (text: string): Cents | undefined => {
   return decimal === undefined ? undefined : scaled(decimal, 2);
 };
 
-/** "2,5" → 2500. */
-export const parseQuantity = (text: string): Millis | undefined => {
+/** "0,125 €" → 125000, ungerundet; was mehr als sechs Nachkommastellen hat, ist nicht zu lesen. */
+export const parseExact = (text: string): Micros | undefined => {
   const decimal = decimalText(text);
-  return decimal === undefined ? undefined : scaled(decimal, 3);
+  if (decimal === undefined || /\.\d{6}\d*[1-9]/.test(decimal)) return undefined;
+  const micros = scaled(decimal, 6);
+  return Number.isSafeInteger(micros) ? micros : undefined;
 };
 
 /** "19 %" or "7,5" → 1900, 750. */

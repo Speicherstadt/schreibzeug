@@ -27,7 +27,8 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
    (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”, “10 %”), stays empty for the dialog, with these exceptions:
     - A unit price that is missing or can't be read is calculated from the line's total, if that and the
-      quantity can be read.
+      quantity can be read and the result gives the same total again to the cent. One that only has more
+      than six decimals stays empty.
     - No quantity and a flat rate count as one.
     - Where no VAT rate is recognized (“Umsatzsteuer 7 %” is, “Umsatzsteuer: 7 %” is not), the dialog starts
       from 19 %. For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
@@ -40,14 +41,18 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    fields it is about: after “Create e-invoice” those are marked, the messages are below their part of
    the form, and the focus goes to the first, with its message in view where both fit. What belongs to
    no field (such as an invoice without line items) is at the bottom. A quantity, a unit price or,
-   with regular VAT, a VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”) is marked too: it never
+   with regular VAT, a VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”, or more than six
+   decimals in a price or quantity) is marked too: it never
    counts as 0, and until it is corrected the dialog shows “–” instead of the sums and doesn't compare them
    with the document's total. An entered 0 is accepted as a price or a rate, but not as a quantity.
    The seller's details can be remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
    it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
    (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
-   Haben. The amounts are calculated in cents as whole numbers, the VAT once per
+   Haben. The unit price and the quantity keep up to six decimals (EN 16931 sets no limit for them, see
+   [XRechnung 3.0.2](https://xeinkauf.de/app/uploads/2024/07/302-XRechnung-2024-06-20.pdf), 8.8 and 8.10;
+   more is refused, not rounded), and each line's amount is rounded to cents (BR-DEC-23). From there on the
+   amounts are calculated in cents as whole numbers, the VAT once per
    rate from its taxable amount (BR-CO-17). Regular VAT is category S (Z at 0 %);
    a small business is E with the exemption reason that § 19 UStG requires, and its
    tax number becomes the seller's identifier where there is no VAT ID (BR-CO-26). The payment
@@ -79,9 +84,9 @@ from the CEN validation artifacts (ConnectingEurope/eInvoicing-EN16931: `cii/sch
 single service date, without a bank account, with a line item at 0 % and a note, and the invoice
 the E2E test creates, passed without a single failed assertion. In the CI, the
 `einvoice` job runs Mustang's validator (ZUGFeRD/mustangproject, the open-source library for
-ZUGFeRD) on the PDF that `e2e/e-invoice.spec.ts` creates: XML schema and rules, and the
+ZUGFeRD) on the PDFs that `e2e/e-invoice.spec.ts` and `e2e/e-invoice-price.spec.ts` create: XML schema and rules, and the
 PDF/A-3 with veraPDF. Then the KoSIT validator (itplr-kosit/validator with the XRechnung
-configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from that PDF;
+configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from these PDFs;
 its report is kept when the job fails.
 
 ## Tests { #tests }
@@ -99,4 +104,4 @@ and reads it back; a second test opens a document that isn't an invoice and
 checks what the dialog says is missing. Others make fields wrong and check that these are marked (in
 forced colours, too), described by their message and reached by the focus, that no sum is shown while a
 number can't be read, that the focus stays at the line items when one is removed, and that dates are whole on
-a phone.
+a phone. `e2e/e-invoice-price.spec.ts` makes an invoice with a unit price below a cent.

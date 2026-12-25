@@ -5,10 +5,15 @@ export { blocksOf, type DocxBlock, type DocxContent, docxContent, headingStyles 
 export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
 export { type MarkdownParagraph, markdownDocx, markdownParagraphs } from "./markdown-docx";
 export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
-export { prepareOdtComments } from "./odt-comment-marks";
 export { repairOdtComments } from "./odt-comments";
+export {
+  type SectionHeaders,
+  withoutEmptyFirstPages,
+  withSectionHeaders,
+} from "./odt-sections";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
+export { prepareOdt } from "./prepare-odt";
 export { replaceStartingWith } from "./replace";
 export { type SvgFallbacks, svgFallbacks } from "./svg-fallbacks";
 export { isPictureLost, withSvgStandIns } from "./svg-pictures";

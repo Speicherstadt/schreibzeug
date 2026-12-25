@@ -2,12 +2,14 @@ import {
   type DraftParty,
   type DraftSeller,
   isIban,
+  lineAmount,
   type UncheckedDraft,
   type UncheckedLine,
   type UnitCode,
+  unitPriceOf,
 } from "./draft";
-import { addDays, DATE_PATTERN, parseDate, parseMoney, parseQuantity, parseRate, soleNumber } from "./german";
-import type { Cents, Millis } from "./types";
+import { addDays, DATE_PATTERN, parseDate, parseExact, parseMoney, parseRate, soleNumber } from "./german";
+import type { Cents, Micros } from "./types";
 
 /*
  * What a Word invoice says, read from its text for the e-invoice dialog to start from. The patterns
@@ -214,10 +216,24 @@ const isSumRow = (row: string[], columns: Columns): boolean =>
   (columns.quantity < 0 || (row[columns.quantity] ?? "").trim() === "");
 
 /** Ohne Angabe und bei einer Pauschale ist es eine Einheit; was sich nicht lesen lässt, bleibt offen. */
-const quantityOf = (text: string): Millis | undefined => {
+const quantityOf = (text: string): Micros | undefined => {
   const stated = real(text);
   const isOne = !stated || (!/\d/.test(stated) && unitOf(stated) === "LS");
-  return isOne ? 1000 : soleNumber(stated, parseQuantity);
+  return isOne ? 1_000_000 : soleNumber(stated, parseExact);
+};
+
+/**
+ * Der Einzelpreis; fehlt er oder lässt er sich nicht lesen, der aus dem Gesamtbetrag, wenn er ihn auf den Cent
+ * wieder ergibt. Hat er nur zu viele Nachkommastellen, bleibt er offen: Der errechnete wäre gerundet.
+ */
+const priceOf = (price: string, total: string, quantity: Micros | undefined): Micros | undefined => {
+  const stated = soleNumber(price, parseExact);
+  const isTooExact = stated === undefined && soleNumber(price, parseMoney) !== undefined;
+  if (stated !== undefined || isTooExact) return stated;
+  const amount = soleNumber(total, parseMoney);
+  if (amount === undefined || !quantity) return undefined;
+  const found = unitPriceOf(amount, quantity);
+  return lineAmount(quantity, found) === amount ? found : undefined;
 };
 
 const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | undefined): UncheckedLine[] =>
@@ -226,10 +242,7 @@ const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | un
     const description = real(row[columns.description]);
     const quantityText = columns.quantity >= 0 ? (row[columns.quantity] ?? "") : "";
     const quantity = quantityOf(quantityText);
-    const price = columns.price >= 0 ? soleNumber(row[columns.price] ?? "", parseMoney) : undefined;
-    const total = columns.total >= 0 ? soleNumber(row[columns.total] ?? "", parseMoney) : undefined;
-    const unitPrice =
-      price ?? (total !== undefined && quantity ? Math.round((total * 1000) / quantity) : undefined);
+    const unitPrice = priceOf(row[columns.price] ?? "", row[columns.total] ?? "", quantity);
     // Ein Betrag, der sich nicht lesen lässt, ist trotzdem eine Position; ohne sie fehlte er still.
     const hasAmount = [columns.price, columns.total].some((at) => /\d/.test(row[at] ?? ""));
     if (!description && !hasAmount) return [];

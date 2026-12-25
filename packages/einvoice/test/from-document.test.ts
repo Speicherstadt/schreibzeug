@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   type DocumentText,
   draftFromDocument,
+  hasAllNumbers,
   parseDate,
+  parseExact,
   parseMoney,
-  parseQuantity,
   parseRate,
+  totalsOf,
 } from "../src";
 
 const p = (text: string) => ({ type: "paragraph" as const, text });
@@ -64,12 +66,48 @@ describe("draftFromDocument", () => {
   it.each(["nach Absprache", "1o0", "- 100", "50 – 80 €", "1'234.50"])(
     "leaves the price %j open",
     (price) => {
-      expect(lineFrom("1", price)).toEqual([1000, undefined]);
+      expect(lineFrom("1", price)).toEqual([1_000_000, undefined]);
     },
   );
 
   it.each(["nach Aufwand", "1o0", "- 5", "2:30"])("leaves the quantity %j open", (quantity) => {
-    expect(lineFrom(quantity, "10,00")).toEqual([undefined, 1000]);
+    expect(lineFrom(quantity, "10,00")).toEqual([undefined, 10_000_000]);
+  });
+
+  it.each([
+    ["1000", "0,125 €", 12_500],
+    ["1000", "0,004 €", 400],
+    ["3", "0,335 €", 101],
+    ["0,3333", "300,00 €", 9999],
+  ])("reckons %s × %s without rounding either first", (quantity, price, net) => {
+    const rows = [
+      ["Beschreibung", "Menge", "Einzelpreis"],
+      ["Schrauben", quantity, price],
+    ];
+    const { draft } = draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] });
+    expect(hasAllNumbers(draft) && totalsOf(draft).net).toBe(net);
+  });
+
+  /** Der Einzelpreis einer Zeile, deren Gesamtbetrag auch dasteht. */
+  const priceFrom = (quantity: string, price: string, total: string) => {
+    const rows = [
+      ["Beschreibung", "Menge", "Einzelpreis", "Gesamt"],
+      ["Flyer", quantity, price, total],
+    ];
+    const { lines } = draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] }).draft;
+    return lines[0]?.unitPrice;
+  };
+
+  it("takes a missing unit price from the total when it gives that total again", () => {
+    expect(priceFrom("3", "", "10,00 €")).toBe(3_333_333);
+    expect(priceFrom("1", "pauschal", "500,00 €")).toBe(500_000_000);
+    // 100 € / 30000 auf sechs Stellen ergäbe 99,99 €.
+    expect(priceFrom("30000", "", "100,00 €")).toBeUndefined();
+  });
+
+  it("does not replace a unit price with too many decimals by one from the total", () => {
+    expect(priceFrom("100000", "0,1234567 €", "12.345,67 €")).toBeUndefined();
+    expect(priceFrom("1000", "0,1234567 €", "123,46 €")).toBeUndefined();
   });
 
   /** Die Positionen einer Tabelle mit Gesamtspalte. */
@@ -89,12 +127,12 @@ describe("draftFromDocument", () => {
       ["", "", "", ""],
     );
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toMatchObject({ description: "", quantity: 2000, unitPrice: undefined });
+    expect(lines[1]).toMatchObject({ description: "", quantity: 2_000_000, unitPrice: undefined });
   });
 
   it("keeps a line without a description that has only a price or only a total", () => {
     const lines = linesWithTotal(["", "2", "50,00 €", ""], ["", "2", "", "100,00 €"]);
-    expect(lines.map((line) => line.unitPrice)).toEqual([5000, 5000]);
+    expect(lines.map((line) => line.unitPrice)).toEqual([50_000_000, 50_000_000]);
   });
 
   it("takes no percentage for a quantity or a price", () => {
@@ -103,23 +141,23 @@ describe("draftFromDocument", () => {
       ["Rabatt", "1", "10 %", "-50,00 €"],
     );
     expect(lines.map(({ quantity, unitPrice }) => [quantity, unitPrice])).toEqual([
-      [undefined, 1_000_000],
-      [1000, -5000],
+      [undefined, 10_000_000_000],
+      [1_000_000, -50_000_000],
     ]);
   });
 
   it("takes a price it cannot read from the line's total, if that can be read", () => {
     const priceOf = (price: string, total: string) =>
       linesWithTotal(["Beratung", "2", price, total])[0]?.unitPrice;
-    expect(priceOf("nach Absprache", "2.469,00 €")).toBe(123_450);
+    expect(priceOf("nach Absprache", "2.469,00 €")).toBe(1_234_500_000);
     expect(priceOf("", "1'234,50 €")).toBeUndefined();
   });
 
   it("takes one for no quantity and for a flat rate, and keeps a price of 0", () => {
     for (const quantity of ["", "[Menge]", "pauschal"])
-      expect(lineFrom(quantity, "0,00 €"), quantity).toEqual([1000, 0]);
-    expect(lineFrom("2,5 m2", "12,50 €/m2")).toEqual([2500, 1250]);
-    expect(lineFrom("0.250", "10,00")).toEqual([250, 1000]);
+      expect(lineFrom(quantity, "0,00 €"), quantity).toEqual([1_000_000, 0]);
+    expect(lineFrom("2,5 m2", "12,50 €/m2")).toEqual([2_500_000, 12_500_000]);
+    expect(lineFrom("0.250", "10,00")).toEqual([250_000, 10_000_000]);
   });
 
   it("reads the filled-in invoice template", () => {
@@ -151,8 +189,20 @@ describe("draftFromDocument", () => {
           country: "DE",
         },
         lines: [
-          { description: "Barcode-Scanner", quantity: 4000, unit: "C62", unitPrice: 18900, taxRate: 1900 },
-          { description: "Einrichtung vor Ort", quantity: 2500, unit: "HUR", unitPrice: 9500, taxRate: 1900 },
+          {
+            description: "Barcode-Scanner",
+            quantity: 4_000_000,
+            unit: "C62",
+            unitPrice: 189_000_000,
+            taxRate: 1900,
+          },
+          {
+            description: "Einrichtung vor Ort",
+            quantity: 2_500_000,
+            unit: "HUR",
+            unitPrice: 95_000_000,
+            taxRate: 1900,
+          },
         ],
         taxMode: "regular",
       },
@@ -192,7 +242,7 @@ describe("draftFromDocument", () => {
     });
     expect(draft.buyer).toMatchObject({ name: "", city: "" });
     expect(draft.lines).toEqual([
-      { description: "", quantity: 1000, unit: "C62", unitPrice: 0, taxRate: 1900 },
+      { description: "", quantity: 1_000_000, unit: "C62", unitPrice: 0, taxRate: 1900 },
     ]);
   });
 
@@ -234,8 +284,14 @@ describe("draftFromDocument", () => {
         iban: "DE02 1203 0000 0000 2020 51",
       },
       lines: [
-        { description: "Webdesign", quantity: 12000, unit: "HUR", unitPrice: 6000, taxRate: undefined },
-        { description: "Hosting September", quantity: 1000, unitPrice: 1500, taxRate: undefined },
+        {
+          description: "Webdesign",
+          quantity: 12_000_000,
+          unit: "HUR",
+          unitPrice: 60_000_000,
+          taxRate: undefined,
+        },
+        { description: "Hosting September", quantity: 1_000_000, unitPrice: 15_000_000, taxRate: undefined },
       ],
     });
   });
@@ -292,7 +348,7 @@ describe("the table of invoice lines", () => {
       ["Beschreibung", "Menge", "USt-Satz", "Einzelpreis", "Gesamt"],
       ["Scanner", "4", "19 %", "189,00 €", "756,00 €"],
     ]);
-    expect(lines.map((line) => line.unitPrice)).toEqual([18900]);
+    expect(lines.map((line) => line.unitPrice)).toEqual([189_000_000]);
   });
 
   it("leaves out the rows of sums inside the table", () => {
@@ -332,7 +388,7 @@ describe("the table of invoice lines", () => {
       ["Beratung", "95,00 €", "2,5", "237,50 €"],
     ]);
     expect(lines).toEqual([
-      { description: "Beratung", quantity: 2500, unit: "HUR", unitPrice: 9500, taxRate: 1900 },
+      { description: "Beratung", quantity: 2_500_000, unit: "HUR", unitPrice: 95_000_000, taxRate: 1900 },
     ]);
   });
 });
@@ -344,8 +400,10 @@ describe("German numbers and dates", () => {
     expect(parseMoney("-5,5")).toBe(-550);
     expect(parseMoney("2.500")).toBe(250000);
     expect(parseMoney("kein Betrag")).toBeUndefined();
-    expect(parseQuantity("2,5 Std.")).toBe(2500);
-    expect(parseQuantity("0,333")).toBe(333);
+    expect(parseExact("2,5 Std.")).toBe(2_500_000);
+    expect(parseExact("0,123456 €")).toBe(123_456);
+    expect(parseExact("0,1250000")).toBe(125_000);
+    expect(parseExact("0,1234567")).toBeUndefined();
     expect(parseRate("7,5 %")).toBe(750);
   });
 
