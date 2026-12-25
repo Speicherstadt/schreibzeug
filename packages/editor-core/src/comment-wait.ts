@@ -25,7 +25,12 @@ export const waitForUnlock = (getLock: () => GlobalLock | undefined): ((run: () 
     while (!lock.Get_GlobalLock()) {
       const run = waiting.shift();
       if (!run) return;
-      run();
+      try {
+        run();
+      } catch (error) {
+        // Sonst wartete alles Weitere, bis die Engine wieder einmal etwas freigibt.
+        reportError(error);
+      }
     }
   };
   return (run) => {

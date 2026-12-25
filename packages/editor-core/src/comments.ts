@@ -116,8 +116,9 @@ export const createCommentCommands = (
     text: text.trim(),
     time: now(),
   });
+  const find = (id: string) => getComments().find((candidate) => candidate.id === id);
   const change = (id: string, update: (comment: Comment) => Comment) => {
-    const comment = getComments().find((candidate) => candidate.id === id);
+    const comment = find(id);
     if (comment) api.asc_changeComment(id, writeComment(create, update(comment)));
   };
 
@@ -137,8 +138,15 @@ export const createCommentCommands = (
       const reply = entry(text);
       whenUnlocked(() => change(id, (comment) => ({ ...comment, replies: [...comment.replies, reply] })));
     },
-    setResolved: (id, resolved) => whenUnlocked(() => change(id, (comment) => ({ ...comment, resolved }))),
-    remove: (id) => whenUnlocked(() => api.asc_removeComment(id)),
+    // Wer beim Warten noch einmal klickt, bekäme sonst einen zweiten Schritt, den „Rückgängig“ einzeln zurücknimmt.
+    setResolved: (id, resolved) =>
+      whenUnlocked(() => {
+        if (find(id)?.resolved !== resolved) change(id, (comment) => ({ ...comment, resolved }));
+      }),
+    remove: (id) =>
+      whenUnlocked(() => {
+        if (find(id)) api.asc_removeComment(id);
+      }),
     select: (id) => api.asc_selectComment(id),
   };
 };
