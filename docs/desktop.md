@@ -38,8 +38,8 @@ Schreibzeug window (Tauri) ┤
   home directory where Linux has not set one up), without overwriting a file
   (`downloads.rs`). A page of the same server that opens a new window (a new or
   copied document) gets an app window in which the session applies; any other link
-  (Ctrl+click on a link in a document) opens in the system browser, only for http,
-  https and mailto. “On this computer”, “Choose folder…” and “Connect to server…” (back
+  (Ctrl+click on a link in a document, a click on one in a PDF) opens in the system browser,
+  only for http, https and mailto. “On this computer”, “Choose folder…” and “Connect to server…” (back
   to the start page) are in the ⋮ menu next to the name at the bottom left; the window has no menu
   bar of its own, only macOS keeps one at the top of the screen. The app marks every page it shows
   (`window.schreibzeugDesktop`), and a command is a navigation to
