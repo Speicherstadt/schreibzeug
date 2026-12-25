@@ -146,3 +146,16 @@ test("typing in the formula bar goes on behind an emoji that waited", async ({ p
   await page.keyboard.type("cd");
   await expect(formulaBar(page)).toHaveValue("alt😀abcd");
 });
+
+test("a click into the formula bar takes the typing out of the name box", async ({ page }, testInfo) => {
+  const release = await waitAbove(page, testInfo, "alt");
+  await nameBox(page).click();
+  await formulaBar(page).click();
+  await page.keyboard.type(" neu");
+  release();
+  await expect(formulaBar(page)).toHaveValue("alt neu");
+  await page.keyboard.type("er");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B3");
+  await expect(formulaBar(page)).toHaveValue("alt neuer");
+});
