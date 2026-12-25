@@ -34,6 +34,22 @@ describe("typing into a cell", () => {
     expect(added).toEqual(["U", "hr", "später"]);
   });
 
+  it("leaves what the engine first takes over from the formula bar as it is", () => {
+    const added: unknown[][] = [];
+    const editor: CellTextEditor = {
+      // `_syncEditors` holt in `EnterText` erst nach, was nur in der Formelleiste steht, und nennt die Stelle.
+      EnterText(code) {
+        this._addChars("日", 2);
+        this._addChars(String.fromCharCode(code as number));
+        return true;
+      },
+      _addChars: (...args) => added.push(args),
+    };
+    keepWholeCharacters(editor);
+    editor.EnterText(0x1f600);
+    expect(added).toEqual([["日", 2], ["😀"]]);
+  });
+
   it("stays the method the engine remembers for undo", () => {
     const { editor, remembered } = editorWith();
     const before = editor._addChars;
