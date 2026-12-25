@@ -49,7 +49,9 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${webPort}`,
-    trace: "retain-on-failure",
+    // In der CI erst bei der Wiederholung nach einem Fehlschlag: Jeden Test aufzuzeichnen kostet Rechenzeit, und
+    // was gelingt, wird verworfen.
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
     // The specs read the German interface; the browser's language decides it (project.inlang).
     locale: "de-DE",
     acceptDownloads: true,
