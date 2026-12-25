@@ -231,6 +231,42 @@ for (const { on, answered } of [
     expect(problems()).toEqual([]);
   });
 
+const CAPTIONED_LINE = {
+  Subtype: "Line",
+  Rect: [72, 600, 240, 720],
+  L: [80, 610, 230, 710],
+  C: [1, 0, 0],
+  Cap: true,
+  Contents: PDFString.of("Beschriftung"),
+};
+
+for (const { on, answered, own } of [
+  { on: "a marker", answered: { ...MARKED, ...COMMENT }, own: ["Kommentar der Markierung"] },
+  // Ihr Text ist die Beschriftung, der Kommentar ist die erste Antwort.
+  { on: "a captioned line", answered: CAPTIONED_LINE, own: ["Beschriftung"] },
+])
+  test(`shows a resolved comment on ${on} as resolved and keeps new replies in order`, async ({
+    page,
+  }, testInfo) => {
+    const pdf = await pdfWith((add) => {
+      const ref = add({ Rect: [72, 700, 240, 720], ...answered, ...DATES });
+      add(note("Antwort von Carl", 700, { IRT: ref, State: PDFString.of("Accepted"), ...DATES }));
+    });
+    const { problems, fileId } = await openForeign(page, testInfo, pdf);
+    const card = cards(page).first();
+    await expect(card).toHaveAttribute("data-resolved", "true");
+    await card.getByRole("button", { name: "Wieder öffnen", exact: true }).click();
+    for (const text of ["Danach", "Zuletzt"]) {
+      await card.getByRole("textbox").fill(text);
+      await card.getByRole("button", { name: "Antworten", exact: true }).click();
+      await expect(card).toContainText(text);
+    }
+    await save(page);
+    const texts = (await storedNotes(page, fileId)).map(({ text }) => text);
+    expect(texts).toEqual([...own, "Antwort von Carl", "Danach", "Zuletzt"]);
+    expect(problems()).toEqual([]);
+  });
+
 test("opens a PDF with text boxes and a reply to a marker without a text", async ({ page }, testInfo) => {
   // Der Abbruch beim Einlesen ließ die Engine danach auch beim Zeichnen abstürzen, je nach Lauf.
   const pdf = await pdfWith((add) => {
