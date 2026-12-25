@@ -97,6 +97,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           frame.remove();
         };
         if (cancelled) return cleanup();
+        frame.loaded();
         setEditor(opened);
       })
       .catch((error: unknown) => {

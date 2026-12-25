@@ -43,6 +43,11 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
+one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
+`src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else
+has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
@@ -498,18 +503,35 @@ be removed; the toolbar says so.
 
 ## Typing into forms { #typing-into-forms }
 
-The editor looks up a font for every new character and loads it while you type. Until it is there,
-a form field accepts no keys (`pdf/src/document.js` `getTextController` →
-`checkFieldFont`), so with fast typing the second key got lost. When a PDF
-opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. For a line break the engine
-looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+The editor looks up a font for every new character and loads it while you type. Until it is there, the engine
+drops every further key (`common/text_input2.js` `checkTextInput`, `onKeyDown`), so with fast typing the second
+key got lost. When a PDF opens, `preloadTypingFonts` has the font selection collect the fonts for the characters
+of German and English texts and loads them, as the first key would; any other character that needs a font still
+costs the keys after it. For a line break and to measure a space, the engine looked for Korean fonts as well, and
+the form field could drop the one key at which it noticed (`pdf/src/document.js` `getTextController` →
+`checkFieldFont`). `skipFontsForControlCharacters` and [`skipFontsForMeasuring`](engine.md#opening-fast-on-a-phone-too)
+have it look for none.
 Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
+
+## Links { #links }
+
+A click on a link, or on a button with an address, opens http, https and mailto addresses in a new tab;
+other addresses open nothing. In a [text document](engine.md#links) it takes Ctrl+click. On the page behind
+a link to sign, links in the PDF open nothing.
+
+- **The answer is always “don't open”:** the engine asks with `asc_onOpenLinkPdfForm`, and until it gets an
+  answer it sends nothing to the others and never reports the PDF as saved. It would open any address
+  itself, so the app does it (`src/pdf-actions.ts` `pdfLinkOpens`).
+- **Only after a click:** a PDF can also ask when the mouse passes over a button, and the engine asks on a
+  right click on a button as well.
+- **An action that fails** would count as a [failed engine](engine.md#when-the-engine-fails), so
+  `finishFailedActions` ends it and the next one runs. `resetKnownFields` leaves out fields that “reset”
+  names but the PDF doesn't have.
 
 ## Copying { #copying }
 
@@ -622,9 +644,14 @@ two people in the PDF and on a rectangle; it checks the order, text, state and p
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
+`e2e/pdf-lines.spec.ts` types across the first line break in a field and the
+first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
+Ctrl+F and goes from match to match.
 `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
+`e2e/pdf-links.spec.ts` clicks links and buttons with an address, a script or a reset, while editing, in
+an older version and on a phone, and checks what opens and that changes are still saved and reach the others.
 `e2e/pdf.spec.ts` works its way through the app with
 `test-files/formular.pdf`: rotate a page and insert one, fill in both fields
 (typed right away, with Tab to the next), remove a page and not the last one, add a
