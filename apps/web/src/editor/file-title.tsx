@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { isApiFailure } from "../api/client";
 import { fieldProps, type InputError, sendingFailed } from "../api/input-error";
 import { wasLost } from "../api/lost";
 import { shortName } from "../files/table-notice";
@@ -27,22 +28,23 @@ export type FileTitleProps = {
   errorId: string;
 };
 
-/**
- * The file's name at the top, editable in place as in Google Docs: Enter or leaving the field
- * renames, Escape goes back; after both, typing goes on in the document. A name that could not be stored
- * stays in the field, to try again. The extension stays as it is.
- */
-export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitleProps) => {
+type Renaming = Pick<FileTitleProps, "onRename" | "onError"> & { name: string };
+
+/** Der Name im Feld und was beim Umbenennen daraus wird. */
+const useRenaming = ({ name, onRename, onError }: Renaming) => {
   const [base, extension] = splitExtension(name);
   const [draft, setDraft] = useState(base);
   // Der gespeicherte Name rückt nach, außer im Feld steht schon etwas anderes, das noch nicht gespeichert ist.
   const shown = useRef(base);
   /** Der Name des letzten Versuchs. */
   const tried = useRef<string | null>(null);
+  /** Ein Versuch blieb ohne Antwort: Vielleicht heißt die Datei nicht mehr `base`. */
+  const isOpen = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: nur wenn ein anderer Name gespeichert ist
   useEffect(() => {
     const before = shown.current;
     shown.current = base;
+    isOpen.current = false;
     setDraft((typed) => (typed === before || typed.trim() === base ? base : typed));
     // Im Feld steht jetzt der gespeicherte Name: Es ging nur die Antwort verloren, oder das Feld rückte nach.
     // Oder er kam doch an, während schon weitergetippt wird.
@@ -50,32 +52,55 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
   }, [base]);
   // Nur der letzte Versuch meldet sich: Ein früherer, der später scheitert, sagt nichts über den Namen im Feld.
   const attempt = useRef(0);
-  const leaveToDocument = useLeaveToDocument();
 
-  if (!onRename) {
-    return <h1 className="m-0 truncate text-[15px] font-semibold">{base}</h1>;
-  }
   const commit = async () => {
     const next = draft.trim();
     attempt.current += 1;
     const mine = attempt.current;
     onError(null);
-    if (!next || next === base) return setDraft(base);
+    // Ist offen, ob ein anderer Name gilt, geht auch der alte hinaus.
+    const isBack = next === base;
+    if (!onRename || !next || (isBack && !isOpen.current)) return setDraft(base);
     tried.current = next;
     try {
       await onRename(`${next}${extension}`);
+      if (mine === attempt.current) isOpen.current = false;
     } catch (failure) {
       // `shown`: Ein früherer Versuch kann denselben Namen schon gespeichert haben.
-      if (mine !== attempt.current || next === shown.current) return;
+      if (!isBack && next === shown.current) return;
+      if (wasLost(failure)) isOpen.current = true;
+      if (mine !== attempt.current) return;
       const { message, input } = sendingFailed(failure);
+      // Ohne Netz ging dieser Versuch nicht hinaus, und der davor bleibt offen.
+      const isUnsure = wasLost(failure) || (isOpen.current && !isApiFailure(failure));
       onError({
-        message: wasLost(failure)
+        message: isUnsure
           ? m.node_actions_rename_unsure({ name: shortName(name) })
           : m.file_title_failed({ reason: message }),
         input,
       });
     }
   };
+  /** Zurück zum gespeicherten Namen, ohne etwas zu senden. */
+  const discard = () => {
+    isOpen.current = false;
+    setDraft(base);
+  };
+  return { base, draft, setDraft, commit, discard };
+};
+
+/**
+ * The file's name at the top, editable in place as in Google Docs: Enter or leaving the field
+ * renames, Escape goes back; after both, typing goes on in the document. A name that could not be stored
+ * stays in the field, to try again. The extension stays as it is.
+ */
+export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitleProps) => {
+  const { base, draft, setDraft, commit, discard } = useRenaming({ name, onRename, onError });
+  const leaveToDocument = useLeaveToDocument();
+
+  if (!onRename) {
+    return <h1 className="m-0 truncate text-[15px] font-semibold">{base}</h1>;
+  }
   return (
     <input
       aria-label={m.file_title_label()}
@@ -96,7 +121,7 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
         if (event.key === "Escape") {
           // Sofort und nicht erst im nächsten Bild: Was gleich danach getippt wird, käme sonst noch in den Namen.
           // Das Verlassen findet so den alten Namen und ändert nichts.
-          flushSync(() => setDraft(base));
+          flushSync(discard);
           event.currentTarget.blur();
           leaveToDocument({ escaped: true });
         }
