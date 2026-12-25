@@ -682,3 +682,142 @@ test("Enter stays although the other person asked for a lock while the page save
   await page.keyboard.type("C");
   await expectText(page, ben, ["", "B", "CHallo Schreibzeug"]);
 });
+
+test("text typed where the other person has just pressed Enter is kept", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  // Beide Engines haben ihre Schriften geladen (#307, #497).
+  await page.keyboard.type("a");
+  await expect.poll(async () => (await paragraphs(ben))[0]).toMatch(/^a/);
+  await ben.keyboard.type("b");
+  await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/b$/);
+  await page.waitForTimeout(1500);
+  // Annas Speichern steckt fest. So lange kann Ben nicht speichern und behält die Sperre des Absatzes.
+  relay.hold("saveChanges");
+  await page.keyboard.type("c");
+  await expect.poll(() => relay.waiting("saveChanges")).toBe(1);
+  const before = relay.seen("getLock");
+  await ben.keyboard.press("Control+Home");
+  await ben.keyboard.press("End");
+  await ben.keyboard.press("Enter");
+  await expect.poll(() => relay.seen("getLock")).toBeGreaterThan(before);
+  await page.keyboard.type("xyz", { delay: 60 });
+  // Nach kurzer Zeit steht da, worauf der Text wartet.
+  const status = page
+    .getByRole("status")
+    .filter({ hasText: "Jemand anderes bearbeitet gerade diesen Absatz" });
+  await expect(status).toBeVisible();
+  // Nichts davon ist verloren, und die Pfeiltasten warten nicht auf den Absatz, sondern auf den Text.
+  await page.keyboard.press("Backspace");
+  relay.release("saveChanges");
+  await expect.poll(async () => (await paragraphs(page))[0]).toBe("acxyHallo Schreibzeug");
+  await expect.poll(() => paragraphs(ben)).toEqual(await paragraphs(page));
+  await expect(status).toBeHidden();
+});
+
+test("a refused Enter comes again once the paragraph is free, and nothing before it is lost", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.keyboard.type("a");
+  await expect.poll(async () => (await paragraphs(ben))[0]).toMatch(/^a/);
+  await page.waitForTimeout(1500);
+  // Annas Frage nach dem Absatz steckt fest, Ben fragt inzwischen auch und bekommt ihn.
+  relay.hold("getLock");
+  await page.keyboard.type("bc");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("de");
+  await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(0);
+  await ben.keyboard.press("Control+Home");
+  await ben.keyboard.press("End");
+  await ben.keyboard.press("Enter");
+  await ben.waitForTimeout(500);
+  relay.release("getLock");
+  await expectText(page, ben, ["abc", "deHallo Schreibzeug", ""]);
+});
+
+for (const [what, format] of [
+  ["makes it bold", (ben: Page) => ben.keyboard.press("Control+b")],
+  [
+    "changes its font",
+    async (ben: Page) => {
+      await (await engineFrame(ben)).evaluate(() =>
+        (
+          window as unknown as { Asc: { editor: { put_TextPrFontName(name: string): void } } }
+        ).Asc.editor.put_TextPrFontName("Courier New"),
+      );
+    },
+  ],
+] as const) {
+  test(`keys pressed while the other person ${what} are kept, on a slow line as well (#610)`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben } = await openTogether(page, browser, testInfo);
+    await slowRelay(ben);
+    await ben.reload();
+    await expectEditorReady(ben, []);
+    await ben.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await page.bringToFront();
+    const typing = page.keyboard.type("Heute schreibt Anna einen ganzen Satz. ", { delay: 80 });
+    await ben.keyboard.press("Control+a");
+    await format(ben);
+    await typing;
+    await expectText(page, ben, ["Heute schreibt Anna einen ganzen Satz. Hallo Schreibzeug"]);
+  });
+}
+
+test("a shortcut in a text box waits while the other person formats it, and other keys do not", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const { ben, title } = await openSlides(page, browser, testInfo);
+  const lines = async (who: Page) => (await textBox(who))?.split(/[\r\n]+/).map((line) => line.trim());
+  // Beide im Titel.
+  const frame = ben.getByTestId("engine-frame");
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  await ben.bringToFront();
+  await frame.click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 } });
+  await expect.poll(() => textBox(ben)).toBe(title);
+  await page.bringToFront();
+  await page.keyboard.type("x");
+  await expect.poll(() => textBox(ben)).toBe(`${title}x`);
+  await page.waitForTimeout(1500);
+  // Annas Speichern steckt fest; so lange behält Ben die Sperre des Textfelds.
+  relay.hold("saveChanges");
+  await page.keyboard.type("y");
+  await expect.poll(() => relay.waiting("saveChanges")).toBe(1);
+  const before = relay.seen("getLock");
+  await ben.keyboard.press("Control+a");
+  await ben.keyboard.press("Control+b");
+  await expect.poll(() => relay.seen("getLock")).toBeGreaterThan(before);
+  // Buchstaben und Enter nimmt die Engine hier auch jetzt, „Kursiv“ nicht; dahinter wartet alles.
+  await page.keyboard.type("z");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("eins");
+  await expect.poll(() => lines(page)).toEqual([`${title}xyz`, "eins"]);
+  await page.keyboard.press("Control+i");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("zwei", { delay: 60 });
+  relay.release("saveChanges");
+  await expect.poll(() => lines(page)).toEqual([`${title}xyz`, "eins", "zwei"]);
+  await expect.poll(() => lines(ben)).toEqual([`${title}xyz`, "eins", "zwei"]);
+  const isItalic = (who: Page) =>
+    engineFrame(who).then((frame) =>
+      frame.evaluate(() => {
+        type Logic = { GetCalculatedTextPr(): { Italic?: boolean } };
+        const { editor } = (
+          window as unknown as { Asc: { editor: { WordControl: { m_oLogicDocument: Logic } } } }
+        ).Asc;
+        return editor.WordControl.m_oLogicDocument.GetCalculatedTextPr().Italic === true;
+      }),
+    );
+  expect(await isItalic(page)).toBe(true);
+});
