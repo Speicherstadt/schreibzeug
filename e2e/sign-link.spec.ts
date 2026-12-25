@@ -16,8 +16,12 @@ const formular = readFileSync(join(import.meta.dirname, "../test-files/formular.
 
 type Created = { id: string; signers: Array<{ token: string }> };
 
-const requestSignatures = async (page: Page, testInfo: Parameters<typeof credentialsFor>[0]) => {
-  await signUp(page, credentialsFor(testInfo));
+const requestSignatures = async (
+  page: Page,
+  testInfo: Parameters<typeof credentialsFor>[0],
+  requester = "Anna Berger",
+) => {
+  await signUp(page, { ...credentialsFor(testInfo), name: requester });
   const uploaded = await page.request.post("/api/files", {
     multipart: { file: { name: "Vertrag.pdf", mimeType: "application/pdf", buffer: formular } },
   });
@@ -184,6 +188,22 @@ test("someone declines, and the request ends for everyone", async ({ page, brows
 
   await guest.goto(`/sign/${request.signers[0]?.token}`);
   await expect(guest.getByRole("alert")).toHaveText(INVALID);
+});
+
+test("the dialog to decline does not scroll sideways for a long name of who asked", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const name = "Donaudampfschifffahrtsgesellschaftskapitaensanwaerterin";
+  const request = await requestSignatures(page, testInfo, name);
+  const guest = await guestPage(browser, baseURL);
+  await guest.setViewportSize({ width: 320, height: 740 });
+  await guest.goto(`/sign/${request.signers[1]?.token}`);
+  await guest.getByRole("button", { name: "Ablehnen …" }).click();
+  const dialog = guest.getByRole("dialog", { name: "Ablehnen" });
+  await expect(dialog).toContainText(name);
+  expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
 test("closing the dialog while the decline is on its way still says it was declined", async ({

@@ -61,7 +61,7 @@ export const SlideView = ({
     name,
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
-  const present = useSlideShow(editor, container, state.show.running);
+  const present = useSlideShow(editor, container, state.show.running, state.document.pages > 0);
   const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "slide");
 
   const download = async () => {
@@ -87,7 +87,7 @@ export const SlideView = ({
       <EditorHeader
         name={name}
         format="pptx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}
@@ -134,8 +134,7 @@ export const SlideView = ({
       </p>
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.slide_view_context_menu()}
           groups={slideContextMenu(context, chrome.menuAt.area)}
           onClose={chrome.closeMenu}

@@ -165,6 +165,24 @@ export const openDocument = async (page: Page, name: string, errors: string[]) =
   await expectEditorReady(page, errors);
 };
 
+/**
+ * Ob der Fokus anderthalb Sekunden lang in jedem Bild im offenen Dialog liegt: Die Engine nimmt ihn sich am
+ * Ende des Ladens und auch kurz danach (#211, #437).
+ */
+export const focusStaysInDialog = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const end = performance.now() + 1_500;
+        const check = () => {
+          if (!document.querySelector("dialog:modal")?.contains(document.activeElement)) resolve(false);
+          else if (performance.now() > end) resolve(true);
+          else requestAnimationFrame(check);
+        };
+        check();
+      }),
+  );
+
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
   const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];
@@ -188,7 +206,7 @@ export const save = async (page: Page) => {
 export const storedXml = async (page: Page, fileId: string): Promise<string> =>
   documentXml(await storedDocx(page, fileId));
 
-const browserOf = (page: Page) => page.context().browser()?.browserType().name();
+export const browserOf = (page: Page) => page.context().browser()?.browserType().name();
 
 /**
  * Gibt dem Dateidialog, den `open` öffnet, ein PNG als logo.png. In Firefox ohne Playwrights

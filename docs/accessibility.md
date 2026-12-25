@@ -25,10 +25,18 @@ limits that are described below.
 - **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
   in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
-  F6 is the way out; it leads back to the cursor where it was.
-- **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
-  typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
-  the document only gets it after Escape, because the on-screen keyboard would open.
+  F6 is the way out; it leads back to the cursor where it was. In a window narrower than 640 px (a phone,
+  or 400 % zoom) the menu bar and the toolbar are folded away: F6 then goes to the *Tools* button, which
+  unfolds them. From there Tab leads to *Save*, and Shift+Tab to the buttons before it, the file name and *Back*.
+  After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
+  used before.
+- **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
+  tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
+  once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
+  unless the button is then disabled or gone, such as *Save*, *Undo*
+  ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)) or a comment's *Delete*; an entry chosen
+  in the menu bar leads into the document with the keyboard, too. On a touch screen the document only gets
+  the focus after Escape, because the on-screen keyboard would open.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
@@ -46,12 +54,16 @@ limits that are described below.
   ([files.md](files.md#file-list)).
 - **Menu buttons** follow the [ARIA menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/):
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
-  goes back to the button (`src/ui/menu.tsx`).
-- On a phone, buttons in the file list and the entries of menus are at least 44 px high.
+  goes back to the button (`src/ui/menu.tsx`); in an editor, used with the mouse, it goes into the document.
+- On a phone, buttons in the file list and in the dialog for moving, and the entries of menus, are at least 44 px high.
+- A menu under its button never runs past the left or right edge of the window, also at 320 px and after a phone is
+  turned; with type twice as large, its entries wrap (`src/ui/use-popover.ts`). A long menu can still run past the
+  bottom of a small window.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
   box and formula bar have only the lines of their bar, and the ring lies inside them.
+- **A dialog opened while the document still loads** keeps the focus when that is done.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
@@ -88,7 +100,8 @@ a single violation makes it fail. Every axe check of the interface goes through 
 which waits until animations have ended. The spec also goes through the menu bar with the keyboard
 and checks that screen reader support reads out a selection in German, is remembered and responds to
 Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, and that a toolbar is
-one Tab stop. The other end-to-end tests find elements the way a screen reader does, by role and
+one Tab stop. `e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
+in all four editors. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
 `apps/web/theme.test.ts` works out the contrast, light and dark, of the colours for errors and warnings
@@ -100,8 +113,10 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 that it is read out again on coming back to the field, and that main buttons and the current place in the
 navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/forced-colors.spec.ts`
 checks there that what is chosen, pressed or open can be told from the rest, that the focus on the chosen
-sheet and view can be seen, that the colours of the palette stay and that the main buttons of the desktop
-app's start page have an edge.
+sheet, view and colour can be seen, that the colours of the palette stay and that the main buttons of the desktop
+app's start page have an edge. `e2e/chosen-focus.spec.ts` checks without forced colours, light and
+dark, that the focus can be seen on every view of a note and on the chosen colour, and that chosen and focused
+colours can be told apart.
 
 `e2e/forced-colors-content.spec.ts` checks in forced colours that the signature pad keeps its white
 surface under the dark ink, that matches in a note, the caret and what is selected in them and the bullets of a list

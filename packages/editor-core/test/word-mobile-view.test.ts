@@ -24,9 +24,12 @@ const fakeApi = (reader = false) => {
         ReaderFontSizeCur: 2,
         m_oLogicDocument: {
           RecalculateAllAtOnce: () => calls.push("lay out"),
+          IsTextSelectionUse: () => false,
+          MoveCursorRight: () => {},
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
           SearchEngine: { Replace: () => true },
+          Search: () => ({ Count: 0 }),
           CollaborativeEditing: { Get_GlobalLock: () => false },
           History: { Points: [], Index: -1 },
         },

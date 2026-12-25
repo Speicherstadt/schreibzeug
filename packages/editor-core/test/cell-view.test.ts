@@ -68,7 +68,7 @@ const win = {
 describe("spreadsheet view commands", () => {
   it("steps the zoom through fixed percentages, as a factor", () => {
     const { api, calls } = fakeApi(1);
-    const view = createCellViewCommands(api);
+    const view = createCellViewCommands(api, { focus: () => {}, navigator: {}, AscCommon: {} });
     view.zoomIn();
     expect(calls.at(-1)).toEqual(["asc_setZoom", 1.25]);
     view.zoomOut();
@@ -80,7 +80,7 @@ describe("spreadsheet view commands", () => {
   });
 
   it("reports when the browser refused the clipboard", () => {
-    const view = createCellViewCommands(fakeApi().api);
+    const view = createCellViewCommands(fakeApi().api, { focus: () => {}, navigator: {}, AscCommon: {} });
     expect(view.clipboard("copy")).toBe(true);
     expect(view.clipboard("paste")).toBe(false);
   });
