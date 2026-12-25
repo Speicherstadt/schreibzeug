@@ -19,6 +19,9 @@ import { roleOf } from "./files/access";
 import { expireTrash } from "./files/trash";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
+import { loadSigningIdentity } from "./signing/identity";
+import { createServerSignature, describeIdentity } from "./signing/server-signature";
+import { createTimestamp } from "./signing/timestamp";
 import { openSockets } from "./sockets";
 import { webRoutes } from "./web";
 
@@ -44,8 +47,16 @@ const {
   trashDays,
   importOrigins,
   archive,
+  signing,
+  tsaUrl,
 } = config.value;
 const dataDir = resolve(configuredDataDir);
+const signingIdentity = await loadSigningIdentity(signing, dataDir, new Date());
+if (!signingIdentity.ok) {
+  console.error(`The server cannot sign PDFs:\n${signingIdentity.error}`);
+  process.exit(1);
+}
+console.log(`Signing PDFs with the certificate ${describeIdentity(signingIdentity.value)}`);
 // SQLite-Datei und Blobs liegen für die Datensicherung im selben Ordner.
 const { db, close } = connect(join(dataDir, "schreibzeug.db"));
 migrateDatabase(db);
@@ -101,6 +112,11 @@ const app = createApp({
   maxUploadBytes,
   importOrigins,
   archive,
+  serverSignature: createServerSignature({
+    identity: signingIdentity.value,
+    timestamp: tsaUrl ? createTimestamp({ url: tsaUrl, log: console.error }) : undefined,
+    log: console.error,
+  }),
   disk: diskSpace(dataDir),
   pendingShares: Boolean(oidc),
   collab: { hub, upgradeWebSocket },

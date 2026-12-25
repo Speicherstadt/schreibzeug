@@ -18,7 +18,7 @@ other requests, and a transaction must not wait (`src/db/database.ts`).
 | Table | What it contains |
 |---|---|
 | `nodes` | Folders and files in a tree (`parent_id`, `null` is the root of the owner's files, `owner_id`, who they belong to; see [Accounts](accounts.md)). A file has `mime`, `size` and its newest `version`. |
-| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `via_token`). |
+| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `author_deleted`, `via_token`). |
 | `media` | Which image belongs to which file: the file and the SHA-256 of an image that was inserted into it while editing. |
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
@@ -77,15 +77,15 @@ Every version records the account that saved, created, uploaded, imported, copie
 (`author_id`), and whether that came with a [personal access token](mcp.md) (`via_token`), as
 from an MCP client, rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
 client makes in an [open tab](mcp.md#editing-in-the-open-tab) is saved by that tab, so it shows as
-the person. Versions saved before the migration `0008_version_authors` have no author. The app
-cannot delete accounts ([Accounts](accounts.md#for-administrators)); an account removed from the
-database leaves its versions without one (`ON DELETE SET NULL`).
+the person. Versions saved before the migration `0008_version_authors` have no author. When an account
+is [deleted](accounts.md#deleting-an-account), its versions in files that stay, transferred or other
+people's, lose their `author_id`, and `author_deleted` says why.
 
-`GET /files/:id/versions` gives each version `author: { name?, token }`. The name is only there
+`GET /files/:id/versions` gives each version `author: { name?, deleted?, token }`. The name is only there
 for whom the account is visible anyway: the person themselves, and everyone with the file as long
 as that account may still open it (they meet in the editor, the owner sees it under *Share*). Once
-its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead
-(`src/files/version-authors.ts`).
+its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead, and “Gelöschtes Konto” (deleted account, `deleted: true`) for an
+account that no longer exists (`src/files/version-authors.ts`).
 
 ### Looking at a version { #looking-at-a-version }
 
@@ -405,11 +405,12 @@ is.
 
 | Variable | Default |
 |---|---|
-| `SCHREIBZEUG_DATA_DIR` | `data`: the database `schreibzeug.db`, the blobs in `blobs/`, the generated `auth-secret` |
+| `SCHREIBZEUG_DATA_DIR` | `data`: the database `schreibzeug.db`, the blobs in `blobs/`, the generated `auth-secret` and `signing-certificate.p12` |
 | `PORT` | `3000` |
 | `SCHREIBZEUG_MAX_UPLOAD_MB` | `512` |
 | `SCHREIBZEUG_IMPORT_ORIGINS` | not set: no file is fetched from links, [above](#opening-a-file-from-another-app) |
 | `SCHREIBZEUG_ARCHIVE_URL`, `SCHREIBZEUG_ARCHIVE_TOKEN`, `SCHREIBZEUG_ARCHIVE_NAME` | not set: nothing is saved to an archive, [above](#saving-to-an-archive) |
+| `SCHREIBZEUG_SIGNING_P12`, `SCHREIBZEUG_SIGNING_PASSWORD`, `SCHREIBZEUG_TSA_URL` | not set: PDFs are signed with a self-signed certificate, without a timestamp ([Installation](installation.md#signing-certificate)) |
 | `SCHREIBZEUG_OPEN_SIGNUP`, `SCHREIBZEUG_AUTH_SECRET`, `SCHREIBZEUG_TRUSTED_ORIGINS`, `SCHREIBZEUG_TRUSTED_PROXIES` | see [Accounts](accounts.md) |
 | `SCHREIBZEUG_URL`, `SCHREIBZEUG_EMBED_ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | see [Schreibzeug in Kontext](kontext.md#settings) |
 | `SCHREIBZEUG_WEB_DIR` | not set: only the API. The built web app (`apps/web/dist`, after `bun run build`), served next to it, so that one address serves app and API (every file with `X-Content-Type-Options: nosniff`, so a browser never takes it for another type); the [desktop app](desktop.md) opens this address |

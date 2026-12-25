@@ -636,6 +636,8 @@ describe("openWordDocument", () => {
     const { engine, editor } = await openReady();
     const id = editor.comments.add("  Bitte prüfen ");
     expect(id).toBe("comment-1");
+    // Typing on would replace the commented text, which the engine leaves selected.
+    expect(engine.api().calls.at(-1)).toEqual(["MoveCursorRight", false, false]);
     expect(editor.store.get().comments).toMatchObject([
       { id, text: "Bitte prüfen", author: "Tristan", replies: [] },
     ]);
@@ -683,6 +685,16 @@ describe("openWordDocument", () => {
     engine.api().emit("asc_onError", 3, 0);
     engine.api().emit("asc_onDocumentContentReady");
     await expect(opening).resolves.toBeDefined();
+  });
+
+  it("stays failed after an error the engine did not catch, and still gives a copy", async () => {
+    const { editor, engine } = await openReady();
+    engine.api().emit("asc_onError", 3, 0);
+    expect(editor.store.get().document.failed).toBe(false);
+    engine.api().emit("asc_onError", -25, 0);
+    engine.api().emit("asc_onEndAction", 0, 20);
+    expect(editor.store.get()).toMatchObject({ status: "ready", document: { failed: true } });
+    expect((await editor.save()).bytes.length).toBeGreaterThan(0);
   });
 
   it("gives up when the document does not open in time", async () => {
