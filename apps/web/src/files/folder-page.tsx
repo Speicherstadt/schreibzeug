@@ -1,5 +1,5 @@
 import type { BlankFormat } from "@schreibzeug/files-api";
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FilePlus2, FolderPlus, Upload } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
@@ -16,6 +16,7 @@ import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
+import { useListStatus } from "./page-status";
 import { shortName, type TableContext } from "./table-notice";
 import { TemplateDialog } from "./template-dialog";
 import { useUpload } from "./use-upload";
@@ -79,6 +80,32 @@ const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss
     </Button>
   </div>
 );
+
+const uploadingText = (running: number): string => {
+  if (running === 0) return "";
+  return running === 1
+    ? m.folder_page_uploading_one()
+    : m.folder_page_uploading_other({ count: String(running) });
+};
+
+/** Sagt an, dass der Ordner lädt, leer ist oder etwas hochlädt; das Letzte kommt zurück, die Seite zeigt es auch. */
+const useFolderStatus = (
+  listing: UseQueryResult<{ children: readonly unknown[] }>,
+  running: number,
+): string => {
+  const uploading = uploadingText(running);
+  useListStatus(
+    {
+      isPending: listing.isPending,
+      isFetching: listing.isFetching,
+      isPaused: listing.isPaused,
+      isError: listing.isError,
+      data: listing.data?.children,
+    },
+    { loading: m.folder_page_loading(), empty: m.folder_page_empty(), busy: uploading },
+  );
+  return uploading;
+};
 
 /** Was der Ordner Neues bekommt; der Dialog schließt mit der Antwort, nicht erst mit der neuen Liste. */
 const useCreate = (folderId: string | null) => {
@@ -177,6 +204,8 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const { upload, state, dragging, dropZone, dismiss } = useUpload(folderId);
   const messages = useRef<TableContext>(null);
 
+  const uploading = useFolderStatus(listing, state.running);
+
   const title = listing.data?.folder?.name ?? rootLabel(info);
   const role = listing.data?.folder?.role ?? "owner";
   // Someone who may only look adds nothing; the buttons wait for the listing to know.
@@ -238,13 +267,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         <Breadcrumb path={listing.data.path} shared={role !== "owner"} root={rootLabel(info)} />
       )}
 
-      {state.running > 0 && (
-        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)]">
-          {state.running === 1
-            ? m.folder_page_uploading_one()
-            : m.folder_page_uploading_other({ count: String(state.running) })}
-        </p>
-      )}
+      {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
       {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
       {listing.isPending && <PageMessage>{m.folder_page_loading()}</PageMessage>}

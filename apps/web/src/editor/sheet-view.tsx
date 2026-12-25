@@ -82,7 +82,7 @@ export const SheetView = ({
     onCreateFile,
     name,
   });
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   // The comments of the sheet shown, as web-apps filters them (common/mobile Comments.jsx onFilterChange).
   const sheetId = state.sheets[state.activeSheet]?.id;
   const sheetComments = {
@@ -153,7 +153,7 @@ export const SheetView = ({
         menus={readOnly ? [] : sheetMenus(context)}
         shortcuts={SHEET_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <SheetToolbar

@@ -83,7 +83,7 @@ test("a column without room is still there to sort by, with the keyboard too", a
   await expect(status).toHaveText("Sortiert nach Geändert, absteigend");
   const menu = page.getByRole("button", { name: /^Sortieren/ });
   await menu.press("Enter");
-  await expect(page.getByRole("menuitemcheckbox", { name: "Name" })).toBeFocused();
+  await expect(page.getByRole("menuitemradio", { name: "Name" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
