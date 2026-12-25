@@ -99,9 +99,11 @@ export const followRelayLock = (
     });
     askLock.call(this, ids, (...result) => {
       state.waiting = false;
+      // Die Tabelle sperrt nicht und fragt, bevor sie etwas ändert: Dort ist nichts zurückzunehmen.
+      const wasLocked = lock.Get_GlobalLock();
       const isUndone = undoneLater(history(), askedFor());
       answer?.(...result);
-      if (asked && isRefusal(result[0])) onRefuse(asked, isUndone);
+      if (asked && wasLocked && isRefusal(result[0])) onRefuse(asked, isUndone);
       queueMicrotask(onRelease);
     });
   };

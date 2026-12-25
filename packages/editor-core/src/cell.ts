@@ -14,12 +14,13 @@ import {
 } from "./cell-data";
 import { keepEntryWhileDisconnected } from "./cell-entry";
 import { FORMULA_INPUT_ID, lockFormulaBarWhileViewing, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
+import { keepWaitingForFonts } from "./cell-fonts";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
-import { keepWholeCharacters } from "./cell-text";
+import { keepBarCursor, keepWholeCharacters } from "./cell-text";
 import {
   cellPrintCommands,
   createCellSearchCommands,
@@ -42,6 +43,8 @@ import { textsOf } from "./engine-texts";
 import type { CellEngineApi, CellEventArgs, CellWindow, EngineWindow } from "./engine-types";
 import { uniqueSorted } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
+import { afterHeldInput, hasHeldInput } from "./held-commands";
+import { holdInput } from "./held-input";
 import { mobileConfig } from "./paint-loop";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
@@ -107,10 +110,7 @@ const keepSelectionCallbacks = (api: CellEngineApi) =>
  */
 const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
   const box = win.document.getElementById(NAME_BOX_ID) as HTMLInputElement | null;
-  box?.addEventListener("keydown", (event) => {
-    const reference = box.value.trim();
-    if (event.key !== "Enter" || !reference) return;
-    event.preventDefault();
+  const jump = (field: HTMLInputElement, reference: string) => {
     // Während eine Zelle bearbeitet wird, springt die Engine nicht (cell/api.js asc_findCell). Nimmt sie eine
     // falsche Formel nicht an, geht es in der Leiste weiter.
     if (api.asc_closeCellEditor() === false) {
@@ -124,11 +124,22 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
     // ausgewählt ist. Gefragt wird nach dem Sprung, weil die Engine aus einem neuen Namen einen Bereich macht
     // (cell/view/WorksheetView.js findCell).
     if (!win.AscCommonExcel.getRangeByRef(reference, sheet, true, true).length) {
-      box.select();
+      // Kam erst noch Getipptes an die Reihe, steht dort inzwischen wieder die Zelle.
+      field.value = reference;
+      field.focus();
+      field.select();
       return;
     }
     // Back to the grid, so typing goes into the cell that was jumped to.
     api.getFocusElement().focus();
+  };
+  box?.addEventListener("keydown", (event) => {
+    const reference = box.value.trim();
+    if (event.key !== "Enter" || !reference) return;
+    event.preventDefault();
+    // Wartet noch etwas, wartet auch, was jetzt getippt wird; das geht nur im Eingabefeld der Engine.
+    if (hasHeldInput(api)) api.getFocusElement().focus();
+    afterHeldInput(api, () => jump(box, reference));
   });
   return (reference: string) => {
     if (box && win.document.activeElement !== box) box.value = reference;
@@ -303,9 +314,12 @@ const cellBinding: EditorBinding<
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
-  contentReady: (api, win) => {
+  contentReady: (api, win, { shared }) => {
     restCellShortcuts(api, win.Asc);
     keepWholeCharacters(api.wb.cellEditor);
+    keepBarCursor(api.wb.cellEditor);
+    keepWaitingForFonts(api);
+    if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID));
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);

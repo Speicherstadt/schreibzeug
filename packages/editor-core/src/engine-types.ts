@@ -1,9 +1,11 @@
-import type { CellTextEditor } from "./cell-text";
+import type { FontLoadingApi } from "./cell-fonts";
+import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
+import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
@@ -22,6 +24,14 @@ import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
+import type {
+  ChangingDocument,
+  LaidOutDocument,
+  ParagraphClass,
+  RunClass,
+  ScrolledView,
+  TableClass,
+} from "./word-mobile-view";
 import type { PastingApi, PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
@@ -395,6 +405,8 @@ export interface WordEngineApi
      * need it.
      */
     m_oLogicDocument: MailMergeDocument &
+      LaidOutDocument &
+      ChangingDocument &
       CommentDocument &
       PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
@@ -416,7 +428,7 @@ export interface WordEngineApi
     ReaderFontSizeCur: number;
     /** word/Drawing/HtmlPage.js: the loop that draws the pages (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
-  };
+  } & ScrolledView;
   /** word/api.js: switches between the pages and the mobile view (word-mobile-view.ts). */
   ChangeReaderMode(): void;
   /** word/api.js: shows or hides the rulers. */
@@ -611,8 +623,13 @@ export interface WordWindow extends EngineWindow {
   } & InsertConstants;
   /** word/Editor/Serialize2.js: writes a document in the engine's binary format, as asc_nativeGetFile. */
   AscCommonWord: { BinaryFileWriter: new (document: unknown) => { Write(): string } };
-  /** word/Editor/Paragraph/ComplexFields/types.js */
-  AscWord: { fieldtype_MERGEFIELD: number };
+  /** word/Editor/Paragraph/ComplexFields/types.js, word/Editor/Paragraph.js, Run.js, Table.js */
+  AscWord: {
+    fieldtype_MERGEFIELD: number;
+    Paragraph: ParagraphClass;
+    ParaRun: RunClass;
+    CTable: TableClass;
+  };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
   AscCommon: EngineWindow["AscCommon"] & {
     CMobileDelegateEditor?: MobileScrollDelegate;
@@ -628,6 +645,8 @@ export interface EngineField {
 /** common/clipboard_base.js `CClipboardBase`; `canUseNewCopy`: whether it writes with `navigator.clipboard`. */
 export interface ClipboardBase {
   canUseNewCopy: boolean | null;
+  /** Was zuletzt in der Engine kopiert wurde; `Button_Paste` fügt es ein, wenn der Browser ablehnt. */
+  LastCopyBinary?: { type: number; data: unknown }[] | null;
   /** An, solange sie ausschneidet; die Tabelle entscheidet danach, ob sie Zellen sofort leert. */
   bCut?: boolean;
 }
@@ -855,7 +874,12 @@ export type CommentedSheet = {
 };
 
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi, CutApi {
+export interface CellEngineApi
+  extends EngineApiBase<CellEventArgs>,
+    HeldInputApi,
+    FontLoadingApi,
+    CellCommentApi,
+    CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
   /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
@@ -916,6 +940,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   /** The number of matches; selects the next (or previous) one. */
   asc_findText(options: CellFindOptions): number | null;
   asc_replaceText(options: CellFindOptions): void;
+  asc_endFindText(): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
@@ -923,26 +948,29 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
     /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
     wsActive: number;
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: CellTextEditor & {
-      isOpened: boolean;
-      isTopLineActive: boolean;
-      /** The steps of the open entry that can be undone; empty before anything is typed. */
-      undoList: unknown[];
-      /** true while the font for the formula bar's new text loads; the text is read after that. */
-      loadFonts: boolean;
-      input: HTMLTextAreaElement;
-      getText(): string;
-      textRender: { getEndOfText(): number };
-      replaceText(pos: number, len: number, text: string): number;
-      /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
-      move(): void;
-      /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
-      close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
-    };
+    cellEditor: BarCursorEditor &
+      CellTextEditor & {
+        isOpened: boolean;
+        isTopLineActive: boolean;
+        /** The steps of the open entry that can be undone; empty before anything is typed. */
+        undoList: unknown[];
+        /** true while the font for the formula bar's new text loads; the text is read after that. */
+        loadFonts: boolean;
+        input: HTMLTextAreaElement;
+        getText(): string;
+        textRender: { getEndOfText(): number };
+        replaceText(pos: number, len: number, text: string): number;
+        /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
+        move(): void;
+        /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
+        close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
+      };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
-    getWorksheet(index?: number): LockableSheet & CommentedSheet & { _scrollToRange(range: object): void };
+    getWorksheet(
+      index?: number,
+    ): LockableSheet & CommentedSheet & ScrolledSheet & { _scrollToRange(range: object): void };
     /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
     Search(options: CellFindOptions): {
       Count: number;
@@ -955,6 +983,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
     SelectSearchElement(id: number): void;
     /** `GetCurrent`: die Nummer des aktuellen Treffers, -1 ohne einen. */
     SearchEngine: { GetCurrent(): number };
+    controller: SheetScroller;
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
@@ -1007,6 +1036,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
   AscCommon: EngineWindow["AscCommon"] & {
     /** common/Drawings/WorkEvents.js: copies the event into the one the engine reads its keys from. */
     check_KeyboardEvent(event: KeyboardEvent): void;

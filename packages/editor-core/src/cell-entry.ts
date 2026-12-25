@@ -1,5 +1,6 @@
 import { FORMULA_INPUT_ID } from "./cell-focus";
 import type { CellEngineApi, CellWindow } from "./engine-types";
+import { hasPendingInput } from "./held-commands";
 import { hasOpenText } from "./open-cell";
 
 const MODIFIERS: readonly string[] = ["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"];
@@ -78,7 +79,8 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
     const { close } = editor;
     editor.close = (saveValue, callback) => {
       entry.leave = null;
-      if (!saveValue || !isInterrupted() || !(hasOpenText(api) || entry.isUnread || editor.loadFonts)) {
+      const hasText = hasOpenText(api) || entry.isUnread || editor.loadFonts || hasPendingInput(api);
+      if (!saveValue || !isInterrupted() || !hasText) {
         entry.isUnread = false;
         if (saveValue && editor.loadFonts) readBar(api);
         return close.call(editor, saveValue, callback);
