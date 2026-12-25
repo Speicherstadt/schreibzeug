@@ -13,6 +13,7 @@ const editor = {
   store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
   save: () => exportDocument(),
   markSaved: () => {},
+  markMaybeSaved: () => {},
 } as unknown as OpenedDocument<CoreState>;
 const busy = vi.fn(() => false);
 let saving: ReturnType<typeof useDocumentSave>;

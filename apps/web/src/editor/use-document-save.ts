@@ -7,7 +7,7 @@ import {
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { failureText } from "../api/client";
+import { failureText, isLost } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
@@ -93,6 +93,7 @@ export const useDocumentSave = <S extends CoreState>(
       // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
       // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
       await store(saved.bytes, saved.session).catch((error: unknown) => {
+        if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
         throw new Error(failureText(error), { cause: error });
       });
       editor.markSaved(saved);

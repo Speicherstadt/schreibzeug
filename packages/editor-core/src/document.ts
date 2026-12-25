@@ -111,6 +111,11 @@ export type OpenedDocument<S extends CoreState> = {
   save: () => Promise<SavedDocument>;
   /** The copy from `save` is stored: "modified" turns false until the next change. */
   markSaved: (saved: SavedDocument) => void;
+  /**
+   * Ob die Kopie aus `save` ankam, weiß niemand. Nimmt ein Rückgängig zurück, was die Engine noch nicht
+   * gesendet hatte, bleibt das Dokument deshalb „geändert“: Die neueste Version enthält es vielleicht.
+   */
+  markMaybeSaved: (saved: SavedDocument) => void;
   resize: () => void;
   close: () => void;
   /**
@@ -543,6 +548,11 @@ export const openDocument = <
         markSaved: ({ seen, unsentAt }) => {
           binding.markUnchanged(api);
           dispatch({ type: "stored", seen, unsentAt });
+          readModified();
+        },
+        markMaybeSaved: ({ unsentAt }) => {
+          if (!unsentAt) return; // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
+          dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
           readModified();
         },
         resize: () => binding.resize(api),
