@@ -217,6 +217,24 @@ describe("openWordDocument in a shared session", () => {
     expect(await saving).not.toHaveProperty("unsentAt");
   });
 
+  it("does not count as saved what was typed while the copy was on its way", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    const copy = await editor.save();
+    Object.assign(api, { unsent: true, modified: true });
+    api.emit("asc_onDocumentModifiedChanged");
+    relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+    editor.markSaved(copy);
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    // Gesendet zählt es das Protokoll, und die Engine meldet sich wieder unverändert.
+    Object.assign(api, { unsent: false, modified: false });
+    relay.relay({ type: "unSaveLock", index: 4, syncChangesIndex: 5 });
+    api.emit("asc_onDocumentModifiedChanged");
+    relay.relay({ type: "schreibzeug:saved", index: 5, length: 5, cuts: 0 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+  });
+
   it("does not wait for a relay it has lost, nor in a document of one's own", async () => {
     const shared = await openShared();
     shared.engine.api().unsent = true;
