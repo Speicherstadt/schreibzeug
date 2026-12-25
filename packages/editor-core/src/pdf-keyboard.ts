@@ -78,15 +78,20 @@ export const keepComposedWord = (
   const end = api.End_CompositeInput;
   api.End_CompositeInput = () => {
     const { compositeInput: input } = api;
-    const { activeForm, CollaborativeEditing, LocalHistory } = api.getPDFDoc();
+    const doc = api.getPDFDoc();
+    const { activeForm, CollaborativeEditing, LocalHistory } = doc;
     if (!input || !activeForm?.IsInForm()) return end.call(api);
-    // Bis das Relay antwortet, verwürfe die Engine das neue `EnterText` (document.js IsSelectionLocked);
-    // dann bleibt das Wort, wie es dasteht, und ist nur vorzumerken. Abgebrochen gibt es keins.
-    const canEnter = !CollaborativeEditing.Get_GlobalLock();
+    // Bis das Relay antwortet, verwürfe die Engine das neue `EnterText` (document.js IsSelectionLocked).
+    // Nach dem „Rückgängig“ zu einer Notiz schreibt sie bei offenem Feld in den Verlauf des Dokuments
+    // (pdf-history.ts); in dem geht sie nur allein zurück. Sonst bleibt das Wort, wie es dasteht, und ist
+    // nur vorzumerken. Abgebrochen gibt es keins.
+    const isInFieldHistory = doc.GetHistory() === LocalHistory && LocalHistory.Index >= input.startPoint;
+    const entersAgain =
+      !CollaborativeEditing.Get_GlobalLock() && (input.canSquashChanges() || isInFieldHistory);
     const hasWord = input.getMaxPos() > 0;
-    input.canSquashChanges = () => canEnter && LocalHistory.Index >= input.startPoint;
+    input.canSquashChanges = () => entersAgain;
     end.call(api);
-    if (!canEnter && hasWord) activeForm.SetNeedCommit(true);
+    if (!entersAgain && hasWord) activeForm.SetNeedCommit(true);
   };
 };
 

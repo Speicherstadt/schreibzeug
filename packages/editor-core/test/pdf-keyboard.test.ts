@@ -140,6 +140,8 @@ describe("keepComposedWord", () => {
     isWaiting = false,
     isComposing = true,
     word = "Anna",
+    isAlone = false,
+    isInDocumentHistory = false,
     steps = 1,
   } = {}) => {
     const calls: string[] = [];
@@ -147,16 +149,18 @@ describe("keepComposedWord", () => {
       IsInForm: () => isOpen,
       SetNeedCommit: (isNeeded: boolean) => calls.push(`SetNeedCommit ${isNeeded}`),
     };
+    const LocalHistory = { Index: steps - 1 };
     const api = {
       compositeInput: isComposing
-        ? { startPoint: 0, canSquashChanges: () => false, getMaxPos: () => word.length }
+        ? { startPoint: 0, canSquashChanges: () => isAlone, getMaxPos: () => word.length }
         : null,
       End_CompositeInput() {
         calls.push(this.compositeInput?.canSquashChanges() ? "end with EnterText" : "end");
       },
       getPDFDoc: () => ({
         activeForm,
-        LocalHistory: { Index: steps - 1 },
+        LocalHistory,
+        GetHistory: () => (isInDocumentHistory ? { Index: 5 } : LocalHistory),
         CollaborativeEditing: { Get_GlobalLock: () => isWaiting },
       }),
     };
@@ -173,14 +177,23 @@ describe("keepComposedWord", () => {
     expect(endWord({ isWaiting: true })).toEqual(["end", "SetNeedCommit true"]);
   });
 
+  it("goes back in the history of the document only when alone", () => {
+    const isInDocumentHistory = true;
+    expect(endWord({ isInDocumentHistory, isAlone: true, steps: 0 })).toEqual(["end with EnterText"]);
+    expect(endWord({ isInDocumentHistory })).toEqual(["end", "SetNeedCommit true"]);
+  });
+
   it("has nothing to keep from a cancelled word", () => {
     expect(endWord({ isWaiting: true, word: "" })).toEqual(["end"]);
   });
 
-  it("only ends the input outside a form field, without a word, or once its steps are gone", () => {
+  it("keeps the word as it stands once its steps are gone", () => {
+    expect(endWord({ steps: 0 })).toEqual(["end", "SetNeedCommit true"]);
+  });
+
+  it("only ends the input outside a form field or without a word", () => {
     expect(endWord({ isOpen: false })).toEqual(["end"]);
     expect(endWord({ isComposing: false })).toEqual(["end"]);
-    expect(endWord({ steps: 0 })).toEqual(["end"]);
   });
 });
 
