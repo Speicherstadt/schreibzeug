@@ -7,6 +7,8 @@ import { createFolder, openOwnFolder, row, rowAction, rowMenuButton, upload } fr
  */
 
 const UNREACHABLE = "Der Server ist nicht erreichbar.";
+/** Ob es doch geklappt hat, weiß niemand, wenn nur die Antwort verloren ging (api/lost.ts). */
+const NO_ANSWER = "Keine Antwort vom Server:";
 const LISTINGS = /\/api\/nodes\?parent=/;
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
@@ -129,7 +131,7 @@ test("a move that fails says so, until another folder is chosen", async ({ page 
   await here(page).click();
   const alert = page.getByRole("dialog").getByRole("alert");
   await expect(alert).toBeVisible();
-  await expect.soft(alert).toHaveText(`Nicht verschoben: ${UNREACHABLE}`);
+  await expect.soft(alert).toHaveText(`${NO_ANSWER} „hello.docx“ ist vielleicht schon verschoben.`);
   await press(page, "Ordner Belege öffnen");
   await expect(target(page)).toHaveText("Belege");
   await expect(alert).toHaveCount(0);
@@ -399,7 +401,7 @@ for (const action of ["Verschieben", "Umbenennen"])
       const verb = action === "Verschieben" ? "verschoben" : "umbenannt";
       if (outcome === "fails")
         await expect(page.getByRole("alert")).toHaveText(
-          new RegExp(`^„hello.docx“ nicht ${verb}: ${UNREACHABLE}`),
+          new RegExp(`^${NO_ANSWER} „hello.docx“ ist vielleicht schon ${verb}\\.`),
         );
       else await expect(page.getByRole("alert")).toHaveCount(0);
     });
@@ -478,7 +480,9 @@ for (const { what, open, field, confirm, url } of CREATING)
       }
       await held[0]?.abort("connectionrefused");
       const alert = page.locator("section").getByRole("alert");
-      await expect(alert).toHaveText(new RegExp(`^„Entwurf[^“]*“ nicht angelegt: ${UNREACHABLE}`));
+      await expect(alert).toHaveText(
+        new RegExp(`^${NO_ANSWER} „Entwurf[^“]*“ ist vielleicht schon angelegt\\.`),
+      );
       await expect(other).toHaveValue("Ablage");
       await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
       // Gelingt danach etwas, gilt die alte Meldung nicht mehr.

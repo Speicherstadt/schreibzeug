@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
 import { credentialsFor, rename, row, rowAction, signUp, upload } from "./app";
 
 /** Legt Ordner über die API in den Papierkorb (der letzte steht oben), öffnet ihn und gibt die Ids zurück. */
@@ -592,4 +592,46 @@ test("in the search a message keeps its distance from the table", async ({ page 
   const alert = await page.getByRole("alert").boundingBox();
   const table = await page.getByTestId("node-table").boundingBox();
   expect((table?.y ?? 0) - (alert?.y ?? 0) - (alert?.height ?? 0)).toBe(16);
+});
+
+/** Benennt „Eins“ um, bricht ab und lässt den Server erst danach nicht antworten; dazwischen läuft `before`. */
+const renameThatIsLost = async (page: Page, before: () => Promise<void>) => {
+  const held: Route[] = [];
+  await page.route("**/api/nodes/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    held.push(route);
+  });
+  await rowAction(page, "Eins", "Umbenennen");
+  await page.getByLabel("Neuer Name").fill("Zwei");
+  await page.getByRole("button", { name: "Umbenennen", exact: true }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await before();
+  await held[0]?.abort("connectionreset");
+};
+
+test("a failure that comes behind an open dialog is said again when that closes", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await renameThatIsLost(page, () => page.getByRole("button", { name: "Neuer Ordner" }).click());
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeAttached();
+  // Hinter dem Dialog ist die Seite für Screenreader nicht da: Erst eine neue Meldung danach hören sie.
+  await alert.evaluate((element) => element.setAttribute("data-unheard", ""));
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(alert).toBeVisible();
+  await expect(page.locator("[data-unheard]")).toHaveCount(0);
+});
+
+test("a failure can be read on a phone with text twice as large", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await renameThatIsLost(page, async () => {});
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  const text = page.getByRole("alert").locator("span").first();
+  await expect(text).toBeVisible();
+  // Der Knopf daneben ließ ihm 60 px.
+  expect((await text.boundingBox())?.width).toBeGreaterThan(200);
 });
