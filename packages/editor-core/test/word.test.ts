@@ -756,6 +756,13 @@ describe("openWordDocument", () => {
     expect(editor.store.get().document.canUndo).toBe(true);
   });
 
+  it("keeps the font size where the engine tells none, as for text of several sizes", async () => {
+    const { engine, editor } = await openReady();
+    engine.api().emit("asc_onFontSize", 14);
+    engine.api().emit("asc_onFontSize", undefined as unknown as number);
+    expect(editor.store.get().text.fontSize).toBe(14);
+  });
+
   it("notifies subscribers when the state changes", async () => {
     const { engine, editor } = await openReady();
     let calls = 0;

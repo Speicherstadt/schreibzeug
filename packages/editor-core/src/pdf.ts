@@ -9,7 +9,7 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
-import { skipFontsForControlCharacters } from "./fallback-fonts";
+import { skipFontsForControlCharacters, skipFontsForMeasuring } from "./fallback-fonts";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { savePdfA } from "./pdf-a";
@@ -25,6 +25,7 @@ import { followClicks } from "./pdf-paint";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
+import { repairShapes } from "./pdf-shapes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -263,8 +264,8 @@ const copyPdf = (
 /**
  * The characters people type into forms and notes: printable ASCII, German letters and the usual
  * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
- * it is there, a form field takes no keys (pdf/src/document.js getTextController → checkFieldFont
- * with the picker's fonts), so the second key of a fast typist went missing.
+ * it is there, the engine drops every further key (common/text_input2.js checkTextInput, onKeyDown),
+ * so the second key of a fast typist went missing.
  */
 export const TYPED_CHARACTERS =
   " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
@@ -288,8 +289,10 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     return beforeOpening(api, () => {
       silencePdfScripts(win);
       skipFontsForControlCharacters(win);
+      skipFontsForMeasuring(win);
       readEmptyCommentsAsNone(win);
       readForeignReplies(win);
+      repairShapes(win);
       prepareNotes(win);
       finishFailedActions(win, api);
       resetKnownFields(win);
