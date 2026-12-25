@@ -27,7 +27,7 @@ export const LOG_LIMITS = { changes: 100_000, bytes: 64 * 1024 * 1024 } as const
 
 /**
  * Wie groß alle Sperren einer Sitzung zusammen werden dürfen, als JSON: Sie leben wie das Protokoll im
- * Speicher und gehen mit jeder Antwort auf `getLock` an alle. Ein Absatz braucht rund 100 Bytes, so passen
+ * Speicher und gehen mit dem `auth` an jeden, der dazukommt. Ein Absatz braucht rund 100 Bytes, so passen
  * weit über 100 000 hinein.
  */
 export const MAX_LOCK_BYTES = 16 * 1024 * 1024;
