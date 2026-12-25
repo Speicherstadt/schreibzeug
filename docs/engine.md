@@ -1213,8 +1213,8 @@ Two things in `src/pdf-keyboard.ts` apply to PDFs on every touch device, not onl
 engine puts it off (`pdf/src/viewer.js` `canInteract`), but dropped it if the next drawing was already due
 (`afterPaintCallbacks`), for example when changing to the next field right after a word was taken over.
 While the engine waits for a lock from the relay, or for the connection, such a click is still dropped, as
-the engine does: the answer can take long, and the page may have scrolled by then. Filling in a form asks for no
-lock. `e2e/pdf-clicks.spec.ts` checks this in the running engine and fails if an engine update moves the replaced function.
+the engine does: the answer can take long, and the page may have scrolled by then. `e2e/pdf-clicks.spec.ts` checks
+this in the running engine and fails if an engine update moves the replaced function.
 
 After a long press that moves a little, on a phone or a tablet, the engine asks for the bounds of the
 selection to place a menu (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`). It
