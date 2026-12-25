@@ -1,5 +1,5 @@
 import type { FontLoadingApi } from "./cell-fonts";
-import type { CellTextEditor } from "./cell-text";
+import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
@@ -923,7 +923,7 @@ export interface CellEngineApi
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: CellTextEditor & { isOpened: boolean; isTopLineActive: boolean };
+    cellEditor: BarCursorEditor & CellTextEditor & { isOpened: boolean; isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */

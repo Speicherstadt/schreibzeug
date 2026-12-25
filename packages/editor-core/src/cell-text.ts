@@ -42,3 +42,29 @@ export const keepWholeCharacters = (editor: CellTextEditor): void => {
     }
   };
 };
+
+/** cell/view/CellEditorView.js `CellEditor`, soweit es um den Cursor der Formelleiste geht. */
+export type BarCursorEditor = {
+  /** Setzt den Cursor der Formelleiste dorthin, wo der des Editors steht. */
+  _updateTopLineCurPos(): void;
+  input: Pick<HTMLTextAreaElement, "value" | "setSelectionRange">;
+  /** Stellen im Text zählt der Editor in Codepoints. */
+  cursorPos: number;
+  selectionBegin: number;
+  selectionEnd: number;
+  /** Ob die Leiste noch auf eine Schrift wartet; so lange steht dort schon mehr als im Editor. */
+  loadFonts?: boolean;
+};
+
+/** Setzt den Cursor der Leiste richtig, die UTF-16 zählt: Nach einem Emoji stünde er sonst ein Zeichen zu weit vorn. */
+export const keepBarCursor = (editor: BarCursorEditor): void => {
+  editor._updateTopLineCurPos = () => {
+    const { input, cursorPos, selectionBegin, selectionEnd, loadFonts } = editor;
+    if (loadFonts) return;
+    const characters = [...input.value];
+    const offset = (position: number) => characters.slice(0, position).join("").length;
+    const [from, to] =
+      selectionBegin === selectionEnd ? [cursorPos, cursorPos] : [selectionBegin, selectionEnd];
+    input.setSelectionRange(offset(Math.min(from, to)), offset(Math.max(from, to)));
+  };
+};
