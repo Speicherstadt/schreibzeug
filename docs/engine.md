@@ -214,6 +214,7 @@ letter as “<Name> – Mail merge.docx” (`apps/web/src/editor/use-mail-merge.
 `test-files/empfaenger.xlsx`, adds a field, pages through the preview and reads the
 saved letters; a second test takes a Windows-1252 CSV from the computer and checks the warning for
 fields the spreadsheet lacks.
+Two more let a spreadsheet fail to load and check that the dialog says why and takes another try.
 
 ## Other formats { #other-formats }
 
@@ -1054,6 +1055,14 @@ saved:
   `applyCompiledChangesPdf`). That is the Document Server's `savefromorigin` (`word/api.js`
   `_downloadAs`), done in the browser. `createConverter().applyPdfChanges(original, changes,
   media)` requests it.
+
+After a long press that moves a little, on a phone or a tablet, the engine asks for the bounds of the
+selection to place a menu (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`). It
+computes them from each selected object's matrix (`common/Drawings/CommonController.js`
+`getSelectedObjectsBounds`). Form fields (selected while they are open), notes, markers and redactions
+have none, and the uncaught error left the PDF view-only (`common/apiBase.js`
+`sendUnhandledError`). So `src/pdf-selection.ts` answers “none” for them, and the engine keeps the
+position it had before: in an open field, the cursor's.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the

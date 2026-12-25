@@ -113,11 +113,24 @@ export interface PdfThumbnails {
   getDrawingPage(page: number): { pageRect: { x: number; y: number } } | null;
 }
 
+/** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
+export interface PdfSelection {
+  /**
+   * `IsForm` haben Felder, Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
+   * drawings/drawingPrototype.js); `transform` ist die Lage auf der Seite, nicht jedes Objekt hat eine
+   * (pdf-selection.ts).
+   */
+  selectedObjects: Array<{ IsForm(): boolean; transform?: object }>;
+  /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
+  getSelectedObjectsBounds: (inText?: boolean) => object | null;
+}
+
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
   /** Alle Formularfelder, durch die Tab führt. */
   widgets: readonly unknown[];
+  GetController(): PdfSelection;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -146,12 +159,6 @@ export interface PdfDocument {
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
   GetPagesBinary(pages: number[], base64: false): Uint8Array;
-  /**
-   * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
-   * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
-   * drawings/drawingPrototype.js).
-   */
-  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
