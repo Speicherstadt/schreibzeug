@@ -1,5 +1,6 @@
 import {
   type AgentCommand,
+  type AgentEngine,
   type AgentOutcome,
   type CoreState,
   type EditorKind,
@@ -25,6 +26,7 @@ export type AgentDeps = {
     | (Pick<OpenedDocument<CoreState>, "runBuilder" | "exportPdf"> & {
         store: { get: () => CoreState };
         search?: SearchCommands | null;
+        lockCells?: AgentEngine["lockCells"];
       })
     | null;
   kind: EditorKind;
@@ -52,8 +54,27 @@ const NOT_CONNECTED: AgentOutcome = {
 const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
   ok: false,
   // i18n-ignore: a reply to the agent (data, see below)
-  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person in der Statuszeile.`,
+  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person unter der Kopfzeile.`,
 });
+
+/** Lässt Aufträge nacheinander laufen und sagt, ob gerade einer läuft. */
+const useJobTurns = () => {
+  const [working, setWorking] = useState(false);
+  /** Endet mit dem letzten Auftrag: Während einer noch läuft, kann die Engine den nächsten verwerfen. */
+  const last = useRef<Promise<void>>(Promise.resolve());
+  /** Wie viele Aufträge laufen oder warten. */
+  const left = useRef(0);
+  const inTurn = useCallback((run: () => Promise<void>) => {
+    left.current += 1;
+    // Nicht mit dem Auftrag selbst: Endet er nie, geht es nach seiner Frist ohne ihn weiter, und endet er
+    // doch noch, läuft vielleicht schon der nächste.
+    last.current = last.current.then(run).then(() => {
+      left.current -= 1;
+      if (left.current === 0) setWorking(false);
+    });
+  }, []);
+  return { working, setWorking, inTurn };
+};
 
 /**
  * An assistant's jobs for the open document (plan "MCP-Server", phase 4): the tab takes them over
@@ -67,9 +88,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   // Wer das Dokument geöffnet hat: Nur für diese Person gilt, was sie dem Assistenten hier erlaubt.
   const { current: person } = useRef(useUser().id);
   const { consent, consentRef, decisions, question, decide, answer, answered } = useAgentConsent();
-  const [working, setWorking] = useState(false);
-  /** Endet mit dem letzten Auftrag: Während einer noch läuft, kann die Engine den nächsten verwerfen. */
-  const lastJob = useRef<Promise<void>>(Promise.resolve());
+  const { working, setWorking, inTurn } = useJobTurns();
   const ready =
     editor !== null &&
     state.status === "ready" &&
@@ -94,7 +113,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       // (cell/model/History.js EndTransaction, cell/api.js _onEndBuilderScript).
       if (command.type !== "outline" && !editor.store.get().document.connected) return NOT_CONNECTED;
       const outcome = await runAgentCommand(
-        { runBuilder: editor.runBuilder, search: editor.search },
+        { runBuilder: editor.runBuilder, search: editor.search, lockCells: editor.lockCells },
         kind,
         command as AgentCommand,
       );
@@ -118,21 +137,17 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       consent: () => consentRef.current,
       decisions: () => decisions.current,
       answered,
-      inTurn: (run) => {
-        lastJob.current = lastJob.current.then(run);
-      },
+      inTurn,
       execute: async (command) => {
         setWorking(true);
         try {
           return await executeRef.current(command);
         } catch (error) {
           return { ok: false, text: error instanceof Error ? error.message : String(error) };
-        } finally {
-          setWorking(false);
         }
       },
     });
-  }, [ready, fileId, person, agentUrl, answered, consentRef, decisions]);
+  }, [ready, fileId, person, agentUrl, answered, consentRef, decisions, inTurn, setWorking]);
 
   // Ist die Engine ausgefallen (readOnly), gibt es nichts mehr zu erlauben oder anzuhalten.
   const bar =

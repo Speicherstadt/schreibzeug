@@ -1,8 +1,8 @@
 import type { ClipboardWindow, CutApi } from "./engine-types";
 import { createStore } from "./store";
 
-/** Setzt für die Dauer von `run` eine andere Funktion ein. */
-const replacing = <T extends object, K extends keyof T, R>(
+/** Setzt für die Dauer von `run` etwas anderes ein. */
+export const replacing = <T extends object, K extends keyof T, R>(
   target: T,
   name: K,
   replacement: T[K],

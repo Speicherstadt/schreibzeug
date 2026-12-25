@@ -7,6 +7,7 @@ import { refreshFiles } from "../api/files";
 import { formatDay, isEditable } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
+import { usePageTitle } from "../ui/document-title";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 
@@ -33,6 +34,7 @@ const useOpenNode = () => {
  * and comes back here to accept.
  */
 export const InvitePage = ({ token }: { token: string }) => {
+  usePageTitle(m.invite_page_title());
   const account = useAccount();
   const { queries, commands } = useFiles();
   const session = useQuery(account.session);
@@ -75,7 +77,7 @@ export const InvitePage = ({ token }: { token: string }) => {
 
         {invitation.data && session.data && (
           <div className="flex flex-col gap-2">
-            <Button variant="primary" disabled={accept.isPending} onClick={() => accept.mutate()}>
+            <Button variant="primary" busy={accept.isPending} onClick={() => accept.mutate()}>
               {m.invite_page_accept()}
             </Button>
             <p className="m-0 text-xs text-[var(--muted-foreground)]">

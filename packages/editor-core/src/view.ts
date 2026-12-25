@@ -1,5 +1,5 @@
-import { cutAfterWrite } from "./cut-after-write";
-import type { ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
+import { cutAfterWrite, replacing } from "./cut-after-write";
+import type { ClipboardBase, ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
 import { createStore } from "./store";
 
 /** What the clipboard commands do; the engine names them the same in every editor. */
@@ -11,9 +11,10 @@ export type ViewCommands = {
    * Copies, cuts or pastes as a menu entry does (common/clipboard_base.js Button_Copy, Button_Cut,
    * Button_Paste). False when the browser refused: without a key press it may not touch the
    * clipboard, and the person has to use the keys (web-apps shows the same hint then). A promise when
-   * the browser answers later.
+   * the browser answers later. When the browser refuses to paste, `ownCopy` pastes what was last copied
+   * in this editor.
    */
-  clipboard: (action: ClipboardAction) => boolean | Promise<boolean>;
+  clipboard: (action: ClipboardAction, options?: { ownCopy?: boolean }) => boolean | Promise<boolean>;
   zoomIn: () => void;
   zoomOut: () => void;
   /** Percent, clamped to what the toolbar offers. */
@@ -43,16 +44,46 @@ const withAsyncCopy = (win: ClipboardWindow) => {
     .catch(() => isUnknown.set(() => "ClipboardItem" in win));
   return <T>(action: () => T): T => {
     const engine = win.AscCommon.g_clipboardBase;
-    if (!isUnknown.get() || !engine) return action();
-    const before = engine.canUseNewCopy;
-    engine.canUseNewCopy = true;
-    try {
-      return action();
-    } finally {
-      // Strg+C bekommt vom Browser selbst ein Ereignis und braucht den Umweg nicht.
-      engine.canUseNewCopy = before;
-    }
+    // Danach wieder wie vorher: Strg+C bekommt vom Browser selbst ein Ereignis und braucht den Umweg nicht.
+    return isUnknown.get() && engine ? replacing(engine, "canUseNewCopy", true, action) : action();
   };
+};
+
+/** `c_oAscClipboardDataFormat` (common/clipboard_base.js): Text und das Format der Engine selbst. */
+const TEXT = 1;
+const INTERNAL = 4;
+
+/**
+ * Ob `Button_Paste` aus der letzten Kopie etwas einfügt. Text braucht im PDF ein offenes Feld. Ohne Text sind es
+ * Bilder, Formen oder leere Zellen: Dann ist das Format der Engine gefüllt und noch ein Eintrag, meist HTML. War beim
+ * Kopieren nichts markiert, ist einer davon leer. Einen Eintrag für Text gibt es dabei immer, nur nicht bei Seiten
+ * eines PDFs, die sich hier nicht einfügen lassen, und bei einer Form in der Tabelle, in der nichts markiert ist.
+ */
+const hasOwnCopy = (copy: ClipboardBase["LastCopyBinary"], canTakeText: () => boolean): boolean => {
+  const text = copy?.find(({ type }) => type === TEXT);
+  if (text?.data) return canTakeText();
+  const internal = copy?.find(({ type }) => type === INTERNAL);
+  return Boolean(text && internal?.data && copy?.some((entry) => entry !== internal && entry.data));
+};
+
+/**
+ * Lehnt der Browser das Einfügen ab, nimmt die Engine ihre eigene letzte Kopie und antwortet trotzdem mit false
+ * (common/clipboard_base.js Button_Paste). Inzwischen kann in der Zwischenablage etwas anderes stehen, und wer dem
+ * Hinweis auf Strg+V folgt, hätte den Inhalt doppelt. Deshalb sieht sie diese Kopie hier nicht. Mit `ownCopy` fügt
+ * sie sie ein, und das gilt als angenommen: Ohne Tastatur ist es der einzige Weg.
+ */
+const pasteWith = (
+  win: ClipboardWindow,
+  paste: () => boolean | undefined,
+  ownCopy: boolean,
+  canTakeText: () => boolean,
+) => {
+  const engine = win.AscCommon.g_clipboardBase;
+  if (!engine) return paste();
+  if (!ownCopy) return replacing(engine, "LastCopyBinary", null, paste);
+  const isPasted = hasOwnCopy(engine.LastCopyBinary, canTakeText);
+  const isAccepted = paste();
+  return isAccepted === false ? isPasted : isAccepted;
 };
 
 /**
@@ -66,20 +97,31 @@ export const clipboardOf = (
   win: ClipboardWindow,
   actions: Record<ClipboardAction, () => boolean | undefined>,
   api: CutApi,
+  canTakeText: () => boolean = () => true,
 ): ViewCommands["clipboard"] => {
   const run = withAsyncCopy(win);
-  return (action) => {
+  return (action, { ownCopy = false } = {}) => {
     win.focus();
-    return cutAfterWrite(win, api, () => run(actions[action]));
+    const start =
+      action === "paste" ? () => pasteWith(win, actions.paste, ownCopy, canTakeText) : actions[action];
+    return cutAfterWrite(win, api, () => run(start));
   };
 };
 
-/** word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. */
-export const createViewCommands = (api: ViewApi, win: ClipboardWindow): ViewCommands => ({
+/**
+ * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. `canTakeText`: whether plain text
+ * has a place to go when it is pasted.
+ */
+export const createViewCommands = (
+  api: ViewApi,
+  win: ClipboardWindow,
+  canTakeText?: () => boolean,
+): ViewCommands => ({
   clipboard: clipboardOf(
     win,
     { copy: () => api.Copy(), cut: () => api.Cut(), paste: () => api.Paste() },
     api,
+    canTakeText,
   ),
   zoomIn: () => api.zoomIn(),
   zoomOut: () => api.zoomOut(),
@@ -89,7 +131,13 @@ export const createViewCommands = (api: ViewApi, win: ClipboardWindow): ViewComm
 });
 
 /** Where someone right-clicked, in the coordinates of the engine frame's window. */
-export type ContextMenuRequest = { x: number; y: number; area: ContextMenuArea };
+export type ContextMenuRequest = {
+  x: number;
+  y: number;
+  area: ContextMenuArea;
+  /** Im PDF die Seite unter dem Klick: ihr Eintrag, denn ihre Nummer kann sich ändern, solange das Menü offen ist. */
+  page?: object | undefined;
+};
 
 /** Where the click was: the document, a header or footer (text), the slide list (presentation). */
 export type ContextMenuArea = "body" | "headerFooter" | "thumbnails";
@@ -125,6 +173,32 @@ export const contextMenuSource = (
   );
   return listeners.add;
 };
+
+/**
+ * Ruft `open` bei Umschalt+F10 und Menütaste, für Editoren, deren Engine die Tasten nicht oder ohne
+ * brauchbaren Punkt meldet (cell/view/EventsController.js, pdf/src/document.js). In Text und Präsentation
+ * öffnet sie das Menü selbst am Cursor oder am gewählten Objekt. Die Textfelder `others` des Frames gehören
+ * nicht zum Dokument und behalten die Tasten. Wartet noch Getipptes (`isWaiting`), wartet die Taste mit und kommt danach
+ * wieder hierher (held-input.ts): Ein Enter davor versetzt die Auswahl noch.
+ */
+export const onContextMenuKey = (
+  win: Pick<Window, "addEventListener">,
+  open: () => void,
+  others: readonly string[] = [],
+  isWaiting: () => boolean = () => false,
+): void =>
+  win.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key !== (event.shiftKey ? "F10" : "ContextMenu")) return;
+      if (others.includes((event.target as Element | null)?.id ?? "") || isWaiting()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    },
+    true,
+  );
 
 /**
  * Keys the engine leaves to its UI (word/Editor/Shortcuts.js OpenFindDialog, OpenFindAndReplaceMenu,
@@ -165,4 +239,21 @@ export const createListeners = <T>() => {
       for (const listener of listeners) listener(value);
     },
   };
+};
+
+/**
+ * Hands the shortcuts pressed in the engine's frame to listeners, before the engine and the browser
+ * see the key.
+ */
+export const followShortcuts = (win: Window) => {
+  const listeners = createListeners<AppShortcut>();
+  const onKey = (event: KeyboardEvent) => {
+    const shortcut = shortcutOf(event);
+    if (!shortcut) return;
+    event.preventDefault();
+    event.stopPropagation();
+    listeners.emit(shortcut);
+  };
+  win.addEventListener("keydown", onKey, true);
+  return { add: listeners.add, stop: () => win.removeEventListener("keydown", onKey, true) };
 };

@@ -1,10 +1,11 @@
 import type {
   AppShortcut,
-  ContextMenuArea,
   ContextMenuListener,
   ContextMenuRequest,
+  CoreState,
   FindCommands,
   SearchCommands,
+  Store,
 } from "@schreibzeug/editor-core";
 import { type RefObject, useEffect, useState } from "react";
 import { frameToWindow } from "../lib/frame-to-window";
@@ -12,12 +13,15 @@ import { useDocumentFocus } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { moveRegion } from "./regions";
 import { useInsertImage } from "./use-insert-image";
+import { type PasteSource, useMissingImages } from "./use-missing-images";
 import { usePdf } from "./use-pdf";
 import { useSearchBar } from "./use-search-bar";
 import { useShortcuts } from "./use-shortcuts";
+import { useStayWhilePasting } from "./use-stay-while-pasting";
 
 /** What an open editor offers that the parts around it use. */
-export type ChromeSource = {
+export type ChromeSource = PasteSource & {
+  store: Pick<Store<CoreState>, "get" | "subscribe">;
   exportPdf: (() => Promise<Uint8Array>) | null;
   onShortcut: (listener: (shortcut: AppShortcut) => void) => () => void;
   onContextMenu: (listener: ContextMenuListener) => () => void;
@@ -27,18 +31,21 @@ export type ChromeSource = {
 };
 
 /**
- * Ob der Frame gerade einen Tastendruck verarbeitet. Die Engine meldet das Kontextmenü noch während des
- * Ereignisses, das es öffnet, sagt aber nicht, welches das war: nach der Menütaste und Umschalt+F10
- * `keydown` (sdkjs word/Editor/Document.js, slide/Editor/Format/Presentation.js,
- * cell/view/EventsController.js), sonst ein Zeiger.
+ * Ob das Kontextmenü mit einer Taste kam. Es wird noch während des Ereignisses gemeldet, das es öffnet; welches
+ * das war, steht an dem Fenster, dessen Code zuhört. In Text und Präsentation ist es die Engine im Frame
+ * (sdkjs word/Editor/Document.js, slide/Editor/Format/Presentation.js), in Tabelle und PDF dieses Fenster
+ * (editor-core `onContextMenuKey`).
  */
-const isFrameHandlingKey = (container: HTMLElement | null) =>
-  container?.querySelector("iframe")?.contentWindow?.event?.type === "keydown";
+const isHandlingKey = (container: HTMLElement | null) =>
+  [container?.querySelector("iframe")?.contentWindow, window].some(
+    (source) => source?.event?.type === "keydown",
+  );
 
 const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
   ...frameToWindow(container, request),
   area: request.area,
-  byKeys: isFrameHandlingKey(container),
+  page: request.page,
+  byKeys: isHandlingKey(container),
 });
 
 /**
@@ -53,18 +60,15 @@ export const useEditorChrome = (
   container: RefObject<HTMLDivElement | null>,
   name: string,
   readOnly: boolean,
-  save: () => void,
+  save: () => Promise<boolean>,
 ) => {
   const [notice, notify] = useNotice();
   const searchBar = useSearchBar(!readOnly && editor !== null && "replace" in editor.search);
   const pdf = usePdf(editor, name, notify);
   const insertImage = useInsertImage(editor, readOnly, notify);
-  const [menuAt, setMenuAt] = useState<{
-    x: number;
-    y: number;
-    area: ContextMenuArea;
-    byKeys: boolean;
-  } | null>(null);
+  useMissingImages(editor, notify);
+  const leaving = useStayWhilePasting(editor?.store ?? null, save);
+  const [menuAt, setMenuAt] = useState<ReturnType<typeof toWindow> | null>(null);
 
   useDocumentFocus(editor?.focus ?? null);
 
@@ -87,7 +91,8 @@ export const useEditorChrome = (
   }, [editor, readOnly, container]);
 
   return {
-    notice,
+    /** Was die Kopfzeile sagt (editor-header.tsx). */
+    messages: { notice, leaving },
     notify,
     searchBar,
     pdf,

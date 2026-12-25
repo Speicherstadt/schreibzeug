@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type Browser, expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type Route, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -12,6 +12,7 @@ import {
 } from "./app";
 import { E2E_ARCHIVE_NAME } from "./archive";
 import { runSql } from "./database";
+import { test } from "./test";
 
 /**
  * Ohne Netz sagt jede Aktion gleich, dass der Server nicht erreichbar ist, und nichts geht später von selbst
@@ -321,10 +322,17 @@ test("revoking a token stays locked until the list is up to date, and does not f
  */
 const loseServer = async (page: Page) => {
   await page.route(/\/api\//, (route) => route.abort("internetdisconnected"));
-  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    window.dispatchEvent(new Event("offline"));
+  });
   return async () => {
     await page.unroute(/\/api\//);
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.evaluate(() => {
+      // Die eigene Eigenschaft verdeckt nur die des Browsers.
+      Reflect.deleteProperty(navigator, "onLine");
+      window.dispatchEvent(new Event("online"));
+    });
   };
 };
 
@@ -572,7 +580,7 @@ test("a rename that fails while the next name is typed leaves the typing alone",
   await send("Erster");
   await title.fill("Zweiter, noch nicht fert");
   await held[0]?.abort("connectionrefused");
-  await expect(alert).toHaveText(`Nicht umbenannt: ${UNREACHABLE}`);
+  await expect(alert).toHaveText("Keine Antwort vom Server: „hello.docx“ ist vielleicht schon umbenannt.");
   await expect(title).toHaveValue("Zweiter, noch nicht fert");
 });
 

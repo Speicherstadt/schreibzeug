@@ -22,7 +22,7 @@ const RenameDialog = ({ node, open, onClose }: { node: FileNode; open: boolean; 
   const rename = useFileMutation((name: string) => commands.update(node.id, { name }), {
     waitForLists: false,
   });
-  const report = reportFailure(table, node, m.node_actions_rename_failed);
+  const report = reportFailure(table, node, m.node_actions_rename_failed, m.node_actions_rename_unsure);
   return (
     <NameDialog
       open={open}
@@ -57,8 +57,6 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
   const { commands, info } = useFiles();
   const table = useTableNotice();
   const { announce, leaving, succeeded } = table;
-  const failed = (message: (texts: { name: string; reason: string }) => string) => (error: unknown) =>
-    announce(rowFailure(error, node, message));
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
   const trash = useFileMutation(() => commands.trash(node.id));
@@ -83,7 +81,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
               succeeded();
               downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream");
             },
-            onError: failed(m.node_actions_download_failed),
+            onError: (error) => announce(rowFailure(error, node, m.node_actions_download_failed)),
           }),
       }),
       ...item(file, {
@@ -101,7 +99,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
                     ? m.node_actions_copied({ name: created.name })
                     : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
               }),
-            onError: reportFailure(table, node, m.node_actions_copy_failed),
+            onError: reportFailure(table, node, m.node_actions_copy_failed, m.node_actions_copy_unsure),
           }),
       }),
     ],
@@ -117,12 +115,11 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
       onSelect: () => {
         // Before the request: once the list has refreshed, this row and its callbacks are gone.
         leaving(node.id);
-        trash
-          .mutateAsync([])
-          .then(
-            () => announce({ look: "shown", text: m.node_actions_trashed({ name: node.name }) }),
-            failed(m.node_actions_trash_failed),
-          );
+        trash.mutateAsync([]).then(
+          () => announce({ look: "shown", text: m.node_actions_trashed({ name: node.name }) }),
+          (error) =>
+            announce(rowFailure(error, node, m.node_actions_trash_failed, m.node_actions_trash_unsure)),
+        );
       },
     }),
   ];

@@ -103,7 +103,7 @@ export const NodeTable = <N extends FileNode>({
         </div>
       ) : (
         <table
-          className="w-full table-fixed border-collapse text-sm [&_:is(a,button)]:scroll-mt-28"
+          className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button)]:scroll-mt-28 [@media(min-height:20rem)]:@max-[21rem]:[&_:is(a,button)]:scroll-mt-36"
           data-testid="node-table"
         >
           <NodeTableHead sort={sort} onSort={onSort} />
