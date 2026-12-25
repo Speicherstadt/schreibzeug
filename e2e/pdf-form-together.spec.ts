@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { type Browser, devices, expect, type Page, type TestInfo } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import {
   collectErrors,
   expectEditorReady,
@@ -128,12 +128,62 @@ const form = async () => {
   return pdf.save();
 };
 
+/** Feld und Widget in einem Wörterbuch, wie in den meisten Formularen (ISO 32000-1, 12.7.3.1); pdf-lib trennt sie. */
+const inOneDictionary = (pdf: PDFDocument) => {
+  const fields = pdf.getForm().acroForm.dict.lookup(PDFName.of("Fields"), PDFArray);
+  for (const [index, field] of fields
+    .asArray()
+    .map((ref) => pdf.context.lookup(ref, PDFDict))
+    .entries()) {
+    const kids = field.lookup(PDFName.of("Kids"), PDFArray);
+    if (kids.size() !== 1) continue;
+    const widget = kids.lookup(0, PDFDict);
+    for (const [key, value] of field.entries()) if (key !== PDFName.of("Kids")) widget.set(key, value);
+    widget.delete(PDFName.of("Parent"));
+    fields.set(index, kids.get(0));
+  }
+};
+
+/** Ein Textfeld und zwei Kästchen „ja“ und „nein“ mit demselben Namen, „ja“ angekreuzt. */
+const plainForm = async () => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const form = pdf.getForm();
+  form.createTextField("name").addToPage(sheet, { x: 60, y: 760, width: 420, height: 26 });
+  const answer = form.createRadioGroup("antwort");
+  const states = ["ja", "nein"];
+  for (const [index, state] of states.entries())
+    answer.addOptionToPage(state, sheet, { x: 60 + 100 * index, y: 700, width: 30, height: 30 });
+  const { dict } = answer.acroField;
+  dict.delete(PDFName.of("Opt"));
+  dict.set(PDFName.of("Ff"), pdf.context.obj(0));
+  dict.set(PDFName.of("V"), PDFName.of("ja"));
+  for (const [index, { dict: widget }] of answer.acroField.getWidgets().entries()) {
+    const looks = widget.lookup(PDFName.of("AP"), PDFDict).lookup(PDFName.of("N"), PDFDict);
+    const [old] = looks.keys().filter((key) => key !== PDFName.of("Off"));
+    const state = PDFName.of(states[index] ?? "");
+    const look = old && looks.get(old);
+    if (!look) throw new Error("The box has no look.");
+    looks.delete(old);
+    looks.set(state, look);
+    widget.set(PDFName.of("AS"), index === 0 ? state : PDFName.of("Off"));
+  }
+  inOneDictionary(pdf);
+  return pdf.save();
+};
+
 /** Anna und Ben haben das Formular offen; danach antwortet das Relay Anna erst nach `delay` ms. */
-const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, delay: number) => {
+const openTogether = async (
+  page: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  delay: number,
+  build: () => Promise<Uint8Array> = form,
+) => {
   const line: Line = { delay: 0, lastMessage: 0 };
   await slowRelay(page, line);
   const path = testInfo.outputPath("formular.pdf");
-  await writeFile(path, await form());
+  await writeFile(path, await build());
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, path, "formular.pdf");
@@ -272,6 +322,78 @@ test("when two people fill in the same field at once, both and the file have the
       { timeout: 30_000 },
     )
     .toEqual(["Anna", "eins"]);
+  expect(errors()).toEqual([]);
+});
+
+test("a value taken back before it was sent gives way to the other one's", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, line, errors } = await openTogether(page, browser, testInfo, 1_000);
+  await Promise.all([click(page, "name"), click(ben, "name")]);
+  await Promise.all([page.keyboard.type("Anna"), ben.keyboard.type("Berta")]);
+  await Promise.all([page.keyboard.press("Tab"), ben.keyboard.press("Tab")]);
+  // Annas Wert ist noch nicht gesendet, und Bens ist noch unterwegs zu ihr.
+  await page.keyboard.press("ControlOrMeta+z");
+  await quiet(line);
+  for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Berta" });
+  expect(errors()).toEqual([]);
+});
+
+test("leaving with Escape shows the value everyone has", async ({ page, browser }, testInfo) => {
+  const { ben, line, errors } = await openTogether(page, browser, testInfo, 1_600, plainForm);
+  await Promise.all([click(page, "name"), click(ben, "name")]);
+  await Promise.all([page.keyboard.type("Anna", { delay: 100 }), ben.keyboard.type("Bernhardine")]);
+  await Promise.all([page.keyboard.press("Tab"), ben.keyboard.press("Tab")]);
+  await click(page, "name");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" B", { delay: 100 });
+  // Bens Wert ersetzt, was sie weiter tippt (#514); ihr übernommener kommt trotzdem nach ihm an.
+  await expect.poll(() => valuesOf(page)).toMatchObject({ name: "Bernhardine" });
+  await page.keyboard.press("Escape");
+  await quiet(line);
+  for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Anna" });
+  expect(errors()).toEqual([]);
+});
+
+test("whoever leaves a field as it was does not hide the other one's value", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, line, errors } = await openTogether(page, browser, testInfo, 600);
+  await click(page, "name");
+  await page.keyboard.type("Kiel");
+  await page.keyboard.press("Tab");
+  await quiet(line);
+  await expect.poll(() => valuesOf(ben)).toMatchObject({ name: "Kiel" });
+  await Promise.all([click(page, "name"), click(ben, "name")]);
+  await page.keyboard.type("x");
+  await page.keyboard.press("Backspace");
+  await ben.keyboard.press("ControlOrMeta+a");
+  await ben.keyboard.type("Lübeck");
+  await Promise.all([page.keyboard.press("Tab"), ben.keyboard.press("Tab")]);
+  await quiet(line);
+  for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Lübeck" });
+  expect(errors()).toEqual([]);
+});
+
+test("one clears “ja” while the other one chooses “nein”, and the file has what both see", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, line, errors } = await openTogether(page, browser, testInfo, 600, plainForm);
+  await Promise.all([click(page, "antwort", 0), click(ben, "antwort", 1)]);
+  await quiet(line);
+  const { an: seen } = await valuesOf(page);
+  expect(await valuesOf(ben)).toMatchObject({ an: seen });
+  const stored = async () => {
+    const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+    const value = pdf.getForm().getField("antwort").acroField.dict.lookup(PDFName.of("V"), PDFName);
+    return value === PDFName.of("Off") ? [] : [`antwort=${value.decodeText()}`];
+  };
+  // Gespeichert ist es, sobald „ja“ nicht mehr darin steht.
+  await expect.poll(stored, { timeout: 30_000 }).not.toEqual(["antwort=ja"]);
+  expect(await stored()).toEqual(seen);
   expect(errors()).toEqual([]);
 });
 
