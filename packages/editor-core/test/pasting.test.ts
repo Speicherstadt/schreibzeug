@@ -12,7 +12,7 @@ const STORED = "https://schreibzeug.example/api/files/f1/media/1.png";
 const OTHER = "https://schreibzeug.example/api/files/f1/media/2.png";
 
 const setUp = (connection: (limitMs: number) => Promise<boolean> = async () => true, spreadsheet = false) => {
-  const engine = { busy: false };
+  const engine = { busy: false, connected: true };
   const images: Record<string, { Status: number }> = {};
   const added: string[] = [];
   const told: boolean[] = [];
@@ -32,6 +32,7 @@ const setUp = (connection: (limitMs: number) => Promise<boolean> = async () => t
     } as Record<string, unknown>,
   };
   const api = {
+    canSave: true,
     isLongAction: () => engine.busy,
     AddImageUrl: (urls: string[]) => added.push(...urls),
     ImageLoader: { map_image_index: images },
@@ -43,7 +44,11 @@ const setUp = (connection: (limitMs: number) => Promise<boolean> = async () => t
     win: win as unknown as EngineWindow,
     api: api as unknown as EngineApiBase<CommonEventArgs>,
   };
-  const pasting = trackPasting(running, (value) => told.push(value));
+  const pasting = trackPasting(
+    running,
+    (value) => told.push(value),
+    () => engine.connected,
+  );
   takePastedImages({
     ...running,
     images: { upload: async () => ({ name: "1.png", url: STORED }) },
@@ -54,7 +59,7 @@ const setUp = (connection: (limitMs: number) => Promise<boolean> = async () => t
   });
   const drop = (callback: (error: number, urls: string[]) => void) =>
     (win.AscCommon.UploadImageFiles as (...rest: unknown[]) => void)([new File(["PNG"], "a.png")], callback);
-  return { win, engine, images, added, told, missing, pasting, drop };
+  return { win, api, engine, images, added, told, missing, pasting, drop };
 };
 
 beforeEach(() => void vi.useFakeTimers());
@@ -125,6 +130,29 @@ describe("while pictures are on their way", () => {
     expect(told).toEqual([true]);
     asking.now = false;
     await vi.advanceTimersByTimeAsync(200);
+    expect(told).toEqual([true, false]);
+  });
+
+  it("does not take the global lock for a question once the connection is gone", async () => {
+    // Ohne Verbindung hält die Engine sie, bis sie wieder da ist (common/apiBase.js `sync_StartAction`).
+    const { win, engine, told, pasting } = setUp();
+    Object.assign(win.AscCommon, { CollaborativeEditing: { Get_GlobalLock: () => true } });
+    engine.connected = false;
+    pasting.begin()();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(told).toEqual([true, false]);
+  });
+
+  it("gives the question about the locks its time only once a save is answered", async () => {
+    const { win, api, told, pasting } = setUp();
+    Object.assign(win.AscCommon.g_specialPasteHelper as object, { pasteStart: true });
+    api.canSave = false;
+    pasting.begin()();
+    await vi.advanceTimersByTimeAsync(15_000);
+    api.canSave = true;
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(told).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(told).toEqual([true, false]);
   });
 

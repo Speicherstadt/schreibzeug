@@ -94,7 +94,11 @@ const setUp = (
     win: win as unknown as EngineWindow,
     api: api as unknown as EngineApiBase<CommonEventArgs>,
   };
-  const tracked = trackPasting(running, (value) => pasting.push(value));
+  const tracked = trackPasting(
+    running,
+    (value) => pasting.push(value),
+    () => true,
+  );
   providePlaceholder(win as unknown as EngineWindow);
   takePastedImages({
     ...running,
