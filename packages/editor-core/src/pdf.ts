@@ -9,7 +9,7 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
-import { skipFontsForControlCharacters } from "./fallback-fonts";
+import { skipFontsForControlCharacters, skipFontsForMeasuring } from "./fallback-fonts";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { savePdfA } from "./pdf-a";
@@ -20,12 +20,13 @@ import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { editFieldAfterTab } from "./pdf-fields";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
-import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { newNoteEntry, prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
+import { repairShapes } from "./pdf-shapes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -42,6 +43,7 @@ import {
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping } from "./pdf-typing";
+import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
@@ -264,8 +266,8 @@ const copyPdf = (
 /**
  * The characters people type into forms and notes: printable ASCII, German letters and the usual
  * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
- * it is there, a form field takes no keys (pdf/src/document.js getTextController → checkFieldFont
- * with the picker's fonts), so the second key of a fast typist went missing.
+ * it is there, the engine drops every further key (common/text_input2.js checkTextInput, onKeyDown),
+ * so the second key of a fast typist went missing.
  */
 export const TYPED_CHARACTERS =
   " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
@@ -289,9 +291,12 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     return beforeOpening(api, () => {
       silencePdfScripts(win);
       skipFontsForControlCharacters(win);
+      skipFontsForMeasuring(win);
       readEmptyCommentsAsNone(win);
       readForeignReplies(win);
+      repairShapes(win);
       prepareNotes(win);
+      readDespiteUnreadable(win);
       finishFailedActions(win, api);
       resetKnownFields(win);
     });
@@ -366,9 +371,11 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
+    keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     removeCommentsInFile(win, api);
+    saveDespiteUnreadable(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

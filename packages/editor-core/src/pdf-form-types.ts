@@ -1,0 +1,25 @@
+/** Was Formularfelder im PDF-Editor brauchen, von Hand getippt wie pdf-types.ts. */
+
+/** Das Formularfeld, in das geklickt wurde oder in das man mit Tab kam. */
+export interface PdfOpenForm {
+  IsInForm(): boolean;
+  GetType(): number;
+  IsPassword?(): boolean;
+  /** Ob man gerade hineintippen kann: ein Textfeld oder ein Auswahlfeld zum Tippen, nicht gesperrt (pdf/src/forms/). */
+  IsCanEditText(): boolean;
+  /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
+  IsNeedCommit(): boolean;
+  /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
+  UndoNotAppliedChanges(): void;
+  SetNeedCommit(isNeeded: boolean): void;
+  /** Nur in Textfeldern und Auswahlfeldern zum Tippen. */
+  canBeginCompositeInput(): boolean;
+  /** Der Text im Feld mit seiner Schreibmarke; mit einer Markierung steht sie nirgends (word/Editor/DocumentContent.js). */
+  GetDocContent(): {
+    IsCursorAtBegin(): boolean;
+    IsCursorAtEnd(): boolean;
+    IsSelectionEmpty(): boolean;
+    RemoveSelection(): void;
+    getAllText(): string;
+  };
+}
