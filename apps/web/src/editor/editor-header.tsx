@@ -9,6 +9,7 @@ import {
   Share2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { InputError } from "../api/input-error";
 import { useEmbed } from "../embed/bridge";
 import { FileBadge } from "../files/file-badge";
 import type { FileKind } from "../lib/format";
@@ -16,9 +17,8 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
-import { useToolbarFocus } from "../ui/return-focus";
+import { useClickFocus } from "../ui/return-focus";
 import { attachRovingToolbars } from "../ui/roving-toolbar";
-import { useNotice } from "../ui/use-notice";
 import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
@@ -67,9 +67,9 @@ export const ButtonLabel = ({ children }: { children: string }) => (
 );
 
 /** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
-const Failure = ({ children }: { children: string | null | undefined }) =>
+const Failure = ({ id, children }: { id?: string; children: string | null | undefined }) =>
   children && (
-    <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+    <p id={id} role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
       {children}
     </p>
   );
@@ -150,11 +150,12 @@ export const EditorHeader = ({
   toolbar,
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
-  const [renameError, setRenameError] = useNotice();
+  // Bleibt anders als ein Hinweis stehen, solange der Name im Feld nicht gespeichert ist: Sonst sähe er so aus.
+  const [renameError, setRenameError] = useState<InputError | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
-  const toolbarFocus = useToolbarFocus();
+  const clickFocus = useClickFocus();
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const menuBar = (
     <MenuBar
@@ -170,7 +171,7 @@ export const EditorHeader = ({
   return (
     <header
       ref={header}
-      {...toolbarFocus}
+      {...clickFocus}
       className="flex flex-col gap-2 border-b border-[var(--border)] px-2 pt-1.5 pb-1.5 sm:px-4 sm:pt-2 sm:pb-2"
     >
       <div className="flex items-center gap-x-2 sm:flex-wrap sm:gap-x-3 sm:gap-y-2">
@@ -182,7 +183,13 @@ export const EditorHeader = ({
         </span>
         <div className="flex min-w-0 flex-1 flex-col sm:basis-48">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <FileTitle name={name} onRename={readOnly ? undefined : onRename} onError={setRenameError} />
+            <FileTitle
+              name={name}
+              onRename={readOnly ? undefined : onRename}
+              onError={setRenameError}
+              error={renameError}
+              errorId="rename-error"
+            />
             <SaveStatus
               document={document}
               failure={failure}
@@ -198,15 +205,17 @@ export const EditorHeader = ({
           <span className="hidden items-center gap-2 sm:flex">
             <FileButtons ready={ready} file={file} onDownload={onDownload} />
           </span>
-          <Button
-            variant="ghost"
-            aria-label={m.editor_header_tools()}
-            aria-expanded={toolsOpen}
-            className="sm:hidden"
-            onClick={() => setToolsOpen((open) => !open)}
-          >
-            {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
-          </Button>
+          {/* `data-region`: F6 führt hierher, solange Menüs und Werkzeugleiste zugeklappt sind (regions.ts). */}
+          <div data-region="tools" className="flex sm:hidden">
+            <Button
+              variant="ghost"
+              aria-label={m.editor_header_tools()}
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((open) => !open)}
+            >
+              {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
+            </Button>
+          </div>
           {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
         </div>
       </div>
@@ -216,7 +225,7 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={onDownload} />
         </div>
       )}
-      <Failure>{renameError}</Failure>
+      <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">

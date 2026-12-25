@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
   Clock,
@@ -92,35 +93,49 @@ const Identity = ({ local }: { local: boolean }) => {
   );
 };
 
+/** Das Abmelden für die Knöpfe hier; `failed` sagt, warum es nicht ging. */
+const useSignOutButton = () => {
+  const { mutate, error } = useMutation({ mutationFn: useSignOut() });
+  return { signOut: () => mutate(), failed: error && m.shell_sign_out_failed({ reason: error.message }) };
+};
+
+const SignOutFailure = ({ message, className }: { message: string; className: string }) => (
+  <p role="alert" className={`m-0 text-sm text-[var(--danger)] ${className}`}>
+    {message}
+  </p>
+);
+
 /** Who is signed in, and the way out; on this computer there is nobody to sign out. */
 const AccountBox = () => {
   const user = useUser();
   const local = useFiles().info.mode === "local";
-  const signOut = useSignOut();
+  const { signOut, failed } = useSignOutButton();
   return (
-    <div className="hidden items-center gap-2 border-t border-[var(--border)] px-1.5 pt-3 md:flex">
-      <Avatar name={user.name} />
-      <Identity local={local} />
-      {inDesktopApp() && <DesktopMenu local={local} />}
-      {!local && (
-        <Button
-          variant="ghost"
-          className={inDesktopApp() ? "" : "ml-auto"}
-          aria-label={m.shell_sign_out()}
-          title={m.shell_sign_out()}
-          onClick={() => void signOut()}
-        >
-          <LogOut size={16} />
-        </Button>
-      )}
-    </div>
+    <>
+      {failed && <SignOutFailure message={failed} className="hidden px-1.5 md:block" />}
+      <div className="hidden items-center gap-2 border-t border-[var(--border)] px-1.5 pt-3 md:flex">
+        <Avatar name={user.name} />
+        <Identity local={local} />
+        {inDesktopApp() && <DesktopMenu local={local} />}
+        {!local && (
+          <Button
+            variant="ghost"
+            className={inDesktopApp() ? "" : "ml-auto"}
+            aria-label={m.shell_sign_out()}
+            title={m.shell_sign_out()}
+            onClick={signOut}
+          >
+            <LogOut size={16} />
+          </Button>
+        )}
+      </div>
+    </>
   );
 };
 
 /** The same on a phone, where the side menu is a bar: the way out hides behind the person's initials. */
-const AccountMenu = () => {
+const AccountMenu = ({ signOut }: { signOut: () => void }) => {
   const user = useUser();
-  const signOut = useSignOut();
   return (
     <div className="ml-auto md:hidden">
       <MenuButton
@@ -129,10 +144,33 @@ const AccountMenu = () => {
         touch
         align="right"
         header={<Identity local={false} />}
-        groups={[[{ label: m.shell_sign_out(), icon: <LogOut size={16} />, onSelect: () => void signOut() }]]}
+        groups={[[{ label: m.shell_sign_out(), icon: <LogOut size={16} />, onSelect: signOut }]]}
       >
         <Avatar name={user.name} />
       </MenuButton>
+    </div>
+  );
+};
+
+/** The app's name, on a phone with the account beside it; why signing out failed stands in a row of its own. */
+const Masthead = ({ local }: { local: boolean }) => {
+  const { signOut, failed } = useSignOutButton();
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center">
+        <Link to="/" className="flex items-center gap-2 px-1.5 text-[var(--foreground)] no-underline">
+          <span className="flex size-7 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
+            <PenLine size={16} />
+          </span>
+          {/* i18n-ignore: the product name */}
+          <span className="text-[15px] font-semibold tracking-tight">Schreibzeug</span>
+          <span className="text-xs text-[var(--muted-foreground)]" data-testid="app-version">
+            {`v${import.meta.env.APP_VERSION}`}
+          </span>
+        </Link>
+        {!local && <AccountMenu signOut={signOut} />}
+      </div>
+      {failed && <SignOutFailure message={failed} className="px-1.5 md:hidden" />}
     </div>
   );
 };
@@ -219,21 +257,7 @@ export const Shell = () => {
   return (
     <div className="flex h-full min-w-0 flex-col md:flex-row">
       <aside className="flex min-w-0 shrink-0 flex-col gap-4 border-b border-[var(--border)] p-3 md:w-60 md:border-r md:border-b-0">
-        {!embedded && (
-          <div className="flex items-center">
-            <Link to="/" className="flex items-center gap-2 px-1.5 text-[var(--foreground)] no-underline">
-              <span className="flex size-7 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
-                <PenLine size={16} />
-              </span>
-              {/* i18n-ignore: the product name */}
-              <span className="text-[15px] font-semibold tracking-tight">Schreibzeug</span>
-              <span className="text-xs text-[var(--muted-foreground)]" data-testid="app-version">
-                {`v${import.meta.env.APP_VERSION}`}
-              </span>
-            </Link>
-            {!local && <AccountMenu />}
-          </div>
-        )}
+        {!embedded && <Masthead local={local} />}
         <Areas />
         <div className="mt-auto flex flex-col gap-2">
           {import.meta.env.MODE === "demo" && <DemoNotice />}
@@ -241,7 +265,10 @@ export const Shell = () => {
           {!embedded && <AccountBox />}
         </div>
       </aside>
-      <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+      {/* Der Platz, nach dem sich die Dateilisten richten (files/node-table-head.tsx). Hier, wo gescrollt wird, nicht um
+          die Liste: Vor Safari 18.4 grenzt `@container` auch das Layout ein, und die Menüs der Zeilen lägen unter der
+          Fehlermeldung und ließen sich nicht zu Ende scrollen. */}
+      <main className="@container min-h-0 min-w-0 flex-1 overflow-auto">
         <div className="mx-auto flex min-h-full max-w-5xl flex-col gap-4 p-4 md:p-8">
           {/* The local server has no search (apps/local); there the field is left out. */}
           {!local && <SearchField />}

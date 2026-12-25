@@ -66,6 +66,8 @@ export const API_MESSAGES = {
   signing_link_invalid: "Dieser Link zum Unterschreiben gilt nicht (mehr).",
   signing_request_not_found: "Diesen Vorgang gibt es nicht.",
   signing_changed_meanwhile: "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.",
+  signing_certificate_expired:
+    "Der Server kann gerade nicht signieren: Sein Zertifikat gilt nicht (mehr). Es wurde nichts unterschrieben und nichts angefordert. Die Verwaltung des Servers muss das Zertifikat erneuern.",
   signature_too_large: "Die Unterschrift ist zu groß.",
   too_many_requests: "Zu viele Anfragen. Bitte warte kurz.",
   // Accounts and access

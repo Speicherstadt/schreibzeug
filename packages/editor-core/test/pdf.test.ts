@@ -232,14 +232,16 @@ describe("savePdf", () => {
     const { api } = fakeApi({ getDocumentRenderer: { Save: () => changes } });
     const applied: unknown[][] = [];
     const media = { "image1.png": new Uint8Array([1]) };
-    await expect(savePdf(api, options(applied), async () => media)).resolves.toEqual(new Uint8Array([7]));
+    await expect(savePdf(api, options(applied), (convert) => convert(media))).resolves.toEqual(
+      new Uint8Array([7]),
+    );
     expect(applied).toEqual([[original, changes, media]]);
   });
 
   it("keeps the file as it is without changes", async () => {
     const { api } = fakeApi({ getDocumentRenderer: { Save: () => null } });
     const applied: unknown[][] = [];
-    await expect(savePdf(api, options(applied), async () => ({}))).resolves.toBe(original);
+    await expect(savePdf(api, options(applied), (convert) => convert({}))).resolves.toBe(original);
     expect(applied).toEqual([]);
   });
 });
@@ -283,6 +285,21 @@ describe("pages between files", () => {
       ["DoAction", 77],
       ["MergePagesBinary", 4, other],
     ]);
+  });
+
+  it("goes on reporting comments when the engine stops while appending", () => {
+    const Viewer = { IsOpenAnnotsInProgress: false };
+    const doc = {
+      Viewer,
+      DoAction: (action: () => void) => action(),
+      MergePagesBinary: () => {
+        Viewer.IsOpenAnnotsInProgress = true;
+        throw new Error("engine");
+      },
+    };
+    const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
+    expect(() => createPageCommands(fakeWindow(), api).append(new Uint8Array(), "end")).toThrow("engine");
+    expect(Viewer.IsOpenAnnotsInProgress).toBe(false);
   });
 
   it("makes a PDF of the selected pages", () => {

@@ -270,7 +270,6 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
-        asc_GetErrorForReplaceString: () => null,
         isLongAction: () => false,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
         CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
@@ -288,6 +287,14 @@ export const createFakeEngine = (): FakeEngine => {
             CollaborativeEditing: { Get_GlobalLock: () => false },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            DrawingObjects: { selectedObjects: [] },
+            RemoveSelection: record(calls, "RemoveSelection"),
+            EnterText: () => true,
+            AddToParagraph: record(calls, "AddToParagraph"),
+            AddNewParagraph: record(calls, "AddNewParagraph"),
+            // Like word/Editor/Document.js: a comment leaves its text selected.
+            IsTextSelectionUse: () => true,
+            MoveCursorRight: record(calls, "MoveCursorRight"),
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
@@ -423,9 +430,7 @@ export const createFakeEngine = (): FakeEngine => {
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
-    fetch: async (url: string) => ({
-      arrayBuffer: async () => (blobs.get(url) ?? new Uint8Array(40)).slice().buffer,
-    }),
+    fetch: async (url: string) => new Response((blobs.get(url) ?? new Uint8Array(40)).slice()),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),

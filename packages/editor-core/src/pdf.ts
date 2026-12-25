@@ -1,5 +1,4 @@
 import { type CommentCommands, createCommentCommands } from "./comments";
-import type { MediaFiles } from "./converter";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -10,12 +9,16 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
+import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
 import { clickWhereMade, keepDeferredClicks } from "./pdf-paint";
+import { readForeignReplies } from "./pdf-replies";
+import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -208,8 +211,8 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
           doc,
         );
       } finally {
-        // Bricht das Einlesen der Anmerkungen ab (#344), bliebe das stehen, und die Engine meldete keine
-        // neuen Kommentare mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
+        // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
         doc.Viewer.IsOpenAnnotsInProgress = false;
       }
     },
@@ -226,13 +229,14 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
 export const savePdf = async (
   api: PdfEngineApi,
   options: OpenOptions,
-  media: () => Promise<MediaFiles>,
+  withMedia: WithMedia,
 ): Promise<Uint8Array> => {
   const changes = api.getDocumentRenderer().Save();
   if (!changes) return options.bytes;
-  if (!options.applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
+  const { applyPdfChanges } = options;
+  if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
   // The images the changes refer to go beside them into "media/", where x2t reads them.
-  return options.applyPdfChanges(options.bytes, changes, await media());
+  return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
 };
 
 /** Ob ein Textfeld zum Anmerken offen ist (pdf/src/annotations/freeText.js). */
@@ -306,6 +310,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   createApi: (win, options) =>
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
+      readForeignReplies(win);
       reportOpenNotes(win);
     }),
   initialState: initialPdfState,
@@ -351,7 +356,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       ),
       typing: () => isTyping(win, api),
       comments: createCommentCommands(
-        api,
+        commentsOfDocument(win, api),
         () => store.get().comments,
         options.user,
         () => new win.Asc.asc_CCommentDataWord(null),
@@ -371,9 +376,12 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     takeInputOutOfCanvas(api.getFocusElement());
     keepDeferredClicks(api.getPDFDoc());
     clickWhereMade(api.getPDFDoc());
+    undoBehindField(win, api.getPDFDoc());
+    recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
+    skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),

@@ -13,8 +13,10 @@ import type {
   EngineThemeInfo,
 } from "./slide-design";
 import type { SlideShowApi } from "./slide-show";
+import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
+import type { PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
  * member here is traceable to Euro-Office/sdkjs (file named per member). Only this package touches
@@ -72,6 +74,8 @@ export type CommonEventArgs = {
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
+  /** common/apiBase.js setViewModeDisconnect: getrennt für immer, ab jetzt nur noch Ansicht. */
+  asc_onCoAuthoringDisconnect: [enableDownload: boolean];
 };
 
 /**
@@ -342,8 +346,6 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
-  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
-  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -355,15 +357,19 @@ export interface WordEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
-    /** word/Editor/Document.js `CDocument`, as far as a mail merge and the mobile view read it. */
-    m_oLogicDocument: MailMergeDocument & {
-      /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
-      RecalculateAllAtOnce(isFromStart: boolean): void;
-      SearchEngine: { Replace(...args: unknown[]): boolean };
-      CollaborativeEditing: { Get_GlobalLock(): boolean };
-      /** word/Editor/History.js: die Punkte bis `Index` gelten. */
-      History: { Points: { Items: unknown[] }[]; Index: number };
-    };
+    /** word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view and pictures need it. */
+    m_oLogicDocument: MailMergeDocument &
+      PictureDocument & {
+        /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
+        RecalculateAllAtOnce(isFromStart: boolean): void;
+        IsTextSelectionUse(): boolean;
+        /** Without `addToSelect` a selection ends and the cursor goes to its end. */
+        MoveCursorRight(addToSelect: boolean, word: boolean): void;
+        SearchEngine: { Replace(...args: unknown[]): boolean };
+        CollaborativeEditing: { Get_GlobalLock(): boolean };
+        /** word/Editor/History.js: die Punkte bis `Index` gelten. */
+        History: { Points: { Items: unknown[] }[]; Index: number };
+      };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
     /** word/Drawing/HtmlPage.js: the mobile view's font sizes and which one it lays the text out at. */
@@ -454,6 +460,7 @@ export interface EngineWindow extends Window {
   JSON: JSON;
   URL: typeof URL;
   Blob: typeof Blob;
+  HTMLElement: typeof HTMLElement;
   Asc: {
     asc_CDocInfo: new () => EngineDocInfo;
     asc_CUserInfo: new () => EngineUserInfo;
@@ -769,11 +776,14 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
+    /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
+    cellEditor: { isOpened: boolean; isTopLineActive: boolean };
+    getWorksheet(): { model: unknown };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
   };
-  /** Leaves the cell being typed into; `cancel` drops what was typed. */
-  asc_closeCellEditor(cancel?: boolean): void;
+  /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
+  asc_closeCellEditor(cancel?: boolean): boolean | undefined;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
   asc_sortCellsRangeExpand(): number;
   /** Sorts the selection, or a filtered column by its button's cell id and table name. */
@@ -821,6 +831,10 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscCommonExcel: {
+    /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
+    getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
+  };
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
@@ -922,8 +936,26 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
+    m_oLogicDocument: {
+      GetCurrentController(): {
+        /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
+        getTargetDocContent(
+          updateHistory?: boolean,
+          orTable?: boolean,
+        ): {
+          IsTextSelectionUse(): boolean;
+          /** Without `addToSelect` a selection ends; false at the end of the content. */
+          MoveCursorRight(addToSelect: boolean, word: boolean): boolean;
+        } | null;
+      } | null;
+      /** Draws the cursor and the selection as they are now. */
+      Document_UpdateSelectionState(): void;
+    };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
+    /** Fehlt nur in den Tests von `editor-core` (slide-thumbnails.ts). */
+    Thumbnails?: SlideThumbnails;
     /** slide/Drawing/HtmlPage.js: allows the notes pane, which the mobile mode switches off (slide.ts). */
     setNotesEnable?(enabled: boolean): void;
   };
