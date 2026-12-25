@@ -521,3 +521,16 @@ test("saves a page as a PDF of its own beside the file", async ({ page }, testIn
   expect(extracted.getForm().getTextField("name")).toBeTruthy();
   expect(engineErrors(errors)).toEqual([]);
 });
+
+test("goes on scrolling while text is marked beyond the lower edge", async ({ page }, testInfo) => {
+  const { errors } = await openFormular(page, testInfo);
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const { x, y } = await pagePoint(page, 110, 766);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + box.height + 15, { steps: 6 });
+  await expect.poll(async () => (await scrolled(page)).scrollY).toBeGreaterThan(200);
+  await page.mouse.up();
+  expect(engineErrors(errors)).toEqual([]);
+});
