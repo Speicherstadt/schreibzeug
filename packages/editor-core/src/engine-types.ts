@@ -1,3 +1,4 @@
+import type { CellTextEditor } from "./cell-text";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
@@ -793,7 +794,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: { isOpened: boolean; isTopLineActive: boolean };
+    cellEditor: CellTextEditor & { isOpened: boolean; isTopLineActive: boolean };
     getWorksheet(): { model: unknown };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };

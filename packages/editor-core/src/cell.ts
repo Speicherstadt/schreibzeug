@@ -17,6 +17,7 @@ import { readCellFormat } from "./cell-format";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
+import { keepWholeCharacters } from "./cell-text";
 import {
   cellPrintCommands,
   createCellSearchCommands,
@@ -263,6 +264,7 @@ const cellBinding: EditorBinding<
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
   contentReady: (api, win) => {
     restCellShortcuts(api, win.Asc);
+    keepWholeCharacters(api.wb.cellEditor);
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);
