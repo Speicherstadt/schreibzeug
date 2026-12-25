@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -13,6 +13,7 @@ import {
 } from "./app";
 import { violations } from "./axe";
 import { formulaBar, goTo } from "./sheet";
+import { test } from "./test";
 
 /**
  * Was eine Person sieht, die nicht bearbeiten darf (#336): mit „Darf ansehen“ geteilt oder in einer
