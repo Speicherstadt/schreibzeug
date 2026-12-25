@@ -4,7 +4,7 @@ import { type CollaborativeUndo, retryBlockedUndo } from "../src/blocked-undo";
 /** Die Engine, soweit es das Zurücknehmen angeht (sdkjs common/CollaborativeEditingBase.js). */
 const start = ({ isSheet = false } = {}) => {
   const calls: string[] = [];
-  const state = { locks: 0, isAlone: false, isRecording: true, isEditingCell: false };
+  const state = { locks: 0, isAlone: false, isRecording: true, isEditingCell: false, hasUnsent: false };
   const editing: CollaborativeUndo = {
     Get_GlobalLock: () => state.locks > 0,
     Set_GlobalLock: (isLocked) => {
@@ -26,8 +26,12 @@ const start = ({ isSheet = false } = {}) => {
       calls.push("Takt");
     },
     asc_getCellEditMode: () => state.isEditingCell,
+    ...(isSheet ? { wbModel: { aCollaborativeActions: [] as unknown[] } } : {}),
   };
-  retryBlockedUndo(api, editing, () => state.isRecording);
+  retryBlockedUndo(api, editing, () => ({
+    Is_On: () => state.isRecording,
+    Have_Changes: () => state.hasUnsent,
+  }));
   /** cell/api.js `undo`, word/Editor/Document.js `Document_Undo` */
   const requestUndo = () => {
     editing.Set_GlobalLock(true);
@@ -120,5 +124,33 @@ describe("retryBlockedUndo", () => {
     engine.state.isEditingCell = false;
     engine.api._autoSaveInner();
     expect(engine.calls).toEqual(["Takt", "speichert"]);
+  });
+
+  it("behält in der Tabelle, was die Person inzwischen eingegeben hat, und nimmt dann nichts zurück", () => {
+    // Mit dem Zurücknehmen sendet die Tabelle nur dieses und verwirft den Rest (cell/api.js _onSaveChanges).
+    const ways = [
+      (engine: ReturnType<typeof start>) => {
+        engine.state.hasUnsent = true;
+      },
+      // Kamen fremde Änderungen dazu, liegt das Eigene hier (cell/model/Workbook.js DeserializeHistory).
+      (engine: ReturnType<typeof start>) => engine.api.wbModel?.aCollaborativeActions.push([]),
+    ];
+    for (const typeOn of ways) {
+      const engine = start({ isSheet: true });
+      engine.requestUndo();
+      typeOn(engine);
+      engine.saveNow();
+      engine.api._autoSaveInner();
+      expect(engine.calls).toEqual(["Speichern beendet", "Takt"]);
+      expect(engine.api.forceSaveUndoRequest).toBe(false);
+    }
+  });
+
+  it("nimmt im Text auch mit eigenem Ungesendetem zurück: Dort wartet die Eingabe so lange", () => {
+    const engine = start();
+    engine.requestUndo();
+    engine.state.hasUnsent = true;
+    engine.saveNow();
+    expect(engine.calls).toEqual(["zurückgenommen"]);
   });
 });

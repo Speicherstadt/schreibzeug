@@ -161,33 +161,46 @@ test("undoing while fonts load ends for someone who is left alone meanwhile (#49
   await expect.poll(stored, { timeout: 20_000 }).toContain("DANACH");
 });
 
+const cellOf = async (who: Page, reference: string) =>
+  (await engineOf(who)).evaluate(
+    (name) => (window as unknown as EngineWindow).Asc.editor.wbModel.getActiveWs().getRange2(name).getValue(),
+    reference,
+  );
+
+const enter = async (who: Page, reference: string, text: string) => {
+  const box = who.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
+  await box.fill(reference);
+  await box.press("Enter");
+  await who.keyboard.type(text, { delay: 30 });
+  await who.keyboard.press("Enter");
+};
+
+/** Zwei Personen in einer neuen Tabelle. */
+const withSheet = async (
+  { page, browser, baseURL }: { page: Page; browser: Browser; baseURL: string | undefined },
+  testInfo: TestInfo,
+  run: (ben: Page) => Promise<void>,
+) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Gemeinsam");
+  await expectEditorReady(page, errors);
+  const own = await browser.browserType().launch();
+  try {
+    await run(await openInOwnBrowser(own, new URL(page.url(), baseURL).href, testInfo));
+  } finally {
+    await own.close();
+  }
+};
+
 test("undoing in a spreadsheet while fonts load takes the value back for everyone (#497)", async ({
   page,
   browser,
   baseURL,
 }, testInfo) => {
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await createFile(page, "Tabelle", "Gemeinsam");
-  await expectEditorReady(page, errors);
-  const cell = async (who: Page, reference: string) =>
-    (await engineOf(who)).evaluate(
-      (name) =>
-        (window as unknown as EngineWindow).Asc.editor.wbModel.getActiveWs().getRange2(name).getValue(),
-      reference,
-    );
-  const enter = async (who: Page, reference: string, text: string) => {
-    const box = who.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
-    await box.fill(reference);
-    await box.press("Enter");
-    await who.keyboard.type(text, { delay: 30 });
-    await who.keyboard.press("Enter");
-  };
-  const own = await browser.browserType().launch();
-  try {
-    const ben = await openInOwnBrowser(own, new URL(page.url(), baseURL).href, testInfo);
+  await withSheet({ page, browser, baseURL }, testInfo, async (ben) => {
     await enter(page, "A1", "Anna");
-    await expect.poll(() => cell(ben, "A1"), { timeout: 15_000 }).toBe("Anna");
+    await expect.poll(() => cellOf(ben, "A1"), { timeout: 15_000 }).toBe("Anna");
     await slowFonts(page, 1_500);
     const undone = undoOnceChangesArrive(page);
     // Eine Schrift, die Annas Engine noch nicht hat.
@@ -197,18 +210,47 @@ test("undoing in a spreadsheet while fonts load takes the value back for everyon
     await enter(ben, "B5", "Ben");
     await undone;
     for (const who of [page, ben]) {
-      await expect.poll(() => cell(who, "A1"), { timeout: 20_000 }).toBe("");
-      await expect.poll(() => cell(who, "B5"), { timeout: 20_000 }).toBe("Ben");
+      await expect.poll(() => cellOf(who, "A1"), { timeout: 20_000 }).toBe("");
+      await expect.poll(() => cellOf(who, "B5"), { timeout: 20_000 }).toBe("Ben");
     }
     await enter(page, "C1", "DANACH");
-    await expect.poll(() => cell(ben, "C1"), { timeout: 20_000 }).toBe("DANACH");
+    await expect.poll(() => cellOf(ben, "C1"), { timeout: 20_000 }).toBe("DANACH");
     // Solange nichts gespeichert ist, hat die Datei noch gar keine Texte.
     await expect(async () => {
       const strings = partXml(await storedDocx(page, openFileId(page)), "xl/sharedStrings.xml");
       expect(strings).toContain("DANACH");
       expect(strings).not.toContain("Anna");
     }).toPass({ timeout: 20_000 });
-  } finally {
-    await own.close();
-  }
+  });
+});
+
+test("a value typed into a spreadsheet right after an undo reaches the others (#497)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  // Bis das Relay antwortet, ist das Zurücknehmen nur vorgemerkt, und die nächste Zelle nimmt schon Text an.
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => setTimeout(() => socket.send(message), 300));
+  });
+  await withSheet({ page, browser, baseURL }, testInfo, async (ben) => {
+    await enter(page, "A1", "Anna");
+    await expect.poll(() => cellOf(ben, "A1"), { timeout: 15_000 }).toBe("Anna");
+    await page.waitForTimeout(2_000);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.type("Neu", { delay: 10 });
+    await page.keyboard.press("Enter");
+    // Welche Zelle ausgewählt ist, bestimmt die Engine; zählen muss nur, dass beide dasselbe sehen.
+    for (const who of [page, ben])
+      await expect
+        .poll(async () => (await Promise.all(["A1", "A2"].map((cell) => cellOf(who, cell)))).join("|"), {
+          timeout: 20_000,
+        })
+        .toContain("Neu");
+    const [annas, bens] = await Promise.all(
+      [page, ben].map(async (who) => Promise.all(["A1", "A2"].map((cell) => cellOf(who, cell)))),
+    );
+    expect(bens).toEqual(annas);
+  });
 });

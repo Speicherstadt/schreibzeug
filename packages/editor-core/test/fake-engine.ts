@@ -474,7 +474,7 @@ export const createFakeEngine = (): FakeEngine => {
     },
     AscCommon: {
       offlineMode: "_offline_",
-      History: { Is_On: () => true },
+      History: { Is_On: () => true, Have_Changes: () => false },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,
