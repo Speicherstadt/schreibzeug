@@ -113,3 +113,37 @@ it("grants nothing itself without a break, even if the same block is asked for t
   expect(first).toHaveBeenCalledWith({ error: "Already locked by ben2" });
   expect(second).not.toHaveBeenCalledWith(expect.objectContaining({ lock: expect.anything() }));
 });
+
+it("answers the next question after a break even if the block was asked for twice right before it", async () => {
+  vi.useFakeTimers();
+  try {
+    // common/docscoapi.js askLock: Fehler nach 100 ms, solange der Block „gefragt“ ist; keine Antwort, solange
+    // nur noch die zehn Sekunden der ersten Frage laufen (`auth` leert die Sperren, nicht die Uhren).
+    const asked = new Set<string>();
+    const timers = new Set<string>();
+    const relay = {
+      askLock: ([{ guid }]: [{ guid: string }], answer: (answer: object) => void) => {
+        if (asked.has(guid)) return void setTimeout(() => answer({ error: `${guid}-lock` }), 100);
+        if (timers.has(guid)) return;
+        asked.add(guid);
+        timers.add(guid);
+        setTimeout(() => {
+          answer({ error: "Timed out" });
+          timers.delete(guid);
+        }, 10_000);
+      },
+    };
+    const locks = followLocks({ CoAuthoringApi: relay } as unknown as Parameters<typeof followLocks>[0]);
+    relay.askLock([{ guid: "feld" }], vi.fn());
+    relay.askLock([{ guid: "feld" }], vi.fn());
+    locks.takeOver(() => {});
+    await vi.advanceTimersByTimeAsync(600);
+    asked.clear();
+    const after = vi.fn();
+    relay.askLock([{ guid: "feld" }], after);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(after).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
