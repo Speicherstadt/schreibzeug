@@ -148,3 +148,61 @@ test("the formula bar stays locked when editing is over after the connection was
   await expect(formulaBar(page)).toHaveValue("Artikel");
   await expect(formulaBar(page)).not.toBeEditable();
 });
+
+test("what is typed while the connection is down counts, even if nothing follows once it is back", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await formulaBar(page).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("eins");
+  await connection.cut();
+  await page.keyboard.type("zwei");
+  await connection.restore();
+  await page.keyboard.press("Enter");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikeleinszwei");
+});
+
+test("once the connection is back, a focused formula bar does not hold the cell for others", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  const fileId = await openPreise(page, testInfo);
+  const ben = await secondPerson(browser, testInfo);
+  await shareWith(page, ben.email, "Darf bearbeiten");
+  await ben.page.goto(`/edit/${fileId}`);
+  await expectEditorReady(ben.page, []);
+  await goTo(page, "A1");
+  await connection.cut();
+  await formulaBar(page).click();
+  await connection.restore();
+  await expect(formulaBar(page)).toBeEditable();
+
+  // Ben schreibt in dieselbe Zelle, in der Anna nur den Fokus hat.
+  await typeIntoBar(ben.page);
+  await ben.page.keyboard.press("Enter");
+  await goTo(ben.page, "A1");
+  await expect(formulaBar(ben.page)).toHaveValue("Artikelxyz");
+  await expect(formulaBar(page)).toHaveValue("Artikelxyz");
+  await ben.page.context().close();
+});
+
+test("once the connection is back, typing replaces what is selected in the formula bar", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await connection.cut();
+  await formulaBar(page).click();
+  await formulaBar(page).selectText();
+  await connection.restore();
+  await page.keyboard.type("Ware");
+  await page.keyboard.press("Enter");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Ware");
+});

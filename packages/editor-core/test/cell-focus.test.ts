@@ -75,16 +75,45 @@ describe("lockFormulaBarWhileViewing", () => {
     expect(bar.readOnly).toBe(false);
   });
 
-  it("is locked while the connection is down, and begins an entry anew once it is back", () => {
-    const { bar, restrict } = engine();
+  it("is locked while the connection is down, and begins an entry with the first input once it is back", () => {
+    const { bar, restrict, edit } = engine();
+    // Wie cell/view/WorkbookView.js: Eine Bearbeitung beginnt mit dem Ereignis `focus`.
+    const begun = vi.fn(() => edit(true));
     restrict(128);
     expect(bar.readOnly).toBe(true);
     bar.focus();
-    const focused = vi.fn();
-    bar.addEventListener("focus", focused);
+    bar.addEventListener("focus", begun);
     restrict(0);
     expect(bar.readOnly).toBe(false);
-    expect(focused).toHaveBeenCalledOnce();
+    // Von selbst beginnt keine, sie sperrte die Zelle für andere.
+    expect(begun).not.toHaveBeenCalled();
+    const input = new InputEvent("beforeinput", { cancelable: true });
+    bar.dispatchEvent(input);
+    bar.dispatchEvent(new InputEvent("beforeinput", { cancelable: true }));
+    expect(begun).toHaveBeenCalledOnce();
+    expect(input.defaultPrevented).toBe(false);
+  });
+
+  it("takes no input when the engine begins no entry, e.g. in a protected cell", () => {
+    const { bar } = engine();
+    const input = new InputEvent("beforeinput", { cancelable: true });
+    bar.dispatchEvent(input);
+    expect(input.defaultPrevented).toBe(true);
+  });
+
+  it("hands over what was typed into an open entry while the connection was down", () => {
+    const { bar, restrict, edit } = engine();
+    edit(true);
+    restrict(128);
+    bar.dispatchEvent(new InputEvent("input"));
+    const read = vi.fn();
+    bar.addEventListener("input", read);
+    restrict(0);
+    expect(read).toHaveBeenCalledOnce();
+    // Ohne neuen Text nicht noch einmal: Die Engine ersetzt dabei den ganzen Inhalt.
+    restrict(128);
+    restrict(0);
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it("takes no focus when the connection is back and the focus is elsewhere", () => {
