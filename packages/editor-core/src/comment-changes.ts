@@ -127,12 +127,16 @@ const mergeChanges = (
   if (!change) return;
   /** Zu einer Änderung von anderen die eigenen am selben Kommentar, die noch nicht gesendet sind. */
   const unsent = new WeakMap<PropertyChange, Step[]>();
+  /** Die eigenen, die gerade zurückgenommen sind. */
+  const undone = new WeakSet<PropertyChange>();
   const merge = change.Merge;
   // Damit fragt die Engine vor dem Einspielen für jede eigene, ob die fremde daneben gilt; am selben Kommentar
   // behielte sie nur die eigene (common/CollaborativeEditingBase.js private_AddOverallChange). In der
   // Präsentation steht die Klasse auch für andere Arten von Änderungen. Ohne `New` ist es im PDF ein Löschen: Das
-  // fremde gilt, nach dem eigenen gilt keine fremde Änderung mehr.
+  // fremde gilt, nach dem eigenen gilt keine fremde Änderung mehr. Zu zweit nennt die Engine auch die
+  // zurückgenommenen (private_CollectOwnChanges); als ungesendet gezählt, kämen sie hier wieder.
   change.Merge = function (own) {
+    if (undone.has(own)) return true;
     const isSame = this.Type === type && own.Type === type && this.Class === own.Class;
     if (!isSame || !this.Old || !own.Old || !own.New) return merge.call(this, own);
     unsent.set(this, [...(unsent.get(this) ?? []), { from: own.Old, to: own.New }]);
@@ -144,6 +148,8 @@ const mergeChanges = (
   ] as const) {
     const run = change[method];
     change[method] = function () {
+      if (method === "Undo") undone.add(this);
+      else undone.delete(this);
       const [before, after] = [this[from], this[to]];
       if (this.Type !== type || !before || !after) return run.call(this);
       const current = currentOf(this.Class);

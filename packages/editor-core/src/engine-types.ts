@@ -807,6 +807,10 @@ export type EngineBuilderApi = {
 export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
+  /** cell/model/CollaborativeEditing.js, sobald das Dokument lädt. */
+  collaborativeEditing?: GlobalLock;
+  /** cell/view/WorkbookView.js undo: „Rückgängig“ wartet auf das Relay (cell/api.js _onSaveCallbackInner). */
+  forceSaveUndoRequest?: boolean;
   /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
   asc_getProtectedSheet(): { asc_getSheet(): boolean; asc_getObjects(): boolean } | null | undefined;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */

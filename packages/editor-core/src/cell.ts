@@ -28,6 +28,7 @@ import {
 import { createEngineColor } from "./colors";
 import { type CellCommentWindow, mergeCellCommentChanges } from "./comment-changes";
 import { cellCommentEvents, commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -292,6 +293,14 @@ const cellBinding: EditorBinding<
             data.asc_putDocumentFlag(false);
             return data;
           },
+          Date.now,
+          undefined,
+          // Die Tabelle nimmt Änderungen an Kommentaren immer an. Wartet „Rückgängig“ auf das Relay, schickt sie danach
+          // aber nur dieses und leert ihren Verlauf (cell/model/CollaborativeEditing.js sendChanges).
+          waitForUnlock(
+            () => api.collaborativeEditing,
+            () => api.forceSaveUndoRequest === true,
+          ),
         ),
       ),
     };
