@@ -45,6 +45,24 @@ export const waitsFor = (session: Joinable, newcomer: Editor): string | null => 
   return first && more.length === 0 ? first.connectionId : null;
 };
 
+/** Eine Verbindung, die weggeschickt wird, und warum. */
+export type Leaving = { id: string; reason: string };
+
+/**
+ * In welcher Reihenfolge mehrere zugleich gehen, etwa wenn ihnen der Zugriff entzogen wird: Wartende
+ * zuerst. Ginge der Erste vor ihnen, ließe sein Weggang sie noch hinein, und sie bekämen das Protokoll.
+ */
+export const waitingFirst = (
+  leaving: readonly Leaving[],
+  sessions: ReadonlyArray<{ waiting: readonly Waiting<Editor>[] }>,
+): Leaving[] => {
+  const waiting = sessions.flatMap((session) =>
+    session.waiting.map((entry) => entry.participant.connectionId),
+  );
+  const isWaiting = ({ id }: Leaving) => waiting.includes(id);
+  return [...leaving.filter(isWaiting), ...leaving.filter((one) => !isWaiting(one))];
+};
+
 /**
  * Ob diese Nachricht die Umstellung abschließt: Das sagt `unlock`, mit `unLockDocument` oder am Ende
  * eines Speicherns, das gerade lief (common/apiBase.js _onSaveCallback, `canUnlockDocument2`).

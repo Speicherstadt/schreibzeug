@@ -1,6 +1,6 @@
 import type { SessionSave } from "@schreibzeug/files-api";
 import { CHANGING, withUser } from "./incoming";
-import { createJoinWaits } from "./joining";
+import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
@@ -20,7 +20,7 @@ import {
   sessionMessage,
   stopWaiting,
 } from "./session";
-import { createWaits } from "./waits";
+import { createWaits, unrefTimer } from "./waits";
 
 /** Sends one message to one connection. */
 export type Send = (message: Record<string, unknown>) => void;
@@ -58,13 +58,6 @@ export type HubDeps = {
  * (editor-core collab.ts); after that the changes would only hold memory.
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
-
-/** A timer that does not keep the process alive. */
-const unrefTimer = (run: () => void, ms: number) => {
-  const timer = setTimeout(run, ms) as unknown as { unref?: () => void };
-  timer.unref?.();
-  return () => clearTimeout(timer as unknown as number);
-};
 
 /**
  * Sendet jeder Verbindung zur Datei, was sie aus einem Schritt von `from` bekommt: was andere
@@ -263,13 +256,19 @@ export const createHub = ({
     connection.close(socketCode, reason);
   };
 
+  /** Schickt mehrere zugleich weg, in der Reihenfolge von `waitingFirst`. */
+  const ejectAll = (leaving: Leaving[], engineCode: number, socketCode: number) => {
+    const ordered = waitingFirst(leaving, [...sessions.values()]);
+    for (const { id, reason } of ordered) eject(id, engineCode, socketCode, reason);
+  };
+
   const joinWaits = createJoinWaits(setTimer, (fileId) => apply(fileId, "", stopWaiting));
 
   /** Sends away the connections whose sign-in ended (sdkjs shows "session expired"). */
   const signOut = (which: (connection: Connection) => boolean) => {
-    for (const [id, connection] of [...connections]) {
-      if (which(connection)) eject(id, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut, "Signed out");
-    }
+    const leaving = [...connections].filter(([, connection]) => which(connection));
+    const all = leaving.map(([id]) => ({ id, reason: "Signed out" }));
+    ejectAll(all, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut);
   };
 
   // Nach einem Neustart warten alle auf ihre Editoren, auch eine ganz gespeicherte: Endete sie gleich,
@@ -331,14 +330,15 @@ export const createHub = ({
      * connection whose rights changed). Someone who may now edit stays a viewer until they reopen.
      */
     revalidate: async (): Promise<void> => {
-      const checks = [...connections.entries()].map(async ([id, { fileId, user }]) => {
+      const leaving: Leaving[] = [];
+      const checks = [...connections].map(async ([id, { fileId, user, viewer }]) => {
         const allowed = await access(fileId, user.id);
-        const connection = connections.get(id);
-        if (!connection) return;
-        if (allowed === null) eject(id, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked, "Access revoked");
-        else if (allowed.role === "view" && !connection.viewer)
-          eject(id, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked, "Access changed to view");
+        if (allowed === null) leaving.push({ id, reason: "Access revoked" });
+        else if (allowed.role === "view" && !viewer) leaving.push({ id, reason: "Access changed to view" });
       });
+      // Erst alle prüfen, dann wegschicken: Die Reihenfolge zählt (`waitingFirst`).
+      await Promise.allSettled(checks);
+      ejectAll(leaving, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked);
       await Promise.all(checks);
     },
 
