@@ -510,7 +510,7 @@ opens, `preloadTypingFonts` has the font selection collect the fonts for the cha
 English texts and loads them, as the first key would. For a line break the engine
 looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
 Tab jumps to the next field; `editFieldAfterTab` (`src/pdf-fields.ts`) lets Delete, Backspace, Home and End work
-there, which the engine only allows after a click.
+there if you can type in the field, which the engine only allows after a click.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the
@@ -538,12 +538,14 @@ its changes through the relay and plays in those of the others (pdf/src/Collabor
 and every save writes everyone's changes into the PDF the session started with. Notes,
 markups, form values and page operations of one person appear for the others.
 
-Typing into a form field fetches the field's lock from the relay for every key: the PDF editor
+Typing into a form field you clicked fetches the field's lock from the relay for every key: the PDF editor
 checks the lock without the fast-mode exception the text editor uses
 (`CPDFDoc.Document_Is_SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
 request is under way get lost (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock` holds the
 global lock until the answer). A key is lost whenever the answer takes longer than the gap to the
-next key: over a slow connection, and on a busy computer even with the server next door.
+next key: over a slow connection, and on a busy computer even with the server next door. In a
+field reached with Tab the engine asks for no lock, because the field is active but not selected, so no key
+is lost; `editFieldAfterTab` keeps it that way.
 
 ## Tests { #tests }
 
@@ -628,6 +630,9 @@ two people in the PDF and on a rectangle; it checks the order, text, state and p
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
+`e2e/pdf-tab.spec.ts` fills in a form with the keyboard after the first click: deleting and undoing in
+fields reached with Tab and Shift+Tab, deleting where there is nothing to delete, and typing while someone
+else has the form open over a slow network.
 `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
