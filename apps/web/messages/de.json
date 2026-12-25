@@ -962,6 +962,7 @@
   "conflict_dialog_title": "Inzwischen geändert",
   "conflict_dialog_text": "Diese Datei wurde gespeichert, nachdem du sie geöffnet hast. Speichern würde diese Änderung überschreiben. Lade die neue Fassung, oder behalte deinen Text als Kopie.",
   "conflict_dialog_save_copy": "Als Kopie speichern",
+  "conflict_dialog_creating": "Wird erstellt …",
   "conflict_dialog_reload": "Neue Fassung laden",
   "edit_page_unsupported": "Diese Datei kann Schreibzeug noch nicht bearbeiten.",
   "engine_failed_notice_edit": "Im Editor ist ein Fehler aufgetreten. Bearbeiten und Speichern gehen hier nicht mehr. Nach „Neu laden“ geht es weiter; was du zuletzt getippt hast, kann dann fehlen. Lade dafür vorher eine Kopie herunter.",

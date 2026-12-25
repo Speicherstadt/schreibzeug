@@ -7,7 +7,7 @@ export type ConflictDialogProps = {
   open: boolean;
   /** Throws away this text and opens the version saved meanwhile. */
   onReload: () => void;
-  /** Keeps this text as a new file beside the original. */
+  /** Keeps this text as a new file. */
   onSaveCopy: () => Promise<void>;
   /** Was einer schon angelegten Kopie fehlt (use-text-copy.ts). */
   note?: string | null;
@@ -66,7 +66,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
             setBusy(false);
           }}
         >
-          {m.conflict_dialog_save_copy()}
+          {busy ? m.conflict_dialog_creating() : m.conflict_dialog_save_copy()}
         </Button>
         <Button variant="primary" busy={busy} onClick={onReload}>
           {m.conflict_dialog_reload()}
