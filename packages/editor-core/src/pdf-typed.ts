@@ -62,8 +62,10 @@ export const keepTyped = (doc: PdfDocument): void => {
     for (const name of closing) doc[name] = () => {};
     const replaced = replacing.filter((name) => field[name]);
     for (const name of replaced)
-      field[name] = () => {
+      field[name] = (shown: unknown) => {
         state.overtaken = field;
+        // Diesen Text hält die Engine beim Verlassen für den vorigen: „Rückgängig“ zeigte sonst den von davor.
+        if (typeof shown === "string" && !field._useDisplayValue) field._displayValue = shown;
       };
     try {
       applyOthers.call(this);

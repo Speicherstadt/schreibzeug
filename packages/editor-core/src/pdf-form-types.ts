@@ -64,6 +64,12 @@ export interface PdfOpenForm extends PdfPlaced {
   EnterText(codes: number[]): boolean;
   /** Ersetzt den Text, wenn sich der Wert ändert; nur Text- und Kombifeld. */
   UpdateDisplayValue?(text: string): void;
+  /**
+   * Der Text, den die Engine zuletzt gesetzt hat; seit jemand getippt hat, gilt er nicht mehr, und
+   * `_useDisplayValue` ist aus (pdf/src/forms/text.js GetValue, OnContentChange).
+   */
+  _displayValue?: string;
+  _useDisplayValue?: boolean;
   /** Setzt eine gewählte Option, auch beim Einspielen; nur Kombi- und Listenfeld. */
   SelectOption?(index: number): void;
   /** Nur Textfelder haben das (pdf/src/forms/text.js). */

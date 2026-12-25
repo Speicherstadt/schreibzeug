@@ -628,7 +628,8 @@ writes no change at all into the file, without saying so.
 Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
 engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
 the text was damaged, or the editor failed. When the person leaves the field, what they typed counts for everyone;
-nothing tells them that it replaces the other value. Escape and undoing everything typed show the other value instead.
+nothing tells them that it replaces the other value. Escape, undoing everything typed and undoing after leaving the
+field show the other value instead.
 In a field that is open but holds nothing typed, the other value shows up at once, but only after the engine has
 put the cursor back: a cursor behind the end of a shorter value would make the editor fail too. The same goes for an
 option someone else chooses. If the combo box takes a choice over at once, the engine would also close the field
