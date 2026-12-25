@@ -246,6 +246,19 @@ test("Speichern schneidet keine Zelle ab, die inzwischen offen ist", async ({ pa
   expect(await storedText(page)).toContain("Heizungsrechnung");
 });
 
+test("Strg+S mitten in einer Zelle lässt sie offen", async ({ page }, testInfo) => {
+  // Die Zelle davor ist noch nicht gesendet: Sendete das Speichern sie, schlösse die Engine die offene.
+  await openOwnFolder(page, testInfo);
+  await openSheet(page);
+  await typeCell(page);
+  await page.keyboard.type("Heizungs");
+  await page.keyboard.press("Control+s");
+  await page.keyboard.type("rechnung", { delay: 100 });
+  await page.keyboard.press("Enter");
+  await expect.poll(() => storedText(page), { timeout: 30_000 }).toContain("rechnung");
+  expect(await storedText(page)).toContain("Heizungsrechnung");
+});
+
 /**
  * Hält Annas Änderung auf dem Weg zum Relay an, bis eine von Ben bei ihr ist: Das Protokoll zählt dann
  * beide, ihre Engine hat Bens aber noch nicht übernommen.
