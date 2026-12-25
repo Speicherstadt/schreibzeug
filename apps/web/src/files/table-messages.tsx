@@ -116,7 +116,7 @@ const isTyping = () =>
 
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
- * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht.
+ * Fehlermeldung haftet beim Scrollen oben (nicht in niedrigen Fenstern, dort bliebe der Liste kein Platz), damit man sie auch von einer Zeile weit unten aus sieht.
  * Was in der Tabelle den Fokus bekommt, hält mit `scroll-mt-28` Abstand (node-table.tsx), bei wenig Platz
  * `scroll-mt-36`; `max-h-24` und `max-h-32` halten sie darunter. `z-1` liegt über der Tabelle, aber unter den Menüs (ui/use-popover.ts).
  */

@@ -133,10 +133,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
-  Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch (unter `21rem` Breite `max-h-32`) und unter den Menüs; Kopf und
-  Zeilen halten mit `scroll-mt-*` Abstand. Sie rollt ins Bild, außer man tippt gerade in einem Feld der Seite, kommt
-  nach einem Dialog darüber noch einmal, kürzt lange Namen in der Mitte (`shortName`) und zeigt bei wenig Platz ein X
-  statt „Schließen“), Ordner oben. Je Zeile höchstens ein
+  Fehler darunter als `role="alert"`, ab `23rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
+  hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
+  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/files.md`,
+  „The file list“), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
   Platz der Seite (`@container` an `<main>`, `shell.tsx`), nicht nach dem Fenster, damit neben der Seitenleiste Platz
