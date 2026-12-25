@@ -1,5 +1,6 @@
-import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { fillControlsBeforeComments } from "./empty-controls";
+import { withParts } from "./repack";
 import { XML_HEADER } from "./zip";
 
 /*
@@ -27,23 +28,6 @@ const withComments = (relationships: string): string =>
       `${end.startsWith("/>") ? ">" : ""}<Relationship Id="rIdComments" Type="${COMMENTS}" Target="comments.xml"/></Relationships>`,
   );
 
-/**
- * Alle Teile zum Packen. Was sich kaum packen ließ (Fotos), bleibt ungepackt, noch ein Versuch kostete
- * Sekunden; nicht nach dem Namen, denn ein Bild voller Nullen blähte die Datei auf das Tausendfache.
- */
-const packable = (docx: Uint8Array): Zippable => {
-  const dense = new Set<string>();
-  const parts = unzipSync(docx, {
-    filter: ({ name, size, originalSize }) => {
-      if (size > originalSize * 0.9) dense.add(name);
-      return true;
-    },
-  });
-  return Object.fromEntries(
-    Object.entries(parts).map(([name, bytes]) => [name, dense.has(name) ? [bytes, { level: 0 }] : bytes]),
-  );
-};
-
 const hasComments = (docx: Uint8Array): boolean =>
   COMMENTS_PART in unzipSync(docx, { filter: ({ name }) => name === COMMENTS_PART });
 
@@ -69,8 +53,7 @@ export const repairComments = (docx: Uint8Array): Uint8Array => {
       return repaired(part, xml, textOf(relationshipsOf(part)) ?? NO_RELATIONSHIPS);
     });
     if (changes.length === 0) return docx;
-    const changed = Object.fromEntries(changes.map(([name, xml]) => [name, strToU8(xml)]));
-    return zipSync({ ...packable(docx), ...changed });
+    return withParts(docx, Object.fromEntries(changes));
   } catch (error) {
     // Lieber so gespeichert als gar nicht.
     console.warn("Comments in the .docx could not be made readable for other programs.", error);

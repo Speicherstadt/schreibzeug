@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -12,6 +12,7 @@ import {
   upload,
 } from "./app";
 import { pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /** Ein PDF-Formular nur mit der Tastatur ausfüllen (#525, WCAG 2.2, 2.1.1). */
 

@@ -22,21 +22,27 @@ limits that are described below.
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first
   and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
-- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
+- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as in Word and LibreOffice, and in a
+  spreadsheet also the sheet tabs. They work in notes and text files, too; after the engine failed, the notice stands in for the toolbar
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was. In a window narrower than 640 px (a phone,
   or 400 % zoom) the menu bar and the toolbar are folded away: F6 then goes to the *Tools* button, which
   unfolds them. From there Tab leads to *Save*, and Shift+Tab to the buttons before it, the file name and *Back*.
   After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
   used before.
+- **The sheet tabs** of a spreadsheet are one Tab stop, on the sheet in view, as the
+  [ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) with manual activation has it: left and right,
+  Home and End go along the tabs, Enter or Space switches to the sheet (`src/sheets/sheet-tabs.tsx`). If someone else
+  deletes the sheet whose tab has the focus, it goes to the tab of the sheet in view.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
   tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
   once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
-  unless the button is then disabled or gone, such as *Save*, *Undo*
-  ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)) or a comment's *Delete*; an entry chosen
-  in the menu bar leads into the document with the keyboard, too. On a touch screen the document only gets
-  the focus after Escape, because the on-screen keyboard would open.
+  unless the button is then disabled or gone, such as *Next recipient* at the last one in the mail merge bar. With
+  the keyboard, too, an entry chosen in the menu bar, Enter or Escape in the file's name and the last tracked change
+  accepted or rejected at the cursor lead into the document. Deleting a comment with the keyboard leads to the next
+  one, else the one before, after the only one to the button that closes the comments; sending an answer leads back
+  into its field, or on a touch screen to the comment. On a touch screen the document only gets the focus after
+  Escape, because the on-screen keyboard would open.
 - **Menu entries of which only one holds**, such as the alignment, the zoom or how a list is sorted, are a named
   group of `menuitemradio`; switches like bold are `menuitemcheckbox`, as
   are superscript and subscript, which stand next to them (`src/ui/menu-choice.ts`).
@@ -46,9 +52,11 @@ limits that are described below.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
-  [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests. Two more dialogs have
-  such a description: declining to sign, where the focus starts in the field for the reason, and the one for a
-  text file that was changed meanwhile, where it starts on “Save as copy”, which keeps the text.
+  [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests. Four more dialogs have
+  their short text as the description: signing through a link, where the focus starts on “Cancel”; declining
+  to sign, where it starts in the field for the reason; the one for a text file that was changed meanwhile,
+  where it starts on “Save as copy”, which keeps the text; and the note that the last sheet cannot be deleted,
+  where it starts on “OK”.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
@@ -60,9 +68,11 @@ limits that are described below.
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
   goes back to the button (`src/ui/menu.tsx`); in an editor, used with the mouse, it goes into the document.
 - On a phone, buttons in the file list and in the dialog for moving, and the entries of menus, are at least 44 px high.
-- A menu under its button never runs past the left or right edge of the window, also at 320 px and after a phone is
-  turned; with type twice as large, its entries wrap (`src/ui/use-popover.ts`). A long menu can still run past the
-  bottom of a small window.
+- A menu never runs past the left or right edge of the window, also at 320 px and after a phone is turned; with type
+  twice as large, its entries wrap (`src/ui/use-popover.ts`). Where it does not fit under its button, it opens above
+  it if there is more room, and a menu that is still too long scrolls by itself, without moving the page. It then ends
+  in the middle of an entry, which shows that more follow (`src/ui/fit-height.ts`). Only where not even one entry would
+  fit does the page scroll instead.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
@@ -104,7 +114,8 @@ a single violation makes it fail. Every axe check of the interface goes through 
 which waits until animations have ended. The spec also goes through the menu bar with the keyboard
 and checks that screen reader support reads out a selection in German, is remembered and responds to
 Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, and that a toolbar is
-one Tab stop. `e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
+one Tab stop. `e2e/regions.spec.ts` checks F6 in notes, text files and to the sheet tabs, and the arrow keys there.
+`e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
 in all four editors. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
@@ -130,7 +141,8 @@ are visible, and that the size chosen for a new table can be told from the rest,
 there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
 
 `e2e/trash.spec.ts`, `e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of
-the questions, `e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
+the questions, `e2e/sign-link.spec.ts`, `e2e/text.spec.ts` and `e2e/spreadsheet.spec.ts` those of the four
+other dialogs that have a description.
 
 `e2e/announcements.spec.ts` checks that loading, an empty list and an upload are said in a line that is there
 before its text, and that the menu *View* of a PDF names its choices.
