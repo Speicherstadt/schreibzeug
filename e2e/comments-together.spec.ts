@@ -89,6 +89,28 @@ const canUndo = async (page: Page) => {
     .toBe(true);
 };
 
+/** Was diese Person sendet, lässt sich anhalten und später zustellen. */
+const slowLine = async (page: Page) => {
+  const held: Array<() => void> = [];
+  const line = { slow: false };
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const relay = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (line.slow) held.push(() => relay.send(message));
+      else relay.send(message);
+    });
+  });
+  return {
+    hold: () => {
+      line.slow = true;
+    },
+    release: () => {
+      line.slow = false;
+      for (const deliver of held.splice(0)) deliver();
+    },
+  };
+};
+
 /** Sperrt die Engine oder gibt sie frei, wie sie es selbst um eine Änderung von anderen tut. */
 const lockEngine = async (page: Page, isLocked: boolean) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -103,6 +125,21 @@ const lockEngine = async (page: Page, isLocked: boolean) => {
     if (!lock) throw new Error("No lock.");
     lock.Set_GlobalLock(locked);
   }, isLocked);
+};
+
+/** Eine Person allein, mit einem Kommentar „Frage“. */
+const askAlone = async (page: Page, testInfo: TestInfo, { file, begin, finish }: Editor) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files", file), file);
+  await openDocument(page, file, errors);
+  await openComments(page);
+  await begin(page);
+  await page.getByRole("complementary").getByRole("textbox").fill("Frage");
+  await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await finish?.(page);
+  await expect(texts(page)).toHaveText(["Frage"]);
+  return errors;
 };
 
 /** Anna und Ben haben dieselbe Datei offen, mit einem Kommentar „Frage“ von Anna. */
@@ -183,16 +220,7 @@ for (const editor of EDITORS) {
   test(`what someone does to a comment in a ${editor.editor} waits for a change of others`, async ({
     page,
   }, testInfo) => {
-    const errors = collectErrors(page);
-    await openOwnFolder(page, testInfo);
-    await upload(page, join(import.meta.dirname, "../test-files", editor.file), editor.file);
-    await openDocument(page, editor.file, errors);
-    await openComments(page);
-    await editor.begin(page);
-    await page.getByRole("complementary").getByRole("textbox").fill("Frage");
-    await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
-    await editor.finish?.(page);
-    await expect(texts(page)).toHaveText(["Frage"]);
+    const errors = await askAlone(page, testInfo, editor);
 
     // So sperrt die Engine, solange sie Änderungen anderer einspielt (common/CollaborativeEditingBase.js).
     await lockEngine(page, true);
@@ -217,18 +245,10 @@ for (const editor of EDITORS) {
     page: anna,
     browser,
   }, testInfo) => {
-    // Was Anna sendet, lässt sich anhalten: So antwortet sie, bevor sie von „Erledigt“ hört.
-    const held: Array<() => void> = [];
-    const line = { slow: false };
-    await anna.routeWebSocket(/\/api\/collab\//, (socket) => {
-      const relay = socket.connectToServer();
-      socket.onMessage((message) => {
-        if (line.slow) held.push(() => relay.send(message));
-        else relay.send(message);
-      });
-    });
+    // So antwortet Anna, bevor sie von „Erledigt“ hört.
+    const line = await slowLine(anna);
     const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
-    line.slow = true;
+    line.hold();
     await write(anna, "Von Anna");
     await send(anna);
     await expect(texts(anna)).toHaveText(["Frage", "Von Anna"]);
@@ -237,8 +257,7 @@ for (const editor of EDITORS) {
     await expect(card(ben)).toHaveAttribute("data-resolved", "true");
     // Erst wenn das Relay „Erledigt“ hat, kommt Annas Antwort dort an.
     await ben.waitForTimeout(1_500);
-    line.slow = false;
-    for (const deliver of held.splice(0)) deliver();
+    line.release();
     const expectResolved = async (thread: string[]) => {
       for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Erledigt", ...thread]);
     };
@@ -250,4 +269,77 @@ for (const editor of EDITORS) {
     await expectResolved(["Frage"]);
     await expectForAll(["Erledigt", "Frage"]);
   });
+
+  test(`an answer in a ${editor.editor} sent late comes after the one the others already have`, async ({
+    page: anna,
+    browser,
+  }, testInfo) => {
+    const line = await slowLine(anna);
+    const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
+    line.hold();
+    await write(anna, "Von Anna");
+    await send(anna);
+    await expect(texts(anna)).toHaveText(["Frage", "Von Anna"]);
+    await write(ben, "Von Ben");
+    await send(ben);
+    await expect(texts(ben)).toHaveText(["Frage", "Von Ben"]);
+    // Erst wenn das Relay Bens Antwort hat, kommt Annas dort an.
+    await ben.waitForTimeout(1_500);
+    line.release();
+    // Bens rückt bei Anna über ihre eigene.
+    for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Frage", "Von Ben", "Von Anna"]);
+    await expectForAll(["Frage", "Von Ben", "Von Anna"]);
+    // Die Tabelle sortiert beim Öffnen nach der Uhrzeit.
+    if (editor.editor !== "spreadsheet")
+      await expect(texts(anna)).toHaveText(["Frage", "Von Ben", "Von Anna"]);
+  });
+
+  test(`undo and redo of answers in a ${editor.editor} go step by step when working alone`, async ({
+    page,
+  }, testInfo) => {
+    await askAlone(page, testInfo, editor);
+    for (const text of ["Eins", "Zwei"]) {
+      await write(page, text);
+      await send(page);
+      await expect(texts(page).last()).toHaveText(text);
+    }
+    for (const [button, thread] of [
+      ["Rückgängig", ["Frage", "Eins"]],
+      ["Rückgängig", ["Frage"]],
+      ["Wiederholen", ["Frage", "Eins"]],
+      ["Wiederholen", ["Frage", "Eins", "Zwei"]],
+    ] as const) {
+      await canUndo(page);
+      await page.getByRole("button", { name: button }).click();
+      await expect(texts(page)).toHaveText([...thread]);
+    }
+  });
 }
+
+test("an answer in a spreadsheet arrives while someone else holds the comment's lock", async ({
+  page,
+}, testInfo) => {
+  const spreadsheet = EDITORS.find(({ editor }) => editor === "spreadsheet") as Editor;
+  await askAlone(page, testInfo, spreadsheet);
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  // Jede Anfrage nach der Sperre wird abgelehnt (cell/model/CellComment.js isLockedComment).
+  await frame?.evaluate(() => {
+    const { CCellCommentator } = (
+      window as unknown as {
+        AscCommonExcel: {
+          CCellCommentator: {
+            prototype: { isLockedComment(comment: unknown, answer: (isGranted: boolean) => void): void };
+          };
+        };
+      }
+    ).AscCommonExcel;
+    CCellCommentator.prototype.isLockedComment = (_comment, answer) => answer(false);
+  });
+  await write(page, "Antwort");
+  await send(page);
+  await expect(texts(page)).toHaveText(["Frage", "Antwort"]);
+  // Löschen fragt weiter danach; sonst hätte der Test die Sperre gar nicht getroffen.
+  await page.getByRole("button", { name: "Kommentar löschen" }).click();
+  await page.waitForTimeout(500);
+  await expect(texts(page)).toHaveText(["Frage", "Antwort"]);
+});
