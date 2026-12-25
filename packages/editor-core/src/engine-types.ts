@@ -1,4 +1,5 @@
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
+import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
@@ -462,7 +463,8 @@ export interface EngineWindow extends Window {
     /** common/commonDefines.js */
     c_oAscAsyncAction: { Disconnect: number };
   };
-  AscCommon: {
+  AscFonts: FallbackFontWindow["AscFonts"];
+  AscCommon: FallbackFontWindow["AscCommon"] & {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
     offlineMode: string;
     /** common/CollaborativeEditingBase.js: how long the name over another's cursor stays (cursor-labels.ts). */
