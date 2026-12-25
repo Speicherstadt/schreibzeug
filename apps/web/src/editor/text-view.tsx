@@ -40,7 +40,7 @@ export type TextViewProps = {
   onRename?: ((name: string) => Promise<unknown>) | undefined;
   /** Opens the newest version in place of this text. */
   onReload: () => void;
-  /** Keeps these bytes as a new file beside this one. */
+  /** Keeps these bytes as a new file (where: use-editor-page.ts createFile). */
   onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
   /** Opens that file in place of this one. */
   onOpenCopy: (fileId: string) => Promise<void>;
@@ -176,7 +176,7 @@ export const TextView = ({
         onDownload={download}
         menus={textMenus(context)}
         shortcuts={TEXT_SHORTCUTS}
-        notice={notice}
+        notice={notice === copy.outdated ? null : notice}
         // A plain text file has nothing to format; undo and redo are in "Bearbeiten".
         toolbar={markdown ? <TextToolbar {...context} disabled={editor === null} /> : null}
       />

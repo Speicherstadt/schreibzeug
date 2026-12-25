@@ -38,6 +38,12 @@ export const useTextCopy = ({
     setIncomplete({ text: copied, message });
     notify(message);
   };
-  const lacking = incomplete && editor?.text() !== incomplete.text ? incomplete.message : null;
-  return { saveCopy, lacking };
+  const complete = incomplete !== null && editor?.text() === incomplete.text;
+  return {
+    saveCopy,
+    /** Was der letzten Kopie fehlt, solange der Text von ihr abweicht. */
+    lacking: complete ? null : (incomplete?.message ?? null),
+    /** Die Meldung dazu, sobald sie nicht mehr stimmt, weil der Text wieder der Kopie entspricht. */
+    outdated: complete ? incomplete.message : null,
+  };
 };
