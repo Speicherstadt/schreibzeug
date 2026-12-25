@@ -823,6 +823,20 @@ if the document needs it, x2t aborts, nothing is saved and the message says what
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image.
 
+x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
+opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
+`OOXML/Binary/Presentation/imagemanager.cpp` `SaveImage` and `c_nMaxImageSize`; for a text document `imagemanager.h`
+`Clear` sets 1200). A PNG it copies as it is, also under the name of the BMP, because it recognises images by their
+content. Bitmaps inside an old .doc or .ppt it reads itself, without that check. So the browser turns every other BMP
+into a PNG before x2t sees it (`apps/web/src/editor/bitmaps.ts` around the converter, `bmpToPng` in `src/bmp.ts`): in
+the archive of a file that is opened, beside a document that is saved, printed or exported, and before “Insert →
+Image…” or pasting stores it. In an archive only the BMPs are unpacked; the PNGs go behind the other parts, which stay
+packed as they are (`packages/ooxml/src/replace.ts`), so a large document does not block the page, and between two
+BMPs the page can answer. The file on the server changes only when it is saved. A BMP that is incomplete or too large
+for a canvas is not inserted, and a document that holds one is refused with that reason. `bmpToPng` checks this
+itself: of a BMP without all its pixels, WebKitGTK makes an empty picture and Firefox, with run-length encoding, a
+partly black one, and a canvas that is too large can stay empty without an error.
+
 An **SVG** in a .docx, .xlsx or .pptx crashes x2t when saving: it draws a PNG of it for programs that read none (core
 v9.3.2, `OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp`, `GenerateImageExec`), although such a file usually has a
 picture beside the SVG for them, a PNG or a JPEG. x2t loses that one when opening, so the app keeps it (`packages/ooxml`
@@ -868,8 +882,7 @@ reads each image and stores it the way “Insert → Image…” does:
 
 - **Embedded images** (`data:`), such as a screenshot, and dropped files are stored. The server takes PNG,
   JPEG, GIF and BMP; an SVG is refused, as from the menu. An image the browser cannot decode is not stored:
-  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one. It also
-  gives up on a BMP, so a BMP is stored as a PNG.
+  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one.
 - **Images of another Schreibzeug document** are read from this server or from the blob URL of the document
   they came from. That URL still works after the document was closed, as long as the tab stays open and until
   the next document with images closes or the session ends (`forgetCopiedImages`). If such an image cannot be
@@ -892,7 +905,8 @@ longer. Meanwhile:
 
 - After a moment the header says that images are being inserted and typing has to wait
   (`apps/web/src/editor/pasting-notice.tsx`). In a shared text document, what is typed anyway is kept and
-  follows the pasted content (`src/held-input.ts`); elsewhere it does not arrive.
+  follows the pasted content (`src/held-input.ts`). In a spreadsheet it is kept too and then goes into the active
+  cell, replacing what was pasted there. In a presentation it does not arrive.
 - Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
   paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
 - Undo and redo do nothing. A paste opens its history step with Ctrl+V; without that step, the engine would put the
@@ -1391,6 +1405,7 @@ E2E specs run the real engine in Chromium:
 |---|---|
 | `e2e/word-picture.spec.ts`, `e2e/word-picture-input.spec.ts` | typing next to a selected picture, input methods and pasting there |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
+| `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a format x2t does not know is refused |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/fallback-fonts.spec.ts` | that a space makes no editor ask for Korean fonts (in a spreadsheet: in a text box), that Korean text gets its own, and that a space beside it keeps its width |

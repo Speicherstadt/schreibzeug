@@ -255,10 +255,9 @@ const slideBinding: EditorBinding<
     api.Resize();
     api.zoomFitToPage();
   },
-  resize: (api) => {
-    api.Resize();
-    api.zoomFitToPage();
-  },
+  // Eine eingepasste Folie passt die Engine dabei selbst wieder ein (slide/Drawing/HtmlPage.js OnResize,
+  // m_nZoomType 2); einen selbst gewählten Zoom behält sie.
+  resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   // As slide/api.js `_downloadAs` for a PDF: every slide, not only the selected ones.
   printCommands: (api) => api.WordControl.m_oDrawingDocument.ToRendererPart(true, false),

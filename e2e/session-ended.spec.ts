@@ -135,7 +135,7 @@ test("unsaved text stays when the person signs in again in another tab", async (
   endSessions(person.email);
   await text.click();
   await page.keyboard.type("nur hier");
-  await expect(status).toContainText("melde dich an");
+  await expect(page.getByTestId("save-notice")).toContainText("melde dich an");
 
   const refused = page.waitForResponse((reply) => reply.status() === 401);
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));

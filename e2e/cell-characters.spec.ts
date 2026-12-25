@@ -32,8 +32,6 @@ test("an emoji and a rare character typed into a cell are stored as they are", a
   const texts = ["Hi 😀 da", "👨‍👩‍👧", "𠮷"];
   for (const text of texts) {
     await page.keyboard.type(text);
-    // Für manche Zeichen lädt die Engine erst eine Schrift; so lange ginge das Enter verloren (#544).
-    await expect(formulaBar(page)).toHaveValue(text);
     await page.keyboard.press("Enter");
   }
   expect(await storedTexts(page)).toEqual(texts);

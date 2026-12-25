@@ -7,6 +7,7 @@ export {
   type RunBuilder,
   runAgentCommand,
 } from "./agent";
+export { bmpToPng, isBmp } from "./bmp";
 export { openSheetDocument, type SheetEditor } from "./cell";
 export { CHART_KINDS, type ChartCommands, type ChartFailure, type ChartKind } from "./cell-chart";
 export {
@@ -66,6 +67,7 @@ export {
   converterPath,
   createConverter,
   type LegacyFormat,
+  type MediaFiles,
   OFFICE_FORMAT_OF_LEGACY,
   type OfficeFormat,
   OPEN_DOCUMENT_FORMAT,
