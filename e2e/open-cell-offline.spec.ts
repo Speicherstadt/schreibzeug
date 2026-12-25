@@ -161,6 +161,54 @@ for (const [place, click] of Object.entries(clicksIntoEntry))
     await expect(formulaBar(page)).toHaveValue("Artikeleinszwei");
   });
 
+/** Hält die Schriften zurück, die die Engine von jetzt an lädt, bis der Test sie freigibt. */
+const holdFonts = async (page: Page) => {
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  const asked = page.waitForRequest(/\/fonts\//);
+  await page.route(/\/fonts\//, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return { asked, release };
+};
+
+test("a second Enter while the font still loads does not lose the text", async ({ page }, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await places["the formula bar"](page);
+  await connection.cut();
+  await page.keyboard.type("漢字");
+  await page.keyboard.press("Enter");
+  const fonts = await holdFonts(page);
+  await connection.restore();
+  await fonts.asked;
+  await page.keyboard.press("Enter");
+  fonts.release();
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikel漢字");
+  await goTo(page, "A2");
+  await expect(formulaBar(page)).toHaveValue("Barcode-Scanner");
+});
+
+test("a connection lost while the font still loads does not lose the text", async ({ page }, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await places["the formula bar"](page);
+  const fonts = await holdFonts(page);
+  await page.keyboard.type("漢字");
+  await fonts.asked;
+  await connection.cut();
+  await page.keyboard.press("Enter");
+  fonts.release();
+  await expect(formulaBar(page)).toHaveValue("Artikel漢字");
+  await connection.restore();
+  await expect(nameBox(page)).toHaveValue("A2");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikel漢字");
+});
+
 test("if someone else changed the cell meanwhile, neither entry is lost without a word", async ({
   page,
   browser,
@@ -212,3 +260,29 @@ test("once editing is over for good, an open cell does not hold the sheet", asyn
   await ends["a click on another sheet"](page);
   await expect(page.getByRole("tab", { name: "Notizen" })).toHaveAttribute("aria-selected", "true");
 });
+
+// „漢字“: Die Schrift lädt noch, wenn die Engine auf „nur ansehen“ stellt.
+for (const text of ["eins", "漢字"])
+  test(`“${text}”, left with Enter, stays in the copy if the session cannot go on`, async ({
+    page,
+  }, testInfo) => {
+    const connection = await cuttableConnection(page);
+    await openPreise(page, testInfo);
+    const fileId = openFileId(page);
+    await goTo(page, "A1");
+    await places["the formula bar"](page);
+    await connection.cut();
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    const stored = await page.request.put(`/api/files/${fileId}/content`, {
+      multipart: {
+        file: { name: "preise.xlsx", mimeType: "application/octet-stream", buffer: readFileSync(preise) },
+      },
+    });
+    expect(stored.ok(), await stored.text()).toBe(true);
+    connection.allow();
+    await expect(formulaBar(page)).not.toBeEditable({ timeout: 40_000 });
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+    await goTo(page, "A1");
+    await expect(formulaBar(page)).toHaveValue(`Artikel${text}`);
+  });
