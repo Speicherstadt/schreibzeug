@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
-import { prepareComments } from "../src";
+import { MAX_UNZIPPED_BYTES, prepareComments } from "../src";
 
 const [START, END] = ['<w:commentRangeStart w:id="0"/>', '<w:commentRangeEnd w:id="0"/>'];
 const REFERENCE = '<w:r><w:commentReference w:id="0"/></w:r>';
@@ -135,5 +135,25 @@ describe("prepareComments", () => {
     const started = performance.now();
     prepareComments(docx);
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  // Das Verzeichnis nennt die Zahl der Einträge zweimal (APPNOTE 4.3.16). Wer beide verschieden angibt,
+  // darf die Grenze nicht umgehen.
+  it("unpacks no more than the limit when the archive names two different numbers of entries", () => {
+    const docx = zipSync({
+      "word/document.xml": strToU8(`<w:body>${START + p(ONE) + END}</w:body>`),
+      "word/media/bomb.bin": new Uint8Array(MAX_UNZIPPED_BYTES + 1),
+    });
+    new DataView(docx.buffer).setUint16(docx.length - 22 + 10, 1, true);
+    const opened = prepareComments(docx);
+    const sizes: number[] = [];
+    unzipSync(opened, {
+      filter: ({ originalSize }) => {
+        sizes.push(originalSize);
+        return false;
+      },
+    });
+    // Unverändert zurück, oder neu gepackt ohne den versteckten Eintrag.
+    expect(opened === docx || Math.max(...sizes) <= MAX_UNZIPPED_BYTES).toBe(true);
   });
 });
