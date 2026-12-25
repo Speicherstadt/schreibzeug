@@ -146,7 +146,8 @@ describe("joinSession", () => {
     sockets.receive(session(7));
     const { events, listener } = recorder();
     channel.listen(listener);
-    expect(events).toContain("restarted");
+    // `open` ließe sie der neuen Sitzung beitreten, mit dem Dokument der Version davor.
+    expect(events).toEqual(["restarted"]);
   });
 
   // During an update an editor and the relay can be of different versions (docs/collaboration.md).

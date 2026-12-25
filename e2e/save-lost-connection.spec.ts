@@ -4,12 +4,15 @@ import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
   createFile,
+  credentialsFor,
   expectEditorReady,
   openAs,
   openDocument,
   openFileId,
   openOwnFolder,
+  signIn,
   storedDocx,
+  storedXml,
   upload,
 } from "./app";
 import { partXml } from "./docx";
@@ -146,4 +149,113 @@ test("Bens gespeicherter Rest bleibt, wenn danach auch Annas Verbindung mit Unge
   relay.cut();
   await expect(page.getByTestId("editor-status")).toContainText("Nicht gespeichert", { timeout: 20_000 });
   expect(await stored()).toContain("BENREST");
+});
+
+test("Annas nachgereichter Rest bleibt, wenn danach Bens Kopie der Version davor kommt", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(115_000);
+  const relay = await breakableRelay(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Dokument", "Brief");
+  await expectEditorReady(page, collectErrors(page));
+  const fileId = openFileId(page);
+  const stored = async () => (await storedXml(page, fileId)).replace(/<[^>]+>/g, " ");
+  const status = page.getByTestId("editor-status");
+  await EDITORS.Text.type(page, "Hallo");
+  await expect.poll(stored, { timeout: 30_000 }).toContain("Hallo");
+  await expect(status).toHaveText("Gespeichert");
+
+  // Annas Verbindung reißt mit einem Rest ab; bis sie wieder da ist, hat Ben die Datei geöffnet.
+  await page.route(/\/content$/, async (route) => {
+    if (route.request().method() === "PUT") await bensOpen;
+    await route.continue();
+  });
+  let opened = () => {};
+  const bensOpen = new Promise<void>((resolve) => {
+    opened = resolve;
+  });
+  await EDITORS.Text.type(page, "ANNAREST");
+  await page.waitForTimeout(300);
+  relay.cut();
+  const { page: ben } = await openAs(browser, page.url(), testInfo);
+  const bens = await breakableRelay(ben);
+  await ben.reload();
+  await expectEditorReady(ben, collectErrors(ben));
+  opened();
+  await expect(status).toContainText("Nicht gespeichert", { timeout: 20_000 });
+
+  // Bens Verbindung reißt mit Ungesendetem ab und kommt nicht wieder.
+  await EDITORS.Text.type(ben, "BENREST");
+  await ben.waitForTimeout(200);
+  bens.isDown = true;
+  bens.cut();
+  await ben.waitForTimeout(5_000);
+
+  // Anna speichert noch einmal von Hand, das gelingt oder nicht; dann schließt sie den Tab.
+  await page.bringToFront();
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect.poll(stored).toContain("ANNAREST");
+  await page.goto("/");
+  await page.waitForTimeout(1_000);
+
+  await ben.bringToFront();
+  await ben.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(ben.getByTestId("editor-status")).toContainText("Nicht gespeichert", { timeout: 20_000 });
+  expect(await stored()).toContain("ANNAREST");
+});
+
+test("wer gerade lädt, während die Kopie mit dem Rest ankommt, arbeitet an ihr weiter", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(100_000);
+  const relay = await breakableRelay(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Dokument", "Brief");
+  await expectEditorReady(page, collectErrors(page));
+  const fileId = openFileId(page);
+  const stored = () => storedXml(page, fileId);
+  await EDITORS.Text.type(page, "Hallo");
+  await expect.poll(stored, { timeout: 30_000 }).toContain("Hallo");
+  await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
+
+  // Annas letztes Speichern ist unterwegs, bis Carla an der alten Version lädt.
+  let release = () => {};
+  const carlaLoads = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/content$/, async (route) => {
+    if (route.request().method() === "PUT") await carlaLoads;
+    await route.continue();
+  });
+  await EDITORS.Text.type(page, "Neu");
+  await page.waitForTimeout(400);
+  relay.cut();
+
+  const context = await browser.newContext();
+  const carla = await context.newPage();
+  await signIn(carla, credentialsFor(testInfo));
+  let finish = () => {};
+  const annaStored = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  // Carlas Leitung ist langsam: Der Inhalt der alten Version kommt erst nach Annas Speichern an.
+  await carla.route(/\/content\?version=/, async (route) => {
+    const response = await route.fetch();
+    release();
+    await annaStored;
+    await route.fulfill({ response });
+  });
+  await carla.goto(page.url());
+  await expect.poll(stored, { timeout: 20_000 }).toContain("Neu");
+  finish();
+
+  // Ihre Version ist beim Laden überholt: Der Editor öffnet gleich die neue (use-session-file.ts).
+  await expectEditorReady(carla, collectErrors(carla));
+  await expect(carla.getByTestId("editor-status")).toHaveText("Gespeichert");
+  await EDITORS.Text.type(carla, "Carla");
+  await expect.poll(stored, { timeout: 30_000 }).toMatch(/Carla/);
+  expect(await stored()).toContain("Neu");
 });
