@@ -112,7 +112,7 @@ export const PdfView = ({
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
   });
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   useLinkOpening(editor);
   const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
@@ -182,7 +182,7 @@ export const PdfView = ({
         archive={archive}
         menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <PdfToolbar

@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from "fflate";
 import {
   collectErrors,
   expectEditorReady,
+  menuEntry,
   openDocument,
   openFileId,
   openOwnFolder,
@@ -30,12 +31,7 @@ const openHello = async (page: Page, testInfo: TestInfo): Promise<{ fileId: stri
 /** Opens a menu of the menu bar and picks an entry. */
 const pick = async (page: Page, menu: string, entry: string) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
-  await page
-    .getByRole("menu", { name: menu })
-    .getByRole("menuitem", { name: entry })
-    .or(page.getByRole("menu", { name: menu }).getByRole("menuitemcheckbox", { name: entry }))
-    .first()
-    .click();
+  await menuEntry(page.getByRole("menu", { name: menu }), entry).click();
 };
 
 test.describe("menus of the text editor", () => {
@@ -72,10 +68,7 @@ test.describe("menus of the text editor", () => {
 
     await page.getByRole("menubar").getByRole("menuitem", { name: "Layout", exact: true }).click();
     for (const entry of ["Querformat", "A5", "Ränder schmal"]) {
-      await expect(page.getByRole("menuitemcheckbox", { name: entry })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      await expect(page.getByRole("menuitemradio", { name: entry })).toHaveAttribute("aria-checked", "true");
     }
     await page.keyboard.press("Escape");
 
@@ -239,10 +232,7 @@ test.describe("menus of the text editor", () => {
     await openHello(page, testInfo);
     await pick(page, "Ansicht", "150 %");
     await page.getByRole("menubar").getByRole("menuitem", { name: "Ansicht", exact: true }).click();
-    await expect(page.getByRole("menuitemcheckbox", { name: "150 %" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await expect(page.getByRole("menuitemradio", { name: "150 %" })).toHaveAttribute("aria-checked", "true");
   });
 
   test("renames the file in the title", async ({ page }, testInfo) => {
