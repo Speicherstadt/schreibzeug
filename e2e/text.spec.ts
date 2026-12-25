@@ -75,19 +75,45 @@ test.describe("text files", () => {
     expect(await stored(page, fileId)).toBe("zweite Fassung");
   });
 
-  test("a failed save is forgotten once nothing is left to save", async ({ page }, testInfo) => {
+  test("a refused save is forgotten once nothing is left to save", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await createFile(page, "Textdatei", "Notiz");
+    const error = { kind: "internal", code: "storage_full", message: "voll" };
     await page.route("**/content", (route) =>
-      route.request().method() === "PUT" ? route.abort() : route.continue(),
+      route.request().method() === "PUT" ? route.fulfill({ status: 507, json: { error } }) : route.continue(),
     );
     await text(page).click();
     await page.keyboard.type("a");
     const notice = page.getByTestId("save-notice");
-    await expect(notice).toHaveText("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await expect(notice).toHaveText(/^Nicht gespeichert: /);
     await page.keyboard.press("Backspace");
     await expect(notice).toHaveText("");
     await expect(status(page)).toHaveText("Gespeichert");
+  });
+
+  test("a save whose answer got lost counts as saved only once the file holds the text", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Textdatei", "Notiz");
+    const lost: string[] = [];
+    await page.route("**/content", async (route) => {
+      if (route.request().method() !== "PUT" || lost.length > 0) return route.continue();
+      lost.push(route.request().postData() ?? "");
+      await route.fetch();
+      await route.abort();
+    });
+    await text(page).click();
+    const fileId = openFileId(page);
+    await page.keyboard.type("a");
+    const notice = page.getByTestId("save-notice");
+    await expect(notice).toHaveText("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    expect(await stored(page, fileId)).toBe("a");
+    await page.keyboard.press("Backspace");
+    await expect(text(page)).not.toHaveText("a");
+    await expect(notice).toHaveText("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await expect(status(page)).toHaveText("Gespeichert", { timeout: 30_000 });
+    expect(await stored(page, fileId)).toBe("");
   });
 
   test("creates a Markdown note, formats it from the toolbar and saves it on its own", async ({

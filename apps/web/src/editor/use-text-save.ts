@@ -122,7 +122,8 @@ export const useTextSave = ({
       setFailure(null);
     } catch (error) {
       const changedSince = isChangedSince(error);
-      if (changedSince) keepLost([]);
+      // Nach einem Konflikt lehnt der Server jede Kopie über die alte Version ab: Dann kam auch keine an.
+      if (changedSince || conflict) keepLost([]);
       else if (isSent && error instanceof Error && isLost(error))
         keepLost([...new Set([...lost.current, await sha256Hex(encoded.bytes)])]);
       setFailure(
@@ -135,7 +136,7 @@ export const useTextSave = ({
         setAsking(true);
       }
     }
-  }, [editor, form, readOnly, store]);
+  }, [editor, form, readOnly, store, conflict]);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
   const save = useCallback(async () => {

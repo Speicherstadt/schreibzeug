@@ -213,6 +213,21 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
     expect(saving.failure).toBe("Nicht gespeichert: Die Datei wurde inzwischen geändert.");
   });
 
+  it("wartet nach einem Konflikt nicht auf eine Kopie, die der Server nicht annehmen kann", async () => {
+    const { file, next } = await loseAnswer(false);
+    Object.assign(file, { text: "Fremd", sha256: "fremd" });
+    await wait(15_000);
+    expect(saving.conflict).toBe(true);
+    act(() => saving.dismiss());
+    Object.assign(next, { arrives: false, answers: false });
+    await act(async () => saving.save());
+    await vi.waitFor(() =>
+      expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar."),
+    );
+    await type("Da");
+    expect(saving.unsure).toBe(false);
+  });
+
   it("vergisst den Fehler nach „Rückgängig“ gleich, wenn der Server das Speichern abgelehnt hat", async () => {
     const full = { status: 507, error: { kind: "internal", code: "storage_full", message: "voll" } };
     store.mockRejectedValue(Object.assign(new Error("507"), full));
