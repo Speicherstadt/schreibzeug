@@ -4,6 +4,8 @@ export type CellTextEditor = {
   EnterText(codes: number | number[]): boolean;
   /** Fügt ein Zeichen am Cursor ein, danach vielleicht den Rest eines Vorschlags. */
   _addChars(text: string, ...rest: unknown[]): number | undefined;
+  /** Zeigt nicht in der Formelleiste, was sich ändert: Nach einer Taste dort schreibt der Browser selbst. */
+  skipTLUpdate: boolean;
 };
 
 /**
@@ -28,9 +30,14 @@ export const keepWholeCharacters = (editor: CellTextEditor): void => {
   };
   editor.EnterText = (codes) => {
     typed.push(...[codes].flat());
+    // Hierher kommt aus der Leiste nur, was gewartet hat (held-input.ts). Fehlte es dort, nähme die Engine es beim
+    // nächsten Zeichen wieder heraus (`_syncEditors`).
+    const { skipTLUpdate } = editor;
+    editor.skipTLUpdate = false;
     try {
       return enterText(codes);
     } finally {
+      editor.skipTLUpdate = skipTLUpdate;
       typed.length = 0;
     }
   };

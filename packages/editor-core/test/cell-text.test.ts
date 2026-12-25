@@ -7,6 +7,7 @@ const editorWith = (suggestion = "") => {
   /** Die Engine merkt sich für „Rückgängig“ die Methode selbst und vergleicht sie später. */
   const remembered = new Set<unknown>();
   const editor: CellTextEditor = {
+    skipTLUpdate: true,
     EnterText(codes) {
       remembered.add(this._addChars);
       for (const code of [codes].flat()) this._addChars(String.fromCharCode(code));
@@ -37,6 +38,7 @@ describe("typing into a cell", () => {
   it("leaves what the engine first takes over from the formula bar as it is", () => {
     const added: unknown[][] = [];
     const editor: CellTextEditor = {
+      skipTLUpdate: true,
       // `_syncEditors` holt in `EnterText` erst nach, was nur in der Formelleiste steht, und nennt die Stelle.
       EnterText(code) {
         this._addChars("日", 2);
@@ -53,7 +55,11 @@ describe("typing into a cell", () => {
   it("forgets what the engine did not take, because no cell is open or it failed", () => {
     const added: string[] = [];
     const editorThat = (enterText: () => boolean) => {
-      const editor: CellTextEditor = { EnterText: enterText, _addChars: (text) => added.push(text) };
+      const editor: CellTextEditor = {
+        skipTLUpdate: true,
+        EnterText: enterText,
+        _addChars: (text) => added.push(text),
+      };
       keepWholeCharacters(editor);
       return editor;
     };
@@ -70,7 +76,11 @@ describe("typing into a cell", () => {
 
   it("tells how much it added, which input methods count on", () => {
     // `Replace_CompositeText` merkt sich damit, wie viel es beim nächsten Mal ersetzt.
-    const editor: CellTextEditor = { EnterText: () => false, _addChars: (text) => text.length };
+    const editor: CellTextEditor = {
+      skipTLUpdate: true,
+      EnterText: () => false,
+      _addChars: (text) => text.length,
+    };
     keepWholeCharacters(editor);
     expect(editor._addChars("日本")).toBe(2);
   });
