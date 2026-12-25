@@ -206,7 +206,9 @@ foreign text cursor only while you are in a text box yourself
 
 ## Losing the connection { #losing-the-connection }
 
-The channel reconnects on its own, with a growing pause of up to five seconds. While the
+The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try fails too, about
+3.5 seconds after the break, it gives up (`maxAttempts` in
+`apps/web/src/editor/use-session-file.ts`), and the page has to be reloaded. While the
 connection is gone, the engine starts its `Disconnect` action and accepts no edits
 (`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
 lost” until the action ends. The engine comes back with its old session ID. The relay
