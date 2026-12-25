@@ -45,3 +45,38 @@ it("lets zooming out end at the whole page, whatever the zoom was in less room",
   expect(smallestIn(360, 780)).toBe(40);
   expect(smallestIn(1200, 520)).toBe(48);
 });
+
+/** Wie `resize` in pdf/src/viewer.js am Handy: Die Stelle rückt um die halbe Änderung der Höhe weiter. */
+const phoneWith = (height: number) => {
+  const viewer = Object.assign(viewerIn(412, height), {
+    zoom: 0.465,
+    scrollY: 200,
+    m_oScrollVerApi: {
+      scrollToY: (y: number) => {
+        viewer.scrollY = y;
+      },
+    },
+  });
+  const to = (next: { height: number; zoom?: number }) => {
+    viewer.scrollY += (viewer.height - next.height) / 2;
+    Object.assign(viewer, next);
+  };
+  return { viewer, to };
+};
+
+it("keeps the place when only the room above changes, as with the tools on a phone", () => {
+  const { viewer, to } = phoneWith(761);
+  const control = { m_nZoomValueMin: 5 };
+  const resize = (next: { height: number; zoom?: number }, keepPlace?: boolean) =>
+    resizePdf(
+      { WordControl: control, Resize: () => to(next), getDocumentRenderer: () => viewer },
+      { keepPlace },
+    );
+  resize({ height: 549 }, true);
+  expect(viewer.scrollY).toBe(200);
+  // Dreht jemand das Gerät, rechnet die Engine selbst, ebenso bei einem neuen Zoom.
+  resize({ height: 349 });
+  expect(viewer.scrollY).toBe(300);
+  resize({ height: 549, zoom: 1 }, true);
+  expect(viewer.scrollY).toBe(200);
+});
