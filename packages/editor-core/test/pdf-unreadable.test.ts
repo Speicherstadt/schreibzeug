@@ -48,10 +48,10 @@ describe("skipUnreadableDetails", () => {
     expect(AscCommon).toEqual(ON);
   });
 
-  it("does not read an annotation without its place, and reports the first error", () => {
-    const { reads, read } = reading("rect");
-    expect(() => read(POLYGON, "doc")).toThrow("rect");
-    expect(reads.every(({ rect }) => rect !== undefined)).toBe(true);
+  it.each(["type", "page", "rect", "AP"])("never leaves out %s, and reports the first error", (needed) => {
+    const { reads, read } = reading(needed);
+    expect(() => read(POLYGON, "doc")).toThrow(needed);
+    expect(reads.every((info) => info[needed] !== undefined)).toBe(true);
   });
 });
 
