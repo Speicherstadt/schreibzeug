@@ -155,7 +155,8 @@ const useUpwards = (open: boolean, up: boolean) => {
  * A button that opens a menu under it. Opened with Enter, Space or down, the first entry has the
  * focus; after a choice or Escape the focus goes back to the button, so the keyboard goes on from
  * where it was (a dialog the choice opens hands it back there, too). Over an open document that is so
- * only with the keyboard; with the mouse the focus goes into the document (return-focus.tsx).
+ * only with the keyboard; with the mouse the focus goes into the document, on a touch
+ * screen it stays on the button (return-focus.tsx).
  */
 export const MenuButton = ({
   label,
