@@ -104,6 +104,15 @@ describe("save lock", () => {
     expect(mustWait(send(refused.session, "b", ASK))).toBe(false);
   });
 
+  it("is free when a part that is not the last overfills the log", () => {
+    const { session } = annaSaves();
+    const change = { docid: "file", change: "1", time: NOW, user: "anna1", useridoriginal: "anna" };
+    const full = { ...session, changes: Array.from({ length: LOG_LIMITS.changes }, () => change) };
+    const refused = send(full, "a", save(["x"], { endSaveChanges: false }));
+    expect(answer(refused, "drop")).toBeDefined();
+    expect(mustWait(send(refused.session, "b", ASK))).toBe(false);
+  });
+
   it("is free when the change could not be recorded", async () => {
     const heard: Record<string, unknown>[] = [];
     const journal: Journal = { ...NO_JOURNAL, record: (before, after) => before.changes === after.changes };
@@ -189,5 +198,37 @@ describe("a save that comes too late", () => {
     const empty = send(annaSaves().session, "b", save([]));
     expect(answer(empty, "unSaveLock")).toBeDefined();
     expect(mustWait(send(empty.session, "b", ASK))).toBe(true);
+  });
+
+  it.each<[string, [string, Data, number?][]]>([
+    [
+      "someone else gives up a save",
+      [
+        ["b", ASK],
+        ["b", { type: "unSaveLock" }],
+      ],
+    ],
+    ["another person comes back", [["c2", auth("carla", { sessionId: "c", lastOtherSaveTime: NOW })]]],
+    [
+      "someone else is overtaken",
+      [
+        ["b", ASK],
+        ["c", ASK, NOW + SAVE_LOCK_MS],
+        ["c", { type: "unSaveLock" }],
+      ],
+    ],
+  ])("is still refused after %s", (_name, steps) => {
+    const run = (start: Session, all: [string, Data, number?][]) =>
+      all.reduce((session, [who, data, now]) => send(session, who, data, now).session, start);
+    const behind = run(annaSaves().session, [
+      ["c", auth("carla")],
+      ["a2", auth("anna", { sessionId: "a" })],
+      ["b", ASK],
+      ["b", save(["ben"])],
+      ...steps,
+      ["a2", ASK, NOW + SAVE_LOCK_MS],
+    ]);
+    const late = send(behind, "a2", save(["anna"], { reSave: 2 }), NOW + SAVE_LOCK_MS);
+    expect(answer(late, "error")).toMatchObject({ code: RESTORE_CODE });
   });
 });
