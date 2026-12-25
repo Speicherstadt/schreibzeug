@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, type ButtonProps, TOUCH_SIZE } from "./button";
-import { moveFocus } from "./menu-keys";
+import { focusInView, moveFocus } from "./menu-keys";
 import { keepInWindow, popoverPanel, usePopover } from "./use-popover";
 
 export type MenuItem = {
@@ -18,8 +18,9 @@ export type MenuItem = {
   choice?: string;
 };
 
+/** `scroll-mt-0`: Der Abstand der Knöpfe in der Dateiliste (node-table.tsx) schöbe sonst die Seite unter dem Menü weg. */
 const itemClass = (danger: boolean | undefined) =>
-  `flex min-h-11 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 ${danger ? "text-[var(--danger)]" : ""}`;
+  `flex scroll-mt-0! min-h-11 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 ${danger ? "text-[var(--danger)]" : ""}`;
 
 /** One entry: an action, or a setting with a check mark when `checked` is given. */
 const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone: () => void }) => {
@@ -54,7 +55,7 @@ const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone:
 };
 
 /** Wide enough to read, never wider than the panel around it (`popoverPanel`: its margins, padding and border). */
-const LIST_WIDTH = "min-w-[min(13rem,calc(100vw-2rem-2px))]";
+const LIST_WIDTH = "min-w-[min(13rem,calc(100vw-2rem-2px-var(--scrollbar,0px)))]";
 
 const SIDEWAYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 
@@ -83,7 +84,8 @@ export const MenuList = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (focusFirst && ref.current) entriesOf(ref.current)[0]?.focus();
+    const first = focusFirst && ref.current ? entriesOf(ref.current)[0] : undefined;
+    if (first) focusInView(first);
   }, [focusFirst]);
   const marks = groups.some((group) => group.some((item) => item.checked !== undefined || item.icon));
   return (

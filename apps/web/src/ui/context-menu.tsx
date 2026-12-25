@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { EDGE, FREE, limitHeight, measure } from "./fit-height";
 import { type MenuItem, MenuList } from "./menu";
 import { useReturnFocus } from "./return-focus";
-import { limitHeight } from "./use-popover";
 
 export type ContextMenuProps = {
   /** Where the click was, in the coordinates of the window; `byKeys`: opened by a key, not a click. */
@@ -12,10 +12,9 @@ export type ContextMenuProps = {
 };
 
 /**
- * A menu at the point of a right click. It moves left or up when it would leave the window, scrolls when it is
- * higher than that, and
- * closes on a click elsewhere, Escape, when the focus goes elsewhere on the page (F6), or when the window
- * loses it to the document, which gets the focus back (return-focus.tsx).
+ * A menu at the point of a right click. It moves left or up when it would leave the window, and scrolls when it is
+ * higher than that. It closes on a click elsewhere, Escape, when the focus goes elsewhere on the page (F6), or when
+ * the window loses it to the document, which gets the focus back (return-focus.tsx).
  */
 export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: ContextMenuProps) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -25,13 +24,13 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
   useLayoutEffect(() => {
     const move = () => {
       if (!ref.current) return;
-      const margin = 8;
       const { clientWidth, clientHeight } = document.documentElement;
-      limitHeight(ref.current, clientHeight - 2 * margin);
+      Object.assign(ref.current.style, FREE);
+      limitHeight(ref.current, measure(ref.current), clientHeight - EDGE);
       const box = ref.current.getBoundingClientRect();
       setPlace({
-        left: Math.max(margin, Math.min(x, clientWidth - box.width - margin)),
-        top: Math.max(margin, Math.min(y, clientHeight - box.height - margin)),
+        left: Math.max(EDGE, Math.min(x, clientWidth - box.width - EDGE)),
+        top: Math.max(EDGE, Math.min(y, clientHeight - box.height - EDGE)),
       });
     };
     move();
