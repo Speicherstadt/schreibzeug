@@ -44,7 +44,7 @@ const ways: [string, (xml: string) => Uint8Array][] = [
     "the used styles inside another value",
     (xml) =>
       strToU8(
-        xml.replace("<text:p", `<text:p text:id=" text:style-name='"/><text:p`) + `<text:p text:id="'"/>`,
+        `${xml.replace("<text:p", `<text:p text:id=" text:style-name='"/><text:p`)}<text:p text:id="'"/>`,
       ),
   ],
 ];
