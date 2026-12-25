@@ -84,15 +84,6 @@ export interface PdfAnnotationInfo {
   meta?: string | undefined;
 }
 
-/** pdf/src/annotations/base.js: eine Anmerkung aus der Datei (pdf-removed-comments.ts). */
-export interface PdfShape {
-  _contents: string | undefined;
-  /** Die Nummer der Anmerkung in der Datei (`AP.i`). */
-  GetApIdx(): number | undefined;
-  /** Schreibt, was alle Anmerkungen gemeinsam haben, für die gespeicherte Datei. */
-  WriteToBinaryBase(memory: unknown): void;
-}
-
 /** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
 export type PdfNoteTime = string | number | undefined;
 
@@ -219,6 +210,8 @@ export interface PdfDocument {
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
   } | null;
+  /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
+  annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
@@ -248,6 +241,10 @@ export interface PdfDocument {
 export interface PdfRenderer extends FittingZoom {
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
   Save(): Uint8Array | null;
+  /** Dasselbe für Seiten, die ein eigenes PDF werden (pdf/src/document.js GetPagesBinary). */
+  SaveForSplit(): Uint8Array;
+  /** `nativeFile` ist drawingfile.wasm; die Datei samt allem, was seit dem Öffnen angehängt wurde. */
+  file: { nativeFile: { getAnnotationsInfo(): PdfAnnotationInfo[] } };
   /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */
   fullTextMessageCallback: (() => void) | null;
   /** The selected match, marked on its page (drawCurrentSearchHighlight). */
@@ -388,7 +385,7 @@ export interface PdfWindow extends EngineWindow {
     CPDFDoc: {
       prototype: {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
-        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): PdfShape[];
+        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
       };
     };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */

@@ -45,8 +45,8 @@ one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`
 
 When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
 one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
-`src/pdf-removed-comments.ts` writes an empty text in its place and takes a shape with an empty text for one
-without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
+`src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else
+has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
 

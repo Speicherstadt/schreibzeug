@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -12,6 +12,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { test } from "./test";
 
 /** Kommentare an Markierungen und Formen löschen, so wie es danach in der Datei steht. */
 
@@ -33,14 +34,20 @@ const SHAPES: Array<{ name: string; shape: Fields }> = [
   },
 ];
 
-/** Öffnet ein PDF mit einer Notiz und dieser Form und zeigt seine Kommentare. */
-const openWith = async (page: Page, testInfo: TestInfo, shape: Fields) => {
+/** Schreibt ein PDF mit einer Seite und diesen Anmerkungen. */
+const writePdf = async (path: string, annotations: Fields[]) => {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([595, 842]);
-  for (const fields of [note, { Rect: [72, 700, 240, 760], ...shape }])
+  for (const fields of annotations)
     sheet.node.addAnnot(pdf.context.register(pdf.context.obj({ Type: "Annot", F: 4, ...fields } as never)));
-  const path = testInfo.outputPath("formen.pdf");
   await writeFile(path, await pdf.save());
+  return path;
+};
+const FRAME = [72, 700, 240, 760];
+
+/** Öffnet ein PDF mit einer Notiz und dieser Form und zeigt seine Kommentare. */
+const openWith = async (page: Page, testInfo: TestInfo, shape: Fields) => {
+  const path = await writePdf(testInfo.outputPath("formen.pdf"), [note, { Rect: FRAME, ...shape }]);
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, path, "formen.pdf");
@@ -50,10 +57,10 @@ const openWith = async (page: Page, testInfo: TestInfo, shape: Fields) => {
   return errors;
 };
 
-/** Die Texte der Anmerkungen in der gespeicherten Datei, ohne Popups. */
-const stored = async (page: Page) => {
+/** Die Texte der Anmerkungen auf einer Seite der gespeicherten Datei, ohne Popups. */
+const stored = async (page: Page, index = 0) => {
   const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
-  return (pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray).asArray() ?? [])
+  return (pdf.getPage(index).node.lookup(PDFName.of("Annots"), PDFArray).asArray() ?? [])
     .map((ref) => pdf.context.lookup(ref, PDFDict))
     .filter((dict) => dict.lookup(PDFName.of("Subtype")) !== PDFName.of("Popup"))
     .map((dict) => (dict.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText() ?? "");
@@ -83,7 +90,7 @@ for (const { name, shape } of SHAPES)
     expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
   });
 
-test("a comment someone else has deleted is gone from the file, whoever saves it", async ({
+test("a comment stays deleted, whoever deletes it and whoever saves it", async ({
   page,
   browser,
 }, testInfo) => {
@@ -96,6 +103,18 @@ test("a comment someone else has deleted is gone from the file, whoever saves it
   await ben.page.bringToFront();
   await save(ben.page);
   expect(await stored(ben.page)).toEqual(["Notiz", ""]);
+
+  // Bei Ben kommt eine angehängte Seite anders an als bei der Person, die sie anhängt.
+  const appended = { Subtype: "Square", Rect: FRAME, Contents: PDFString.of("Angehängt") };
+  const path = await writePdf(testInfo.outputPath("anhang.pdf"), [appended]);
+  await page.bringToFront();
+  await page.getByTestId("append-pdf-input").setInputFiles(path);
+  await expect(card(ben.page, "Angehängt")).toHaveCount(1);
+  await remove(page, "Angehängt");
+  await expect(card(ben.page, "Angehängt")).toHaveCount(0);
+  await ben.page.bringToFront();
+  await save(ben.page);
+  expect(await stored(ben.page, 1)).toEqual([""]);
   expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 

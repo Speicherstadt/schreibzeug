@@ -18,7 +18,7 @@ import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-h
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
-import { removeCommentsInFile } from "./pdf-removed-comments";
+import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
@@ -274,7 +274,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   createApi: (win, options) =>
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
-      removeCommentsInFile(win);
+      readEmptyCommentsAsNone(win);
       readForeignReplies(win);
       reportOpenNotes(win);
     }),
@@ -344,6 +344,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
+    removeCommentsInFile(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
