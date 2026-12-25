@@ -1,4 +1,5 @@
 import type { CommentWindow } from "./comment-changes";
+import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
@@ -15,6 +16,7 @@ import type {
   EngineSlideTransition,
   EngineThemeInfo,
 } from "./slide-design";
+import type { SlideMoves } from "./slide-move";
 import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
@@ -386,8 +388,12 @@ export interface WordEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
-    /** word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view and pictures need it. */
+    /**
+     * word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view, comments and pictures
+     * need it.
+     */
     m_oLogicDocument: MailMergeDocument &
+      CommentDocument &
       PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
@@ -582,7 +588,10 @@ export interface WordWindow extends EngineWindow, HeldInputFonts {
   AscWord: { fieldtype_MERGEFIELD: number };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
   AscCommon: EngineWindow["AscCommon"] &
-    CommentWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
+    CommentWindow["AscCommon"] & {
+      CMobileDelegateEditor?: MobileScrollDelegate;
+      ParaComment: CommentMarkConstructor;
+    };
 }
 
 /** A field of the document (word/Editor/Field.js `ParaField`). */
@@ -1032,8 +1041,8 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
-    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
-    m_oLogicDocument: {
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, its cursor and moving slides. */
+    m_oLogicDocument: SlideMoves & {
       GetCurrentController(): {
         /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
         getTargetDocContent(

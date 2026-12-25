@@ -1,6 +1,7 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
 import { mergeCommentChanges } from "./comment-changes";
+import { addAtPlace } from "./comment-place";
 import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
@@ -134,19 +135,25 @@ const createWordComments = (
   api: WordEngineApi,
   getComments: () => Comment[],
   user: CommentAuthor,
-): CommentCommands =>
-  createCommentCommands(
+): CommentCommands => {
+  const document = () => api.WordControl.m_oLogicDocument;
+  const commands = createCommentCommands(
     api,
     getComments,
     user,
     () => new win.Asc.asc_CCommentDataWord(null),
     Date.now,
     () => {
-      const document = api.WordControl.m_oLogicDocument;
-      if (document.IsTextSelectionUse()) document.MoveCursorRight(false, false);
+      if (document().IsTextSelectionUse()) document().MoveCursorRight(false, false);
     },
     waitForUnlock(() => win.AscCommon.CollaborativeEditing),
   );
+  return {
+    ...commands,
+    // Auch dort, wo kein Text steht, behält er seine Stelle (comment-place.ts).
+    add: (text) => addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+  };
+};
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
 const wordBinding: EditorBinding<
