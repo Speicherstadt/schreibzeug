@@ -23,7 +23,7 @@ import { valueIfGranted } from "./lock-answer";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
-import { sendBeforeSave } from "./send-pending";
+import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
 import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
@@ -241,11 +241,18 @@ export type EditorBinding<
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
   saveFile?: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>;
-  /**
-   * Before a save sends what is pending: whether the editor may send now. A cell being typed into would
-   * be closed; a PDF takes over the open field first, as saving does anyway.
-   */
+  /** Whether the editor may send now, before a save: a cell being typed into would be closed. */
   readyToSend?: (api: Api) => boolean;
+  /**
+   * Wo eine Kopie das Tippen abschneidet (pdf.ts isTyping): Das Speichern nimmt sie schon vor dem Senden,
+   * samt dem offenen Feld, und bleibt dabei, wenn danach wieder jemand tippt (send-pending.ts).
+   */
+  copyBeforeSending?: (context: {
+    win: W;
+    api: Api;
+    options: OpenOptions;
+    media: () => Promise<MediaFiles>;
+  }) => EarlyCopy;
   /** The file as PDF/A with these fonts, where it is a PDF itself (pdf.ts). */
   pdfA?: (api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>;
 };
@@ -562,14 +569,13 @@ export const openDocument = <
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
-        save: async () => {
-          await sendBeforeSave(api, channel, { store, dispatch, readyToSend: binding.readyToSend });
-          const held = heldBy(channel, store.get().session, base);
-          return {
-            bytes: await fileOf(api, binding, options, file, { media: documentMedia, snapshot }),
-            ...held,
-          };
-        },
+        save: () =>
+          copyAfterSending({
+            send: () => sendBeforeSave(api, channel, { store, dispatch, readyToSend: binding.readyToSend }),
+            held: () => heldBy(channel, store.get().session, base),
+            file: () => fileOf(api, binding, options, file, { media: documentMedia, snapshot }),
+            early: channel && binding.copyBeforeSending?.({ win, api, options, media: documentMedia }),
+          }),
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
         markSaved: ({ seen, unsentAt }) => {
           binding.markUnchanged(api);

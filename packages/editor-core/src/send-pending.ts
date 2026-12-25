@@ -86,3 +86,32 @@ export const sendBeforeSave = async <Api extends SendingApi>(
   if (!(await sendPending(api, channel))) dispatch({ type: "silent" });
   if (store.get().document.failed) throw new Error("The engine failed.");
 };
+
+/** Eine Kopie von vor dem Senden: Sie steht mit `copy` fest, die Datei macht erst der Aufruf des Ergebnisses. */
+export type EarlyCopy = {
+  copy: () => () => Promise<Uint8Array>;
+  /** Ob gerade jemand tippt und eine neue Kopie das abschnitte. */
+  cutsTyping: () => boolean;
+};
+
+/**
+ * Lässt zuerst senden (`send`) und nimmt dann die Kopie (`file`) mit dem, was sie vom Protokoll enthält
+ * (`held`). Schnitte sie jemanden ab, der inzwischen weitertippt, gilt die Kopie von vorher mit dem Stand
+ * von vorher; was danach kam, speichert das nächste Speichern.
+ */
+export const copyAfterSending = async <Held>({
+  send,
+  held,
+  file,
+  early,
+}: {
+  send: () => Promise<void>;
+  held: () => Held;
+  file: () => Promise<Uint8Array>;
+  early: EarlyCopy | undefined;
+}): Promise<Held & { bytes: Uint8Array }> => {
+  const before = early && { file: early.copy(), held: held() };
+  await send();
+  const { held: holds, file: make } = before && early.cutsTyping() ? before : { held: held(), file };
+  return { bytes: await make(), ...holds };
+};

@@ -226,12 +226,21 @@ export const savePdf = async (
   api: PdfEngineApi,
   options: OpenOptions,
   media: () => Promise<MediaFiles>,
-): Promise<Uint8Array> => {
+): Promise<Uint8Array> => copyPdf(api, options, media)();
+
+/** Nimmt die Änderungen sofort auf; ins PDF schreibt sie erst der Aufruf des Ergebnisses. */
+const copyPdf = (
+  api: PdfEngineApi,
+  options: OpenOptions,
+  media: () => Promise<MediaFiles>,
+): (() => Promise<Uint8Array>) => {
   const changes = api.getDocumentRenderer().Save();
-  if (!changes) return options.bytes;
-  if (!options.applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
-  // The images the changes refer to go beside them into "media/", where x2t reads them.
-  return options.applyPdfChanges(options.bytes, changes, await media());
+  return async () => {
+    if (!changes) return options.bytes;
+    if (!options.applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
+    // The images the changes refer to go beside them into "media/", where x2t reads them.
+    return options.applyPdfChanges(options.bytes, changes, await media());
+  };
 };
 
 /**
@@ -341,11 +350,10 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
-  // Wie `Save` des Renderers gleich danach (isTyping): Sonst käme der Wert erst nach dem Senden dazu.
-  readyToSend: (api) => {
-    api.getPDFDoc().BlurActiveObject();
-    return true;
-  },
+  copyBeforeSending: ({ win, api, options, media }) => ({
+    copy: () => copyPdf(api, options, media),
+    cutsTyping: () => isTyping(win, api),
+  }),
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {
     if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");
