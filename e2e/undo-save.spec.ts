@@ -283,17 +283,9 @@ for (const editor of [word, sheet]) {
   });
 }
 
-/**
- * Öffnet das Dokument in einem zweiten Editor, dessen Engine sich genau dann anmeldet, wenn auf der
- * ersten Seite gerade `Rückgängig` geklickt ist: Deren Engine sendet das erst später.
- */
-const joinRightAfterUndo = async (
-  page: Page,
-  browser: Browser,
-  testInfo: TestInfo,
-  afterUndo: (joined: () => Promise<void>) => Promise<void> = (joined) => joined(),
-) => {
-  const undone = Promise.withResolvers<void>();
+/** Öffnet das Dokument in einem zweiten Editor, dessen Engine sich erst mit `enter` anmeldet. */
+const openUpToAuth = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+  const entering = Promise.withResolvers<void>();
   const joined = Promise.withResolvers<void>();
   const joining = Promise.withResolvers<void>();
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -302,7 +294,7 @@ const joinRightAfterUndo = async (
     socket.onMessage(async (message) => {
       if ((JSON.parse(String(message)) as { type: string }).type === "auth") {
         joining.resolve();
-        await undone.promise;
+        await entering.promise;
         joined.resolve();
       }
       server.send(message);
@@ -313,13 +305,28 @@ const joinRightAfterUndo = async (
   const errors = collectErrors(second);
   await second.goto(page.url());
   await joining.promise;
-  await button(page, "Rückgängig");
-  await afterUndo(() => {
-    undone.resolve();
+  const enter = () => {
+    entering.resolve();
     return joined.promise;
-  });
-  await expectEditorReady(second, errors);
-  return { page: second, errors };
+  };
+  return { page: second, errors, enter };
+};
+
+/**
+ * Öffnet das Dokument in einem zweiten Editor, dessen Engine sich genau dann anmeldet, wenn auf der
+ * ersten Seite gerade `Rückgängig` geklickt ist: Deren Engine sendet das erst später.
+ */
+const joinRightAfterUndo = async (
+  page: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  afterUndo: (joined: () => Promise<void>) => Promise<void> = (joined) => joined(),
+) => {
+  const { enter, ...second } = await openUpToAuth(page, browser, testInfo);
+  await button(page, "Rückgängig");
+  await afterUndo(enter);
+  await expectEditorReady(second.page, second.errors);
+  return second;
 };
 
 /** Was in der Kopie jeder Seite steht: Ein Speichern hält genau die Kopie dessen, der speichert. */
@@ -395,13 +402,17 @@ for (const editor of [word, sheet, pdf]) {
         const { type } = JSON.parse(String(message)) as { type: string };
         if (relay.holding && type === "saveLock") held.push(() => socket.send(message));
         else socket.send(message);
-        if (type === "unSaveLock") sent.resolve();
+        if (type === "unSaveLock" && held.length > 0 && !relay.holding) sent.resolve();
       });
     });
     await openOwnFolder(page, testInfo);
     await editor.open(page, collectErrors(page));
     const fileId = openFileId(page);
     const has = async (text: string) => (await editor.stored(page, fileId)).includes(text);
+    // Ben steht vorher bereit: Dauerte sein Öffnen länger als die Pause vor dem Autosave (3 s), hielte
+    // dessen Version „Weg“ schon mit dem Protokoll zusammen, und der Fall träte nicht ein.
+    const ben = await openUpToAuth(page, browser, testInfo);
+    await page.bringToFront();
     relay.holding = true;
     await editor.type(page, "Weg");
     await button(page, "Speichern");
@@ -409,7 +420,9 @@ for (const editor of [word, sheet, pdf]) {
     relay.holding = false;
     for (const send of held) send();
     await sent.promise;
-    const ben = await joinRightAfterUndo(page, browser, testInfo);
+    await button(page, "Rückgängig");
+    await ben.enter();
+    await expectEditorReady(ben.page, ben.errors);
     await expectStored(page, async () => !(await has("Weg")));
     await expectQuiet(page, fileId);
     await expect(ben.page.getByTestId("editor-status")).toHaveText("Gespeichert");
