@@ -40,6 +40,10 @@ const byKindAndName = (a: Entry, b: Entry) =>
 
 export type MemoryFolderDeps = { now?: () => Date; newId?: () => string };
 
+/** Wie der Server: Es fehlt der Zielordner, nicht der Eintrag, um den es geht. */
+const withoutTarget = <T extends { ok: false; error: { kind: string } }>(folder: T) =>
+  folder.error.kind === "not_found" ? fail("not_found", "target_not_found") : folder;
+
 export const createMemoryFolder = ({
   now = () => new Date(),
   newId = () => crypto.randomUUID(),
@@ -90,7 +94,7 @@ export const createMemoryFolder = ({
   const targetFolder = (parentId: string | null): Result<string | null> => {
     if (parentId === null) return ok(null);
     const folder = findEntry(parentId, "folder");
-    return folder.ok ? ok(folder.value.id) : folder;
+    return folder.ok ? ok(folder.value.id) : withoutTarget(folder);
   };
 
   const add = (parentId: string | null, name: string, bytes: Uint8Array | null): Result<FileNode> => {

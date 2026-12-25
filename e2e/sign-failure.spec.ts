@@ -174,7 +174,7 @@ test("without a network declining says so, and once cancelled it is not sent lat
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unterschrift erbeten");
 });
 
-test("in a browser that closes the dialog all the same, the failure is there on opening it again", async ({
+test("in a browser that closes the dialog all the same, the page says why it failed, and it opens afresh", async ({
   page,
 }, testInfo) => {
   const { dialog, finish } = await openSignDialog(page, testInfo);
@@ -196,9 +196,12 @@ test("in a browser that closes the dialog all the same, the failure is there on 
   const open = page.getByRole("button", { name: "Unterschreiben …" });
   await expect(open).toBeDisabled();
   release();
+  await expect(page.getByRole("alert")).toHaveText(REASON);
   await expect(open).toBeEnabled();
   await open.click();
-  await expect(dialog.getByRole("alert")).toHaveText(REASON);
+  // Die Zeichnung ist mit dem alten Dialog weg, also auch der Fehler dazu.
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("on a very low screen the buttons do not cover the pad", async ({ page }, testInfo) => {

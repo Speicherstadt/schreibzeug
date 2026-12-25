@@ -26,9 +26,13 @@ limits that are described below.
   in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
-- **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
-  typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
-  the document only gets it after Escape, because the on-screen keyboard would open.
+- **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
+  tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
+  once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
+  unless the button is then disabled or gone, such as *Save*, *Undo*
+  ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)) or a comment's *Delete*; an entry chosen
+  in the menu bar leads into the document with the keyboard, too. On a touch screen the document only gets
+  the focus after Escape, because the on-screen keyboard would open.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
@@ -44,8 +48,8 @@ limits that are described below.
   ([files.md](files.md#file-list)).
 - **Menu buttons** follow the [ARIA menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/):
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
-  goes back to the button (`src/ui/menu.tsx`).
-- On a phone, buttons in the file list and the entries of menus are at least 44 px high.
+  goes back to the button (`src/ui/menu.tsx`); in an editor, used with the mouse, it goes into the document.
+- On a phone, buttons in the file list and in the dialog for moving, and the entries of menus, are at least 44 px high.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
