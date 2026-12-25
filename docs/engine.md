@@ -369,7 +369,8 @@ part or outside the text box that the empty control ends.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
 and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
 the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
-the loose ends away.
+the loose ends away. A comment without an end also loses its name, the way LibreOffice writes it; with one, x2t
+waits for the end and loses the comment's place the next time.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
