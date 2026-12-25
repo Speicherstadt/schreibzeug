@@ -19,8 +19,10 @@ export type EngineScreen = { width: number; pixelRatio: number };
 type MobileViewApi = Pick<WordEngineApi, "ChangeReaderMode" | "asc_SetViewRulers" | "zoomFitToWidth"> & {
   WordControl: Pick<
     WordEngineApi["WordControl"],
-    "IsReaderMode" | "m_oLogicDocument" | "ReaderFontSizes" | "ReaderFontSizeCur"
-  >;
+    "IsReaderMode" | "ReaderFontSizes" | "ReaderFontSizeCur"
+  > & {
+    m_oLogicDocument: Pick<WordEngineApi["WordControl"]["m_oLogicDocument"], "RecalculateAllAtOnce">;
+  };
 };
 
 /**
