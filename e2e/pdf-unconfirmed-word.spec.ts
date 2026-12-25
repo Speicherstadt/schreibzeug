@@ -19,7 +19,7 @@ const openFormular = async (page: Page, testInfo: TestInfo) => {
   return () => errors.filter((line) => line.includes("[engine]"));
 };
 
-/** Schreibt ein Wort, ohne es zu bestätigen; `confirm` tut es, wie die Eingabemethode es später täte. */
+/** Schreibt ein Wort, ohne es zu bestätigen. */
 const compose = async (page: Page, word: string) => {
   const input = await page.context().newCDPSession(page);
   for (let end = 1; end <= word.length; end++)
@@ -28,7 +28,6 @@ const compose = async (page: Page, word: string) => {
       selectionStart: end,
       selectionEnd: end,
     });
-  return { confirm: () => input.send("Input.insertText", { text: word }) };
 };
 
 const saveWithKeys = async (page: Page) => {
@@ -46,15 +45,12 @@ test("saves an unconfirmed word in a form field, once, and one can write on ther
   const name = await pagePoint(page, 240, 716);
   await page.mouse.click(name.x, name.y);
   await expect.poll(async () => (await fieldState(page, "name")).open).toBe(true);
-  const word = await compose(page, "Anna");
+  await compose(page, "Anna");
   await expect.poll(async () => (await fieldState(page, "name")).text).toBe("Anna");
   await saveWithKeys(page);
   expect(await storedName(page)).toBe("Anna");
 
-  await word.confirm();
-  await page.mouse.click(name.x, name.y);
-  await expect.poll(async () => (await fieldState(page, "name")).open).toBe(true);
-  await page.keyboard.press("End");
+  // Danach ist man noch im Feld (#586), und der Browser hat die Eingabe des Worts beendet.
   await page.keyboard.type("lena", { delay: 60 });
   await expect.poll(async () => (await fieldState(page, "name")).text).toBe("Annalena");
   await saveWithKeys(page);

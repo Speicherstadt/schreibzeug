@@ -39,6 +39,7 @@ import {
   SHAPE_TOOLS,
   type ShapeTool,
 } from "./pdf-state";
+import { stayInField } from "./pdf-stay";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping } from "./pdf-typing";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
@@ -345,6 +346,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
+    // In dieser Reihenfolge: Das Wort muss im Feld stehen, bevor es sich die Stelle merkt.
+    stayInField(win, api);
     finishWordBeforeSave(win, api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());

@@ -205,7 +205,21 @@ export interface PdfDocument {
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    SetInForm(isInForm: boolean): void;
+    AddToRedraw(): void;
+    /** Der Text im Feld (word/Editor/DocumentContent.js); die Stelle ist die der Schreibmarke. */
+    GetDocContent(): {
+      GetContentPosition(ofSelection: boolean): object[];
+      SetContentPosition(place: object[], depth: number, flag: number): void;
+      RecalculateCurPos(): void;
+    };
   } | null;
+  /** Schreibt ab jetzt in den Verlauf des offenen Felds (pdf/src/document.js; pdf-history.ts). */
+  SetLocalHistory(): void;
+  /** Beginnt einen Schritt im Verlauf; `DoAction` ruft es auf, mit derselben Beschreibung (AscDFH). */
+  StartAction(description: number, selection?: unknown): void;
+  /** word/Drawing/DrawingDocument.js: lässt die Schreibmarke blinken. */
+  GetDrawingDocument(): { TargetStart(isRestart: boolean): void };
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
@@ -250,6 +264,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */
   asc_SelectionCut(): void;
   WordControl: ResizeApi["WordControl"];
+  /** Eine Eingabemethode beginnt ein Wort (word/api.js, aus common/text_input2.js compositeStart). */
+  Begin_CompositeInput(): unknown;
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
@@ -352,6 +368,8 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_AddPage: number;
     historydescription_Pdf_AddAnnot: number;
     historydescription_Pdf_RemoveComment: number;
+    historydescription_Pdf_AddComment: number;
+    historydescription_Document_ChangeComment: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };

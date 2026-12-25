@@ -29,8 +29,9 @@ a whole PDF and a new version on the server, as with Office files. A PDF without
 changes is saved as it is. Saving leaves the form field or text box being typed into (`CHtmlPage.Save` →
 `BlurActiveObject`), so while a form's text field or combo box or a text box annotation is active for
 typing (`isTyping`), this person's editor does not save on its own; it saves once the field or box is
-left. “Save” and Ctrl+S save at once and end the typing; a word that an input method has not confirmed yet is
-taken over first (`finishWordBeforeSave` in `src/pdf-keyboard.ts`). A check box, button or list is taken over on
+left. “Save” and Ctrl+S save at once; a word that an input method has not confirmed yet is taken over first
+(`finishWordBeforeSave` in `src/pdf-keyboard.ts`). After every save the editor goes back into the form field, to
+the same place in its text and without scrolling (`src/pdf-stay.ts`); a text box stays closed. A check box, button or list is taken over on
 the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
