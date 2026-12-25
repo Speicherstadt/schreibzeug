@@ -241,7 +241,9 @@ test("an .odt keeps the header and footer behind a page break when the page styl
 }, testInfo) => {
   const odt = odtWith(
     pageStyle("A", "Mpm1", { header: "Kopf", footer: "Fuss" }),
-    paragraphStyle("A") + BREAK,
+    // Erst mit der Vorlage darüber, wie LibreOffice sie schreibt, geht x2t zu „Standard“ über.
+    paragraphStyle("A") +
+      BREAK.replace('family="paragraph"', 'family="paragraph" style:parent-style-name="Standard"'),
     paragraph("InA", "Eins") + paragraph("Umbruch", "Zwei") + paragraph("Standard", "Drei"),
   );
   const look = () =>
