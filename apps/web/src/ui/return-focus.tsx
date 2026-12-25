@@ -47,6 +47,8 @@ export const DocumentFocusProvider = ({ children }: { children: ReactNode }) => 
  * Geht währenddessen ein Dialog zu oder verlässt jemand ein Feld, bekommt das Dokument ihn nach dem Laden: Beim
  * PDF holt die Engine ihn sich nur, bevor die Seiten da sind, also vielleicht, solange ihn dort noch jemand
  * benutzte (editor-core frame.ts, leaveFocusInUse).
+ * In Kontexts Frame heißt „ohne Fokus“ auch, dass nur ein anderer Tab vorn ist. Dann bekommt es ihn, sobald die
+ * Person zurückkommt und nichts anderes ihn hat.
  */
 export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
   const current = useContext(DocumentFocus);
@@ -60,10 +62,12 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
   }, [current, focusDocument]);
   useEffect(() => {
     if (focusDocument) {
-      const mayFocus = hasLostFocus() && !isBehindDialog() && !isHostPageFocused() && !isTouchScreen();
-      if (isAwaited.current && mayFocus) focusDocument();
+      const giveFocus = () => {
+        if (hasLostFocus() && !isBehindDialog() && !isHostPageFocused() && !isTouchScreen()) focusDocument();
+      };
+      if (isAwaited.current) giveFocus();
       isAwaited.current = false;
-      return;
+      return isHostPageFocused() ? onNextWindowFocus(giveFocus) : undefined;
     }
     const onLeave = () => {
       isAwaited.current = true;
@@ -76,6 +80,14 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
       document.removeEventListener("focusout", onLeave);
     };
   }, [focusDocument]);
+};
+
+/** Ruft `then` einmal auf, wenn das Fenster den Fokus bekommt; das angeklickte Element bekommt ihn erst danach. */
+const onNextWindowFocus = (then: () => void) => {
+  const stop = new AbortController();
+  const onFocus = () => setTimeout(() => !stop.signal.aborted && then());
+  window.addEventListener("focus", onFocus, { once: true, signal: stop.signal });
+  return () => stop.abort();
 };
 
 const hasLostFocus = () => document.activeElement === null || document.activeElement === document.body;
