@@ -10,8 +10,9 @@ const NEEDED = ["type", "page", "rect", "AP"];
  * liest alle Anmerkungen nacheinander und hört beim ersten Fehler ganz auf (pdf/src/document.js
  * private_AddAnnotsByInfo): Dann fehlen auch alle anderen Kommentare. Bekannt sind Linienenden (`LE`) am
  * Vieleck, das es in ISO 32000-1 so nicht gibt (Tabelle 178; ReadAnnotFromJSON ruft SetLineStart trotzdem
- * auf), und ein Link auf eine Seite, die fehlt (pdf/src/annotations/link.js SetActions). Bricht sie ab, während
- * der Verlauf aus ist, bliebe er aus, und nichts würde mehr gespeichert oder übertragen (pdf-copy.ts).
+ * auf), und ein Link auf eine Seite, die fehlt (pdf/src/annotations/link.js SetActions); an manchen solchen Links
+ * scheitert sie schon vorher, wenn sie die Anmerkungen aus der Datei holt, und die Liste bleibt leer. Bricht sie
+ * ab, während der Verlauf aus ist, bliebe er aus, und nichts würde mehr gespeichert oder übertragen (pdf-copy.ts).
  */
 export const skipUnreadableDetails = (win: PdfWindow): void => {
   const { AscPDF } = win;
