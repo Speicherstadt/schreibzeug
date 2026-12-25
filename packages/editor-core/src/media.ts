@@ -1,22 +1,53 @@
 import type { MediaFiles } from "./converter";
-import type { DocumentUrls } from "./engine-types";
+import type { DocumentUrls, EngineWindow } from "./engine-types";
 
 /** common/editorscommon.js DocumentUrls.mediaPrefix */
 const MEDIA_PREFIX = "media/";
 
+/** The blob URLs of the last closed document that had images, and which session of the app it was in. */
+const lastClosed = { urls: [] as string[], session: 0 };
+
+const revoke = (urls: string[]): void => {
+  for (const url of urls) URL.revokeObjectURL(url);
+};
+
 /**
- * Hands the images of a document to the engine: as blob URLs made in its frame, under the path the
- * document refers to them by ("media/image1.png"). The engine draws an image from the URL it finds
- * there (DocumentUrls.getImageUrl); the Document Server fills the same map from the `open` answer
- * (common/apiBase.js), which a session started without one keeps, since `init` only adds.
+ * Frees the images kept for pasting, because whoever signs in next in this tab must not get them.
+ * A document that is still open frees its own as it closes.
  */
-export const provideMedia = (
-  urls: DocumentUrls,
-  media: MediaFiles,
-  toUrl: (bytes: Uint8Array) => string,
-): void => {
-  const entries = Object.entries(media).map(([name, bytes]) => [`${MEDIA_PREFIX}${name}`, toUrl(bytes)]);
-  if (entries.length > 0) urls.addUrls(Object.fromEntries(entries));
+export const forgetCopiedImages = (): void => {
+  lastClosed.session += 1;
+  revoke(lastClosed.urls.splice(0));
+};
+
+/**
+ * Hands the images of a document to the engine: as blob URLs, under the path the document refers to
+ * them by ("media/image1.png"). The engine draws an image from the URL it finds there
+ * (DocumentUrls.getImageUrl); the Document Server fills the same map from the `open` answer
+ * (common/apiBase.js), which a session started without one keeps, since `init` only adds.
+ *
+ * The URLs belong to the app's window, not to the frame's, and `release` keeps them until the next
+ * document with images closes: copied content refers to its images by these URLs, and someone who
+ * copies, closes the document and opens another one can still paste them (pasted-images.ts), until
+ * they sign out (`forgetCopiedImages`).
+ */
+export const createMediaUrls = (urls: DocumentUrls) => {
+  const own: string[] = [];
+  const { session } = lastClosed;
+  return {
+    provide: (media: MediaFiles): void => {
+      for (const [name, bytes] of Object.entries(media)) {
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+        own.push(url);
+        addImage(urls, name, url);
+      }
+    },
+    release: (): void => {
+      const closed = own.splice(0);
+      if (session !== lastClosed.session) revoke(closed);
+      else if (closed.length > 0) revoke(lastClosed.urls.splice(0, lastClosed.urls.length, ...closed));
+    },
+  };
 };
 
 /**
@@ -33,20 +64,56 @@ export type ImageStore = {
 export const addImage = (urls: DocumentUrls, name: string, url: string): void =>
   urls.addUrls({ [`${MEDIA_PREFIX}${name}`]: url });
 
+/** Throws what an answer that is not ok says: The app knows the server's errors and their words. */
+export type ExpectReply = (reply: Response) => Promise<void>;
+
 /**
- * The images the document holds now, also ones added while editing, for the converter to put into
- * the Office file or the PDF.
+ * Runs a conversion with the document's images. If it fails although every image loaded, `again` gets a try;
+ * if that fails too, the first error counts.
  */
-export const collectMedia = async (
-  urls: DocumentUrls,
-  fetchBytes: (url: string) => Promise<ArrayBuffer>,
-): Promise<MediaFiles> => {
-  const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
-  const files = await Promise.all(
-    images.map(
-      async ([path, url]) =>
-        [path.slice(MEDIA_PREFIX.length), new Uint8Array(await fetchBytes(url))] as const,
-    ),
-  );
-  return Object.fromEntries(files);
+export type WithMedia = <T>(
+  convert: (media: MediaFiles) => Promise<T>,
+  again?: (media: MediaFiles) => Promise<T>,
+) => Promise<T>;
+
+/** Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
+const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
+  const reply = await win.fetch(url);
+  await expectReply?.(reply);
+  if (!reply.ok) throw new Error(`HTTP ${reply.status}: ${url}`);
+  return new Uint8Array(await reply.arrayBuffer());
 };
+
+/**
+ * Hands the converter the images the document holds now, also ones added while editing, to put into
+ * the Office file or the PDF. The engine's map also keeps the images that were taken out again, and
+ * only x2t knows which ones the document still needs. So an image that does not load goes in empty:
+ * x2t aborts on one it needs, and then the reason is why the image did not load, not x2t's own words.
+ * It is not left out, because x2t drops a missing image without a word. That x2t aborts on an empty
+ * image is what this build does; e2e/image-save.spec.ts notices if another one does not.
+ */
+export const withMediaOf =
+  (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>
+  async (convert, again) => {
+    const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
+    const refusals: unknown[] = [];
+    const files = await Promise.all(
+      images.map(async ([path, url]) => {
+        const bytes = await readImage(win, url, expectReply).catch((error: unknown) => {
+          refusals.push(error);
+          return new Uint8Array(0);
+        });
+        return [path.slice(MEDIA_PREFIX.length), bytes] as const;
+      }),
+    );
+    const media = Object.fromEntries(files);
+    try {
+      return await convert(media);
+    } catch (error) {
+      if (refusals.length > 0) throw refusals[0];
+      if (!again) throw error;
+      return await again(media).catch(() => {
+        throw error;
+      });
+    }
+  };

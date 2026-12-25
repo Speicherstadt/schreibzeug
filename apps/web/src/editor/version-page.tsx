@@ -1,7 +1,7 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { editorOf, isLegacyFile, kindOf } from "../lib/format";
@@ -75,6 +75,8 @@ const VersionView = ({
     () => content.data && { name: node.name, bytes: content.data, readOnly: true },
     [node.name, content.data],
   );
+  // Nach einem Ausfall der Engine öffnet dieselbe Version in einem neuen Rahmen.
+  const [opening, setOpening] = useState(0);
   if (content.isError) return <Failure message={messageOf(content.error)} />;
   if (!file) return <Loading />;
   const editor = editorOf(kindOf(node));
@@ -83,10 +85,11 @@ const VersionView = ({
   const View = VIEWS[editor];
   return (
     <View
+      key={opening}
       file={file}
       name={node.name}
       onSave={saveNothing}
-      fileActions={actions}
+      fileActions={{ ...actions, onReopen: () => setOpening((current) => current + 1) }}
       onCreateFile={async (name, bytes, type) => (await page.createFile(name, bytes, type)).name}
     />
   );

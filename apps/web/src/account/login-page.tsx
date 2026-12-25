@@ -57,7 +57,7 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
   };
   return (
     <div className="flex flex-col gap-2">
-      <Button disabled={busy} onClick={() => void signIn()}>
+      <Button busy={busy} onClick={() => void signIn()}>
         {m.login_page_sign_in_with({ name })}
       </Button>
       {error && (
@@ -115,7 +115,9 @@ export const LoginPage = ({
         });
         return;
       }
-      await queryClient.resetQueries({ queryKey: account.session.queryKey });
+      // Everything the ended session loaded or still asks for: someone else may sign in now, and its late
+      // 401 would open the sign-in again (main.tsx). Removing a query cancels it too.
+      queryClient.getQueryCache().clear();
       await navigate({ to: target });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -167,7 +169,7 @@ export const LoginPage = ({
               {error}
             </p>
           )}
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" busy={busy}>
             {signingUp ? m.login_page_sign_up() : m.login_page_sign_in()}
           </Button>
         </form>

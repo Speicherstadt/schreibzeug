@@ -71,4 +71,20 @@ test.describe("storage", () => {
     await expect(track).toHaveCSS("border-top-style", "solid");
     await expect(track).toHaveCSS("border-top-width", "1px");
   });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`the track of the bar stays in sight under the mouse (${scheme})`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await signUp(page, credentialsFor(testInfo));
+      await page.goto("/");
+      const meter = page.getByTestId("storage-meter");
+      const background = (element: Element) => getComputedStyle(element).backgroundColor;
+      const plain = await meter.evaluate(background);
+      await meter.hover();
+      await expect.poll(() => meter.evaluate(background)).not.toBe(plain);
+      expect(await meter.getByTestId("disk-bar").evaluate(background)).not.toBe(
+        await meter.evaluate(background),
+      );
+    });
+  }
 });

@@ -1,29 +1,10 @@
 import { type CoreState, hasUnsavedChanges } from "@schreibzeug/editor-core";
-import { Check, Dot, Eye, LoaderCircle, WifiOff } from "lucide-react";
+import { Check, Dot, Eye, LoaderCircle, TriangleAlert, WifiOff } from "lucide-react";
 import { useEffect } from "react";
 import { useReportUnsaved } from "../embed/bridge";
 import { m } from "../paraglide/messages";
 
 type Status = "loading" | "ready" | "error";
-
-type StatusFacts = {
-  status: Status;
-  readOnly: boolean;
-  modified: boolean;
-  saving: boolean;
-  connected: boolean;
-  failure: string | null;
-};
-
-const statusText = ({ status, readOnly, modified, saving, connected, failure }: StatusFacts): string => {
-  if (failure) return failure;
-  if (status === "loading") return m.save_status_opening();
-  if (status === "error") return m.save_status_open_failed();
-  if (!connected) return m.save_status_reconnecting();
-  if (readOnly) return m.save_status_read_only();
-  if (saving) return m.save_status_saving();
-  return modified ? m.save_status_unsaved() : m.save_status_saved();
-};
 
 /** Asks before the tab closes while there are changes the server does not have yet. */
 const useLeaveWarning = (active: boolean) => {
@@ -41,13 +22,22 @@ export type DocumentStatus = {
   /** Changes the server does not have yet. */
   modified: boolean;
   connected: boolean;
+  /** Der Editor nimmt nichts mehr an, bis die Seite neu geladen ist (editor-core `ended`). */
+  ended?: boolean;
+  /** The engine failed: nothing is edited or saved here until the file is opened again. */
+  failed: boolean;
+  /** Bilder aus eingefügtem Inhalt sind noch unterwegs; so lange nimmt das Dokument nichts an. */
+  pasting: boolean;
 };
 
 /** An engine editor's state as the header shows it. */
-export const documentStatusOf = (state: CoreState): DocumentStatus => ({
+export const documentStatusOf = (state: CoreState, { finished }: { finished: boolean }): DocumentStatus => ({
   status: state.status,
-  modified: hasUnsavedChanges(state),
+  modified: !finished && hasUnsavedChanges(state),
   connected: state.document.connected,
+  ended: state.document.ended,
+  failed: state.document.failed,
+  pasting: state.document.pasting,
 });
 
 export type SaveStatusProps = {
@@ -59,36 +49,106 @@ export type SaveStatusProps = {
   readOnly: boolean;
 };
 
-/** What happens to the file: opening, saving, saved, connection lost, or only looking. */
-export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
+/** Was davon gilt, für die Statuszeile und die Ansage darunter gleich. */
+const factsOf = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
+  const { connected, failed } = document;
   const status: Status = failure ? "error" : document.status;
-  const { connected } = document;
   // What a viewer sees may not be stored yet, but that is for the editors to save.
   const modified = !readOnly && document.modified;
+  // Erst speichert der Editor, was noch offen ist; vorher rät die Zeile nicht zum Neuladen. Eine
+  // ausgefallene Engine trennt sich auch, dann zählt der Ausfall: Gespeichert wird nichts mehr.
+  const ended = Boolean(document.ended) && !failed && !saving && !modified && !failure && !saveFailure;
+  // Endgültig getrennt verbindet sich nichts mehr neu, auch wenn noch etwas offen ist.
+  const reconnecting = !connected && !document.ended;
+  return {
+    status,
+    readOnly,
+    modified,
+    saving,
+    connected,
+    reconnecting,
+    failed,
+    ended,
+    unsaved: saveFailure !== null,
+  };
+};
+
+type StatusFacts = ReturnType<typeof factsOf>;
+
+/** Kurz, damit neben dem Dateinamen Platz bleibt; warum etwas scheiterte, sagt `SaveNotice`. */
+const statusText = (facts: StatusFacts): string => {
+  if (facts.failed) return m.save_status_engine_failed();
+  if (facts.status === "error") return m.save_status_open_failed();
+  if (facts.saving) return m.save_status_saving();
+  if (facts.status === "loading") return m.save_status_opening();
+  // Vor dem Speicherfehler, den nennt `SaveNotice`: Getrennt speichert der Editor nicht von selbst.
+  if (facts.reconnecting) return m.save_status_reconnecting_short();
+  if (facts.unsaved) return m.save_status_not_saved();
+  if (facts.readOnly) return m.save_status_read_only();
+  return facts.modified ? m.save_status_unsaved() : m.save_status_saved();
+};
+
+const StatusIcon = ({ facts }: { facts: StatusFacts }) => {
+  const { status, readOnly, modified, saving, reconnecting, failed, unsaved } = facts;
+  if (failed || status === "error") return <TriangleAlert size={12} />;
+  if (saving) return <LoaderCircle size={12} className="animate-spin" />;
+  if (status === "loading") return <LoaderCircle size={12} className="animate-spin" />;
+  if (reconnecting) return <WifiOff size={12} />;
+  if (unsaved) return <TriangleAlert size={12} />;
+  if (readOnly) return <Eye size={12} />;
+  return modified ? <Dot size={20} className="-m-1 sm:hidden" /> : <Check size={12} />;
+};
+
+/** What happens to the file: opening, saving, saved, connection lost or ended, engine failed, or only looking. */
+export const SaveStatus = (props: SaveStatusProps) => {
+  const facts = factsOf(props);
+  const { status, modified, connected, ended } = facts;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
-  const hasIcon = !failure && !saveFailure && status !== "error";
+  const danger =
+    facts.failed || status === "error" || ended || (!facts.saving && (facts.unsaved || !connected));
   return (
     <span
       data-testid="editor-status"
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
+      className={`flex shrink-0 items-center gap-1.5 text-xs ${danger ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
     >
-      {!connected && <WifiOff size={12} />}
-      {connected && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}
-      {connected && status === "ready" && readOnly && <Eye size={12} />}
-      {connected && status === "ready" && !readOnly && !saving && !modified && !saveFailure && (
-        <Check size={12} />
+      {ended ? (
+        // Auch am Handy als Text: Es gibt etwas zu tun.
+        <span>{m.save_status_ended()}</span>
+      ) : (
+        <>
+          <StatusIcon facts={facts} />
+          {/* On a phone the icon says it; the words stay for screen readers. */}
+          <span className="sr-only sm:not-sr-only">{statusText(facts)}</span>
+        </>
       )}
-      {connected && status === "ready" && !readOnly && !saving && modified && !saveFailure && (
-        <Dot size={20} className="-m-1 sm:hidden" />
-      )}
-      {/* On a phone the icon says it where there is one; the words stay for screen readers. */}
-      <span className={hasIcon ? "sr-only sm:not-sr-only" : "truncate"}>
-        {statusText({ status, readOnly, modified, saving, connected, failure: failure ?? saveFailure })}
-      </span>
     </span>
+  );
+};
+
+/**
+ * Warum die Datei nicht offen oder nicht gespeichert ist und dass sie neu geladen werden muss, ganz zu
+ * lesen, in einer Zeile unter der Kopfzeile. Sie steht immer da, auch leer, sonst sagt ein Screenreader den
+ * Text nicht an; eine unterbrochene Verbindung sagt sie nur ihm. Was gelingt, sagt sie nicht: Der Editor
+ * speichert von selbst, ein paar Sekunden nach jeder Änderung.
+ */
+export const SaveNotice = (props: SaveStatusProps) => {
+  const { failed, reconnecting, ended, readOnly } = factsOf(props);
+  const endedWhy = readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing();
+  const shown = ended ? `${m.save_status_ended()}${endedWhy}` : (props.failure ?? props.saveFailure);
+  return (
+    <p
+      role="status"
+      data-testid="save-notice"
+      className={shown && !failed ? "m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]" : "sr-only"}
+    >
+      {!failed && shown}
+      {!failed && reconnecting && (
+        <span className="sr-only">{`${shown ? " " : ""}${m.save_status_reconnecting()}`}</span>
+      )}
+    </p>
   );
 };

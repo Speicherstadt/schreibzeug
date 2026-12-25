@@ -2,7 +2,8 @@
  * Presenting the slides full screen, as web-apps' preview does (presentationeditor main
  * controller/Viewport.js onPreviewStart, mobile controller/Preview.jsx): the engine draws the show
  * into an element of its own page (CDemonstrationManager.Start in slide/Drawing/Transitions.js)
- * and takes the arrow keys, space and Escape there itself, while nothing in its page has focus.
+ * and takes the arrow keys, space and Escape there itself: while the frame has the focus and, inside
+ * it, no element or the engine's own input holds it (docs/engine.md, Slide show).
  */
 
 /** The element in the frame page the show is drawn into (engine/frame/editor/slide/main). */
@@ -42,7 +43,7 @@ export const createSlideShow = (api: SlideShowApi, page: ShowPage, endMessage: s
     const element = page.element();
     if (!element) return;
     element.hidden = false;
-    // The engine reads keys only while nothing in its page holds them (Transitions.js wrapKeyboard).
+    // Any other element in the frame would keep the keys from the show (Transitions.js wrapKeyboard).
     page.focus();
     (page.activeElement() as HTMLElement | null)?.blur?.();
     api.DemonstrationEndShowMessage(endMessage);
