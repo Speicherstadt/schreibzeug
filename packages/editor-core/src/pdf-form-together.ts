@@ -73,8 +73,10 @@ export const keepOneOptionChecked = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): voi
   const option = AscPDF.CBaseCheckBoxField.prototype;
   const setValue = option.private_SetValue;
   option.private_SetValue = function (value) {
+    const wasChecked = this.IsChecked();
     if (value === this.GetExportValue()) this.SetChecked(true);
     else setValue.call(this, value);
-    if (this.IsChecked()) this.Commit2();
+    // Nur beim Ankreuzen: Kommt ein Kästchen hundertmal vor, bringt ein Klick für jedes eine Änderung mit.
+    if (!wasChecked && this.IsChecked()) this.Commit2();
   };
 };
