@@ -1,9 +1,19 @@
 import { keepHistory } from "./pdf-copy";
 import type { PdfAnnotationInfo } from "./pdf-note-types";
-import type { PdfWindow } from "./pdf-types";
+import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 
 /** Ohne diese Angaben gäbe es keine Anmerkung an ihrem Platz, die man speichern kann. */
 const NEEDED = ["type", "page", "rect", "AP"];
+
+/** Woran die Engine bekanntlich scheitert; zuerst versucht, damit es bei wenigen Leseversuchen bleibt. */
+const SUSPECTS = ["LE", "A"];
+
+/**
+ * Bei so vielen Anmerkungen wird es noch einmal versucht. Eine kleine Datei kann Zehntausende davon enthalten, und
+ * der Tab stünde sekundenlang. Eine Zahl und keine Zeit: Alle, die die Datei öffnen, müssen gleich oft lesen, sonst
+ * haben die Anmerkungen nicht bei allen dieselben Kennungen.
+ */
+export const MOST_REREAD = 1000;
 
 /**
  * Lässt von einer Anmerkung aus der Datei nur die eine Angabe weg, an der die Engine scheitert (#554). Sie
@@ -17,6 +27,7 @@ const NEEDED = ["type", "page", "rect", "AP"];
 export const skipUnreadableDetails = (win: PdfWindow): void => {
   const { AscPDF } = win;
   const read = AscPDF.ReadAnnotFromJSON;
+  const reread = new Set<PdfAnnotationInfo>();
   const attempt = (info: PdfAnnotationInfo, doc: unknown) => {
     const restoreHistory = keepHistory(win);
     try {
@@ -29,7 +40,11 @@ export const skipUnreadableDetails = (win: PdfWindow): void => {
   AscPDF.ReadAnnotFromJSON = (info, doc) => {
     const whole = attempt(info, doc);
     if (!("error" in whole)) return whole.annotation;
-    for (const detail of Object.keys(info).filter((key) => !NEEDED.includes(key))) {
+    if (reread.size >= MOST_REREAD) throw whole.error;
+    reread.add(info);
+    const details = Object.keys(info).filter((key) => !NEEDED.includes(key));
+    const suspects = SUSPECTS.filter((key) => details.includes(key));
+    for (const detail of new Set([...suspects, ...details])) {
       const rest = attempt({ ...info, [detail]: undefined }, doc);
       if (!("error" in rest)) return rest.annotation;
     }
@@ -65,4 +80,59 @@ export const readStampsWithoutDrawing = (win: PdfWindow): void => {
       return { m_aStack: [] };
     }
   };
+};
+
+/** Die Anmerkungen der Datei, die in das Dokument eines Fensters kamen, beim Öffnen und beim Anhängen, je Nummer. */
+const readInto = new WeakMap<PdfWindow["AscPDF"], Map<number, PdfAnnotationInfo>>();
+
+const rememberRead = ({ AscPDF }: PdfWindow): void => {
+  const pdf = AscPDF.CPDFDoc.prototype;
+  const add = pdf.private_AddAnnotsByInfo;
+  pdf.private_AddAnnotsByInfo = function (infos, firstPage) {
+    const added = add.call(this, infos, firstPage);
+    // Erst jetzt: Was nicht ins Dokument kam, hielte die Engine beim Speichern für gelöscht.
+    const before = readInto.get(AscPDF) ?? [];
+    readInto.set(AscPDF, new Map([...before, ...infos.map((info) => [info.AP.i, info] as const)]));
+    return added;
+  };
+};
+
+/** Liest die Anmerkungen einer Datei, auch wenn die Engine an einer scheitert; als Letztes umhüllt (#554). */
+export const readDespiteUnreadable = (win: PdfWindow): void => {
+  skipUnreadableDetails(win);
+  readStampsWithoutDrawing(win);
+  rememberRead(win);
+};
+
+/**
+ * Speichert auch, wenn die Engine die Anmerkungen der Datei dabei nicht noch einmal lesen kann. Sie vergleicht sie
+ * mit dem Dokument, um die gelöschten zu finden (pdf/src/viewer.js Save, SaveForSplit). An einem Link auf eine Seite,
+ * die fehlt, kann das scheitern, obwohl es beim Öffnen ging, und dann ließe sich gar nichts mehr speichern. Es gilt
+ * dann, was schon gelesen ist. Nur beim Speichern: Beim Anhängen gälten die neuen Anmerkungen sonst als gelöscht
+ * (pdf/src/document.js MergePagesBinary).
+ */
+export const saveDespiteUnreadable = ({ AscPDF }: PdfWindow, api: PdfEngineApi): void => {
+  const renderer = api.getDocumentRenderer();
+  const withRead =
+    <T>(save: () => T) =>
+    (): T => {
+      const { nativeFile } = renderer.file;
+      const read = nativeFile.getAnnotationsInfo;
+      nativeFile.getAnnotationsInfo = () => {
+        try {
+          return read.call(nativeFile);
+        } catch (error) {
+          const known = readInto.get(AscPDF);
+          if (!known) throw error;
+          return [...known.values()];
+        }
+      };
+      try {
+        return save.call(renderer);
+      } finally {
+        nativeFile.getAnnotationsInfo = read;
+      }
+    };
+  renderer.Save = withRead(renderer.Save);
+  renderer.SaveForSplit = withRead(renderer.SaveForSplit);
 };
