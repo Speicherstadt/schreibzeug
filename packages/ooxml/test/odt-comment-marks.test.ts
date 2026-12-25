@@ -184,6 +184,14 @@ describe("prepareOdtComments", () => {
     expect(xml).toBe(paragraph(spans + (end("a") + FLUSH).repeat(marks) + "</text:span>".repeat(8)));
   });
 
+  // Je Marke beginnen die Textstücke neu: Aus gepackt 40 KB wurden so 120 MB für den Konverter.
+  it.each([50_000, 199_990])("does not blow up %i marks in nested spans", { timeout: 60_000 }, (marks) => {
+    const spans = `<text:span text:style-name="${"a".repeat(28)}">`.repeat(8);
+    const xml = paragraph(spans + end("a").repeat(marks) + "</text:span>".repeat(8));
+    const odt = prepareOdtComments(pack({ "content.xml": xml }));
+    expect(partOf(odt, "content.xml").length - xml.length).toBeLessThan(32 * 1024 * 1024);
+  });
+
   it("leaves the format as the first part, not packed", () => {
     const odt = prepareOdtComments(pack({ "content.xml": paragraph(point) }));
     expect(strFromU8(odt.subarray(30, 77))).toBe("mimetypeapplication/vnd.oasis.opendocument.text");
