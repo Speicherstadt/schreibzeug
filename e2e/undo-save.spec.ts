@@ -380,15 +380,35 @@ test("Wer nach dem Rückgängig kurz die Verbindung verliert, nimmt es trotzdem 
 });
 
 for (const editor of [word, sheet, pdf]) {
-  test(`${editor.name}, Rückgängig nach einem schnellen Speichern wird gespeichert, auch wenn jemand dazukommt`, async ({
+  test(`${editor.name}, Rückgängig nach einem Speichern, das nicht auf das Senden warten konnte, wird gespeichert, auch wenn jemand dazukommt`, async ({
     page,
     browser,
   }, testInfo) => {
-    // Die Version enthält „Weg“, bevor die Engine es sendet. Mit Ben streicht sie es wieder.
-    const { fileId, has } = await typed(editor, page, testInfo);
-    const stored = page.waitForResponse((response) => response.request().method() === "PUT");
+    // Das Relay erlaubt das Senden erst nach dem Speichern: Die Version enthält „Weg“, das Protokoll noch
+    // nicht. Gesendet und mit Ben wieder gestrichen, ist es so lang wie beim Speichern.
+    const held: (() => void)[] = [];
+    const relay = { holding: false };
+    const sent = Promise.withResolvers<void>();
+    await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        const { type } = JSON.parse(String(message)) as { type: string };
+        if (relay.holding && type === "saveLock") held.push(() => socket.send(message));
+        else socket.send(message);
+        if (type === "unSaveLock") sent.resolve();
+      });
+    });
+    await openOwnFolder(page, testInfo);
+    await editor.open(page, collectErrors(page));
+    const fileId = openFileId(page);
+    const has = async (text: string) => (await editor.stored(page, fileId)).includes(text);
+    relay.holding = true;
+    await editor.type(page, "Weg");
     await button(page, "Speichern");
-    await stored;
+    await expect.poll(() => has("Weg")).toBe(true);
+    relay.holding = false;
+    for (const send of held) send();
+    await sent.promise;
     const ben = await joinRightAfterUndo(page, browser, testInfo);
     await expectStored(page, async () => !(await has("Weg")));
     await expectQuiet(page, fileId);
