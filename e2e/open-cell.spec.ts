@@ -279,6 +279,29 @@ test("Strg+S rechnet abhängige Formeln für die Datei mit, im Blatt bleiben sie
   await expect.poll(() => cellInFile(page, "B1")).toContain("<v>10</v>");
 });
 
+for (const [what, typed, content] of [
+  ["eine Formel mit Plus davor", "+A1*2", "<v>10</v>"],
+  ["eine negative Zahl", "-3,5", "<v>-3.5</v>"],
+  ["eine Telefonnummer", "+49 30 1234", 't="s"'],
+] as const)
+  test(`Strg+S schreibt ${what} in die Datei, wie es nach dem Verlassen dasteht`, async ({
+    page,
+  }, testInfo) => {
+    await openSheet(page, testInfo);
+    await enter(page, "A1", "5");
+    await goTo(page, "B1");
+    await page.keyboard.type(typed);
+    await saveByKey(page);
+    const open = await cellInFile(page, "B1");
+    expect(open).toContain(content);
+    await page.keyboard.press("Enter");
+    await saveByKey(page);
+    const left = await cellInFile(page, "B1");
+    const plain = (cell: string) =>
+      cell.replace(/ s="\d+"/, "").replace(/<v>\d+<\/v>(?=<\/c>)/, what === "eine Telefonnummer" ? "" : "$&");
+    expect(plain(open)).toBe(plain(left));
+  });
+
 test("Nach Strg+S mit einer Formel, die die Spalte breiter macht, geht nichts verloren", async ({
   page,
 }, testInfo) => {

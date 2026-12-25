@@ -81,23 +81,40 @@ const putIn = (win: CellWindow, api: CellEngineApi): (() => void) | null => {
   const before: { content?: object } = {};
   const back = () => change((cell) => Object.assign(cell, before.content));
 
-  const accepts = (cell: SheetCell): boolean => {
+  const setFormula = (cell: SheetCell, formula: string): boolean => {
     const answer = { valid: true };
-    const isFormula = text.length > 1 && text.startsWith("=");
-    cell.setValueForValidation(fragments, isFormula ? text : null, (valid) => {
+    cell.setValueForValidation(fragments, formula, (valid) => {
       answer.valid = valid;
     });
-    if (isFormula) cell._adjustCellFormat();
+    if (answer.valid) cell._adjustCellFormat();
+    return answer.valid;
+  };
+  const setText = (cell: SheetCell): boolean => {
+    cell.setValueForValidation(fragments, null, () => {});
     if (text.includes("\n")) cell.setWrap(true);
+    return true;
+  };
+  const accepts = (cell: SheetCell): boolean => {
+    // Auch „+A1*2“ wird eine Formel, wenn es eine ergibt (cell/view/WorksheetView.js canConverToFormula).
+    const signed = /^[+-]/.test(text) && !/^[+-][\d.,]*$/.test(text);
+    const isSet = /^=./s.test(text)
+      ? setFormula(cell, text)
+      : (signed && setFormula(cell, `=${text}`)) || setText(cell);
     const rule = sheet.getDataValidation(col, row);
-    return answer.valid && (!rule || (rule.allowBlank && !text) || rule.checkValue(cell, sheet));
+    return isSet && (!rule || (rule.allowBlank && !text) || rule.checkValue(cell, sheet));
   };
 
   if (isTableHead(sheet, row, col)) return null;
   const answer = { accepted: false };
   change((cell) => {
     before.content = contentOf(cell);
-    answer.accepted = !cell.formulaParsed?.getArrayFormulaRef() && accepts(cell);
+    if (cell.formulaParsed?.getArrayFormulaRef()) return;
+    try {
+      answer.accepted = accepts(cell);
+    } catch {
+      // Ein Fehler darf nicht aus `_getCell` hinaus: Die Engine hielte die Zelle weiter für geladen. Die Kopie
+      // geht dann ohne den Text, und er gilt weiter als nicht gespeichert.
+    }
   });
   if (answer.accepted) return back;
   back();
@@ -189,5 +206,5 @@ export const followModified = (
   const stored = (position: Position | undefined) => {
     last.position = position;
   };
-  return { input, readModified, stored };
+  return { readModified, stored };
 };

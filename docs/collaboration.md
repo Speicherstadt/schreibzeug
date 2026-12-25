@@ -493,13 +493,14 @@ engine sends nothing, applies nothing of the others and calls the document modif
 - **Saving on its own** leaves the cell alone and saves what is in the document once. After that only a
   new change counts (`isChanged`: the engine's undo history), so an open cell does not make a version every few
   seconds. If a change of the others is still to be applied, it waits, because its copy would lack it.
-- **Saving by hand**, or downloading the file, takes the text along: for the copy it goes into the document, as when
-  the cell is left (`CellEditorView.js` `close`), and is taken back in the same step (`History.Undo`).
-  The cell stays open all the while, so the cursor, the formatting and Ctrl+Z in the cell stay as they are,
-  and “10.1” does not turn the cell into a date for the “10.123” it becomes. The others get the text
-  once the cell is left.
-- A copy goes without the text if the engine does not accept it yet (a formula just begun, a value the cell's
-  data validation refuses) or while an input method is composing.
+- **Saving by hand**, or downloading the file, takes the text along. For the copy it is put into that one cell, as the
+  engine does to check a value against the cell's data validation (`setValueForValidation`), the formulas that depend on
+  it are calculated, and right after the copy both are put back. Nothing of this goes into the undo history, to the
+  others or to the screen, and the cell stays open. The others get the text once the cell is left.
+- A copy goes without the text if the cell cannot take it yet: a formula just begun, a value its data validation
+  refuses, the head of a formatted table (its text also names the column), a cell of an array formula, or an input
+  method that is still composing.
+- If the text is dropped (Esc) after such a copy, the next save follows on its own (`isLeft`).
 
 Text in an open cell that no copy has counts as unsaved (`typing` in `core-state.ts`): the status says so, and
 the browser asks before the tab closes. A cell that is only open does not.

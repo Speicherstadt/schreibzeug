@@ -606,12 +606,8 @@ export const openDocument = <
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = followShortcuts(win);
       const pasted = followPastedImages(win, base, options, binding.format, store, dispatch);
-      const { input, readModified, stored } = followModified(
-        api,
-        binding.openInput?.(win, api),
-        store,
-        dispatch,
-      );
+      const input = binding.openInput?.(win, api);
+      const { readModified, stored } = followModified(api, input, store, dispatch);
       base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
