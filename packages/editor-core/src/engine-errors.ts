@@ -10,6 +10,9 @@ const FONT_ATTEMPTS = 3;
 /** common/Drawings/Externals.js CFontFileLoader: aufgegeben, die Engine wartet nicht mehr darauf. */
 const GIVEN_UP = 1;
 
+/** Unser „Arial“: lädt die Engine außer im PDF-Editor für jede Datei (common/GlobalLoaders.js LoadDocumentFonts). */
+const STAND_IN = "Liberation Sans";
+
 /** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
 const CRITICAL_ERROR_LEVEL = -1;
 
@@ -32,12 +35,17 @@ const keepInput = (endInput: () => void): void => {
  * Gibt die Schriften auf, die nicht laden. Die Engine meldet den Fehler, lässt die Datei aber auf „lädt“
  * stehen und wartet ohne Ende (common/GlobalLoaders.js check_loaded_list): So lange nimmt sie keine Taste
  * an, und schon ein kurzer Aussetzer des Netzes beim ersten „ sperrte das Dokument bis zum Neuladen. Danach
- * zeichnet sie das Zeichen am Bildschirm mit einer anderen Schrift oder als Kästchen; im PDF kann es fehlen.
+ * zeichnet sie mit einem Ersatz. Ohne ihn setzt sie manche Wörter fast ohne Breite, und die Buchstaben
+ * liegen übereinander, auch im PDF. Zeichen, die auch dem Ersatz fehlen, stehen als Kästchen da; im PDF
+ * können sie fehlen.
  * Schriften aus einem PDF selbst zählen ihre Versuche nicht, die Engine gibt sie von sich aus auf.
  */
-const giveUpFonts = ({ fontFiles }: FontLoader): void => {
+const giveUpFonts = ({ fontFiles, fontInfos, map_font_index }: FontLoader): void => {
+  const standIn = fontFiles[fontInfos[map_font_index[STAND_IN] ?? -1]?.indexR ?? -1]?.stream_index ?? -1;
   for (const file of fontFiles) {
-    if ((file.LoadingCounter ?? 0) >= FONT_ATTEMPTS) file.Status = GIVEN_UP;
+    if (file.Status === GIVEN_UP || (file.LoadingCounter ?? 0) < FONT_ATTEMPTS) continue;
+    file.Status = GIVEN_UP;
+    file.stream_index = standIn;
   }
 };
 

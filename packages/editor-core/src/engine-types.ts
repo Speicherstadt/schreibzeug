@@ -448,6 +448,8 @@ export type FontFile = {
   Status: number;
   /** How often loading failed; the fonts a PDF embeds do not count it (CFontFileLoaderEmbed). */
   LoadingCounter?: number;
+  /** Which loaded bytes it draws with (`g_fonts_streams`), -1 for none. */
+  stream_index?: number;
 };
 
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
@@ -455,6 +457,9 @@ export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
   fontFilesPath: string;
   fontFiles: FontFile[];
+  /** The fonts by name: `map_font_index` says where in `fontInfos`, `indexR` where the regular style's file is. */
+  fontInfos: Array<{ indexR: number }>;
+  map_font_index: Record<string, number>;
 }
 
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */

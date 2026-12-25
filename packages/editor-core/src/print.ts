@@ -21,7 +21,7 @@ export const decodeWebFont = (bytes: Uint8Array): Uint8Array => {
  * Externals.js CFontFileLoader, Status 0), not those it gave up (engine-errors.ts). Exactly these end up in
  * a PDF of it.
  */
-export const loadedFontFiles = (loader: FontLoader): string[] =>
+export const loadedFontFiles = (loader: Pick<FontLoader, "fontFiles">): string[] =>
   loader.fontFiles
     .filter((file) => file.Status === 0)
     .map((file) => file.Id)
@@ -33,7 +33,7 @@ export const loadedFontFiles = (loader: FontLoader): string[] =>
  * `fontFilesPath`, relative to the frame's page), decoded for x2t. The browser has them cached.
  */
 export const fontsForPdf = async (
-  loader: FontLoader,
+  loader: Pick<FontLoader, "fontFiles" | "fontFilesPath">,
   base: string,
   fetchFont: (url: string) => Promise<ArrayBuffer>,
 ): Promise<FontFile[]> =>

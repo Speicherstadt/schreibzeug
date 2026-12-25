@@ -488,6 +488,8 @@ export const createFakeEngine = (): FakeEngine => {
           { Id: "001", Status: -1 },
           { Id: "002", Status: 0 },
         ],
+        fontInfos: [],
+        map_font_index: {},
       },
     },
   } as unknown as WordWindow;
