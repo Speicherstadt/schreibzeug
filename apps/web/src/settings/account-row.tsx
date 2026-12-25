@@ -3,21 +3,25 @@ import { Ellipsis, Lock, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDay, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
+import { Failure } from "../ui/failure";
 import { MenuButton, type MenuItem } from "../ui/menu";
 
 /** Was der Admin an einem Konto tut. */
 export type AccountAction =
   | { kind: "lock"; locked: boolean }
   | { kind: "role"; admin: boolean }
-  | { kind: "reset" };
+  | { kind: "reset" }
+  | { kind: "delete" };
 
 export type RowState = {
-  /** Das eigene Konto: kein Sperren (der Server lehnt es ab) und kein Link (dafür gibt es „Passwort“). */
+  /** Das eigene Konto: kein Sperren (der Server lehnt es ab), kein Link (dafür gibt es „Passwort“). */
   self: boolean;
-  /** Der einzige Admin ohne Sperre: Er behält die Rolle (der Server lehnt es sonst ab). */
+  /** Der einzige Admin ohne Sperre: Er behält Rolle und Konto (der Server lehnt es sonst ab). */
   lastAdmin: boolean;
   /** Eine Änderung läuft: keine zweite, bis sie zurück ist. */
   busy: boolean;
+  /** Warum die letzte Aktion an diesem Konto nicht ging. */
+  failure: string | null;
 };
 
 /** Ein Merkmal, das nicht nur an der Farbe hängt: Icon und Wort. */
@@ -35,6 +39,20 @@ const detailsOf = (entry: ManagedAccount): string =>
       : m.accounts_section_never(),
     m.accounts_section_used({ size: formatSize(entry.usedBytes) }),
   ].join(" · ");
+
+const lockItem = (entry: ManagedAccount, busy: boolean, act: (action: AccountAction) => void): MenuItem =>
+  entry.locked
+    ? {
+        label: m.accounts_section_unlock(),
+        disabled: busy,
+        onSelect: () => act({ kind: "lock", locked: false }),
+      }
+    : {
+        label: m.accounts_section_lock(),
+        danger: true,
+        disabled: busy,
+        onSelect: () => act({ kind: "lock", locked: true }),
+      };
 
 const menuOf = (
   entry: ManagedAccount,
@@ -57,22 +75,15 @@ const menuOf = (
       ? [{ label: m.accounts_section_reset_link(), disabled: busy, onSelect: () => act({ kind: "reset" }) }]
       : []),
   ],
-  self
-    ? []
-    : [
-        entry.locked
-          ? {
-              label: m.accounts_section_unlock(),
-              disabled: busy,
-              onSelect: () => act({ kind: "lock", locked: false }),
-            }
-          : {
-              label: m.accounts_section_lock(),
-              danger: true,
-              disabled: busy,
-              onSelect: () => act({ kind: "lock", locked: true }),
-            },
-      ],
+  [
+    ...(self ? [] : [lockItem(entry, busy, act)]),
+    {
+      label: m.accounts_section_delete(),
+      danger: true,
+      disabled: busy || lastAdmin,
+      onSelect: () => act({ kind: "delete" }),
+    },
+  ],
 ];
 
 /** Eine Zeile der Liste „Konten“: wer, ob Admin oder gesperrt, und das Menü „…“. */
@@ -85,7 +96,10 @@ export const AccountRow = ({
   state: RowState;
   act: (action: AccountAction) => void;
 }) => (
-  <li data-account={entry.email} className="flex items-center gap-2 border-b border-[var(--border)] py-2">
+  <li
+    data-account={entry.email}
+    className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] py-2"
+  >
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
         <span className="truncate">
@@ -109,5 +123,6 @@ export const AccountRow = ({
     >
       <Ellipsis size={15} />
     </MenuButton>
+    {state.failure && <Failure className="w-full [overflow-wrap:anywhere]">{state.failure}</Failure>}
   </li>
 );

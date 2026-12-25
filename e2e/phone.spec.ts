@@ -457,6 +457,20 @@ test.describe("on a small phone (360 px)", () => {
     }
   });
 
+  test("with larger text the account button stays in the row of the app's name", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    const account = page.getByRole("button", { name: /, Konto$/ });
+    const brand = page.getByRole("link", { name: /^Schreibzeug/ });
+    for (const size of [100, 175, 200]) {
+      await page.addStyleTag({ content: `html { font-size: ${size}%; }` });
+      const [button, name] = [await account.boundingBox(), await brand.boundingBox()];
+      expect(button?.y, `bei ${size} %`).toBeLessThan((name?.y ?? 0) + (name?.height ?? 0) / 2);
+    }
+  });
+
   test("an older version opens with its bar on the screen, its buttons finger-sized", async ({
     page,
   }, testInfo) => {

@@ -18,7 +18,11 @@ const ChangeForm = () => {
   const currentRef = useRef<HTMLInputElement>(null);
   const repeatRef = useRef<HTMLInputElement>(null);
   const change = useMutation({
-    mutationFn: () => account.changePassword({ currentPassword: values.current, newPassword: values.next }),
+    // Mit den Werten vom Abschicken, nicht mit dem, was beim Senden in den Feldern steht (#386).
+    mutationFn: ({ current, next }: Pick<typeof EMPTY, "current" | "next">) =>
+      account.changePassword({ currentPassword: current, newPassword: next }),
+    // Die übergebenen Passwörter blieben sonst nach dem Verlassen der Seite noch fünf Minuten im Mutation-Cache.
+    gcTime: 0,
     onSuccess: () => setValues(EMPTY),
     // Nur ein falsches aktuelles Passwort führt in sein Feld; nach Limit oder Netzfehler bleibt der Fokus.
     onError: (error) => {
@@ -43,7 +47,7 @@ const ChangeForm = () => {
       repeatRef.current?.focus();
       return;
     }
-    change.mutate();
+    change.mutate(values);
   };
   const error = mismatch ? m.password_section_mismatch() : change.isError ? change.error.message : null;
   return (

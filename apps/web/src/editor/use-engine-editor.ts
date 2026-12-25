@@ -11,6 +11,7 @@ import {
 import { simplifyMergeFields } from "@schreibzeug/ooxml";
 import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useUser } from "../account/context";
+import { expectOk } from "../api/client";
 import { kindOf } from "../lib/format";
 import { readScreenReader, writeScreenReader } from "../settings/screen-reader";
 import { readSpellCheck } from "../settings/spell-check";
@@ -23,6 +24,8 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   editor: E | null;
   state: S;
   failure: string | null;
+  /** Nur ansehen: so geöffnet, oder weil die Engine ausgefallen ist (editor-core `failed`). */
+  readOnly: boolean;
 };
 
 /**
@@ -84,6 +87,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           screenReader: readScreenReader(),
           texts: engineTexts(kind),
           phone: isPhone(),
+          expectReply: (reply) => expectOk(Promise.resolve(reply)),
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
         });
@@ -130,5 +134,5 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   );
   const store = editor?.store ?? idle;
   const state = useSyncExternalStore(store.subscribe, store.get);
-  return { editor, state, failure };
+  return { editor, state, failure, readOnly: file.readOnly || state.document.failed };
 };

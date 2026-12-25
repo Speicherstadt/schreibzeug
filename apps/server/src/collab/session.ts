@@ -7,9 +7,10 @@
  * The messages are the ones sdkjs speaks with the Document Server (sdkjs common/docscoapi.js
  * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
  */
-import type { CollabMessage } from "@schreibzeug/files-api";
+import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
+import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
@@ -51,17 +52,23 @@ export type Session = {
   key: string;
   changes: StoredChange[];
   locks: Locks;
-  /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the first `auth`. */
+  /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the `auth` of its editors. */
   editorType: number;
   participants: Participant[];
   nextIndexUser: number;
-  /** How many changes of the log a stored version holds: the rest exists only in this session. */
+  /** What a stored version holds of the log (saved-log.ts). */
   savedIndex: number;
+  cuts: number;
   /**
    * The session ids this session gave out (sdkjs keeps the one from its `auth` answer and comes
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
+  /**
+   * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
+   * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
+   */
+  before?: ReadonlySet<string>;
 };
 
 export type Recipient = { to: "self" } | { to: "others" } | { to: "all" };
@@ -81,6 +88,7 @@ export const createSession = (fileId: string, baseVersion: number, key: string):
   participants: [],
   nextIndexUser: 1,
   savedIndex: 0,
+  cuts: 0,
   issued: [],
 });
 
@@ -100,21 +108,20 @@ export const sessionMessage = ({ baseVersion, key }: Session): CollabMessage => 
   key,
 });
 
-/** Our message telling everyone how much of the log is stored in a version. */
-const savedMessage = (session: Session): CollabMessage => ({
-  type: "schreibzeug:saved",
-  index: session.savedIndex,
-});
-
 /**
  * A client stored the document as a new version holding the first `index` changes of the log (told
  * by its upload, hub.ts `stored`). The newest version is what is stored, so its index counts, also
- * when it is lower than an earlier one's: saves land in the order of their versions.
+ * when it is lower than an earlier one's: saves land in the order of their versions. A copy from
+ * before the log was last cut holds changes that are gone.
  */
-export const markSaved = (session: Session, index: number): Step => {
-  const next = { ...session, savedIndex: Math.min(index, session.changes.length) };
+export const markSaved = (session: Session, save: Pick<SessionSave, "index" | "cuts">): Step => {
+  const next = { ...session, savedIndex: savedIndexOf(session, save) };
   return { session: next, out: [{ to: "all", message: savedMessage(next) }] };
 };
+
+/** Tells everyone when a step has cut the log: their editors count along and save. */
+const cutMessages = (before: Session, after: Session): Outgoing[] =>
+  after.cuts === before.cuts ? [] : [{ to: "all", message: savedMessage(after) }];
 
 const self = (message: Record<string, unknown>): Outgoing => ({ to: "self", message });
 const others = (message: Record<string, unknown>): Outgoing => ({ to: "others", message });
@@ -154,6 +161,17 @@ const readUser = (data: Incoming): { idOriginal: string; username: string } => {
 
 const isViewer = (data: Incoming): boolean => data.mode === "view";
 
+const editorTypeOf = (session: Session, data: Incoming): number =>
+  typeof data.editorType === "number" ? data.editorType : session.editorType;
+
+/**
+ * The editor type that decides about locks. DocsCoServer keeps it per connection; one file is always
+ * in one editor. A viewer's does not count: naming another editor, it would loosen the locks of
+ * those who edit.
+ */
+const lockingTypeOf = (session: Session, data: Incoming): number =>
+  isViewer(data) ? session.editorType : editorTypeOf(session, data);
+
 /** DocsCoServer's code for a session that cannot be restored (Common/sources/constants.js RESTORE_CODE). */
 export const RESTORE_CODE = 4004;
 
@@ -162,7 +180,8 @@ export const RESTORE_CODE = 4004;
  * session gave out that id: a session that started over (the server restarted, say) has none of
  * the changes the client's copy holds, and anyone joining it would open a different document.
  * And it works only if nobody else changed the document meanwhile: the last change by someone else must be the one the
- * client last saw (`lastOtherSaveTime`, compared in whole seconds like DocsCoServer), and the
+ * client last saw (`lastOtherSaveTime`, exactly the time this relay sent: DocsCoServer compares whole seconds and
+ * so lets in a copy that lacks a change of the same second), and the
  * blocks it held may be taken again. Then it keeps its user id and its locks; otherwise it gets an
  * error and has to open the document again (DocsCoServer.js auth, "Restore error. …").
  */
@@ -182,7 +201,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const id = `${idOriginal}${indexUser}`;
   const lastOther = [...session.changes].reverse().find((change) => change.user !== id);
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
-  if (lastOther && Math.trunc((seen - lastOther.time) / 1000) !== 0) {
+  if (lastOther && seen !== lastOther.time) {
     return {
       session,
       out: [self({ type: "error", description: "Restore error. Document modified.", code: RESTORE_CODE })],
@@ -200,7 +219,8 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // bIsRestore): someone else's lock stays theirs, and a refused one ends the restore. A viewer
   // takes no locks, so its blocks are ignored (DocsCoServer checks them only if !conn.user.view).
   const blocks = Array.isArray(data.block) && !isViewer(data) ? data.block : [];
-  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, session.editorType) : session.locks;
+  const editorType = lockingTypeOf(session, data);
+  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, editorType) : session.locks;
   if (!locks) {
     return {
       session,
@@ -211,6 +231,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
     ...session,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     locks,
+    editorType,
     participants: [...session.participants.filter((p) => p.id !== id), participant],
   };
   return {
@@ -221,7 +242,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
         result: 1,
         sessionId: connectionId,
         participants: next.participants,
-        locks: locksForAuth(next.locks, next.editorType),
+        locks: locksForAuth(next.locks, editorTypeOf(session, data)),
         indexUser,
         licenseType: 3,
         ...BUILD,
@@ -256,8 +277,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
     nextIndexUser: indexUser + 1,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     participants: [...session.participants.filter((p) => p.connectionId !== connectionId), participant],
-    // DocsCoServer keeps the editor type per connection; one file is always in one editor.
-    editorType: typeof data.editorType === "number" ? data.editorType : session.editorType,
+    editorType: lockingTypeOf(session, data),
   };
   const openCmd = data.openCmd as { url?: unknown } | undefined;
   const out: Outgoing[] = [
@@ -268,7 +288,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
       sessionId: connectionId,
       sessionTimeConnect: now,
       participants: next.participants,
-      locks: locksForAuth(session.locks, next.editorType),
+      locks: locksForAuth(session.locks, editorTypeOf(session, data)),
       indexUser,
       licenseType: 3,
       ...BUILD,
@@ -347,13 +367,9 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
 
-  // A client resending after a reconnect drops what it sent before from `deleteIndex` on.
   const deleteIndex = data.startSaveChanges && typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
-  const kept =
-    deleteIndex >= 0 && deleteIndex < session.changes.length
-      ? session.changes.slice(0, deleteIndex)
-      : session.changes;
-  const startIndex = kept.length;
+  const kept = cutLog(session, deleteIndex);
+  const startIndex = kept.changes.length;
   const added: StoredChange[] = parseChanges(data.changes).map((change) => ({
     docid: session.fileId,
     change: JSON.stringify(change),
@@ -361,18 +377,17 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
     user: participant.id,
     useridoriginal: participant.idOriginal,
   }));
-  const changes = [...kept, ...added];
+  const changes = [...kept.changes, ...added];
   // A log past its ceiling takes nothing more: the engine is sent away, keeps its copy to download,
   // and whoever opens the file next starts from the newest stored version.
   if (!withinLimits(changes)) return { session, out: [self(dropMessage(ENGINE_CLOSE.drop, LOG_FULL))] };
-  // Changes sent again replace the old ones; a save holding the old ones no longer counts for them.
-  const savedIndex = Math.min(session.savedIndex, kept.length);
+  const next = { ...kept, changes };
   const changesIndex = deleteIndex === -1 && data.startSaveChanges ? startIndex : -1;
   const cut = takenBack(session.changes.length, startIndex);
 
   if (!data.endSaveChanges) {
     return {
-      session: { ...session, changes, savedIndex },
+      session: next,
       out: [
         ...cut,
         others({
@@ -384,6 +399,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
           locks: [],
         }),
         self({ type: "savePartChanges", changesIndex, syncChangesIndex: changes.length }),
+        ...cutMessages(session, next),
       ],
     };
   }
@@ -392,7 +408,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
   return {
-    session: { ...session, changes, locks, savedIndex },
+    session: { ...next, locks },
     out: [
       ...cut,
       others({
@@ -406,31 +422,28 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
         excelAdditionalInfo: data.excelAdditionalInfo,
       }),
       self({ type: "unSaveLock", index: changesIndex, time: now, syncChangesIndex: changes.length }),
+      ...cutMessages(session, next),
     ],
   };
 };
 
-/** The client leaves the document's locks (DocsCoServer `unLockDocument`). */
 /** The answer to a save that ended without changes: the client may send again (DocsCoServer unSaveLock). */
 const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesIndex: -1 };
 
 /**
- * The client is done with a step: it may drop changes from `deleteIndex` on (sent again after a
- * reconnect), give back its locks, and end a save that had nothing to send, which it waits for
- * before sending anything else (DocsCoServer checkEndAuthLock).
+ * The client is done with a step (DocsCoServer `unLockDocument`, checkEndAuthLock): it may take back
+ * changes from `deleteIndex` on (an undo not sent yet when someone else joins, common/apiBase.js
+ * _unlockDocument), give back its locks, and end a save that had nothing to send, which it waits for
+ * before sending anything else.
  */
 export const unlockDocument = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
-  const deleteIndex = typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
-  const changes =
-    deleteIndex >= 0 && deleteIndex < session.changes.length
-      ? session.changes.slice(0, deleteIndex)
-      : session.changes;
+  const kept = cutLog(session, data.deleteIndex);
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
-  const out: Outgoing[] = takenBack(session.changes.length, changes.length);
+  const out: Outgoing[] = takenBack(session.changes.length, kept.changes.length);
   if (released.length) {
     out.push(
       self({ type: "releaseLock", locks: released }),
@@ -438,10 +451,7 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
     );
   }
   if (data.isSave) out.push(self(SAVE_UNLOCKED));
-  return {
-    session: { ...session, changes, locks, savedIndex: Math.min(session.savedIndex, changes.length) },
-    out,
-  };
+  return { session: { ...kept, locks }, out: [...out, ...cutMessages(session, kept)] };
 };
 
 /** Where someone's cursor is, for everyone else (DocsCoServer `sendDataCursor`). */
@@ -518,10 +528,14 @@ export const receive = (session: Session, connectionId: string, data: Incoming, 
       return { session, out: [self(SAVE_UNLOCKED)] };
     case "rpc":
       return answerRpc(session, data);
+    case "close":
+      // The engine is done for good and leaves its socket open (docscoapi.js `disconnect`): it takes no
+      // further part (DocsCoServer closeDocument).
+      return disconnect(session, connectionId, now);
     case "getMessages":
       return { session, out: [self({ type: "message" })] };
     default:
-      // authChangesAck, clientLog, extendSession, close …: nothing to answer.
+      // authChangesAck, clientLog, extendSession …: nothing to answer.
       return { session, out: [] };
   }
 };
