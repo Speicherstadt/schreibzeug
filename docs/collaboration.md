@@ -228,8 +228,10 @@ presentation and PDF editors an answer, resolving and deleting therefore wait as
 (`src/comment-wait.ts`). It also holds it while it waits for the relay, while the connection is lost, and in a text
 document in “Final”, “Original” and the preview of a mail merge: there the answer appears only afterwards, and whoever
 closes the document before loses it. The command waits, not the call to the engine: the call carries the whole comment
-and would take away an answer that came in meanwhile. Spreadsheets have no such lock. A new comment does not wait: when
-the engine refuses it, the panel says so and keeps the text.
+and would take away an answer that came in meanwhile. A spreadsheet refuses no change to a comment then, but while an
+undo waits for the relay the commands wait too: afterwards the engine sends only the undo and clears its history
+(`cell/model/CollaborativeEditing.js` `sendChanges`). A new comment does not wait: when the engine refuses it, the panel
+says so and keeps the text.
 
 ## Losing the connection { #losing-the-connection }
 
@@ -554,7 +556,8 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 restart,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input and changes to
 comments.
-`e2e/comments-together.spec.ts` has two people answer, resolve and delete the same comment in every editor.
+`e2e/comments-together.spec.ts` has two people answer and resolve the same comment in every editor,
+`e2e/comments-undone.spec.ts` undoes an answer meanwhile.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
