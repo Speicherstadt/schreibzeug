@@ -8,7 +8,7 @@ import { FOCUS_RING_INSIDE } from "../ui/focus-ring";
 import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
 import { moveFocus } from "../ui/menu-keys";
-import { useClickFocus } from "../ui/return-focus";
+import { isHostPageFocused, useClickFocus } from "../ui/return-focus";
 
 export type SheetTabsProps = {
   sheets: SheetTab[];
@@ -42,8 +42,8 @@ const TabList = ({
     const [list, tab] = [bar.current, shown.current];
     if (!list || !tab) return;
     // Ein Reiter mit Fokus kann verschwinden, ohne ein `blur` zu melden: Jemand anderes löscht das Blatt.
-    if (focused !== null && focused !== stop && document.activeElement === document.body)
-      tab.focus({ focusVisible: true });
+    const isLost = focused !== null && focused !== stop && document.activeElement === document.body;
+    if (isLost && !isHostPageFocused()) tab.focus({ focusVisible: true });
     // Meldet sich gleich einmal und danach, wenn sich die Breite ändert, etwa beim Drehen des Handys.
     const width = new ResizeObserver(() => {
       const [view, box] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
@@ -64,7 +64,8 @@ const TabList = ({
       role="tablist"
       aria-label={m.sheet_tabs_tabs()}
       className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
-      onBlur={() => setFocused(null)}
+      // Verliert nur das Fenster den Fokus, bekommt der Reiter ihn bei der Rückkehr wieder.
+      onBlur={({ target }) => document.activeElement !== target && setFocused(null)}
       onKeyDown={(event) => {
         // Mit Alt gehört der Pfeil dem Browser („Zurück“).
         if (event.altKey || event.ctrlKey || event.metaKey) return;
