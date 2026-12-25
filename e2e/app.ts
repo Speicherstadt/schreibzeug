@@ -165,6 +165,21 @@ export const openDocument = async (page: Page, name: string, errors: string[]) =
   await expectEditorReady(page, errors);
 };
 
+/**
+ * The text the engine shows, read from its document model (word/Editor/DocumentContentBase.js
+ * GetText; word/api.js keeps the API on `window.editor`). Only a test looks there.
+ */
+export const documentText = async (page: Page): Promise<string> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    const engine = (
+      window as unknown as { editor?: { WordControl: { m_oLogicDocument: { GetText(): string } } } }
+    ).editor;
+    return engine?.WordControl.m_oLogicDocument.GetText() ?? "";
+  });
+};
+
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
   const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];

@@ -1,0 +1,110 @@
+import { join } from "node:path";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  collectErrors,
+  credentialsFor,
+  documentText,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  signUp,
+  upload,
+} from "./app";
+
+/** Was Ben sieht, wenn Anna seine Rechte an einer Datei ändert, die er gerade offen hat (#420). */
+
+/** Anna hat die Datei offen, Ben darf sie bearbeiten; `/edit/${fileId}` öffnet sie auch bei ihm. */
+const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, name: string) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files", name), name);
+  await openDocument(page, name, collectErrors(page));
+  const fileId = openFileId(page);
+  const own = credentialsFor(testInfo);
+  const email = own.email.replace("@", "-ben@");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ben = await context.newPage();
+  await signUp(ben, { name: "Ben Krämer", email, password: own.password });
+  const share = async (role: "edit" | "view") => {
+    const answer = await page.request.put(`/api/nodes/${fileId}/shares`, { data: { email, role } });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return (await answer.json()) as { userId: string }[];
+  };
+  const [bensShare] = await share("edit");
+  const mayOnlyView = () => share("view");
+  const mayNothing = async () => {
+    const answer = await page.request.delete(`/api/nodes/${fileId}/shares/${bensShare?.userId}`);
+    expect(answer.ok(), await answer.text()).toBe(true);
+  };
+  return { ben, fileId, mayOnlyView, mayNothing };
+};
+
+const statusOf = (page: Page) => page.getByTestId("editor-status");
+const hint = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+
+const expectOnlyViewing = async (page: Page) => {
+  await expect(statusOf(page)).toHaveText("Nur ansehen");
+  await expect(page.getByRole("menubar").getByRole("menuitem")).toHaveText(["Datei", "Hilfe"]);
+  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toHaveCount(0);
+};
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"])
+  test(`${name} opens again to look at when one may only look any more`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, fileId, mayOnlyView } = await openTogether(page, browser, testInfo, name);
+    await ben.goto(`/edit/${fileId}`);
+    await expectEditorReady(ben, collectErrors(ben));
+    await mayOnlyView();
+    await expect(hint(ben, "Du darfst diese Datei nur noch ansehen.")).toBeVisible();
+    await expectOnlyViewing(ben);
+    await expect(statusOf(page)).toHaveText("Gespeichert");
+  });
+
+test("what was typed before is still there after one may only look", async ({ page, browser }, testInfo) => {
+  const { ben, fileId, mayOnlyView } = await openTogether(page, browser, testInfo, "hello.docx");
+  await ben.goto(`/edit/${fileId}`);
+  await expectEditorReady(ben, collectErrors(ben));
+  await ben.getByTestId("engine-frame").click({ position: { x: 500, y: 200 } });
+  await ben.keyboard.type("Bens Satz.");
+  await expect.poll(() => documentText(page)).toContain("Bens Satz.");
+  await mayOnlyView();
+  await expectOnlyViewing(ben);
+  await expect.poll(() => documentText(ben)).toContain("Bens Satz.");
+});
+
+test("a right taken away while the network was gone shows once it is back", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, fileId, mayOnlyView } = await openTogether(page, browser, testInfo, "hello.docx");
+  const network = { isDown: false, cut: () => {} };
+  await ben.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (network.isDown) return void socket.close();
+    socket.connectToServer();
+    network.cut = () => void socket.close();
+  });
+  await ben.goto(`/edit/${fileId}`);
+  await expectEditorReady(ben, collectErrors(ben));
+  await ben.route(`**/api/nodes/${fileId}`, (route) => (network.isDown ? route.abort() : route.continue()));
+  network.isDown = true;
+  network.cut();
+  await expect(statusOf(ben)).toHaveText("Verbindung unterbrochen, verbindet neu …");
+  await mayOnlyView();
+  network.isDown = false;
+  await expectOnlyViewing(ben);
+});
+
+test("who may not open the file any more reads that, and keeps the document on the screen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, fileId, mayNothing } = await openTogether(page, browser, testInfo, "hello.docx");
+  await ben.goto(`/edit/${fileId}`);
+  await expectEditorReady(ben, collectErrors(ben));
+  await mayNothing();
+  await expect(hint(ben, "Du hast keinen Zugriff mehr auf diese Datei.")).toBeVisible();
+  await expect(statusOf(ben)).toHaveText("Kein Zugriff mehr");
+  expect(await documentText(ben)).toContain("Hallo Schreibzeug");
+});
