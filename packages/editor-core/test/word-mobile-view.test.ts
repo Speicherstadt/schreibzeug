@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   changeDocumentSizes,
   changeOnPages,
+  changeTableIndent,
   createMobileViewCommands,
   documentFontSize,
   onPages,
@@ -287,6 +288,51 @@ describe("mobile view", () => {
     it("comes back to the view when the engine throws", () => {
       const { paragraph, document, layouts } = engine("Read", { fails: true });
       expect(() => paragraph.Remove(0)).toThrow("Engine");
+      expect(document.Layout).toBe(layouts.Read);
+    });
+
+    it("let Tab go as far as the page is wide, not the screen", () => {
+      const { paragraph, document } = engine("Read");
+      const section = { width: 160 };
+      const edges = (_page: number, _isHeaderFooter?: boolean, given?: object) => given ?? { width: 95 };
+      const seen: object[] = [];
+      const Tab = { ...document, Get_PageFields: edges };
+      const Paragraph = { prototype: { Add_Tab: () => seen.push(Tab.Get_PageFields(0, false)) } };
+      changeDocumentSizes(Paragraph as unknown as Parameters<typeof changeDocumentSizes>[0]);
+      const inText = { ...paragraph, ...Paragraph.prototype, GetLogicDocument: () => Tab };
+      Object.assign(inText, { Get_SectPr: () => section }).Add_Tab();
+      // Ohne Abschnitt, etwa in einem gelösten Absatz, bleibt es bei dem der Engine.
+      Object.assign(inText, { Get_SectPr: () => null }).Add_Tab();
+      expect(seen).toEqual([section, { width: 95 }]);
+      expect(Tab.Get_PageFields).toBe(edges);
+    });
+
+    it("indent a table by the document's sizes where cells are selected, else leave it to the text", () => {
+      const { document, layouts } = engine("Read");
+      const Table = {
+        prototype: {
+          IncreaseDecreaseIndent(this: { indent: number; laidOut: number | null }) {
+            this.laidOut ??= this.indent * document.Layout.scale;
+            this.indent = this.laidOut + 12.5;
+          },
+        },
+      };
+      changeTableIndent(Table as unknown as Parameters<typeof changeTableIndent>[0]);
+      const table = (isCellSelection: boolean) => ({
+        ...Table.prototype,
+        indent: 25,
+        laidOut: 12.5 as number | null,
+        GetLogicDocument: () => document,
+        IsCellSelection: () => isCellSelection,
+        Recalc_CompiledPr2() {
+          this.laidOut = null;
+        },
+      });
+      const [selected, withCursor] = [table(true), table(false)];
+      selected.IncreaseDecreaseIndent();
+      expect([selected.indent, selected.laidOut]).toEqual([37.5, null]);
+      withCursor.IncreaseDecreaseIndent();
+      expect(withCursor.laidOut).toBe(12.5);
       expect(document.Layout).toBe(layouts.Read);
     });
 

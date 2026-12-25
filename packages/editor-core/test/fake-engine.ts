@@ -470,8 +470,8 @@ export const createFakeEngine = (): FakeEngine => {
       c_oAscCollaborativeMarksShowType: { All: 0, LastChanges: 1, None: 2 },
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
-    // word/Editor/Paragraph.js; what changes it is tested in word-mobile-view.test.ts.
-    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} } },
+    // word/Editor/Paragraph.js, Table.js; what changes them is tested in word-mobile-view.test.ts.
+    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
       align_Right: 0,

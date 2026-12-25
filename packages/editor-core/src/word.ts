@@ -52,6 +52,7 @@ import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-mer
 import {
   changeDocumentSizes,
   changeOnPages,
+  changeTableIndent,
   createMobileViewCommands,
   documentFontSize,
   type MobileViewCommands,
@@ -341,6 +342,7 @@ const wordBinding: EditorBinding<
       keepCursorLabels(win.AscCommon);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
+    changeTableIndent(win.AscWord.CTable);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,

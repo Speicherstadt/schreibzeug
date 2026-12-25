@@ -177,10 +177,16 @@ export const changeOnPages = <T>(api: MobileViewApi, change: () => T): T => {
   }
 };
 
+type PageEdges = {
+  /** The edges of the text on a page, by the section it was laid out with unless one is given (Document.js). */
+  Get_PageFields(page: number, isHeaderFooter?: boolean, section?: object): object;
+};
+
 /** word/Editor/Paragraph.js `Paragraph`, as far as it changes the document by the sizes it is laid out with. */
 type SizedParagraph = Resizable & {
-  GetLogicDocument(): LaidOutDocument | null;
+  GetLogicDocument(): (LaidOutDocument & PageEdges) | null;
   IsCursorAtBegin(): boolean;
+  Get_SectPr(): object | null;
 };
 
 /** Indent, font size (Ctrl+] and Ctrl+[), Tab, Backspace, which ends a list or an indent, and lists. */
@@ -197,10 +203,37 @@ type SizeChange = (this: SizedParagraph, ...args: unknown[]) => unknown;
 
 export type ParagraphClass = { prototype: Record<(typeof SIZE_CHANGES)[number], SizeChange> };
 
+/** Runs a change for the page; `forget` drops the sizes kept for the view before it, and those of the page after. */
+const withDocumentSizes = <T>(document: LaidOutDocument, forget: () => void, change: () => T): T => {
+  try {
+    return forPage(document, () => {
+      forget();
+      return change();
+    });
+  } finally {
+    forget();
+  }
+};
+
+/**
+ * Tab indents no further than to the right edge (Paragraph.js Add_Tab), which Get_PageFields takes from the
+ * section the text was laid out with: in the mobile view the screen. Meanwhile it gets the paragraph's own.
+ */
+const withPageEdges = <T>(document: PageEdges, paragraph: SizedParagraph, change: () => T): T => {
+  const edges = document.Get_PageFields;
+  document.Get_PageFields = (page, isHeaderFooter) =>
+    edges.call(document, page, isHeaderFooter, paragraph.Get_SectPr() ?? undefined);
+  try {
+    return change();
+  } finally {
+    document.Get_PageFields = edges;
+  }
+};
+
 /**
  * Lets the engine reckon with the document's sizes where it writes them back. It takes the next indent or
  * font size from the paragraph as laid out (Paragraph.js Get_CompiledPr2, Run.js Get_CompiledPr), which in the
- * mobile view is scaled: “larger” made 16 pt out of 11 pt, and an indent of 25 mm shrank to 12.5 mm.
+ * mobile view is scaled: “larger” made 16 pt out of 11 pt, and three steps of indent came to 12.5 mm, not 37.5.
  */
 export const changeDocumentSizes = ({ prototype }: ParagraphClass): void => {
   for (const name of SIZE_CHANGES) {
@@ -210,14 +243,35 @@ export const changeDocumentSizes = ({ prototype }: ParagraphClass): void => {
       if (!document?.Layout?.IsReadMode()) return change.apply(this, args);
       // Backspace changes an indent only at the start of the paragraph; elsewhere it stays as quick as it was.
       if (name === "Remove" && !this.IsCursorAtBegin()) return change.apply(this, args);
-      try {
-        return forPage(document, () => {
-          forgetSizes(this);
-          return change.apply(this, args);
-        });
-      } finally {
-        forgetSizes(this);
-      }
+      const run = () => change.apply(this, args);
+      return withDocumentSizes(
+        document,
+        () => forgetSizes(this),
+        name === "Add_Tab" ? () => withPageEdges(document, this, run) : run,
+      );
     };
   }
+};
+
+/** word/Editor/Table.js `CTable`, as far as it changes its own indent by the one it is laid out with. */
+type SizedTable = {
+  GetLogicDocument(): LaidOutDocument | null;
+  /** Whether cells are selected as such, or the whole table; otherwise the cursor or selection is in one. */
+  IsCellSelection(): boolean;
+  Recalc_CompiledPr2(): void;
+};
+
+export type TableClass = {
+  prototype: { IncreaseDecreaseIndent(this: SizedTable, ...args: unknown[]): unknown };
+};
+
+/** The same for the indent of a table with selected cells. In a cell it is up to the paragraphs there. */
+export const changeTableIndent = ({ prototype }: TableClass): void => {
+  const change = prototype.IncreaseDecreaseIndent;
+  prototype.IncreaseDecreaseIndent = function (...args) {
+    const document = this.GetLogicDocument();
+    const run = () => change.apply(this, args);
+    if (!document?.Layout?.IsReadMode() || !this.IsCellSelection()) return run();
+    return withDocumentSizes(document, () => this.Recalc_CompiledPr2(), run);
+  };
 };
