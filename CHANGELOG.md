@@ -43,6 +43,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing and requesting signatures**: an error from the server stays in view, the dialog for
   signing stays open while the signature is being sent (without an answer, for 30 seconds), and
   without a network it says so at once instead of sending later.
+- **Two people in one cell**: whoever starts typing in a cell of a sheet first gets it. The other
+  person's entry disappears at once, and both see the same value, as does the file; before, each kept
+  seeing their own ([shared editing](https://schreibzeug.app/collaboration.html#two-in-one-cell)).
 - Added to the Home Screen or the Dock in Safari, Schreibzeug has its own icon.
 - The engine is Euro-Office 9.3.10.
 - Dependency updates (Bun 1.5 in the image).

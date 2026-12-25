@@ -131,9 +131,9 @@ not count, because naming another editor would loosen everyone's locks.
 
 `auth` passes the locks for text documents as a map and for the other editors as a list, and
 the `excelAdditionalInfo` of spreadsheets goes on to the others with their changes, as
-DocsCoServer does. What it does not do yet: shift other people's range locks when
-someone inserts or deletes rows or columns (`_recalcLockArray`); their next lock request
-puts them right. Until then the relay may refuse a cell that is free, or grant one someone is typing in.
+DocsCoServer does. It says which rows and columns were inserted or deleted, and the relay moves the
+others' range locks along (`src/collab/lock-shift.ts`, DocsCoServer `_recalcLockArray`). Otherwise it
+would refuse the free cell a lock used to be on, and grant the one someone is typing in.
 
 The relay's own messages, `schreibzeug:session` and `schreibzeug:saved`, have one schema for both
 sides (`packages/files-api/src/collab.ts`). During an update an open editor and the relay can be of
@@ -184,8 +184,8 @@ in `src/collab/locks.ts`). The engine then closes the cell and drops the text.
 If the person pressed Enter before the refusal arrived, the value is already in the sheet, but usually not
 sent yet, and they may be typing in the next cell: in a spreadsheet the engine does not wait for the answer
 (`Set_GlobalLock` does nothing there), and a refusal closes whichever cell is open. So
-`packages/editor-core/src/refused-cell.ts` remembers which cell each question was about and which step of the history holds its value. A refusal closes only that
-cell and takes only its value back, as the text engine does itself (`word/Editor/CollaborativeEditing.js`
+`packages/editor-core/src/refused-cell.ts` remembers which cell each question was about and which step
+of the history holds its value. A refusal closes only that cell and takes only its value back, as the text engine does itself (`word/Editor/CollaborativeEditing.js`
 `OnCallback_AskLock`); later values, the open cell and the selection stay. If no answer comes within ten
 seconds, nobody has refused, and the value stays.
 
@@ -742,6 +742,7 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
 `collab-refused-lock.test.ts` what a refused engine hears,
+`collab-shifted-lock.test.ts` locks after rows and columns moved,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input, an undo
 that comes too early and changes to comments.
 `e2e/comments-together.spec.ts` has two people answer and resolve the same comment in every editor,
