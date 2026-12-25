@@ -36,12 +36,18 @@ test("the first line break in a field loses no letter after it", async ({ page }
   await expectEditorReady(page, errors);
   const fileId = openFileId(page);
   await openField(page, LINES);
-  await page.keyboard.type("Zeile eins");
+  // Eine langsame Leitung: Was die Engine jetzt noch an Schriften holt, kommt erst nach dem nächsten Buchstaben.
+  // Die erste Zeile hat kein Leerzeichen, denn auch das holt noch Schriften (#556).
+  await page.route(/\/fonts\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
+  await page.keyboard.type("Zeile");
   await page.keyboard.press("Enter");
   await page.keyboard.type("zwei");
-  await expect.poll(async () => (await fieldState(page, LINES.name)).text).toMatch(/^Zeile eins[\r\n]+zwei$/);
+  await expect.poll(async () => (await fieldState(page, LINES.name)).text).toMatch(/^Zeile[\r\n]+zwei$/);
   await save(page);
   const stored = await PDFDocument.load(await storedDocx(page, fileId));
-  expect(stored.getForm().getTextField(LINES.name).getText()).toMatch(/^Zeile eins[\r\n]+zwei$/);
+  expect(stored.getForm().getTextField(LINES.name).getText()).toMatch(/^Zeile[\r\n]+zwei$/);
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
