@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { credentialsFor, signUp } from "./app";
+import { credentialsFor, goOffline, goOnline, signUp } from "./app";
 import { makeAdmin } from "./managed-accounts";
 
 /** Die Abfragen der Seite, jede später als die vorige: So träfe jede einzeln ein, was schon dasteht. */
@@ -45,12 +45,48 @@ for (const viewport of [
     expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.02);
   });
 
+for (const [last, url] of [
+  ["storage", "**/api/storage"],
+  ["account's sign-ins", "**/api/auth/list-accounts"],
+  ["tokens", "**/api/tokens"],
+] as const)
+  test(`tokens and accounts stay where they appear when the ${last} come last`, async ({
+    page,
+  }, testInfo) => {
+    // Hoch genug, dass alle Abschnitte schon beim Laden im Bild lägen.
+    await page.setViewportSize({ width: 1280, height: 1600 });
+    const credentials = credentialsFor(testInfo);
+    await signUp(page, credentials);
+    makeAdmin(credentials.email);
+    for (const name of ["Eins", "Zwei", "Drei"]) {
+      const made = await page.request.post("/api/tokens", { data: { name, scope: "read", days: 30 } });
+      expect(made.ok(), await made.text()).toBe(true);
+    }
+    await page.route(url, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await route.continue();
+    });
+    await page.goto("/settings");
+    /** Wo der Abschnitt steht, sobald er zu sehen ist. */
+    const topOf = async (name: string) => {
+      const heading = page.getByRole("heading", { name, exact: true });
+      await expect(heading).toBeVisible();
+      return (await heading.boundingBox())?.y;
+    };
+    const tops = () => Promise.all(["Zugangsschlüssel", "Konten"].map(topOf));
+    const before = await tops();
+    await expect(page.getByRole("region", { name: "Speicher" })).toContainText("Auf dem Server");
+    await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Drei widerrufen" })).toBeVisible();
+    expect(await tops()).toEqual(before);
+  });
+
 test("the password can be changed while the storage does not load", async ({ page }, testInfo) => {
   await signUp(page, credentialsFor(testInfo));
   await page.route("**/api/storage", (route) => route.fulfill({ status: 500, json: {} }));
   await page.goto("/settings");
-  // Vor dem letzten Versuch der Abfrage (nach 1, 2 und 4 Sekunden).
-  await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible({ timeout: 5_000 });
+  // Gleich nach dem ersten Fehlschlag, nicht erst, wenn das Warten aufhört.
+  await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible({ timeout: 3_000 });
 });
 
 for (const [what, url] of [
@@ -107,7 +143,7 @@ test("a new token is shown although the list of tokens does not load", async ({ 
   await expect(section.getByRole("textbox", { name: "Zugangsschlüssel", exact: true })).toBeVisible();
 });
 
-test("typing in a field goes on when the network comes back", async ({ page, context }, testInfo) => {
+test("typing in a field goes on when the network comes back", async ({ page }, testInfo) => {
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/");
   await expect(page.getByTestId("storage-meter")).toBeVisible();
@@ -115,12 +151,14 @@ test("typing in a field goes on when the network comes back", async ({ page, con
     await new Promise((resolve) => setTimeout(resolve, 800));
     await route.continue();
   });
-  await context.setOffline(true);
+  await goOffline(page);
   await page.getByRole("link", { name: "Einstellungen" }).click();
   const name = page.getByRole("textbox", { name: "Name des Schlüssels" });
+  // Ohne Netz gleich, nicht erst, wenn das Warten aufhört.
+  await expect(name).toBeVisible({ timeout: 3_000 });
   await name.fill("Mein ");
   const again = page.waitForRequest("**/api/tokens");
-  await context.setOffline(false);
+  await goOnline(page);
   await again;
   await page.keyboard.type("Notebook", { delay: 30 });
   await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible();
