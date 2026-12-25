@@ -109,6 +109,7 @@ describe("relateComments", () => {
     const related = relateComments(docx);
     expect(read(related, "word/_rels/header1.xml.rels")).toContain('Target="comments.xml"');
     expect(related.length).toBeLessThan(docx.length * 2);
+    expect(unzipSync(related)["word/media/image1.png"]).toEqual(new Uint8Array(1_000_000));
   });
 
   it("does not take a link to the address of the relationship type for the relationship", () => {
@@ -136,6 +137,7 @@ describe("relateComments", () => {
       }),
     );
     expect(read(docx, "word/_rels/header1.xml.rels")).toContain('Target="comments.xml"');
+    expect(docx.length).toBeGreaterThan(MAX_UNZIPPED_BYTES);
   });
 
   it("returns what is not a .docx as it is", () => {
