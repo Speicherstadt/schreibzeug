@@ -74,8 +74,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
   „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
   weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen
-  (`ui/use-notice.ts`) stehen 6 s, lange so lange, wie man zum Lesen braucht; in Textdateien 15 s, denn dort sagen
-  sie, was nicht gespeichert ist.
+  (`ui/use-notice.ts`) stehen 6 s, lange so lange, wie man zum Lesen braucht; in der Kopfzeile von Textdateien
+  mindestens 15 s, denn dort sagen sie, was nicht gespeichert ist.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 
