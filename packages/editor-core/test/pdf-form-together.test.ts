@@ -60,18 +60,19 @@ describe("keepRelayOrder", () => {
 
   /** Ein Feld und eine Engine, die Fremdes einspielt wie common/CollaborativeEditingBase.js. */
   const engine = ({ isForm = true } = {}) => {
-    const field = { value: "", IsForm: () => isForm };
+    const field = { value: "", IsForm: () => isForm, IsNeedCommit: () => true };
+    const doc = { activeForm: null as object | null };
     const History = { Points: [] as object[], Index: -1, SavedIndex: null as number | null };
     const together = {
       m_aChanges: [] as Array<{ Apply_Data(): void }>,
-      CoHistory: { AddOwnChanges: () => {} },
+      CoHistory: { AddOwnChanges: () => {}, UndoOwnPoint: () => [new Property(field, "")] },
       Apply_OtherChanges() {
         for (const change of this.m_aChanges) change.Apply_Data();
         this.m_aChanges = [];
       },
     };
     const api = {
-      getPDFDoc: () => ({ CollaborativeEditing: together, History }),
+      getPDFDoc: () => Object.assign(doc, { CollaborativeEditing: together, History }),
       CoAuthoringApi: { callback_OnUnSaveLock: () => {} },
     };
     keepRelayOrder({ AscDFH: { CChangesBaseProperty: Property } } as never, api as never);
@@ -93,6 +94,13 @@ describe("keepRelayOrder", () => {
           .flatMap(({ Items }) => Items.map(({ Data }) => Data));
         History.SavedIndex = History.Index;
         together.CoHistory.AddOwnChanges(...([own, null] as never as []));
+      },
+      undoSent: () => {
+        for (const change of together.CoHistory.UndoOwnPoint()) change.Redo();
+      },
+      typeInto: (value: string) => {
+        doc.activeForm = field;
+        field.value = value;
       },
       confirm: () => api.CoAuthoringApi.callback_OnUnSaveLock(),
       receive: (value: string) =>
@@ -143,6 +151,26 @@ describe("keepRelayOrder", () => {
     expect(field.value).toBe("Ben");
   });
 
+  it("keeps what an undo of a sent value left behind, until the relay has it", () => {
+    const { field, fill, send, confirm, undoSent, receive, apply } = engine();
+    fill("Anna");
+    send();
+    confirm();
+    undoSent();
+    receive("Ben");
+    apply();
+    expect(field.value).toBe("");
+  });
+
+  it("does not set a value again over what is being typed into its field", () => {
+    const { field, fill, send, typeInto, apply } = engine();
+    fill("Anna");
+    send();
+    typeInto("Anna Berger");
+    apply();
+    expect(field.value).toBe("Anna Berger");
+  });
+
   it("leaves everything but form fields to the engine", () => {
     const { field, fill, receive, apply } = engine({ isForm: false });
     fill("Anna");
@@ -153,7 +181,7 @@ describe("keepRelayOrder", () => {
 });
 
 describe("keepOneOptionChecked", () => {
-  it("unchecks the others of a choice when an option comes checked, not when it comes unchecked", () => {
+  it("checks an option by its export value and unchecks the others, but not when it comes unchecked", () => {
     class Option {
       checked = false;
       readonly group: Option[];
@@ -161,11 +189,18 @@ describe("keepOneOptionChecked", () => {
         this.group = group;
         group.push(this);
       }
+      GetExportValue() {
+        return String(this.group.indexOf(this) + 1);
+      }
+      SetChecked(isChecked: boolean) {
+        this.checked = isChecked;
+      }
       IsChecked() {
         return this.checked;
       }
+      /** Wie die Engine: Eine Zahl gilt als Stelle in der Liste, auch wenn sie der Exportwert ist. */
       private_SetValue(value: unknown) {
-        this.checked = value !== "Off";
+        this.checked = String(Number(value) + 1) === this.GetExportValue();
       }
       Commit2() {
         for (const other of this.group) if (other !== this) other.checked = false;
@@ -174,8 +209,9 @@ describe("keepOneOptionChecked", () => {
     keepOneOptionChecked({ AscPDF: { CBaseCheckBoxField: Option } } as never);
     const group: Option[] = [];
     const [one, two] = [new Option(group), new Option(group)];
-    one.private_SetValue("eins");
-    two.private_SetValue("zwei");
+    one.private_SetValue("1");
+    expect(group.map((option) => option.checked)).toEqual([true, false]);
+    two.private_SetValue("2");
     expect(group.map((option) => option.checked)).toEqual([false, true]);
     one.private_SetValue("Off");
     expect(group.map((option) => option.checked)).toEqual([false, true]);

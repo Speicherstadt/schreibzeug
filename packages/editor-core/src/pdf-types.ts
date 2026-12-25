@@ -10,6 +10,13 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type {
+  PdfChange,
+  PdfCheckBox,
+  PdfCollaborativeEditing,
+  PdfHistory,
+  PdfOpenForm,
+} from "./pdf-form-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
@@ -137,37 +144,6 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
-/** Eine Änderung im Verlauf (common/HistoryCommon.js `CChangesBase`); `Redo` setzt sie noch einmal. */
-export interface PdfChange {
-  /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js). */
-  Class?: { IsForm?(): boolean } | null;
-  Redo(): void;
-}
-
-/** Ein Kästchen oder eine Option einer Auswahl. */
-export interface PdfCheckBox {
-  IsChecked(): boolean;
-  /** Setzt es, wenn die Engine eine Änderung einspielt, zurücknimmt oder wiederholt. */
-  private_SetValue(value: unknown): void;
-  /** Gleicht die anderen derselben Auswahl an dieses an, wie nach einem Klick darauf. */
-  Commit2(): void;
-}
-
-/** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
-export interface PdfHistory {
-  /** Was im Dokument steht, sind die Schritte bis `Index`; bis `SavedIndex` sind sie gesendet. */
-  Points: Array<{ Items: Array<{ Data: PdfChange }> }>;
-  Index: number;
-  SavedIndex: number | null;
-  Can_Undo(): boolean;
-  Clear_Redo(): void;
-  /** Dazwischen hält er nichts fest. */
-  TurnOff(): void;
-  TurnOn(): void;
-  /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
-  TurnOffHistory: number;
-}
-
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
 export interface PdfSelection {
   /**
@@ -193,21 +169,7 @@ export interface PdfDocument {
   SetGlobalHistory(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
-  CollaborativeEditing: {
-    /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
-    CanUndo(): boolean;
-    /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
-    Get_GlobalLock(): boolean;
-    Is_SingleUser(): boolean;
-    /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
-    Apply_Changes(done?: () => void): void;
-    /** Was andere geändert haben und hier noch nicht eingespielt ist, in der Reihenfolge des Relays. */
-    m_aChanges: Array<{ Apply_Data(): void }>;
-    /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
-    Apply_OtherChanges(): void;
-    /** common/collaborativeHistory.js: bekommt die eigenen Änderungen, wenn sie ans Relay gehen. */
-    CoHistory: { AddOwnChanges(changes: PdfChange[], deleteIndex: number | null): void };
-  };
+  CollaborativeEditing: PdfCollaborativeEditing;
   /**
    * Ob die Aktion `type` (changestype_…, historydescription_…) gerade nicht geht, weil jemand anderes die
    * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` im
@@ -231,15 +193,7 @@ export interface PdfDocument {
    * es ausgefüllt wird (pdf/src/forms/base/base.js). `IsPassword` haben nur Textfelder
    * (pdf/src/forms/text.js).
    */
-  activeForm: {
-    IsInForm(): boolean;
-    GetType(): number;
-    IsPassword?(): boolean;
-    /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
-    IsNeedCommit(): boolean;
-    /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
-    UndoNotAppliedChanges(): void;
-  } | null;
+  activeForm: PdfOpenForm | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);

@@ -1,0 +1,69 @@
+/**
+ * Was Formularfelder, Verlauf und gemeinsames Bearbeiten im PDF-Editor brauchen, von Hand getippt wie
+ * pdf-types.ts.
+ */
+
+/** Eine Änderung im Verlauf (common/HistoryCommon.js `CChangesBase`); `Redo` setzt sie noch einmal. */
+export interface PdfChange {
+  /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js). */
+  Class?: { IsForm?(): boolean } | null;
+  Redo(): void;
+}
+
+/** Ein Kästchen oder eine Option einer Auswahl. */
+export interface PdfCheckBox {
+  IsChecked(): boolean;
+  GetExportValue(): string;
+  SetChecked(isChecked: boolean): void;
+  /** Setzt es, wenn die Engine eine Änderung einspielt, zurücknimmt oder wiederholt. */
+  private_SetValue(value: unknown): void;
+  /** Gleicht die anderen derselben Auswahl an dieses an, wie nach einem Klick darauf. */
+  Commit2(): void;
+}
+
+/** Das Formularfeld, in das geklickt wurde. */
+export interface PdfOpenForm {
+  IsInForm(): boolean;
+  GetType(): number;
+  IsPassword?(): boolean;
+  /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
+  IsNeedCommit(): boolean;
+  /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
+  UndoNotAppliedChanges(): void;
+}
+
+/** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
+export interface PdfHistory {
+  /** Was im Dokument steht, sind die Schritte bis `Index`; bis `SavedIndex` sind sie gesendet. */
+  Points: Array<{ Items: Array<{ Data: PdfChange }> }>;
+  Index: number;
+  SavedIndex: number | null;
+  Can_Undo(): boolean;
+  Clear_Redo(): void;
+  /** Dazwischen hält er nichts fest. */
+  TurnOff(): void;
+  TurnOn(): void;
+  /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
+  TurnOffHistory: number;
+}
+
+/** pdf/src/CollaborativeEditing.js, common/CollaborativeEditingBase.js */
+export interface PdfCollaborativeEditing {
+  /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
+  CanUndo(): boolean;
+  /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
+  Get_GlobalLock(): boolean;
+  Is_SingleUser(): boolean;
+  /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
+  Apply_Changes(done?: () => void): void;
+  /** Was andere geändert haben und hier noch nicht eingespielt ist, in der Reihenfolge des Relays. */
+  m_aChanges: Array<{ Apply_Data(): void }>;
+  /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
+  Apply_OtherChanges(): void;
+  /** common/collaborativeHistory.js: bekommt die eigenen Änderungen, wenn sie ans Relay gehen. */
+  CoHistory: {
+    AddOwnChanges(changes: PdfChange[], deleteIndex: number | null): void;
+    /** Nimmt den letzten eigenen gesendeten Schritt zurück und sendet das; gibt zurück, was es sendet. */
+    UndoOwnPoint(): PdfChange[];
+  };
+}

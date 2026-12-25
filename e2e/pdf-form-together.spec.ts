@@ -71,34 +71,17 @@ const pointOf = async (page: Page, name: string, which = 0) => {
   return { x: box.x + inFrame.x, y: box.y + inFrame.y };
 };
 
-/** Bis die Engine gezeichnet hat; auf die Sperre wartet es nicht, sonst fiele hier nicht auf, was sie kostet. */
-const drawn = async (page: Page) =>
-  (await engineFrame(page)).evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const { Viewer, CollaborativeEditing } = (window as unknown as EngineWindow).Asc.editor.getPDFDoc();
-        const look = () =>
-          Viewer.canInteract() || CollaborativeEditing.Get_GlobalLock()
-            ? resolve()
-            : requestAnimationFrame(look);
-        look();
-      }),
-  );
-
 /** Klickt wie eine Person: Zwischen Drücken und Loslassen liegen 80 ms. */
 const click = async (page: Page, name: string, which = 0) => {
   const { x, y } = await pointOf(page, name, which);
-  await drawn(page);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.waitForTimeout(80);
-  await drawn(page);
   await page.mouse.up();
 };
 
 const tap = async (page: Page, name: string) => {
   const at = await pointOf(page, name);
-  await drawn(page);
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
   await page.waitForTimeout(80);
@@ -119,10 +102,7 @@ const slowRelay = async (page: Page, line: Line) =>
     socket.onMessage((message) => later(() => server.send(message)));
   });
 
-/**
- * Bis alles gesendet und bestätigt ist. Nach jeder Antwort zeichnet die Engine, und einen Klick oder ein
- * Einfügen genau dann kann sie auch allein verlieren (#291).
- */
+/** Bis alles gesendet und bestätigt ist. */
 const quiet = (line: Line) =>
   expect.poll(() => Date.now() - line.lastMessage, { timeout: 20_000 }).toBeGreaterThan(line.delay + 300);
 
@@ -140,6 +120,10 @@ const form = async () => {
   const choice = fields.createRadioGroup("wahl");
   choice.addOptionToPage("eins", sheet, { x: 260, y: 600, width: 30, height: 30 });
   choice.addOptionToPage("zwei", sheet, { x: 360, y: 600, width: 30, height: 30 });
+  // Zahlen als Exportwerte, wie bei einer Bewertung von 1 bis 3.
+  const rating = fields.createRadioGroup("note");
+  for (const [index, value] of ["1", "2", "3"].entries())
+    rating.addOptionToPage(value, sheet, { x: 60 + 100 * index, y: 550, width: 30, height: 30 });
   return pdf.save();
 };
 
@@ -183,7 +167,7 @@ for (const [pause, delay] of [
     page,
     browser,
   }, testInfo) => {
-    const { ben, line, errors } = await openTogether(page, browser, testInfo, delay);
+    const { ben, errors } = await openTogether(page, browser, testInfo, delay);
     await click(page, "name");
     await page.keyboard.type(`${NAME}xy`, { delay: pause });
     await page.keyboard.press("Backspace");
@@ -193,7 +177,6 @@ for (const [pause, delay] of [
     await page.keyboard.press("Tab");
     await page.keyboard.type("2410312", { delay: pause });
     for (const box of ["ja", "auch"]) {
-      await quiet(line);
       await click(page, box);
     }
     const filled = { name: NAME, ort: "Kiel", plz: "24103", an: ["ja=Yes", "auch=Yes"] };
@@ -212,12 +195,38 @@ test("a pasted value reaches the others although its field is left right away", 
   await click(page, "name");
   await page.keyboard.type("Anna");
   await page.keyboard.press("Tab");
-  await drawn(page);
   await page.keyboard.press("ControlOrMeta+v");
   const filled = { name: "Anna", ort: "DE02 1203 0000 0000 2020 51" };
   await expect.poll(() => valuesOf(page), { intervals: [10] }).toMatchObject(filled);
   await page.keyboard.press("Tab");
   await expect.poll(() => valuesOf(ben)).toMatchObject(filled);
+  expect(errors()).toEqual([]);
+});
+
+test("what is typed into a field again stays when someone else changes another one", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo, 800);
+  await click(page, "name");
+  await page.keyboard.type("Anna");
+  await page.keyboard.press("Tab");
+  await click(page, "name");
+  await page.keyboard.press("End");
+  await Promise.all([page.keyboard.type(" Berger aus Kiel", { delay: 100 }), click(ben, "ja")]);
+  await page.keyboard.press("Tab");
+  for (const who of [page, ben])
+    await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Anna Berger aus Kiel", an: ["ja=Yes"] });
+  expect(errors()).toEqual([]);
+});
+
+test("a rating with numbers as values arrives as it was chosen", async ({ page, browser }, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo, 0);
+  for (const [index, value] of ["1", "2"].entries()) {
+    await click(page, "note", index);
+    for (const who of [page, ben])
+      await expect.poll(() => valuesOf(who)).toMatchObject({ an: [`note=${value}`] });
+  }
   expect(errors()).toEqual([]);
 });
 
@@ -229,6 +238,7 @@ test("when two people fill in the same field at once, both and the file have the
   await Promise.all([click(page, "name"), click(ben, "name")]);
   await Promise.all([page.keyboard.type("Anna"), ben.keyboard.type("Berta")]);
   await Promise.all([page.keyboard.press("Tab"), ben.keyboard.press("Tab")]);
+  // Erst dann ist Annas Klick sicher der, der zuletzt ankommt.
   await quiet(line);
   await Promise.all([click(page, "wahl", 0), click(ben, "wahl", 1)]);
   // Annas Leitung ist langsamer: Ihre Werte kommen zuletzt an und gelten.

@@ -522,8 +522,11 @@ removing its page, still refuses input.
 When two people fill in the same field at the same moment, everyone ends up with the value that reached the
 relay last. The engine alone would show each of them the other's value for good: it applies what arrives over
 the own value that is still on its way. `editor-core` sets the own value again after changes that arrived
-before the relay confirmed it (`unSaveLock`); they come before it in the relay's log. Of a group of options
-only the last one chosen stays checked.
+before the relay confirmed it (`unSaveLock`); they come before it in the relay's log. That also holds for a
+value brought back by “undo”, but not for a field that person is typing into again: there it would replace what
+they have typed. Of a group of options only the last one chosen stays checked. If the options' values are
+numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list and check
+another option; `editor-core` compares the values first.
 
 In a text box on the page, unlike in a form field, every key still fetches the lock.
 
@@ -605,8 +608,8 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
 open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while two people fill in a form: every
-key and click counts, also taps on a phone, and after filling in the same field at once both and the
-file have the same value. `e2e/pdf-phone.spec.ts` writes into form fields and text
+key and click counts, also taps on a phone and what is typed while the other one clicks, a rating arrives as
+it was chosen, and after filling in the same field at once both and the file have the same value. `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.

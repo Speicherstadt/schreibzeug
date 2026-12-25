@@ -1,4 +1,5 @@
-import type { PdfChange, PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
+import type { PdfChange } from "./pdf-form-types";
+import type { PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
 
 /**
  * Formularfelder zu zweit ausfüllen, ohne auf das Relay zu warten.
@@ -41,12 +42,20 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
  * ankommt, dahinter (apps/server src/collab/session.ts saveChanges).
  */
 export const keepRelayOrder = (win: PdfWindow, api: PdfEngineApi): void => {
-  const { CollaborativeEditing: together, History: history } = api.getPDFDoc();
+  const doc = api.getPDFDoc();
+  const { CollaborativeEditing: together, History: history } = doc;
   const state: { sent: PdfChange[] } = { sent: [] };
   const isFormValue = (change: PdfChange) =>
     change instanceof win.AscDFH.CChangesBaseProperty && change.Class?.IsForm?.() === true;
+  /** Den Wert zu setzen ersetzte, was jemand inzwischen weiter ins Feld tippt; das gilt beim Verlassen. */
+  const isTypedInto = ({ Class: field }: PdfChange) =>
+    field === doc.activeForm && doc.activeForm?.IsNeedCommit();
   const setAgain = (changes: PdfChange[]) => {
-    const values = changes.filter(isFormValue).map((value) => ({ Apply_Data: () => value.Redo() }));
+    const values = changes.filter(isFormValue).map((value) => ({
+      Apply_Data: () => {
+        if (!isTypedInto(value)) value.Redo();
+      },
+    }));
     together.m_aChanges.push(...values);
   };
   /** Was beim nächsten Speichern mitgeht (pdf/src/CollaborativeEditing.js Send_Changes). */
@@ -59,6 +68,12 @@ export const keepRelayOrder = (win: PdfWindow, api: PdfEngineApi): void => {
   together.CoHistory.AddOwnChanges = function (changes, deleteIndex) {
     state.sent = changes;
     addOwn.call(this, changes, deleteIndex);
+  };
+  // „Rückgängig“ sendet selbst, ohne AddOwnChanges.
+  const undoOwn = together.CoHistory.UndoOwnPoint;
+  together.CoHistory.UndoOwnPoint = function () {
+    state.sent = undoOwn.call(this);
+    return state.sent;
   };
   const confirmed = api.CoAuthoringApi.callback_OnUnSaveLock;
   api.CoAuthoringApi.callback_OnUnSaveLock = function () {
@@ -78,12 +93,16 @@ export const keepRelayOrder = (win: PdfWindow, api: PdfEngineApi): void => {
  * Von einer Auswahl bleibt nur eine Option angekreuzt, auch wenn zwei Personen im selben Moment
  * verschiedene anklicken. Jede sendet nur, was sich bei ihr geändert hat: ihre Option an, die vorher
  * angekreuzte aus. Nacheinander eingespielt wären beide an, und ein Klick darauf änderte nichts mehr.
+ *
+ * Sind die Exportwerte Zahlen, etwa eine Bewertung von 1 bis 3, hält die Engine sie beim Einspielen für
+ * Stellen in der Liste der Werte (SetValue): Aus „1“ wurde „2“, und das Kreuz kam bei niemandem an.
  */
 export const keepOneOptionChecked = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const option = AscPDF.CBaseCheckBoxField.prototype;
   const setValue = option.private_SetValue;
   option.private_SetValue = function (value) {
-    setValue.call(this, value);
+    if (value === this.GetExportValue()) this.SetChecked(true);
+    else setValue.call(this, value);
     if (this.IsChecked()) this.Commit2();
   };
 };
