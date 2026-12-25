@@ -60,7 +60,7 @@ click selects the field to move it.
 | freehand | `asc_StartDrawInk(pen)`, off: `asc_StopInkDrawer()` |
 | rectangle, ellipse, line | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, off: `StartAddAnnot("", undefined, false)`; ended: `asc_onStartAddShapeChanged(false)` |
 | text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page; the document gets the focus, so typing goes into the new box |
-| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the visible page |
+| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the page being read when it was begun, or on the page that was right-clicked. The engine would take the page under the last pointer position, which moves when the panel narrows the pages (`pdf/src/document.js` `AddComment`, `src/pdf-note-page.ts`) |
 | redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
@@ -596,7 +596,8 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+open. `e2e/pdf-note-page.spec.ts` checks which page a note is saved on, on a phone and in windows of
+two widths. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with

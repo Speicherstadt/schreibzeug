@@ -15,6 +15,7 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { createNotePage } from "./pdf-note-page";
 import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -97,8 +98,8 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   pages: PageCommands;
   view: ViewCommands;
   search: FindCommands;
-  /** Notes on the pages; the engine places a new one on the page in view. */
-  comments: CommentCommands;
+  /** Notes on the pages. `startNote` keeps the page a new one is for: this one, or the page being read. */
+  comments: CommentCommands & { startNote: (page?: number) => void };
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** Ob gerade in ein Formular- oder Textfeld getippt wird; das Autosave wartet dann (isTyping). */
@@ -304,31 +305,39 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     asc_onRedactState: (on) => (on ? null : { type: "toolEnded", tools: ["redact"] }),
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
   }),
-  setup: ({ win, api, store, dispatch, options }) => ({
-    commands: createPdfCommands(win, api, store.get, dispatch),
-    signature: {
-      insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) =>
-        addInkSignature(win, api, strokes, color, textsOf(options)),
-    },
-    pages: createPageCommands(win, api),
-    view: createViewCommands(api, win),
-    search: createPdfFindCommands(
-      api,
-      () => new win.AscCommon.CSearchSettings(),
-      () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
-      () => store.get().search.current >= 0,
-    ),
-    typing: () => isTyping(win, api),
-    comments: createCommentCommands(
-      commentsOfDocument(win, api),
-      () => store.get().comments,
-      options.user,
-      () => new win.Asc.asc_CCommentDataWord(null),
-    ),
-    onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
+  setup: ({ win, api, store, dispatch, options }) => {
+    const notePage = createNotePage(api);
+    const contextMenu = contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
-    }),
-  }),
+    });
+    return {
+      commands: createPdfCommands(win, api, store.get, dispatch),
+      signature: {
+        insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) =>
+          addInkSignature(win, api, strokes, color, textsOf(options)),
+      },
+      pages: createPageCommands(win, api),
+      view: createViewCommands(api, win),
+      search: createPdfFindCommands(
+        api,
+        () => new win.AscCommon.CSearchSettings(),
+        () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
+        () => store.get().search.current >= 0,
+      ),
+      typing: () => isTyping(win, api),
+      comments: {
+        ...createCommentCommands(
+          notePage.adding(commentsOfDocument(win, api)),
+          () => store.get().comments,
+          options.user,
+          () => new win.Asc.asc_CCommentDataWord(null),
+        ),
+        startNote: notePage.choose,
+      },
+      onContextMenu: (listener) =>
+        contextMenu((request) => listener({ ...request, page: notePage.at(request) })),
+    };
+  },
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
   // without it the editor is the form designer, which shows every field's name and moves fields on

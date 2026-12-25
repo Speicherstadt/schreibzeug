@@ -89,7 +89,13 @@ export const createViewCommands = (api: ViewApi, win: ClipboardWindow): ViewComm
 });
 
 /** Where someone right-clicked, in the coordinates of the engine frame's window. */
-export type ContextMenuRequest = { x: number; y: number; area: ContextMenuArea };
+export type ContextMenuRequest = {
+  x: number;
+  y: number;
+  area: ContextMenuArea;
+  /** Im PDF die Seite unter dem Klick, von 0 gezählt. */
+  page?: number | undefined;
+};
 
 /** Where the click was: the document, a header or footer (text), the slide list (presentation). */
 export type ContextMenuArea = "body" | "headerFooter" | "thumbnails";

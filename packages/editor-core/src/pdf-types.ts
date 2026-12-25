@@ -108,6 +108,10 @@ export interface PdfViewer {
   file: PdfFile;
   /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
   thumbnails?: { isInFocus: boolean };
+  /** Die Seiten der Reihe nach; ein Eintrag bleibt derselbe, wenn sich seine Stelle ändert. */
+  pagesInfo: { pages: object[] };
+  /** Die Seite an diesem Punkt des Frames, von 0 gezählt, und wo auf ihr er liegt. */
+  getPageByCoords(x: number, y: number): { index: number; x: number; y: number } | null;
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
 }

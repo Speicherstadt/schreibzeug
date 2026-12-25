@@ -144,6 +144,13 @@ export const PdfView = ({
     editor?.focus();
   };
 
+  /** Beginnt eine Notiz zu dieser Seite, sonst zur gelesenen. */
+  const addNote = (page?: number) => {
+    // Vor der Spalte: Sie verkleinert die Seiten, und gelesen wird dann oft eine andere.
+    editor?.comments.startNote(page);
+    comments.compose();
+  };
+
   const context: PdfMenuContext = {
     state,
     commands: editor?.commands ?? null,
@@ -151,7 +158,7 @@ export const PdfView = ({
     view: editor?.view ?? null,
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onFind: () => chrome.searchBar.open("find"),
-    onAddNote: comments.compose,
+    onAddNote: () => addNote(),
     onAddTextBox: addTextBox,
     onSign: drawnSignature.start,
     onSignDigitally: digitalSigning.start,
@@ -186,7 +193,7 @@ export const PdfView = ({
             state={state}
             commands={editor?.commands ?? null}
             pages={editor?.pages ?? null}
-            onAddNote={comments.compose}
+            onAddNote={context.onAddNote}
             onAddTextBox={addTextBox}
             onSign={drawnSignature.start}
             notify={chrome.notify}
@@ -215,7 +222,10 @@ export const PdfView = ({
         <ContextMenu
           at={chrome.menuAt}
           label={m.pdf_view_context_menu()}
-          groups={pdfContextMenu(context, chrome.menuAt.area)}
+          groups={pdfContextMenu(
+            { ...context, onAddNote: () => addNote(chrome.menuAt?.page) },
+            chrome.menuAt.area,
+          )}
           onClose={chrome.closeMenu}
         />
       )}

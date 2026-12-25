@@ -1,6 +1,5 @@
 import type {
   AppShortcut,
-  ContextMenuArea,
   ContextMenuListener,
   ContextMenuRequest,
   CoreState,
@@ -40,11 +39,12 @@ export type ChromeSource = PasteSource & {
 const isFrameHandlingKey = (container: HTMLElement | null) =>
   container?.querySelector("iframe")?.contentWindow?.event?.type === "keydown";
 
-const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
-  ...frameToWindow(container, request),
-  area: request.area,
-  byKeys: isFrameHandlingKey(container),
-});
+const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => {
+  const byKeys = isFrameHandlingKey(container);
+  // Mit der Tastatur geöffnet, zeigt der Punkt auf keine Seite, die jemand meint.
+  const page = byKeys ? undefined : request.page;
+  return { ...frameToWindow(container, request), area: request.area, byKeys, page };
+};
 
 /**
  * The parts every editor has around its document: short messages, the search bar, PDF and print,
@@ -66,12 +66,7 @@ export const useEditorChrome = (
   const insertImage = useInsertImage(editor, readOnly, notify);
   useMissingImages(editor, notify);
   const leaving = useStayWhilePasting(editor?.store ?? null, save);
-  const [menuAt, setMenuAt] = useState<{
-    x: number;
-    y: number;
-    area: ContextMenuArea;
-    byKeys: boolean;
-  } | null>(null);
+  const [menuAt, setMenuAt] = useState<ReturnType<typeof toWindow> | null>(null);
 
   useDocumentFocus(editor?.focus ?? null);
 
