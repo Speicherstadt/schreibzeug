@@ -50,16 +50,4 @@ export type PdfAnnotationClasses = Record<`CAnnotation${PdfAnsweredKind}`, { pro
   CAnnotationText: { prototype: PdfAnswer };
   /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
   TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
-  /** pdf/src/annotations/circle.js: der wolkige Rand (`BE`) durch diese Punkte; ohne Punkte eine Ellipse. */
-  generateCloudyGeometry(points: Array<{ x: number; y: number }> | undefined, ...rest: unknown[]): unknown;
-  /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-  ReadAnnotReplyJSON(
-    answered: PdfAnswered,
-    reply: {
-      Contents?: string;
-      State?: number;
-      StateModel?: number;
-      rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
-    },
-  ): void;
 };

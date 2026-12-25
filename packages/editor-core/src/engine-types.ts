@@ -23,6 +23,14 @@ import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
+import type {
+  ChangingDocument,
+  LaidOutDocument,
+  ParagraphClass,
+  RunClass,
+  ScrolledView,
+  TableClass,
+} from "./word-mobile-view";
 import type { PastingApi, PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
@@ -396,6 +404,8 @@ export interface WordEngineApi
      * need it.
      */
     m_oLogicDocument: MailMergeDocument &
+      LaidOutDocument &
+      ChangingDocument &
       CommentDocument &
       PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
@@ -417,7 +427,7 @@ export interface WordEngineApi
     ReaderFontSizeCur: number;
     /** word/Drawing/HtmlPage.js: the loop that draws the pages (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
-  };
+  } & ScrolledView;
   /** word/api.js: switches between the pages and the mobile view (word-mobile-view.ts). */
   ChangeReaderMode(): void;
   /** word/api.js: shows or hides the rulers. */
@@ -613,8 +623,13 @@ export interface WordWindow extends EngineWindow {
   } & InsertConstants;
   /** word/Editor/Serialize2.js: writes a document in the engine's binary format, as asc_nativeGetFile. */
   AscCommonWord: { BinaryFileWriter: new (document: unknown) => { Write(): string } };
-  /** word/Editor/Paragraph/ComplexFields/types.js */
-  AscWord: { fieldtype_MERGEFIELD: number };
+  /** word/Editor/Paragraph/ComplexFields/types.js, word/Editor/Paragraph.js, Run.js, Table.js */
+  AscWord: {
+    fieldtype_MERGEFIELD: number;
+    Paragraph: ParagraphClass;
+    ParaRun: RunClass;
+    CTable: TableClass;
+  };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
   AscCommon: EngineWindow["AscCommon"] &
     CommentWindow["AscCommon"] & {
@@ -631,6 +646,8 @@ export interface EngineField {
 /** common/clipboard_base.js `CClipboardBase`; `canUseNewCopy`: whether it writes with `navigator.clipboard`. */
 export interface ClipboardBase {
   canUseNewCopy: boolean | null;
+  /** Was zuletzt in der Engine kopiert wurde; `Button_Paste` fügt es ein, wenn der Browser ablehnt. */
+  LastCopyBinary?: { type: number; data: unknown }[] | null;
   /** An, solange sie ausschneidet; die Tabelle entscheidet danach, ob sie Zellen sofort leert. */
   bCut?: boolean;
 }

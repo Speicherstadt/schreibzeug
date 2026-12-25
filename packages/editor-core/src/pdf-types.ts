@@ -14,7 +14,7 @@ import type {
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
-import type { PdfAnnotationInfo } from "./pdf-note-types";
+import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
@@ -112,6 +112,8 @@ export interface PdfFile {
 export interface PdfHistory {
   /** Hält eine Änderung fest; `Type` ist ihre Art (common/HistoryCommon.js historyitem_…). */
   Add(change: { Type: number }): void;
+  /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
+  Index: number;
   Can_Undo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
@@ -147,8 +149,12 @@ export interface PdfDocument {
   /** Der Verlauf, den auch die anderen bekommen, und der des offenen Felds (pdf-history.ts). */
   History: PdfHistory;
   LocalHistory: PdfHistory;
+  /** Der von beiden, in den die Engine gerade schreibt. */
+  GetHistory(): PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
+  /** Schreibt in den Verlauf des offenen Felds. */
+  SetLocalHistory(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   CollaborativeEditing: {
@@ -183,6 +189,9 @@ export interface PdfDocument {
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    SetNeedCommit(isNeeded: boolean): void;
+    /** Nur in Textfeldern und Auswahlfeldern zum Tippen. */
+    canBeginCompositeInput(): boolean;
   } | null;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
   annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
@@ -190,6 +199,8 @@ export interface PdfDocument {
   mouseDownAnnot: PdfClickedAnnotation | null;
   /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
   CheckComment(annotation: object): void;
+  /** Das offene Formular- oder Textfeld, in das getippter und eingefügter Text geht. */
+  getTextController(): object | null;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
   GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -224,6 +235,11 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
+  /** Beginn und Ende eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
+  Begin_CompositeInput(): void;
+  End_CompositeInput(): void;
+  /** Die laufende Eingabe; `canSquashChanges`: ob sie das Wort am Ende noch einmal mit `EnterText` schreibt. */
+  compositeInput?: { startPoint: number; canSquashChanges(): boolean; getMaxPos(): number } | null;
   getCountPages(): number;
   getCurrentPage(): number;
   goToPage(page: number): void;
@@ -333,17 +349,20 @@ export interface PdfWindow extends EngineWindow {
   };
   /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
   AscFormat: { Geometry: new () => object };
-  AscPDF: PdfAnnotationClasses &
-    PdfActionClasses & {
-      /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
-      FIELD_TYPES: { text: number; combobox: number };
-      CPDFDoc: {
-        prototype: PdfDocument & {
-          /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
-          private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
-        };
+  /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
+  AscPDF: PdfAnnotationClasses & {
+    /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
+    FIELD_TYPES: { text: number; combobox: number };
+    CPDFDoc: {
+      prototype: PdfDocument & {
+        /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
+        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+        /** pdf/src/document.js: zeichnet einen Stempel der Engine; null, wenn sie den Namen nicht kennt. */
+        CreateStampRender(name: string, author?: string, time?: number): { m_aStack: unknown[] } | null;
       };
-      /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
-      CActionRunScript?: { prototype: PdfScriptAction };
     };
+    /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
+    CActionRunScript?: { prototype: PdfScriptAction };
+  } & PdfActionClasses &
+    PdfReadingClasses;
 }

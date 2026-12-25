@@ -79,3 +79,25 @@ export interface PdfAnswered {
   /** Ihr Kommentar mit allen Antworten, undefined ohne einen. */
   GetAscCommentData(): EngineCommentData | undefined;
 }
+
+/** Womit die Engine Anmerkungen aus der Datei anlegt und zeichnet (pdf-shapes.ts, pdf-unreadable.ts). */
+export interface PdfReadingClasses {
+  /** pdf/src/annotations/stamp.js: die Zeichnung eines Stempels; ob stattdessen sein Aussehen aus der Datei gilt. */
+  CAnnotationStamp: {
+    prototype: { SetRenderStructure(drawing?: unknown): void; SetDrawFromStream(fromFile: boolean): void };
+  };
+  /** pdf/src/document.js: legt eine Anmerkung aus der Datei an. */
+  ReadAnnotFromJSON(info: PdfAnnotationInfo, doc: unknown): unknown;
+  /** pdf/src/annotations/circle.js: der wolkige Rand (`BE`) durch diese Punkte; ohne Punkte eine Ellipse. */
+  generateCloudyGeometry(points: Array<{ x: number; y: number }> | undefined, ...rest: unknown[]): unknown;
+  /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
+  ReadAnnotReplyJSON(
+    answered: PdfAnswered,
+    reply: {
+      Contents?: string;
+      State?: number;
+      StateModel?: number;
+      rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
+    },
+  ): void;
+}
