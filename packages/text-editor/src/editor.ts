@@ -5,6 +5,7 @@ import {
   indentWithTab,
   redo,
   redoDepth,
+  selectAll,
   undo,
   undoDepth,
 } from "@codemirror/commands";
@@ -12,7 +13,7 @@ import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-mar
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension, type Text } from "@codemirror/state";
-import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
+import { drawSelection, EditorView, type KeyBinding, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import {
   activeMarks,
@@ -112,6 +113,33 @@ const modeExtension = (markdownFile: boolean, mode: TextViewMode): Extension =>
     ? [livePreview, EditorView.editorAttributes.of({ class: "cm-live" })]
     : EditorView.editorAttributes.of({ class: "cm-source" });
 
+/** Tasten zum Schreiben. Nur zum Lesen fehlen sie: Dort scrollen die Pfeiltasten, Pos1 und Ende wie auf jeder Seite. */
+const writingKeys = (markdownFile: boolean): KeyBinding[] => [
+  ...(markdownFile
+    ? [
+        { key: "Mod-b", run: (target: EditorView) => apply(target, toggleInline("strong")) },
+        { key: "Mod-i", run: (target: EditorView) => apply(target, toggleInline("emphasis")) },
+        ...markdownKeymap,
+      ]
+    : []),
+  ...historyKeymap,
+  ...defaultKeymap,
+  indentWithTab,
+];
+
+/**
+ * Nur zum Lesen ist der Text nicht `contenteditable`; so bekommt er den Fokus trotzdem. Ein Mausklick setzt ihn ohne
+ * Ring, bevor CodeMirror es tut: Nach einem Fokus aus dem Skript zeigte der Browser ihn auch dann.
+ */
+const readingFocus: Extension = [
+  EditorView.contentAttributes.of({ tabindex: "0" }),
+  EditorView.domEventHandlers({
+    mousedown: (_, view) => {
+      if (!view.hasFocus) view.contentDOM.focus({ focusVisible: false, preventScroll: true });
+    },
+  }),
+];
+
 export const createTextEditor = ({
   parent,
   text,
@@ -160,30 +188,16 @@ export const createTextEditor = ({
               return true;
             },
           },
-          ...(markdownFile
-            ? [
-                { key: "Mod-b", run: (target: EditorView) => apply(target, toggleInline("strong")) },
-                { key: "Mod-i", run: (target: EditorView) => apply(target, toggleInline("emphasis")) },
-                ...markdownKeymap,
-              ]
-            : []),
           ...searchKeymap,
-          ...historyKeymap,
-          ...defaultKeymap,
-          indentWithTab,
+          ...(readOnly ? [{ key: "Mod-a", run: selectAll }] : writingKeys(markdownFile)),
         ]),
         markdownFile ? [markdown({ base: markdownLanguage }), syntaxHighlighting(markdownStyle)] : [],
         placeholder(markdownFile ? texts.markdownPlaceholder : texts.placeholder),
         presentation.of(modeExtension(markdownFile, mode)),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
-        EditorView.contentAttributes.of({
-          "aria-label": texts.label,
-          spellcheck: "true",
-          lang: texts.lang,
-          // Nur zum Lesen ist der Text nicht `contenteditable`; so bekommt er den Fokus trotzdem.
-          ...(readOnly ? { tabindex: "0" } : {}),
-        }),
+        EditorView.contentAttributes.of({ "aria-label": texts.label, spellcheck: "true", lang: texts.lang }),
+        readOnly ? readingFocus : [],
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onText(update.state.doc.toString());
           if (update.docChanged || update.selectionSet || update.focusChanged)
