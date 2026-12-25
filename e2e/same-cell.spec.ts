@@ -48,20 +48,41 @@ const valueAt = async (page: Page, reference: string): Promise<string> => {
   }, reference);
 };
 
+/** Zwei Personen in einer neuen Tabelle, jede in ihrem eigenen Browser. */
+const withTwoPeople = async (
+  { page, browser, baseURL }: { page: Page; browser: Browser; baseURL: string | undefined },
+  { delay, testInfo }: { delay: number; testInfo: TestInfo },
+  run: (ben: Page) => Promise<void>,
+) => {
+  await slowDown(page, delay);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Gemeinsam");
+  await expectEditorReady(page, errors);
+  const own = await browser.browserType().launch();
+  try {
+    await run(await openInOwnBrowser(own, new URL(page.url(), baseURL).href, delay, testInfo));
+  } finally {
+    await own.close();
+  }
+};
+
+/** Tippt Werte untereinander wie eine Person, ohne auf das Blatt zu warten. */
+const typeDown = async (person: Page, texts: string[], delay: number, key = "Enter") => {
+  for (const text of texts) {
+    await person.keyboard.type(text, { delay });
+    await person.keyboard.press(key);
+    await person.waitForTimeout(delay);
+  }
+};
+
 for (const delay of [0, 100]) {
   test(`two people typing in one cell at once both see the first one's value, ${delay} ms each way (#390)`, async ({
     page,
     browser,
     baseURL,
   }, testInfo) => {
-    await slowDown(page, delay);
-    const errors = collectErrors(page);
-    await openOwnFolder(page, testInfo);
-    await createFile(page, "Tabelle", "Gemeinsam");
-    await expectEditorReady(page, errors);
-    const own = await browser.browserType().launch();
-    try {
-      const ben = await openInOwnBrowser(own, new URL(page.url(), baseURL).href, delay, testInfo);
+    await withTwoPeople({ page, browser, baseURL }, { delay, testInfo }, async (ben) => {
       const people = [
         { who: page, text: "Anna" },
         { who: ben, text: "Ben" },
@@ -100,8 +121,47 @@ for (const delay of [0, 100]) {
         for (const other of people)
           await expect.poll(() => valueAt(other.who, "A1"), { timeout: 15_000 }).toBe(`${text} neu`);
       }
-    } finally {
-      await own.close();
-    }
+    });
   });
 }
+
+/** Anna beginnt zuerst; Ben tippt weiter, bevor er erfährt, dass seine erste Zelle abgelehnt ist. */
+test("whoever is refused keeps what they type into the next cells meanwhile, on a slow line (#390)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await withTwoPeople({ page, browser, baseURL }, { delay: 150, testInfo }, async (ben) => {
+    const expectCells = async (cells: Record<string, string>) => {
+      for (const who of [page, ben])
+        for (const [cell, text] of Object.entries(cells))
+          await expect
+            .poll(() => valueAt(who, cell), {
+              message: `${who === ben ? "Ben" : "Anna"} ${cell}`,
+              timeout: 15_000,
+            })
+            .toBe(text);
+    };
+    const inOneCell = async (cell: string, meanwhile: () => Promise<void>) => {
+      for (const who of [page, ben]) await goTo(who, cell);
+      await page.waitForTimeout(1_500);
+      await Promise.all([typeDown(page, ["7"], 30), ben.waitForTimeout(60).then(meanwhile)]);
+      // Bis beide Antworten da sind; ein verlorenes Zeichen fiele sonst erst danach auf.
+      await page.waitForTimeout(2_000);
+    };
+
+    // Im normalen Takt, sofort ohne Pause, und nach rechts.
+    await inOneCell("A1", () => typeDown(ben, ["8", "12", "13"], 120));
+    await expectCells({ A1: "7", A2: "12", A3: "13" });
+    await inOneCell("B1", () => typeDown(ben, ["Ben", "zwei", "drei"], 20));
+    await expectCells({ B1: "7", B2: "zwei", B3: "drei" });
+    await inOneCell("D1", () => typeDown(ben, ["8", "12", "13"], 60, "Tab"));
+    await expectCells({ D1: "7", E1: "12", F1: "13" });
+
+    // Danach nimmt Rückgängig nur den eigenen letzten Wert zurück.
+    await inOneCell("H1", () => typeDown(ben, ["8", "12"], 60));
+    await ben.keyboard.press("ControlOrMeta+z");
+    await expectCells({ H1: "7", H2: "" });
+  });
+});
