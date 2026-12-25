@@ -301,6 +301,8 @@ export const createFakeEngine = (): FakeEngine => {
             AddNewParagraph: record(calls, "AddNewParagraph"),
             getCompositeInput: () => ({ begin: () => true }),
             GetAllDrawingObjects: () => [],
+            IsDrawingSelected: () => false,
+            RemoveBeforePaste: record(calls, "RemoveBeforePaste"),
             SelectDrawings: record(calls, "SelectDrawings"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,

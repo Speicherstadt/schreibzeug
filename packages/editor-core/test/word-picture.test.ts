@@ -29,13 +29,19 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], isLocked = false) => {
     AddNewParagraph: (...args) => calls.push(["Absatz", ...args].join(" ")),
     getCompositeInput: () => compositeInput,
     GetAllDrawingObjects: () => allDrawings,
-    SelectDrawings: () => calls.push("ausgewählt"),
+    IsDrawingSelected: () => selection.isShown && selectedObjects.length > 0,
+    RemoveBeforePaste: () => {
+      allDrawings.splice(0, selection.replaces);
+    },
+    SelectDrawings: (selected) => calls.push(`${selected.length} ausgewählt`),
   };
   const allDrawings: unknown[] = ["Bild"];
+  /** Ob die Auswahl noch gilt und wie viele Bilder das Einfügen ersetzt. */
+  const selection = { isShown: true, replaces: 0 };
   const compositeInput = { begin: () => Boolean(calls.push("Eingabemethode")) };
   const api: PastingApi = { asc_PasteData: (...args) => calls.push(["eingefügt", ...args].join(" ")) };
   typeBehindPictures(document, api);
-  return { calls, document, api, allDrawings };
+  return { calls, document, api, allDrawings, selection };
 };
 
 describe("typing with a drawing selected", () => {
@@ -80,25 +86,27 @@ describe("typing with a drawing selected", () => {
     expect(pasting.calls).toEqual(["abgewählt", "dahinter", "eingefügt Text neu"]);
   });
 
-  it("selects what was pasted only if a picture came with it", () => {
-    const { calls, document, api, allDrawings } = fakeDocument([]);
-    api.asc_PasteData("Absatz");
-    document.SelectDrawings();
-    expect(calls).toEqual(["eingefügt Absatz"]);
-    api.asc_PasteData("Bild");
-    allDrawings.push("eingefügt");
-    document.SelectDrawings();
-    expect(calls).toEqual(["eingefügt Absatz", "eingefügt Bild", "ausgewählt"]);
-    // Ohne Einfügen davor, etwa von einem Plugin.
-    document.SelectDrawings();
-    expect(calls).toHaveLength(4);
+  it.each([
+    ["a paragraph, which takes over the picture before it", 0, 0, 1, []],
+    ["a picture", 0, 1, 1, ["1 ausgewählt"]],
+    ["text and a picture behind another one", 0, 1, 2, []],
+    ["a picture in place of another one", 1, 1, 1, ["1 ausgewählt"]],
+    ["a paragraph in place of a picture", 1, 0, 1, []],
+  ])("after pasting selects only pictures that are all new: %s", (_, replaces, added, toSelect, expected) => {
+    const { calls, document, allDrawings, selection } = fakeDocument([]);
+    allDrawings.push("noch eins");
+    selection.replaces = replaces;
+    document.RemoveBeforePaste();
+    for (let count = 0; count < added; count += 1) allDrawings.push("neu");
+    document.SelectDrawings(Array.from({ length: toSelect }));
+    expect(calls).toEqual(expected);
   });
 
-  it("keeps the picture selected for both in a paragraph someone else has locked", () => {
-    const { calls, document, api } = fakeDocument(["Bild"], true);
-    document.getCompositeInput().begin();
-    api.asc_PasteData("Text", "neu");
-    expect(calls).toEqual(["Eingabemethode", "eingefügt Text neu"]);
+  it("does not go back to a picture the cursor has left, as when dropping text elsewhere", () => {
+    const { calls, api, selection } = fakeDocument(["Bild"]);
+    selection.isShown = false;
+    api.asc_PasteData("gezogen");
+    expect(calls).toEqual(["eingefügt gezogen"]);
   });
 
   it("leaves a line break to the engine in a paragraph someone else has locked", () => {

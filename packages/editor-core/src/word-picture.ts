@@ -22,6 +22,8 @@ type ParagraphItem = { IsText?(): boolean; IsSpace?(): boolean; IsBreak?(): bool
 /** word/Editor/Document.js `CDocument`, soweit das Tippen neben Bildern es braucht. */
 export type PictureDocument = {
   DrawingObjects: { selectedObjects: SelectedDrawing[] };
+  /** Ob Bilder ausgewählt sind; `selectedObjects` allein sagt es nicht. */
+  IsDrawingSelected(): boolean;
   RemoveSelection(): void;
   /** Getippter Text, als Zeichenkette oder Codepoints. */
   EnterText(value: string | number | number[] | null | undefined): boolean;
@@ -30,14 +32,19 @@ export type PictureDocument = {
   /** word/Editor/document-composite-input.js: Eingabemethoden, Tottasten, manche Bildschirmtastaturen. */
   getCompositeInput(): { begin(): unknown };
   GetAllDrawingObjects(): unknown[];
+  /** Nimmt vor dem Einfügen weg, was ausgewählt ist. */
+  RemoveBeforePaste(): void;
   /** Wählt nach dem Einfügen die Bilder darin aus. */
-  SelectDrawings(...args: unknown[]): void;
+  SelectDrawings(drawings: unknown[], ...rest: unknown[]): void;
 };
 
 /** word/api.js: fügt ein, was aus der Zwischenablage kommt. */
 export type PastingApi = { asc_PasteData(...args: unknown[]): void };
 
 const leavePicture = (document: PictureDocument): void => {
+  // Nach dem Ablegen von gezogenem Text ist der Cursor schon dort, die Liste der Bilder aber noch die alte
+  // (word/Drawing/DrawingDocument.js EndTrackText).
+  if (!document.IsDrawingSelected()) return;
   const { selectedObjects } = document.DrawingObjects;
   const [drawing] = selectedObjects;
   if (!drawing || selectedObjects.length > 1) return;
@@ -49,6 +56,25 @@ const leavePicture = (document: PictureDocument): void => {
 /** Ob jemand anderes den Absatz des ausgewählten Bildes gesperrt hat. */
 const isParagraphLocked = ({ DrawingObjects: { selectedObjects } }: PictureDocument): boolean =>
   selectedObjects[0]?.parent?.GetParagraph?.()?.Lock.Is_Locked() ?? false;
+
+/**
+ * Ein einzelner eingefügter Absatz verschmilzt mit dem, in dem der Cursor steht. Die Engine hält dessen Bilder dann
+ * für eingefügt und wählt sie aus (common/wordcopypaste.js _selectShapesBeforeInsert); was man danach tippt, käme
+ * vor das Eingefügte. Sie kopiert den Absatz dabei, deshalb zeigt nur die Zahl, ob alle davon neu sind.
+ */
+const selectOnlyPasted = (document: PictureDocument): void => {
+  const pasting = { drawingsBefore: 0 };
+  const removeBeforePaste = document.RemoveBeforePaste.bind(document);
+  document.RemoveBeforePaste = () => {
+    removeBeforePaste();
+    pasting.drawingsBefore = document.GetAllDrawingObjects().length;
+  };
+  const selectDrawings = document.SelectDrawings.bind(document);
+  document.SelectDrawings = (drawings, ...rest) => {
+    const added = document.GetAllDrawingObjects().length - pasting.drawingsBefore;
+    if (added === drawings.length) selectDrawings(drawings, ...rest);
+  };
+};
 
 export const typeBehindPictures = (document: PictureDocument, api: PastingApi): void => {
   const enterText = document.EnterText.bind(document);
@@ -71,30 +97,18 @@ export const typeBehindPictures = (document: PictureDocument, api: PastingApi): 
     leavePicture(document);
     addNewParagraph(...args);
   };
-  // Beide fragen erst danach, ob jemand anderes den Absatz gesperrt hat; dann soll das Bild ausgewählt bleiben.
-  const leaveUnlocked = () => {
-    if (!isParagraphLocked(document)) leavePicture(document);
-  };
+  // Beide prüfen danach selbst, ob jemand anderes den Absatz gesperrt hat, und lehnen dann ab. Bliebe das Bild
+  // ausgewählt, prüften sie nur dessen Sperre und schrieben in den gesperrten Absatz.
   const compositeInput = document.getCompositeInput();
   const begin = compositeInput.begin.bind(compositeInput);
   compositeInput.begin = () => {
-    leaveUnlocked();
+    leavePicture(document);
     return begin();
   };
-  // Ein einzelner eingefügter Absatz verschmilzt mit dem, in dem der Cursor steht. Die Engine hält dessen Bilder dann
-  // für eingefügt und wählt sie aus (common/wordcopypaste.js _selectShapesBeforeInsert); was man danach tippt, käme
-  // vor das Eingefügte. Sie kopiert den Absatz dabei, deshalb zeigt nur die Zahl, ob ein Bild dazugekommen ist.
-  const pasting = { drawingsBefore: -1 };
   const pasteData = api.asc_PasteData.bind(api);
   api.asc_PasteData = (...args) => {
-    leaveUnlocked();
-    pasting.drawingsBefore = document.GetAllDrawingObjects().length;
+    leavePicture(document);
     pasteData(...args);
   };
-  const selectDrawings = document.SelectDrawings.bind(document);
-  document.SelectDrawings = (...args) => {
-    const isPasted = document.GetAllDrawingObjects().length !== pasting.drawingsBefore;
-    pasting.drawingsBefore = -1;
-    if (isPasted) selectDrawings(...args);
-  };
+  selectOnlyPasted(document);
 };
