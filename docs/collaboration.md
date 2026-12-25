@@ -310,8 +310,9 @@ what is typed then:
 
 - **While it applies the others' changes**, until the fonts and images they need are loaded
   (`common/CollaborativeEditingBase.js` `Apply_Changes`, in a spreadsheet `cell/model/Workbook.js`
-  `DeserializeHistory`, for fonts only; `common/text_input2.js` `onKeyDown`). That is a few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
-  someone picks a font not loaded yet.
+  `DeserializeHistory`, for fonts only; `common/text_input2.js` `onKeyDown`). That is a few milliseconds,
+  but the first time it loads four font files of 18 MB in total, and again whenever someone picks a font not
+  loaded yet.
 - **While it loads a font for a character typed**, such as the first „ or € in a text document, 野 in a cell or the
   first 日 in a presentation (`common/text_input2.js` `checkTextInput`, `common/libfont/character.js` `loadFonts`).
   That happens to one person alone, too: each of these files is edited in a session.
@@ -343,9 +344,9 @@ the person has gone on to another field, the focus stays there.
 
 In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
 sheets, a new sheet, the search, undo and redo, and inserting or deleting rows and columns wait the same way
-(`afterHeldInput`); other commands, such as “Bold”, do not. A click into the name box or the formula bar works at
-once. Before a click into the sheet that waited, the sheet is scrolled back to where the person clicked
-(`held-view.ts`). In the formula bar the browser writes the text itself, and the engine takes all of it once the
+(`afterHeldInput`); other commands, such as “Bold”, do not. A click into the name box works at once, and
+one into the formula bar unless something still waits for the cell. Before a click into the sheet that waited, the
+sheet is scrolled back to where the person clicked (`held-view.ts`). In the formula bar the browser writes the text itself, and the engine takes all of it once the
 font is there. Only the key that ends the entry waits there, with everything typed after it, which after Enter or
 Tab goes into the next cell (`held-formula-bar.ts`).
 
