@@ -1,8 +1,22 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import forge from "node-forge";
 import { beforeAll, describe, expect, it } from "vitest";
 import { checkSignatures, readIdentity, signPdf } from "../src";
+import {
+  type Asn1,
+  asn1Null,
+  child,
+  children,
+  content,
+  explicit,
+  objectId,
+  octets,
+  sequence,
+  toDer,
+} from "../src/asn1";
+import { fromBinary, toBinary } from "../src/bytes";
 import { openssl, tempDir } from "./openssl";
 import { formular, hasPoppler, signatureParts, tempFile } from "./pdfs";
 
@@ -41,12 +55,24 @@ const fileOf = (name: string, chain: string[]): Uint8Array => {
   return new Uint8Array(readFileSync(join(dir, `${name}.p12`)));
 };
 
-const signedBy = async (name: string, chain: string[]): Promise<Uint8Array> => {
-  const identity = await readIdentity(fileOf(name, chain), "geheim");
+const signWith = async (p12: Uint8Array): Promise<Uint8Array> => {
+  const identity = await readIdentity(p12, "geheim");
   if (!identity.ok) throw new Error(identity.error);
   const signed = await signPdf(formular, identity.value, { date: new Date() });
   if (!signed.ok) throw new Error(signed.error);
   return signed.value;
+};
+
+/** Prüft die Signatur mit OpenSSL gegen eine Wurzel; wirft, wenn sie nicht gilt. */
+const verify = (pdf: Uint8Array, root: string) => {
+  const { cms, data } = signatureParts(pdf);
+  writeFileSync(join(dir, "sig.der"), cms);
+  writeFileSync(join(dir, "data"), data);
+  openssl(
+    dir,
+    ...["cms", "-verify", "-cades", "-binary", "-inform", "DER", "-in", "sig.der", "-content", "data"],
+    ...["-CAfile", `${root}.pem`, "-purpose", "any", "-out", "verified"],
+  );
 };
 
 const blocks = (pem: string) => [...pem.matchAll(/-----BEGIN[^-]+-----[^-]+-----END[^-]+-----/g)].map(String);
@@ -72,18 +98,11 @@ describe.each([
 ])("a certificate with an RSA key: %s, issued by %s", (name, chain) => {
   let pdf: Uint8Array;
   beforeAll(async () => {
-    pdf = await signedBy(name, chain);
+    pdf = await signWith(fileOf(name, chain));
   });
 
   it("signs, and OpenSSL finds the way to the root in the signature alone", () => {
-    const { cms, data } = signatureParts(pdf);
-    writeFileSync(join(dir, "sig.der"), cms);
-    writeFileSync(join(dir, "data"), data);
-    openssl(
-      dir,
-      ...["cms", "-verify", "-cades", "-binary", "-inform", "DER", "-in", "sig.der", "-content", "data"],
-      ...["-CAfile", `${chain.at(-1)}.pem`, "-purpose", "any", "-out", "verified"],
-    );
+    verify(pdf, chain.at(-1) ?? name);
     expect(checkSignatures(pdf)).toMatchObject([{ signer: name, issuer: chain[0], intact: true }]);
   });
 
@@ -117,5 +136,41 @@ it("a file whose certificates do not belong to the key is still refused", async 
   expect(await readIdentity(new Uint8Array(readFileSync(join(dir, "ohne.p12"))), "geheim")).toMatchObject({
     ok: false,
     code: "no_certificate",
+  });
+});
+
+describe("a certificate bag that holds no certificate", () => {
+  const OID = {
+    data: "1.2.840.113549.1.7.1",
+    certBag: "1.2.840.113549.1.12.10.1.3",
+    x509: "1.2.840.113549.1.9.22.1",
+  };
+  const data = (value: Asn1) => sequence(objectId(OID.data), explicit(octets(toDer(value))));
+  const derOf = (...args: string[]) => {
+    openssl(dir, ...args, "-outform", "DER", "-out", "other.der");
+    return forge.asn1.fromDer(toBinary(new Uint8Array(readFileSync(join(dir, "other.der")))));
+  };
+
+  it.each<[string, () => Asn1]>([
+    ["nothing", asn1Null],
+    ["an empty sequence", () => sequence()],
+    ["a request", () => derOf("req", "-new", "-key", "Anna.key", "-subj", "/CN=Anna")],
+    ["a private key", () => derOf("pkcs8", "-topk8", "-nocrypt", "-in", "Anna.key")],
+  ])("is left out of the signature: %s", async (_name, inside) => {
+    openssl(
+      dir,
+      ...["pkcs12", "-export", "-in", "Doris.pem", "-inkey", "Doris.key", "-certfile", "RSA-Wurzel.pem"],
+      ...["-nomac", "-passout", "pass:geheim", "-out", "mehr.p12"],
+    );
+    const file = forge.asn1.fromDer(toBinary(new Uint8Array(readFileSync(join(dir, "mehr.p12")))));
+    const contents = forge.asn1.fromDer(content(child(child(child(file, 1), 1), 0)));
+    const bag = sequence(
+      objectId(OID.certBag),
+      explicit(sequence(objectId(OID.x509), explicit(octets(toDer(inside()))))),
+    );
+    const changed = sequence(child(file, 0), data(sequence(...children(contents), data(sequence(bag)))));
+    const pdf = await signWith(fromBinary(toDer(changed)));
+    verify(pdf, "RSA-Wurzel");
+    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", intact: true }]);
   });
 });
