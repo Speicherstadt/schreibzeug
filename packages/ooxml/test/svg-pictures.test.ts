@@ -235,6 +235,25 @@ describe("withSvgStandIns", () => {
     expect(standIns?.restore(file).length).toBeLessThan(10_000);
   });
 
+  // Das Tonsymbol kann ein SVG sein („Bild ändern“). x2t schreibt dann als Kennung des Tons die des SVG
+  // (core, BinaryFileReaderWriter.cpp, WriteImage: `nMediaRId` nimmt die letzte Datei).
+  it("keeps the sound of a picture whose icon is an SVG", () => {
+    const parts = saved({ "display8image1.svg": svg }, (standIns) => ({
+      "ppt/slides/slide1.xml": `<p:nvPr><a:audioFile r:link="rId5"></a:audioFile><p14:media xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" r:embed="rId4"></p14:media></p:nvPr>${blip("rId2", "rId4")}`,
+      "ppt/slides/_rels/slide1.xml.rels": relationships(
+        relationship("rId2", "../media/image1.svg"),
+        '<Relationship Id="rId3" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="../media/media1.mp3"/>',
+        relationship("rId4", "../media/media2.svg"),
+        '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio" Target="../media/media1.mp3" />',
+      ),
+      "ppt/media/image1.svg": at(standIns, "display8image1.svg"),
+      "ppt/media/media1.mp3": strToU8("Ton"),
+      "ppt/media/media2.svg": at(standIns, "display8image1.svg"),
+    }));
+    expect(parts["ppt/slides/slide1.xml"]).toMatch(/<p14:media [^>]*r:embed="rId3"/);
+    expect(parts["ppt/slides/slide1.xml"]).toContain(blip("rId2", "rId4"));
+  });
+
   it("has nothing to do without an SVG", () => {
     expect(withSvgStandIns({ "image2.png": png(1) }, beside())).toBeNull();
   });

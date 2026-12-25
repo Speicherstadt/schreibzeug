@@ -46,6 +46,19 @@ describe("svgFallbacks", () => {
       expect(svgFallbacks(file(relations, xml))).toEqual(beside([svg, png(1)]));
   });
 
+  it.each(["Bild für Grüße.svg", "Bild.SVG"])("finds the picture beside %s", (name) => {
+    const made = pack({
+      "word/document.xml": blip("rId4", "rId5"),
+      "word/_rels/document.xml.rels": relationships(
+        relationship("rId4", "media/Bild für Grüße.png"),
+        relationship("rId5", `media/${name}`),
+      ),
+      "word/media/Bild für Grüße.png": png(1),
+      [`word/media/${name}`]: svg,
+    });
+    expect(svgFallbacks(made)).toEqual(beside([svg, png(1)]));
+  });
+
   it("leaves a file it cannot read to the converter", () => {
     expect(svgFallbacks(strToU8("keine Office-Datei"))).toEqual(beside());
   });
