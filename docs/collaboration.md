@@ -260,9 +260,13 @@ what is typed then:
 - **While undo waits for a save**, when the change to undo is already with the relay
   (`word/Editor/Document.js` `Document_Undo`, `forceSaveUndoRequest`). If someone else is saving, it waits for
   the [save lock](#one-saves-at-a-time) first: usually a moment, but up to a minute if their engine hangs.
+- **While the paragraph belongs to someone else**, for example because they have just pressed Enter there or
+  made it bold. The lock lasts until their save has reached the others
+  (`common/editorscommon.js` `CLock.Check`).
 
-In a presentation, letters and Backspace get through in the last two cases
-(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
+In a presentation, letters and Backspace get through while a lock or undo is awaited
+(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not. The lock there covers the whole
+text box; while it belongs to someone else, only formatting such as “Bold” is dropped, Enter gets through.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text. The browser still decides which text a key
@@ -273,10 +277,25 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
 
+In someone else's paragraph the person can still move the cursor, select, copy, save and undo; only what
+would change the text waits (`locked-text.ts`). The engine does not tell when the paragraph is free again, so
+this is checked every 40 ms. After a moment the header says what the text is waiting for
+(`apps/web/src/editor/waiting-notice.tsx`), and leaving the editor waits too. After 60 seconds, the longest a
+hanging engine keeps the save lock, the editor stops waiting: the text is shown above the document, to be
+copied (`left-out-text.tsx`), and the editor takes input again.
+
+If two people ask for the same paragraph at once, the relay refuses one of them, and that engine takes the key
+back. It is then pressed again as soon as the paragraph is free, before anything typed after it. So that the
+refusal takes back nothing else, the engine does not save while a change still waits for its lock
+(`relay-lock.ts`).
+
+What is kept this way is complete, but where it ends up depends on the engine: if the other person split the
+paragraph meanwhile, the text can land in the front part.
+
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
-engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited is dropped and is
-not in the copy to download either.
+engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited does not
+get into the document or the copy to download; typed text is shown above the document to be copied.
 
 Cutting and pasting are dropped meanwhile, as the engine does: both depend on the clipboard at the moment of
 the key, and handed over later they could bring its old content into the document. Copying takes its turn;

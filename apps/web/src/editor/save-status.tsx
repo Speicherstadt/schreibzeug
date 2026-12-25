@@ -50,6 +50,10 @@ export type DocumentStatus = {
   failed: boolean;
   /** Bilder aus eingefügtem Inhalt sind noch unterwegs; so lange nimmt das Dokument nichts an. */
   pasting: boolean;
+  /** Getipptes wartet, weil jemand anderes den Absatz bearbeitet (editor-core `textWaiting`). */
+  textWaiting: boolean;
+  /** Getippter Text, der nicht mehr ins Dokument kam (editor-core `textLeftOut`). */
+  textLeftOut: readonly string[];
 };
 
 /** An engine editor's state as the header shows it. */
@@ -60,6 +64,8 @@ export const documentStatusOf = (state: CoreState, { finished }: { finished: boo
   ended: state.document.ended,
   failed: state.document.failed,
   pasting: state.document.pasting,
+  textWaiting: state.document.textWaiting,
+  textLeftOut: state.document.textLeftOut,
 });
 
 export type SaveStatusProps = {

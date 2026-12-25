@@ -1,9 +1,9 @@
 /** Welche Tasten kopieren, ausschneiden und einfügen, für Eingaben, die warten (held-input.ts). */
 
-const isCommand = ({ ctrlKey, metaKey, altKey }: KeyboardEvent) => (ctrlKey || metaKey) && !altKey;
+export const isCommand = ({ ctrlKey, metaKey, altKey }: KeyboardEvent) => (ctrlKey || metaKey) && !altKey;
 
 /** Der Buchstabe wie bei der Engine und dem Browser, auch wenn die Tastatur kyrillisch schreibt. */
-const letterOf = ({ keyCode, key }: KeyboardEvent) =>
+export const letterOf = ({ keyCode, key }: KeyboardEvent) =>
   (keyCode ? String.fromCharCode(keyCode) : key).toLowerCase();
 
 /** Strg+C, Cmd+C oder Strg+Einfg. */

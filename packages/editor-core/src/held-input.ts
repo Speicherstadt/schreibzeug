@@ -1,7 +1,7 @@
 /**
  * Was jemand tippt, während die Engine beim gemeinsamen Bearbeiten nichts annimmt.
  *
- * Sie verwirft dann Tasten und Text, in drei Fällen:
+ * Sie verwirft dann Tasten und Text, in vier Fällen:
  * - Sie übernimmt Änderungen der anderen. `Apply_Changes` startet die Aktion „ApplyChanges“
  *   (common/CollaborativeEditingBase.js), die erst endet, wenn Schriften und Bilder dazu geladen sind
  *   (OnEnd_Load_Objects), und bei `isLongAction` verwirft ihr Eingabefeld alles (common/text_input2.js
@@ -10,6 +10,7 @@
  *   word/Editor/CollaborativeEditing.js und slide/Editor/CollaborativeEditing.js). So lange gilt die
  *   globale Sperre, und der Text prüft sie (word/Editor/Document.js CanPerformAction).
  * - Sie speichert erst, bevor sie etwas zurücknimmt, das schon beim Relay ist (Document_Undo).
+ * - Der Absatz gehört gerade jemand anderem (locked-text.ts).
  *
  * Hier wartet die Eingabe so lange und geht danach in derselben Reihenfolge an die Engine, auf dem Weg,
  * den der Browser nimmt: erst die Taste, dann der Text, wenn die Engine sie nicht selbst verarbeitet
@@ -22,7 +23,9 @@ import type { SearchApi } from "./engine-types";
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { holdCommands, type MovingApi } from "./held-commands";
 import { holdPresses } from "./held-presses";
-import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
+import { typedText } from "./held-text";
+import { type Input, isTextLocked, type LockedTextApi, type Tell, watchLockedText } from "./locked-text";
+import { followRelayLock, type GlobalLock, type RelayApi, type StepHistory } from "./relay-lock";
 
 /** common/text_input2.js: das Eingabefeld der Engine und was sie von seinem Text schon kennt. */
 export type TextInput = {
@@ -56,6 +59,7 @@ export type HeldInputFonts = {
 
 type Api = HeldInputApi &
   MovingApi &
+  LockedTextApi &
   RelayApi & {
     getFocusElement(): HTMLElement;
     Copy(): boolean | undefined;
@@ -67,14 +71,16 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
     AscCommon: {
       g_inputContext?: TextInput | null;
       CollaborativeEditing?: GlobalLock;
+      History?: StepHistory;
     };
   };
 
 /** Text, den der Browser ins Eingabefeld geschrieben hat, und wie viele Zeichen er dafür löschte. */
-type Written = { removed: number; text: string };
+export type Written = { removed: number; text: string };
 
-type Held =
-  | { type: "key"; event: KeyboardEvent }
+export type Held =
+  /** `isDue`: Nach einer Absage kommt die Taste nur wieder, wenn die Engine sie zurückgenommen hat. */
+  | { type: "key"; event: KeyboardEvent; isDue?: () => boolean }
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
   /** Ein Wort, das schon vor der Sperre angefangen war und in ihr fertig wurde; `value` steht dann im Feld. */
   | { type: "composed"; value: string; fontsAsked?: boolean }
@@ -84,7 +90,9 @@ type Held =
 
 type Queue = {
   /** Ob eine Eingabe jetzt warten muss. */
-  isHolding: () => boolean;
+  isHolding: (input?: Input) => boolean;
+  /** Diese Taste bekommt jetzt die Engine. */
+  pressing: (event: KeyboardEvent) => void;
   /** Ob etwas wartet, das noch an die Engine geht. */
   hasWaiting: () => boolean;
   /** Was im Eingabefeld steht, sobald die Engine das wartende Wort bekommt; null, wenn keins wartet. */
@@ -186,7 +194,7 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
   };
   switch (held.type) {
     case "key":
-      press(held.event);
+      if (held.isDue?.() !== false) press(held.event);
       return true;
     case "text": {
       const codes = codesOf(held.text);
@@ -210,23 +218,43 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
   }
 };
 
-const createQueue = (win: InputWindow, api: Api): Queue => {
+/** Was davon auf einen freien Absatz wartet; Klicks und Befehle versetzen nur den Cursor. */
+const inputOf = (held: Held): Input | null => {
+  if (held.type === "key") return held.event;
+  return held.type === "text" || held.type === "composed" ? "text" : null;
+};
+
+const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
   const queue: Held[] = [];
-  const state = { composing: false, replaying: false };
+  const state: { composing: boolean; replaying: boolean; pressed: KeyboardEvent | null } = {
+    composing: false,
+    replaying: false,
+    pressed: null,
+  };
   /**
    * Nur ansehen lässt auch die ausgefallene Engine, und ohne Verbindung sagt die Statuszeile, dass
    * nichts ankommt: Dann wartet nichts, sonst erschiene viel später, was längst vergessen ist.
    */
   const isClosed = () => api.isViewMode || api.isActionWithRestriction();
+  const drop = () => {
+    const text = typedText(queue);
+    queue.length = 0;
+    watch(false);
+    if (text.trim()) tell({ type: "textLeftOut", text });
+  };
+  const isStuck = () => {
+    const input = queue[0] && inputOf(queue[0]);
+    return Boolean(input) && isTextLocked(api, input as Input);
+  };
   const flush = () => {
-    if (isClosed()) queue.length = 0;
+    if (isClosed()) drop();
     const input = win.AscCommon.g_inputContext;
     if (!input || state.composing || state.replaying) return;
     state.replaying = true;
     try {
       keepingFocus(win, api.getFocusElement(), () => {
         // Enter, Einfügen oder neue Zeichen sperren selbst wieder; der Rest wartet auf dessen Ende.
-        while (queue.length > 0 && !isBlocked()) {
+        while (queue.length > 0 && !isBlocked() && !isStuck()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
           if (!replay(win, api, input, held)) queue.unshift(held);
@@ -240,22 +268,45 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
     } finally {
       state.replaying = false;
     }
+    look();
   };
-  const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush);
+  const watch = watchLockedText(tell, flush, drop);
+  const look = () => watch(isBlocked() ? null : isStuck(), queue[0]);
+  const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush, {
+    asking: () => state.pressed,
+    history: () => win.AscCommon.History,
+    onRefuse: (event, isUndone) => {
+      // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
+      if (!mayWrite(event)) queue.unshift({ type: "key", event, isDue: isUndone });
+    },
+  });
   const isBlocked = () => api.isLongAction() || isWaiting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
   api.asc_registerCallback("asc_onStartAction", () =>
     queueMicrotask(() => {
-      if (isClosed()) queue.length = 0;
+      if (isClosed()) drop();
     }),
   );
   api.asc_registerCallback("asc_onEndAction", () => queueMicrotask(flush));
 
   return {
-    isHolding: () => !state.replaying && !isClosed() && (queue.length > 0 || isBlocked()),
+    isHolding: (input) =>
+      !state.replaying &&
+      !isClosed() &&
+      (queue.length > 0 || isBlocked() || (input !== undefined && isTextLocked(api, input))),
+    pressing: (event) => {
+      state.pressed = event;
+      // Fragt sie das Relay, dann sofort; danach fragt etwas anderes, etwa ein Knopf.
+      setTimeout(() => {
+        if (state.pressed === event) state.pressed = null;
+      });
+    },
     hasWaiting: () => queue.length > 0 && !isClosed(),
     composed: () => queue.find((held) => held.type === "composed")?.value ?? null,
-    push: (held) => queue.push(held),
+    push: (held) => {
+      queue.push(held);
+      look();
+    },
     write: (change) => {
       const last = queue.at(-1);
       if (last?.type === "key" && mayWrite(last.event))
@@ -271,13 +322,16 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
 };
 
 /** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt. */
-export const holdInput = (win: InputWindow, api: Api): void => {
-  const queue = createQueue(win, api);
+export const holdInput = (win: InputWindow, api: Api, tell: Tell): void => {
+  const queue = createQueue(win, api, tell);
   const state = { composing: false };
   const runLater = (run: () => void) => queue.push({ type: "command", run });
   holdCommands(api, queue.hasWaiting, runLater);
   /** Was die Engine vom Text im Eingabefeld kennt oder mit „composed“ noch bekommt. */
   const known = (input: TextInput) => queue.composed() ?? input.Text;
+
+  /** Ausschneiden und Einfügen lehnt die Engine in einem fremden Absatz selbst ab. */
+  const inputFor = (name: string) => (name === "cut" || name === "paste" ? undefined : "text");
 
   /** Hört vor der Engine zu und behält das Ereignis, wenn sie es jetzt verwerfen würde. */
   const intercept = <N extends keyof WindowEventMap>(
@@ -290,7 +344,11 @@ export const holdInput = (win: InputWindow, api: Api): void => {
       (event) => {
         const input = win.AscCommon.g_inputContext;
         if (!input || event.defaultPrevented || event.target !== api.getFocusElement()) return;
-        if (!queue.isHolding() || passes(event)) return;
+        const key = "key" in event ? (event as KeyboardEvent) : null;
+        if (!queue.isHolding(key ?? inputFor(name)) || passes(event)) {
+          if (key && name === "keydown") queue.pressing(key);
+          return;
+        }
         event.stopImmediatePropagation();
         hold(event, input);
       },

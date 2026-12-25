@@ -291,7 +291,7 @@ const wordBinding: EditorBinding<
       comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
-  contentReady: (api, win, { shared, spellCheck }) => {
+  contentReady: (api, win, { shared, spellCheck }, dispatch) => {
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
@@ -303,7 +303,7 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
-      holdInput(win, api);
+      holdInput(win, api, dispatch);
     }
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,

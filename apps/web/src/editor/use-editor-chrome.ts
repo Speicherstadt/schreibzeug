@@ -18,7 +18,7 @@ import { type PasteSource, useMissingImages } from "./use-missing-images";
 import { usePdf } from "./use-pdf";
 import { useSearchBar } from "./use-search-bar";
 import { useShortcuts } from "./use-shortcuts";
-import { useStayWhilePasting } from "./use-stay-while-pasting";
+import { useStayWhileWaiting } from "./use-stay-while-waiting";
 
 /** What an open editor offers that the parts around it use. */
 export type ChromeSource = PasteSource & {
@@ -65,7 +65,7 @@ export const useEditorChrome = (
   const pdf = usePdf(editor, name, notify);
   const insertImage = useInsertImage(editor, readOnly, notify);
   useMissingImages(editor, notify);
-  const leaving = useStayWhilePasting(editor?.store ?? null, save);
+  const leaving = useStayWhileWaiting(editor?.store ?? null, save);
   const [menuAt, setMenuAt] = useState<{
     x: number;
     y: number;

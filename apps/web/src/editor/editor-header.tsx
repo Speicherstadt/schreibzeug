@@ -23,12 +23,13 @@ import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
-import { PastingNotice } from "./pasting-notice";
+import { LeftOutText } from "./left-out-text";
 import { type DocumentStatus, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
+import { WaitingNotice } from "./waiting-notice";
 
 export type EditorHeaderProps = {
   name: string;
@@ -59,7 +60,7 @@ export type EditorHeaderProps = {
   screenReader?: ScreenReaderSwitch | null;
   /** A short message for the person, e.g. when the browser refused the clipboard. */
   notice?: string | null;
-  /** Jemand will gehen und wartet auf ein Einfügen (use-stay-while-pasting.ts). */
+  /** Jemand will gehen und wartet auf ein Einfügen oder auf Getipptes (use-stay-while-waiting.ts). */
   leaving?: boolean;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
@@ -237,7 +238,8 @@ export const EditorHeader = ({
       <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
       <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
-      <PastingNotice pasting={document.pasting} leaving={leaving} />
+      <WaitingNotice pasting={document.pasting} textWaiting={document.textWaiting} leaving={leaving} />
+      <LeftOutText texts={document.textLeftOut} />
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
           {notice}

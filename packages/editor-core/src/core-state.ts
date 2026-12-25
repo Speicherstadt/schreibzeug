@@ -1,3 +1,4 @@
+import type { HeldInputNews } from "./locked-text";
 import type { ScreenReaderEvent } from "./screen-reader";
 import {
   initialProgress,
@@ -39,6 +40,10 @@ export type DocumentState = {
    * die Engine keine Eingabe an, und das Eingefügte steht noch nicht im Dokument.
    */
   pasting: boolean;
+  /** Ob Getipptes wartet, weil jemand anderes den Absatz bearbeitet (locked-text.ts); so lange sieht man es nicht. */
+  textWaiting: boolean;
+  /** Getippter Text, der danach doch nicht ins Dokument kam, der neueste zuletzt. */
+  textLeftOut: readonly string[];
 };
 
 export type EditorStatus = "loading" | "ready" | "error";
@@ -72,6 +77,7 @@ export type CoreEvent =
   | { type: "ended" }
   | { type: "failed" }
   | { type: "pasting"; value: boolean }
+  | HeldInputNews
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string; hasPending?: boolean }
   /** The relay did not confirm what the engine sent before a save (send-pending.ts). */
@@ -96,6 +102,8 @@ export const initialCoreState: CoreState = {
     ended: false,
     failed: false,
     pasting: false,
+    textWaiting: false,
+    textLeftOut: [],
   },
   session: initialProgress,
   search: { current: -1, total: 0, replaced: null },
@@ -115,6 +123,8 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "ended",
   "failed",
   "pasting",
+  "textWaiting",
+  "textLeftOut",
   "message",
   "silent",
   "stored",
@@ -157,6 +167,10 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return withDocument(state, { failed: true });
     case "pasting":
       return withDocument(state, { pasting: event.value });
+    case "textWaiting":
+      return withDocument(state, { textWaiting: event.value });
+    case "textLeftOut":
+      return withDocument(state, { textLeftOut: [...state.document.textLeftOut, event.text] });
     case "message": {
       const heard = state.session.silent ? { ...state.session, silent: false } : state.session;
       const session = readProgress(heard, event.json, event.hasPending);
@@ -181,6 +195,6 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
   }
 };
 
-/** Changes that are not in a stored version yet: the engine's own, the session's, or a paste under way. */
+/** Changes that are not in a stored version yet: the engine's own, the session's, a paste under way, or text that waits. */
 export const hasUnsavedChanges = (state: CoreState): boolean =>
-  state.document.modified || state.document.pasting || isAhead(state.session);
+  state.document.modified || state.document.pasting || state.document.textWaiting || isAhead(state.session);
