@@ -56,7 +56,7 @@ export const useEditorChrome = (
   useShortcuts(editor, {
     find: () => searchBar.open("find"),
     replace: () => searchBar.open("replace"),
-    ...(pdf ? { print: pdf.print } : {}),
+    ...(editor && pdf ? { print: pdf.print } : {}),
     save: readOnly ? () => {} : save,
     ...(editor
       ? {
