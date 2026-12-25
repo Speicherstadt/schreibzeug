@@ -29,8 +29,14 @@ const typingInto = ({ needsCommit = true, isText = true } = {}) => {
       UpdateDisplayValue(this: Field, text: string) {
         this.text = text;
       },
+      SelectOption(this: Field) {
+        this.text = "Ben";
+      },
     });
-  const field = new Field() as Field & { UpdateDisplayValue?: (text: string) => void };
+  const field = new Field() as Field & {
+    UpdateDisplayValue?: (text: string) => void;
+    SelectOption?: () => void;
+  };
   const typed = { steps: 1 };
   const switches = (name: string) => () => void steps.push(name);
   const doc = {
@@ -44,6 +50,7 @@ const typingInto = ({ needsCommit = true, isText = true } = {}) => {
       field.text = "";
     },
     BlurActiveObject: () => {},
+    EnterDownActiveField: switches("close"),
     CollaborativeEditing: {
       received: "Ben",
       /** Der Cursor kommt danach wieder an seine alte Stelle; dahinter steht dann vielleicht kein Text mehr. */
@@ -52,12 +59,13 @@ const typingInto = ({ needsCommit = true, isText = true } = {}) => {
         this.Apply_OtherChanges();
         if (cursor > field.text.length) throw new Error("cursor behind the text");
       },
-      /** Wie bei einer gewählten Option: Danach ist für die Engine nichts mehr zu übernehmen. */
+      /** Wie bei einer gewählten Option, die den Text auf beiden Wegen setzt. */
       Apply_OtherChanges() {
+        doc.EnterDownActiveField();
         field.value = this.received;
+        field.SelectOption?.();
         if (field.UpdateDisplayValue) field.UpdateDisplayValue(this.received);
         else field.text = this.received;
-        field.needCommit = false;
       },
     },
   };
@@ -76,6 +84,14 @@ describe("keepTyped", () => {
     expect(field.text).toBe("Ben");
   });
 
+  it("does not close the open field because of what someone else chooses", () => {
+    const { doc, steps, receive } = typingInto();
+    receive();
+    expect(steps).toEqual([]);
+    doc.EnterDownActiveField();
+    expect(steps).toEqual(["close"]);
+  });
+
   it("goes on after an error while applying", () => {
     const { doc, field } = typingInto();
     const fail = () => {
@@ -83,7 +99,7 @@ describe("keepTyped", () => {
     };
     Object.defineProperty(doc.CollaborativeEditing, "received", { get: fail });
     expect(() => doc.CollaborativeEditing.Apply_Changes()).toThrow("engine");
-    expect(Object.hasOwn(field, "UpdateDisplayValue")).toBe(false);
+    for (const name of ["UpdateDisplayValue", "SelectOption"]) expect(Object.hasOwn(field, name)).toBe(false);
   });
 
   it("shows a shorter value where nothing has been typed only once the cursor is back in place", () => {
@@ -95,7 +111,7 @@ describe("keepTyped", () => {
   it("leaves fields without text to the engine", () => {
     const { doc, field } = typingInto({ isText: false });
     doc.CollaborativeEditing.Apply_OtherChanges();
-    expect(field).toMatchObject({ text: "Ben", needCommit: false });
+    expect(field.text).toBe("Ben");
   });
 
   it("has nothing to make up for once the field has been left", () => {

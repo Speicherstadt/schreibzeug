@@ -35,6 +35,8 @@ const form = async (value = "") => {
   const combo = fields.createDropdown(COMBO.name);
   combo.addOptions(["Rot", "Blau"]);
   combo.enableEditing();
+  // „Auswahl sofort übernehmen“: Wer eine Option wählt, verlässt damit das Feld.
+  combo.enableSelectOnClick();
   if (value) combo.select(value);
   combo.addToPage(sheet, { x: 60, y: 710, width: 420, height: 26 });
   const lines = fields.createTextField(LINES.name);
@@ -177,5 +179,50 @@ test("undo and Escape lead to what the other person wrote, and the file has it t
   for (const who of [page, ben]) await expectText(who, TEXT, "Berta");
   await save(page);
   expect(await storedText(page)).toBe("Berta");
+  expect(errors()).toEqual([]);
+});
+
+test("an option someone else chooses waits until the typing is undone or taken over", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo, "Rot");
+  await openField(page, COMBO);
+  await page.keyboard.press("End");
+  await page.keyboard.type("wein", { delay: 80 });
+  // „Blau“ steht in der Liste: Die Engine wählt die Option, statt nur den Text zu setzen.
+  await fillIn(ben, COMBO, "Blau");
+  await save(ben);
+  await expectText(page, COMBO, "Rotwein");
+  // Im Kombifeld nimmt die Engine das Getippte auf einmal zurück.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectText(page, COMBO, "Blau");
+  await page.keyboard.press("Tab");
+  for (const who of [page, ben]) await expectText(who, COMBO, "Blau");
+
+  await openField(page, COMBO);
+  await page.keyboard.press("End");
+  await page.keyboard.type("grün", { delay: 80 });
+  await fillIn(ben, COMBO, "Rot");
+  await save(ben);
+  await page.keyboard.press("Tab");
+  for (const who of [page, ben]) await expectText(who, COMBO, "Blaugrün");
+  expect(errors()).toEqual([]);
+});
+
+test("an option someone else chooses does not close the field being typed into", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo, "Rot");
+  await openField(page, TEXT);
+  await page.keyboard.press("End");
+  await page.keyboard.type("wein", { delay: 80 });
+  await fillIn(ben, COMBO, "Blau");
+  await save(ben);
+  await expectText(page, COMBO, "Blau");
+  await page.keyboard.type(" trocken", { delay: 80 });
+  await click(page, EMPTY);
+  for (const who of [page, ben]) await expectText(who, TEXT, "Rotwein trocken");
   expect(errors()).toEqual([]);
 });

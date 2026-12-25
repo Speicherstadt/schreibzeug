@@ -564,7 +564,9 @@ engine alone would replace the whole text, while the cursor and the field's hist
 the text was damaged, or the editor failed. When the person leaves the field, what they typed counts for everyone;
 nothing tells them that it replaces the other value. Escape and undoing everything typed show the other value instead.
 In a field that is open but holds nothing typed, the other value shows up at once, but only after the engine has
-put the cursor back: a cursor behind the end of a shorter value would make the editor fail too.
+put the cursor back: a cursor behind the end of a shorter value would make the editor fail too. The same goes for an
+option someone else chooses. If the combo box takes a choice over at once, the engine would also close the field
+being typed into here, even another one, and the others would never get what was typed; `editor-core` keeps it open.
 
 In a text box on the page, unlike in a form field, every key still fetches the lock, and keys that come before
 the answer are lost.
@@ -655,7 +657,7 @@ someone types on in a field that is already saved: the field keeps its text. `e2
 two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
 `e2e/pdf-same-field.spec.ts` has one person type into a text field, a combo box and a field with several lines
 while the other one fills it in, takes the typing back with undo and Escape, and has a shorter value arrive in a
-field that is only open. `e2e/pdf-phone.spec.ts` writes into form fields and text
+field that is only open; the other person also chooses options from the list. `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.

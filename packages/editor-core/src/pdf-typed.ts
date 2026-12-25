@@ -30,21 +30,27 @@ export const keepTyped = (doc: PdfDocument): void => {
     doc.SetLocalHistory();
   };
 
+  // Damit ersetzt die Engine den Text; `SelectOption` hat nur das Kombifeld (pdf/src/forms/combobox.js
+  // SetCurIdxs), Kästchen und Optionen haben keine davon.
+  const replacing = ["UpdateDisplayValue", "SelectOption"] as const;
   const applyOthers = together.Apply_OtherChanges;
   together.Apply_OtherChanges = function () {
     const field = doc.activeForm;
-    // Nur Text- und Kombifelder haben diese Funktion (pdf/src/forms/text.js).
-    if (!field?.UpdateDisplayValue || !field.IsInForm()) return applyOthers.call(this);
-    const hasTyped = field.IsNeedCommit();
-    field.UpdateDisplayValue = () => {
-      state.overtaken = field;
-    };
+    if (!field?.IsInForm()) return applyOthers.call(this);
+    // Gilt eine Auswahl sofort (CommitOnSelChange), schließt `SelectOption` das offene Feld, auch ein anderes
+    // und auch, wenn jemand anderes gewählt hat: Was darin getippt war, sahen die anderen nie.
+    const closeField = doc.EnterDownActiveField;
+    doc.EnterDownActiveField = () => {};
+    const replaced = replacing.filter((name) => field[name]);
+    for (const name of replaced)
+      field[name] = () => {
+        state.overtaken = field;
+      };
     try {
       applyOthers.call(this);
     } finally {
-      Reflect.deleteProperty(field, "UpdateDisplayValue");
-      // Wählt die andere Person eine Option, vergäße das Feld das Getippte (pdf/src/forms/combobox.js SetCurIdxs).
-      if (hasTyped) field.SetNeedCommit(true);
+      doc.EnterDownActiveField = closeField;
+      for (const name of replaced) Reflect.deleteProperty(field, name);
     }
   };
 
