@@ -53,10 +53,18 @@ const stored = async (page: Page) => {
   );
 };
 
+/** Ein wolkiger Rand (ISO 32000-1, Tabelle 167). */
+const CLOUD = { BE: { S: "C", I: 1 } };
+
 for (const { name, shape } of [
   { name: "a polygon without points", shape: { Subtype: "Polygon" } },
   { name: "a polyline with an empty list of points", shape: { Subtype: "PolyLine", Vertices: [] } },
   { name: "a polygon with half a point", shape: { Subtype: "Polygon", Vertices: [80] } },
+  { name: "a cloudy polygon without points", shape: { Subtype: "Polygon", ...CLOUD } },
+  {
+    name: "a cloudy polygon with its first point twice",
+    shape: { Subtype: "Polygon", ...CLOUD, Vertices: [80, 710, 80, 710, 200, 710, 150, 750] },
+  },
 ])
   test(`opens a PDF with ${name}, lists all comments and keeps them in the file`, async ({
     page,
@@ -75,17 +83,21 @@ for (const { name, shape } of [
     expect(engineErrors()).toEqual([]);
   });
 
-test("appends a PDF with a polygon without points, with all its comments", async ({ page }, testInfo) => {
-  const blank = await PDFDocument.create();
-  blank.addPage([595, 842]);
-  const engineErrors = await openPdf(page, testInfo, await blank.save());
-  const path = testInfo.outputPath("anhang.pdf");
-  await writeFile(path, await pdfWithShape({ Subtype: "Polygon" }));
-  await page.getByTestId("append-pdf-input").setInputFiles(path);
-  await expect(page.getByTestId("pdf-position")).toHaveText(/von 2$/);
-  await expect(listed(page)).toHaveText(["Davor", "Form", "Danach"]);
+for (const { name, shape } of [
+  { name: "a polygon", shape: { Subtype: "Polygon" } },
+  { name: "a cloudy polygon", shape: { Subtype: "Polygon", ...CLOUD } },
+])
+  test(`appends a PDF with ${name} without points, with all its comments`, async ({ page }, testInfo) => {
+    const blank = await PDFDocument.create();
+    blank.addPage([595, 842]);
+    const engineErrors = await openPdf(page, testInfo, await blank.save());
+    const path = testInfo.outputPath("anhang.pdf");
+    await writeFile(path, await pdfWithShape(shape));
+    await page.getByTestId("append-pdf-input").setInputFiles(path);
+    await expect(page.getByTestId("pdf-position")).toHaveText(/von 2$/);
+    await expect(listed(page)).toHaveText(["Davor", "Form", "Danach"]);
 
-  await save(page);
-  expect(await stored(page)).toEqual([[], ["Davor", "Form", "Danach"]]);
-  expect(engineErrors()).toEqual([]);
-});
+    await save(page);
+    expect(await stored(page)).toEqual([[], ["Davor", "Form", "Danach"]]);
+    expect(engineErrors()).toEqual([]);
+  });

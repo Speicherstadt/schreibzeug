@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readShapesWithoutPoints } from "../src/pdf-shapes";
+import { drawCloudsWithRepeatedPoints, readShapesWithoutPoints } from "../src/pdf-shapes";
 
 const TYPES = { Polygon: 6, PolyLine: 7, Line: 3 };
 const RECT = { x1: 72, y1: 82, x2: 240, y2: 142 };
@@ -26,4 +26,31 @@ it("leaves points alone that the engine can draw, and other shapes", () => {
   expect(pointsOf(TYPES.Polygon, [80, 90])).toEqual([80, 90]);
   expect(pointsOf(TYPES.PolyLine, [80, 90, 100])).toEqual([80, 90, 100]);
   expect(pointsOf(TYPES.Line)).toBeUndefined();
+});
+
+it("draws a cloudy border without repeated points, and none through less than two", () => {
+  const [a, b, c] = [
+    { x: 1, y: 1 },
+    { x: 1, y: 2 },
+    { x: 3, y: 2 },
+  ];
+  type Points = Array<typeof a>;
+  const drawn: unknown[] = [];
+  const AscPDF = {
+    generateCloudyGeometry: (points: Points | undefined, ...rest: unknown[]) => {
+      drawn.push([points, ...rest]);
+      return "cloud";
+    },
+  };
+  drawCloudsWithRepeatedPoints({ AscPDF } as never);
+  const draw = AscPDF.generateCloudyGeometry;
+  for (const points of [[], [a], [a, a, { ...a }]]) expect(draw(points)).toBeUndefined();
+  expect(drawn).toEqual([]);
+  for (const points of [[a, a, b, b, c], [a, b, c, a], undefined])
+    expect(draw(points, "frame", 1)).toBe("cloud");
+  expect(drawn).toEqual([
+    [[a, b, c], "frame", 1],
+    [[a, b, c, a], "frame", 1],
+    [undefined, "frame", 1],
+  ]);
 });

@@ -17,7 +17,7 @@ import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-h
 import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
-import { readShapesWithoutPoints } from "./pdf-shapes";
+import { drawCloudsWithRepeatedPoints, readShapesWithoutPoints } from "./pdf-shapes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -287,6 +287,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       silencePdfScripts(win);
       readForeignReplies(win);
       readShapesWithoutPoints(win);
+      drawCloudsWithRepeatedPoints(win);
       reportOpenNotes(win);
     }),
   initialState: initialPdfState,

@@ -40,9 +40,11 @@ one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`
 
 A polygon or polyline without a whole point (`Vertices`, required by Table 178) stops the engine while
 drawing (`pdf/src/annotations/polygon.js`, `polyLine.js` `RefillGeometry`), and the PDF does not open.
-`src/pdf-shapes.ts` gives it one point at the corner of its frame: nothing is drawn, the comment is listed
-and stays in the file. The save writes that point too, because the engine writes unchanged annotations
-anew as well; `e2e/pdf-foreign-shapes.spec.ts` checks it.
+`src/pdf-shapes.ts` gives it one point at the corner of its frame, so that its comment is listed and stays in
+the file. If the shape has an appearance stream (`AP`), that is what one sees, and the shape stays in the file as it is
+until someone changes it; otherwise nothing is drawn, and the save writes that point too (`base.js`
+`IsNeedWriteOnSave`). A cloudy border (`BE`) fails on a repeated first point as well (`circle.js`
+`generateCloudyGeometry`), so repeated points are left out; `e2e/pdf-foreign-shapes.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
 

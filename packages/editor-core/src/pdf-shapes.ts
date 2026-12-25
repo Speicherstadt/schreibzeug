@@ -4,8 +4,9 @@ import type { PdfAnnotationInfo, PdfWindow } from "./pdf-types";
  * Gibt einem Vieleck oder Linienzug ohne Punkte einen an der Ecke seines Rahmens. `Vertices` ist Pflicht
  * (ISO 32000-1, Tabelle 178), fehlt aber in manchen Dateien. Ohne ein ganzes Punktepaar scheitert die Engine
  * beim Zeichnen (pdf/src/annotations/polygon.js, polyLine.js RefillGeometry), und das ganze PDF öffnete nicht
- * (#512). Mit einem Punkt zeichnet sie nichts, zeigt aber den Kommentar. Der Punkt steht nach dem Speichern
- * auch in der Datei: Die Engine schreibt dabei auch unveränderte Anmerkungen neu.
+ * (#512). Mit einem Punkt geht es weiter, und der Kommentar steht in der Liste. In die Datei kommt der Punkt,
+ * wenn die Form dort kein eigenes Aussehen (`AP`) hat oder jemand sie ändert: Nur dann schreibt die Engine
+ * sie neu (pdf/src/annotations/base.js IsNeedWriteOnSave).
  */
 export const readShapesWithoutPoints = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const pdf = AscPDF.CPDFDoc.prototype;
@@ -17,5 +18,19 @@ export const readShapesWithoutPoints = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): 
   const add = pdf.private_AddAnnotsByInfo;
   pdf.private_AddAnnotsByInfo = function (infos, firstPage) {
     return add.call(this, infos.map(withPoint), firstPage);
+  };
+};
+
+/**
+ * Zeichnet auch einen wolkigen Rand, in dem ein Punkt zweimal hintereinander steht. Die Engine hört dort auf;
+ * ist es gleich der erste, hat sie nichts zu zeichnen und scheitert (pdf/src/annotations/circle.js
+ * generateCloudyGeometry), auch an einem einzigen Punkt. Bleibt weniger als eine Strecke, zeichnet sie nichts,
+ * wie sonst ohne Angabe der Stärke.
+ */
+export const drawCloudsWithRepeatedPoints = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+  const draw = AscPDF.generateCloudyGeometry;
+  AscPDF.generateCloudyGeometry = (points, ...rest) => {
+    const path = points?.filter(({ x, y }, i) => x !== points[i - 1]?.x || y !== points[i - 1]?.y);
+    return path && path.length < 2 ? undefined : draw(path, ...rest);
   };
 };
