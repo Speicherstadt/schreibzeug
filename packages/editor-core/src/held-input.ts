@@ -1,7 +1,7 @@
 /**
  * Was jemand tippt, während die Engine beim gemeinsamen Bearbeiten nichts annimmt.
  *
- * Sie verwirft dann Tasten und Text, in vier Fällen:
+ * Sie verwirft dann Tasten und Text, in fünf Fällen:
  * - Sie übernimmt Änderungen der anderen. `Apply_Changes` startet die Aktion „ApplyChanges“
  *   (common/CollaborativeEditingBase.js), die erst endet, wenn Schriften und Bilder dazu geladen sind
  *   (OnEnd_Load_Objects), und bei `isLongAction` verwirft ihr Eingabefeld alles (common/text_input2.js
@@ -25,7 +25,14 @@ import type { SearchApi } from "./engine-types";
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { holdCommands, type MovingApi } from "./held-commands";
 import { holdPresses } from "./held-presses";
-import { freeText, type Input, isTextLocked, type LockedTextApi, watchLockedText } from "./locked-text";
+import {
+  freeText,
+  hasWaitedFor,
+  type Input,
+  isTextLocked,
+  type LockedTextApi,
+  watchLockedText,
+} from "./locked-text";
 import { createRefusedKeys, type RefusedKey } from "./refused-key";
 import { followRelayLock, type GlobalLock, type RelayApi, type StepHistory } from "./relay-lock";
 
@@ -263,10 +270,14 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
     }
     look();
   };
-  const watch = watchLockedText(flush, () => {
-    const input = stuckInput();
-    if (input) freeText(api, input);
-  });
+  const watch = watchLockedText(
+    flush,
+    () => {
+      const input = stuckInput();
+      if (input && !freeText(api, input)) queue.shift();
+    },
+    () => hasWaitedFor(api, stuckInput() ?? "text"),
+  );
   const look = () => watch(isBlocked() ? null : stuckInput() !== null, queue[0]);
   // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
   const refused = createRefusedKeys((key) => !mayWrite(key.event) && queue.unshift(key));

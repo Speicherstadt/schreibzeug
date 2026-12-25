@@ -11,7 +11,11 @@ import { isCommand, letterOf } from "./held-clipboard";
  */
 
 /** common/editorscommon.js CLock */
-type Lock = { Is_Locked(): boolean; Set_Type(type: number, redraw: boolean): void };
+type Lock = {
+  Is_Locked(): boolean;
+  Set_Type(type: number, redraw: boolean): void;
+  Check?(id: string): void;
+};
 type Lockable = { Lock?: Lock };
 type Neighbour = Lockable & { IsParagraph?(): boolean };
 
@@ -26,6 +30,14 @@ type Paragraph = Lockable & {
 /** word/Editor/Document.js oder slide/Editor/Format/Presentation.js */
 type LogicDocument = {
   IsSelectionUse?(): boolean;
+  RemoveSelection?(): void;
+  /** word/Editor/Document.js: worin der Cursor steht. */
+  GetDocPosType?(): number;
+  HdrFtr?: Lockable;
+  /** word/Editor/GraphicObjects/GraphicObjects.js: was ausgewählt ist, auch das Textfeld um den Cursor; gesperrt ist sein `parent`. */
+  DrawingObjects?: { selectedObjects: { parent?: Lockable }[] };
+  /** common/CollaborativeEditingBase.js: Danach fragt die Engine das Relay nach `id`, wenn sie es für die Eingabe tut. */
+  CollaborativeEditing?: { Add_CheckLock(id: string): void };
   GetCurrentParagraph?(ignoreSelection: false, asArray: true): Paragraph[];
   GetCurrentSlide?(): { deleteLock?: Lockable } | null;
   GetCurrentController?(): {
@@ -48,16 +60,23 @@ const foreign = (items: readonly (Lockable | undefined)[]) =>
  */
 const FORMAT_KEYS = "biuelrj5.,<>[]";
 
-const isFormat = (event: KeyboardEvent) =>
+/** Nur im Text: Einzug, Formate löschen und geschütztes Leerzeichen, geschützter Bindestrich (word/Editor/Shortcuts.js). */
+const TEXT_KEYS = "m _";
+
+const isShortcut = (event: KeyboardEvent, keys: string) =>
   isCommand(event) &&
   [...event.key].length === 1 &&
-  (FORMAT_KEYS.includes(letterOf(event)) || FORMAT_KEYS.includes(event.key));
+  (keys.includes(letterOf(event)) || keys.includes(event.key));
 
-/** Tasten, die den Text ändern; die mittleren drei kommen von Eingabemethoden und Bildschirmtastaturen. */
+const isFormat = (event: KeyboardEvent) => isShortcut(event, FORMAT_KEYS);
+
+/** Tasten, die den Text ändern; die letzten drei kommen von Eingabemethoden und Bildschirmtastaturen. */
 const EDITING_KEYS = ["Enter", "Backspace", "Delete", "Tab", "Process", "Unidentified", "Dead"];
 
 const isEditing = (event: KeyboardEvent) =>
-  EDITING_KEYS.includes(event.key) || isFormat(event) || ([...event.key].length === 1 && !isCommand(event));
+  EDITING_KEYS.includes(event.key) ||
+  isShortcut(event, FORMAT_KEYS + TEXT_KEYS) ||
+  ([...event.key].length === 1 && !isCommand(event));
 
 /**
  * Welche Absätze die Engine am Cursor für eine Taste prüft (word/Editor/Paragraph.js Document_Is_SelectionLocked):
@@ -75,15 +94,36 @@ const checkedFor = (paragraph: Paragraph, event: KeyboardEvent): Lockable[] => {
   return neighbour?.IsParagraph?.() ? [neighbour, paragraph] : [paragraph];
 };
 
+/** word/Editor/Document.js `docpostype_HdrFtr` */
+const IN_HEADER_FOOTER = 2;
+
+/**
+ * Was die Engine um den Absatz herum zusätzlich prüft: Alle Kopf- und Fußzeilen haben zusammen eine Sperre
+ * (word/Editor/HeaderFooter.js Document_Is_SelectionLocked), ein Textfeld hat seine eigene
+ * (word/Editor/GraphicObjects/GraphicObjects.js documentIsSelectionLocked).
+ */
+const around = (text: LogicDocument): (Lockable | undefined)[] => [
+  ...(text.GetDocPosType?.() === IN_HEADER_FOOTER ? [text.HdrFtr] : []),
+  ...(text.DrawingObjects?.selectedObjects.map(({ parent }) => parent) ?? []),
+];
+
+const documentOf = (api: LockedTextApi) =>
+  api.WordControl?.m_oLogicDocument as LogicDocument | null | undefined;
+
+/** Fremde Sperren, die in dieser Kopie nicht mehr aufhalten, was am Cursor in einem Absatz bleibt. */
+const freed = new WeakSet<Lock>();
+
 /** Die fremden Sperren, wegen denen die Engine die Eingabe jetzt verwürfe. */
 const locksAgainst = (api: LockedTextApi, input: Input): Lock[] => {
-  const text = api.WordControl?.m_oLogicDocument as LogicDocument | null | undefined;
+  const text = documentOf(api);
   if (!text) return [];
   if (!text.GetCurrentSlide) {
     if (input !== "text" && !isEditing(input)) return [];
     const paragraphs = text.GetCurrentParagraph?.(false, true) ?? [];
     const [cursorIn] = text.IsSelectionUse?.() ? [] : paragraphs;
-    return foreign(cursorIn && input !== "text" ? checkedFor(cursorIn, input) : paragraphs);
+    const checked = cursorIn && input !== "text" ? checkedFor(cursorIn, input) : paragraphs;
+    const staysInside = cursorIn !== undefined && checked.length === 1;
+    return foreign([...around(text), ...checked]).filter((lock) => !(staysInside && freed.has(lock)));
   }
   if (input === "text" || !isFormat(input)) return [];
   const controller = text.GetCurrentController?.();
@@ -96,12 +136,43 @@ const locksAgainst = (api: LockedTextApi, input: Input): Lock[] => {
 export const isTextLocked = (api: LockedTextApi, input: Input): boolean =>
   locksAgainst(api, input).length > 0;
 
-/** common/editorscommon.js `c_oAscLockTypes.kLockTypeNone` */
-const LOCK_NONE = 1;
+/** Ob die Frist hier schon einmal um ist; was dann noch aufgehalten wird, wartet kein zweites Mal. */
+export const hasWaitedFor = (api: LockedTextApi, input: Input): boolean =>
+  locksAgainst(api, input).every((lock) => freed.has(lock));
 
-/** Gibt die Stelle nur in dieser Kopie frei. Kommt die fremde Änderung doch noch, übernimmt die Engine sie wie sonst. */
-export const freeText = (api: LockedTextApi, input: Input): void => {
-  for (const lock of locksAgainst(api, input)) lock.Set_Type(LOCK_NONE, false);
+/**
+ * Die Sperre bleibt fremd, nur ihre Prüfung lässt am Cursor durch, bis die Engine die Sperre selbst ändert: wenn
+ * die andere Person sie abgibt (word/api.js onLocksReleased) oder diese sie bekommt. So hält sie wie sonst auch
+ * noch auf, bis die fremde Änderung übernommen ist (word/Editor/CollaborativeEditing.js Release_Locks).
+ */
+const freeLock = (text: LogicDocument, lock: Lock): void => {
+  const { Check: check, Set_Type: setType } = lock;
+  freed.add(lock);
+  lock.Check = (id) => {
+    if (text.IsSelectionUse?.()) check?.call(lock, id);
+    else text.CollaborativeEditing?.Add_CheckLock(id);
+  };
+  lock.Set_Type = (...change) => {
+    freed.delete(lock);
+    Object.assign(lock, { Check: check, Set_Type: setType });
+    lock.Set_Type(...change);
+  };
+};
+
+/**
+ * Gibt die Stelle nur in dieser Kopie frei; false, wenn die Taste stattdessen ausfallen muss. Kommt die fremde
+ * Änderung doch noch, übernimmt die Engine sie wie sonst. Sind inzwischen Absätze verbunden oder ganz gelöscht, die
+ * die andere Person auch ändert, blieben die Kopien aber nicht gleich. Rücktaste und Entf fragen das Relay dafür
+ * nicht (word/Editor/Document.js OnKeyDown, `DontLockInFastMode`). In einer Präsentation warten nur
+ * Formate, und die lehnte das Relay ohnehin ab.
+ */
+export const freeText = (api: LockedTextApi, input: Input): boolean => {
+  const text = documentOf(api);
+  if (!text || text.GetCurrentSlide) return false;
+  // Text ersetzt dann keine Auswahl, sondern kommt dazu.
+  if (input === "text" && text.IsSelectionUse?.()) text.RemoveSelection?.();
+  for (const lock of locksAgainst(api, input)) if (!freed.has(lock)) freeLock(text, lock);
+  return !isTextLocked(api, input);
 };
 
 /** Wie oft nachgesehen wird, ob die Stelle wieder frei ist; die Engine meldet es nicht immer. */
@@ -118,7 +189,7 @@ const WAIT_LIMIT_MS = 10_000;
  * Frist in dieser Kopie frei: Klicks und Pfeiltasten warten mit, und der Text soll nicht verloren gehen.
  * `isStuck` ist `null`, solange die Engine etwas übernimmt; dann gilt weiter, was vorher galt.
  */
-export const watchLockedText = (retry: () => void, free: () => void) => {
+export const watchLockedText = (retry: () => void, free: () => void, hasWaited: () => boolean) => {
   const state = { stuck: false, timer: false, first: undefined as object | undefined, since: 0 };
   return (isStuck: boolean | null, first?: object) => {
     state.stuck = isStuck ?? state.stuck;
@@ -127,7 +198,7 @@ export const watchLockedText = (retry: () => void, free: () => void) => {
     state.timer = true;
     setTimeout(() => {
       state.timer = false;
-      if (state.stuck && Date.now() - state.since >= WAIT_LIMIT_MS) free();
+      if (state.stuck && (hasWaited() || Date.now() - state.since >= WAIT_LIMIT_MS)) free();
       retry();
     }, FREE_AGAIN_MS);
   };
