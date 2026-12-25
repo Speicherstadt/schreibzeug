@@ -29,6 +29,7 @@ import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } 
 import { readListKind } from "./lists";
 import { createMarkingCommands, type MarkingCommands, readHighlight } from "./marking";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
+import { lockJoinedParagraphs } from "./paragraph-locks";
 import { createReviewCommands, type ReviewCommands, readRevision, trackingOf } from "./review";
 import type { SearchCommands } from "./search";
 import {
@@ -359,6 +360,7 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
+      lockJoinedParagraphs(win, api);
       holdInput(win, api, null, onHeld);
     }
     changeDocumentSizes(win.AscWord.Paragraph);

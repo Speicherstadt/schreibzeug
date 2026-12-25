@@ -349,6 +349,7 @@ export const createFakeEngine = (): FakeEngine => {
             AddNewParagraph: record(calls, "AddNewParagraph"),
             getCompositeInput: () => ({ begin: () => true }),
             IsViewMode: () => false,
+            Document_Is_SelectionLocked: () => false,
             GetAllDrawingObjects: () => [],
             Endnotes: { GetAllDrawingObjects: () => [] },
             IsDrawingSelected: () => false,

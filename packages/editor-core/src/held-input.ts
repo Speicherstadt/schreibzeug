@@ -243,7 +243,7 @@ const createQueue = (
     watch(isBlocked() ? null : stuckInput() !== null, queue[0]);
   };
   // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
-  const refused = createRefusedKeys((key) => !mayWrite(key.event) && queue.unshift(key));
+  const refused = createRefusedKeys(api, (key) => !mayWrite(key.event) && queue.unshift(key));
   const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush, {
     ...refused,
     history: () => win.AscCommon.History,

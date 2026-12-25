@@ -23,6 +23,9 @@ type Neighbour = Lockable & { IsParagraph?(): boolean };
 type Paragraph = Lockable & {
   IsCursorAtBegin?(): boolean;
   IsCursorAtEnd?(): boolean;
+  IsSelectionFromStart?(): boolean;
+  /** Ob auch das Absatzende ausgewählt ist. */
+  IsSelectionToEnd?(): boolean;
   Get_DocumentPrev?(): Neighbour | null;
   Get_DocumentNext?(): Neighbour | null;
 };
@@ -33,6 +36,8 @@ type LogicDocument = {
   /** false auch, wenn ein Bild oder Textfeld als Ganzes ausgewählt ist. */
   IsTextSelectionUse?(): boolean;
   RemoveSelection?(): void;
+  /** word/Editor/Document.js; `null`, wenn etwas anderes als Text ausgewählt ist. */
+  GetSelectedText?(isCleared: false): string | null;
   /** word/Editor/Document.js: worin der Cursor steht. */
   GetDocPosType?(): number;
   HdrFtr?: Lockable;
@@ -87,7 +92,7 @@ const isEditing = (event: KeyboardEvent) =>
  * Rücktaste und Entf am Rand: Sie verbinden den Absatz mit dem daneben oder nehmen ihn ganz weg, vor einer Tabelle
  * auch in deren erste Zelle (word/Editor/DocumentContentBase.js private_Remove).
  */
-const reachesOut = (paragraph: Paragraph, { key }: KeyboardEvent): boolean =>
+const reachesOut = (paragraph: Paragraph, { key }: Pick<KeyboardEvent, "key">): boolean =>
   (key === "Backspace" && paragraph.IsCursorAtBegin?.() === true) ||
   (key === "Delete" && paragraph.IsCursorAtEnd?.() === true);
 
@@ -123,6 +128,52 @@ const around = (text: LogicDocument): (Lockable | undefined)[] => [
 
 const documentOf = (api: LockedTextApi) =>
   api.WordControl?.m_oLogicDocument as LogicDocument | null | undefined;
+
+/**
+ * Ob Rücktaste oder Entf hier Absätze verbindet oder wegnimmt. Von einem einzelnen ausgewählten geht der Absatz
+ * selbst nur, wenn sein ganzer Text oder sein Ende dabei ist (word/Editor/DocumentContentBase.js private_Remove).
+ */
+export const fallsOnParagraphs = (api: LockedTextApi, key: "Backspace" | "Delete"): boolean => {
+  const text = documentOf(api);
+  const paragraphs = text?.GetCurrentParagraph?.(false, true) ?? [];
+  const [first] = paragraphs;
+  if (!text || !first) return false;
+  if (!text.IsSelectionUse?.()) return reachesOut(first, { key });
+  if (text.IsTextSelectionUse?.() === false) return false;
+  return (
+    paragraphs.length > 1 || first.IsSelectionFromStart?.() === true || first.IsSelectionToEnd?.() === true
+  );
+};
+
+/**
+ * Merkt sich, was Rücktaste oder Entf jetzt träfe; das Ergebnis sagt später, ob es noch dasselbe ist. Hat die andere
+ * Person inzwischen den Absatz gelöscht, verbände die Taste andere oder löschte einen Buchstaben, den niemand meinte.
+ * Hat sie zwei verbunden, reicht eine Auswahl über beide danach bis ans Ende.
+ */
+export const watchTarget = (api: LockedTextApi, event: KeyboardEvent): (() => boolean) => {
+  const text = documentOf(api);
+  if (!text || text.GetCurrentSlide || !["Backspace", "Delete"].includes(event.key)) return () => true;
+  if (text.IsSelectionUse?.()) {
+    const selected = () => text.GetSelectedText?.(false)?.replace(/\s/g, "");
+    const before = selected();
+    return () => {
+      if (!text.IsSelectionUse?.()) return false;
+      if (before !== undefined && selected() === before) return true;
+      // Sonst ersetzte, was inzwischen getippt ist und noch wartet, die falsche Auswahl.
+      dropSelection(text);
+      return false;
+    };
+  }
+  const joined = () => {
+    const [paragraph] = text.IsSelectionUse?.() ? [] : (text.GetCurrentParagraph?.(false, true) ?? []);
+    return paragraph && reachesOut(paragraph, event) ? checkedFor(paragraph, event) : [];
+  };
+  const before = joined();
+  return () => {
+    const now = joined();
+    return now.length > 0 && now.length === before.length && now.every((each, at) => each === before[at]);
+  };
+};
 
 /** Fremde Sperren, die in dieser Kopie nicht mehr aufhalten, was am Cursor in einem Absatz bleibt. */
 const freed = new WeakSet<Lock>();

@@ -468,6 +468,23 @@ Cutting and pasting are dropped while something waits, and in someone else's par
 engine does: both depend on the clipboard at the moment of the key, and handed over later they could bring its old
 content into the document. Copying takes its turn; if the browser refuses it by then, nothing is copied.
 
+### Joining and deleting paragraphs { #joining-paragraphs }
+
+In a text document Backspace and Delete ask for no lock during fast co-editing (`word/Editor/Document.js`
+`OnKeyDown`, `DontLockInFastMode`), not even when they take a paragraph out of the document. If one person deleted a
+paragraph while another joined it with the next one, both paragraphs were gone: the next one's text had moved into
+the deleted one. If the document had no others, it was empty inside, and that engine threw at every step.
+
+So `packages/editor-core/src/paragraph-locks.ts` has them ask as Enter does where they join or remove paragraphs: at
+the edge of a paragraph, or with a selection that covers several paragraphs or starts or ends with one. One person
+gets the paragraphs, and the other's engine takes the key back. It is refused as well if the other person's change has
+arrived but is not applied yet, although the relay has the lock back by then. The key then comes again as Enter does,
+but only if it would still hit the same: after the paragraph is deleted, Delete does not join two others. A selection
+across two paragraphs reaches to the end once they are joined, so the key is left out, and the selection is dropped
+before anything typed after it goes in.
+
+Typing over a selection of several paragraphs still asks for no lock, and presentations are not covered.
+
 ### Undo with several people { #undo-with-several-people }
 
 With several people, the engine takes back an already sent change only with its next save
@@ -530,8 +547,10 @@ without it. `own-changes.ts` clears that index, as a text document does itself.
 
 After an error it did not catch, an engine leaves the session on its own
 ([The editing engine](engine.md#when-the-engine-fails)): it takes no more changes from the others and
-sends none, while its WebSocket stays open. It signs off with `close`, so the relay no longer counts the
-person as taking part: their locks are free again, and they get no more changes from the others. That
+sends none, while its WebSocket stays open. What it throws while it handles a message from the relay counts too:
+the socket belongs to the app's window, so `frame-socket.ts` reports the error in the engine's own frame. Otherwise
+the engine would not notice, and “Save” would write its broken copy. The engine signs off with `close`, so the relay
+no longer counts the person as taking part: their locks are free again, and they get no more changes from the others. That
 editor saves nothing any more, not even the rest that one the relay sent away still saves
 ([Losing the connection](#losing-the-connection)): its copy may be broken. The others go on and save as usual.
 What the relay already had is in the log, so it is there again after “Reload”, and the editor opened
@@ -836,6 +855,8 @@ that nothing else is gone.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.
+`e2e/joining-together.spec.ts` has two people delete and join the same paragraphs at once, also on a slow line and
+after the other's save, undoes it, and lets an engine fail while it applies a change.
 
 `e2e/engine-failure.spec.ts` lets one person's engine fail: what the other types afterwards stays in
 the newest version, and every editor shows the notice, gives the copy and opens the file again.

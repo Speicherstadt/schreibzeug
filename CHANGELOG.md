@@ -10,6 +10,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Several font sizes selected**: "Schrift vergrößern" and "Schrift verkleinern" change each size on its
   own in text documents and presentations, in steps (11, 12, 14 …), and the toolbar shows "–". Before, all
   of the text got the same size.
+- **Editing together**: when one person deletes a paragraph of a text document while another joins it with the
+  next one, the next one's text stays and both can go on. Before, one editor silently took no more input, and
+  saving there wrote an empty file. An editor that breaks down while it takes in the others' changes now says so
+  and saves nothing.
 
 ## 0.1.40 – 2026-12-25
 

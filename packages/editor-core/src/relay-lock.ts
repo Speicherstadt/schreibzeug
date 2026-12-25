@@ -1,7 +1,7 @@
 /** common/CollaborativeEditingBase.js: Solange sie gilt, lässt sich nichts bearbeiten. */
 export type GlobalLock = { Get_GlobalLock(): boolean; Set_GlobalLock(isLocked: boolean): void };
 
-type Answer = (...result: unknown[]) => void;
+export type Answer = (...result: unknown[]) => void;
 
 export type RelayApi = {
   /** common/docscoapi.js CDocsCoApi: fragt das Relay nach Sperren und meldet die Antwort. */
@@ -45,7 +45,7 @@ const isRefusal = (answer: unknown) => {
  * nach Enter (word/Editor/Document.js controller_AddNewParagraph), und nur den nimmt die Engine dann zurück. Davor
  * fasst sie manchmal zwei Schritte zu einem zusammen (word/Editor/History.js CheckUnionLastPoints).
  */
-const stepAfter = (history: StepHistory | undefined) => {
+export const stepAfter = (history: StepHistory | undefined) => {
   const at = history?.Index ?? -1;
   const last = history?.Points[at];
   return () => (history?.Points[at] === last ? history?.Points[at + 1] : history?.Points[at]);
