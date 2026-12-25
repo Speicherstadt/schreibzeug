@@ -74,10 +74,10 @@ test("keys already on their way when Escape is pressed in the name do not rename
   });
   await title(page).click();
   // Ohne aufeinander zu warten, wie Tasten, die sich stauen, während die Seite noch rechnet.
-  await Promise.all(["Escape", ..."weiter"].map((key) => page.keyboard.press(key)));
+  await Promise.all(["Escape", ..."Weiter"].map((key) => page.keyboard.press(key)));
   await expect(engineInput(page)).toBeFocused();
   await save(page);
-  expect(await storedXml(page, fileId)).toContain("weiter");
+  expect(await storedXml(page, fileId)).toContain("Weiter");
   await expect(title(page)).toHaveValue("hello");
   expect(renames).toEqual([]);
 });
