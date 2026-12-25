@@ -171,7 +171,8 @@ for (const [ending, end] of Object.entries(endings))
 test("a change refused in the ended session still leads to the sign-in", async ({ page }, testInfo) => {
   const person = credentialsFor(testInfo);
   await signUp(page, person);
-  await page.goto("/settings");
+  // Erst wenn alle Abfragen beantwortet sind: Eine späte bekäme selbst das 401 und öffnete die Anmeldung.
+  await page.goto("/settings", { waitUntil: "networkidle" });
   const create = page.getByRole("button", { name: "Schlüssel anlegen" });
   await expect(create).toBeVisible();
   const refused = refusals(page);
