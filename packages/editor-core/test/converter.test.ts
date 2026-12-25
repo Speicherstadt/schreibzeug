@@ -169,8 +169,8 @@ describe("createConverter", () => {
     expect(fake.terminated()).toBe(1);
   });
 
-  // Closing the document takes its frame away, and with it an image that is still loading: a save that
-  // waited for it goes on (media.ts) and asks a converter nobody closes a second time.
+  // Mit dem Dokument verschwindet sein Rahmen und mit ihm ein Bild, das noch lädt: Ein Speichern, das darauf
+  // gewartet hat, läuft weiter (media.ts) und fragt einen Konverter, den niemand ein zweites Mal schließt.
   it("starts no worker for a conversion asked for after it was closed", async () => {
     const { fakes, converter } = withWorkers();
     const open = converter.convert(new Uint8Array([1]), "docx", "bin");

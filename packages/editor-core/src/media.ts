@@ -47,7 +47,7 @@ const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectRe
   return new Uint8Array(await reply.arrayBuffer());
 };
 
-/** The images the server hands out (apps/server src/files/media.ts); measured: x2t aborts on an empty one. */
+/** Die Bilder, die der Server ausgibt (apps/server src/files/media.ts); gemessen: Ist eines leer, bricht x2t ab. */
 const SERVER_IMAGE = /\.(png|jpe?g|gif|bmp)$/i;
 
 /**
@@ -57,8 +57,9 @@ const SERVER_IMAGE = /\.(png|jpe?g|gif|bmp)$/i;
  * x2t aborts on one it needs, and then the reason is why the image did not load, not x2t's own words.
  * It is not left out, because x2t drops a missing image without a word. That x2t aborts on an empty
  * image is what this build does; e2e/image-save.spec.ts notices if another one does not.
- * Embedded objects, videos and sounds of the file lie in "media/" too. Those x2t writes empty into the
- * file without a word, so one that cannot be read stops the conversion.
+ *
+ * In "media/" liegen auch eingebettete Objekte, Videos und Töne der Datei. Die schreibt x2t ohne ein Wort leer
+ * in die Datei; lässt sich eines nicht lesen, wird deshalb gar nicht umgewandelt.
  */
 export const withMediaOf =
   (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>

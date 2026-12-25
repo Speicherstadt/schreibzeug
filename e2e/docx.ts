@@ -46,7 +46,7 @@ export const styleNameOf = (docx: Uint8Array, text: string): string | null => {
 
 const OBJECT_PART = "word/embeddings/oleObject1.bin";
 
-/** The .docx with an embedded object (a file "in" the document) and its preview picture at the end. */
+/** Die .docx mit einem eingebetteten Objekt (einer Datei „im“ Dokument) und dessen Vorschaubild am Ende. */
 export const withEmbeddedObject = (docx: Uint8Array, object: Uint8Array, preview: Uint8Array): Uint8Array => {
   const parts = unzipSync(docx);
   const relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -80,5 +80,5 @@ export const withEmbeddedObject = (docx: Uint8Array, object: Uint8Array, preview
   });
 };
 
-/** The bytes of the embedded object of a .docx with one. */
+/** Die Bytes des eingebetteten Objekts einer .docx mit einem solchen. */
 export const embeddedObject = (docx: Uint8Array): Uint8Array | undefined => unzipSync(docx)[OBJECT_PART];

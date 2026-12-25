@@ -118,9 +118,9 @@ export const createConverter = (
 ): Converter => {
   // At most one takes new conversions; the damaged ones only finish what they were asked before the error.
   const alive = new Set<Running>();
-  // A save still waiting for an image or for the save before it goes on after the document was closed.
-  // Nobody would stop a worker started for it, and a closed spreadsheet no longer knows its images
-  // (cell/api.js asc_CloseFile clears DocumentUrls), so it would be stored without them.
+  // Ein Speichern, das noch auf ein Bild oder auf das Speichern davor wartet, läuft nach dem Schließen des
+  // Dokuments weiter. Einen Worker dafür beendete niemand mehr, und eine geschlossene Tabelle kennt ihre Bilder
+  // nicht mehr (cell/api.js asc_CloseFile leert DocumentUrls), würde also ohne sie gespeichert.
   const closing = new AbortController();
   let nextId = 1;
 

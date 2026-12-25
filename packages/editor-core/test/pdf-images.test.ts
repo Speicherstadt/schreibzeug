@@ -9,7 +9,7 @@ const changes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9]);
 const written = new Uint8Array([0x25, 0x50, 0x44, 0x46, 7]);
 const image = new Uint8Array([137, 80, 78, 71]);
 
-/** What the PDF editor's API has on top of the other editors' (pdf/api.js), as far as opening and saving ask. */
+/** Was die API des PDF-Editors über die der anderen hinaus hat (pdf/api.js), soweit Öffnen und Speichern es brauchen. */
 const pdfApi = {
   getPDFDoc: () => ({
     checkFonts: () => {},
@@ -23,7 +23,7 @@ const pdfApi = {
   zoomFitToWidth: () => {},
 };
 
-/** An open PDF with changes and one image on the server; `answer` is what the server says to it. */
+/** Ein offenes PDF mit Änderungen und einem Bild auf dem Server; `answer` ist dessen Antwort darauf. */
 const openWithImage = async (answer: () => Response, needsImages = false) => {
   const engine = createFakeEngine();
   const { Asc, AscCommon } = engine.window;
@@ -82,7 +82,7 @@ describe("the images of a PDF", () => {
   it.each(ways)("say why they did not load when it cannot be %s without them", async (_way, run) => {
     const { editor, given } = await openWithImage(() => new Response("{}", { status: 404 }), true);
     await expect(run(editor)).rejects.toThrow("Dieses Bild gibt es nicht.");
-    // Empty, not the answer's text: x2t would take that for the image.
+    // Leer, nicht der Text der Antwort: Den hielte x2t für das Bild.
     expect(given).toEqual([{ "image1.png": new Uint8Array(0) }]);
   });
 });
