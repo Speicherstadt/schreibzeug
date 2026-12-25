@@ -355,3 +355,39 @@ test("undoing what was typed into the open field leaves the reply someone else w
   expect(await storedNotes(page, fileId)).toContain("Ja, stimmt");
   expect(engineErrors()).toEqual([]);
 });
+
+test("a note refused while a field is open stays in its text field, and what was typed into the PDF too", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, engineErrors } = await openTogether(page, browser, testInfo);
+  await openNameField(page);
+  await typeIntoName(page, "", "Erika");
+  // Wie bei unterbrochener Verbindung (common/CollaborativeEditingBase.js).
+  const hold = (isHeld: boolean) =>
+    page
+      .getByTestId("engine-frame")
+      .contentFrame()
+      .locator("body")
+      .evaluate((_, on) => {
+        const { AscCommon } = window as unknown as {
+          AscCommon: { CollaborativeEditing: { Set_GlobalLock(on: boolean): void } };
+        };
+        AscCommon.CollaborativeEditing.Set_GlobalLock(on);
+      }, isHeld);
+
+  await hold(true);
+  await addNote(page, "Stimmt das?");
+  await expect(page.getByRole("alert")).toContainText("nicht angelegt");
+  await expect(page.getByLabel("Notiz zur Seite")).toHaveValue("Stimmt das?");
+  await expect(card(page)).toHaveCount(0);
+
+  await hold(false);
+  await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(card(page)).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(card(ben)).toHaveCount(1);
+  await expect(card(ben)).toContainText("Stimmt das?");
+  expect((await fieldState(page)).name).toBe("Erika");
+  expect(engineErrors()).toEqual([]);
+});
