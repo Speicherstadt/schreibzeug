@@ -226,10 +226,12 @@ came in meanwhile. Spreadsheets do not refuse changes to a comment then.
 A cell holds one comment, but two people can comment on the same empty cell at the same moment. The first to send
 keeps the comment, and the text of the second becomes an answer to it (`src/comment-same-cell.ts`). The second does
 that alone: a foreign comment on a cell whose own one is not sent yet came first, because everyone takes in the
-others' changes before sending ([One saves at a time](#one-saves-at-a-time)). It happens before the engine sends, so
-the others never see two.
-A new comment does not wait for the relay's lock either. The engine asks for one on the comment's own new ID, which
-nobody else can hold: without an answer the text was lost, and with a late one a second try made a second comment.
+others' changes before sending ([One saves at a time](#one-saves-at-a-time)). It happens before the engine sends,
+unless the others' changes need a font not loaded yet: then the others see two for a moment. In merged cells two
+comments can still meet, if one person merges them while the other comments.
+Adding and deleting a comment do not wait for the relay's lock either. For a new one the engine asks for one on its own
+new ID, which nobody else can hold: without an answer the text was lost, and with a late one a second try made a
+second comment. A deletion that waited came too late when the comment had become an answer meanwhile.
 
 ## Losing the connection { #losing-the-connection }
 
