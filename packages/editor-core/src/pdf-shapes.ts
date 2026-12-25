@@ -30,13 +30,13 @@ const WEAK_CLOUD = 0.5;
 /**
  * Gibt einem wolkigen Rand ohne Stärke eine schwache. `I` ist freiwillig und sonst 0 (ISO 32000-1, Tabelle 167).
  * An Vieleck und Rechteck setzt die Engine dann alle 0 mm einen Bogen und wird nie fertig, das PDF lud endlos;
- * am Kreis fehlt nur der Rand (pdf/src/annotations/circle.js generateCloudyGeometry). In die Datei kommt der
- * Wert wie oben der Punkt.
+ * am Kreis fehlt nur der Rand (pdf/src/annotations/circle.js generateCloudyGeometry). Mit einer negativen
+ * scheitert sie. In die Datei kommt der Wert wie oben der Punkt.
  */
 export const readCloudsWithoutStrength = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const pdf = AscPDF.CPDFDoc.prototype;
   const withStrength = (info: PdfAnnotationInfo): PdfAnnotationInfo =>
-    info.BE?.S === CLOUD && !info.BE.I ? { ...info, BE: { ...info.BE, I: WEAK_CLOUD } } : info;
+    info.BE?.S === CLOUD && (info.BE.I ?? 0) <= 0 ? { ...info, BE: { ...info.BE, I: WEAK_CLOUD } } : info;
   const add = pdf.private_AddAnnotsByInfo;
   pdf.private_AddAnnotsByInfo = function (infos, firstPage) {
     return add.call(this, infos.map(withStrength), firstPage);

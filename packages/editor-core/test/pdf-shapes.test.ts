@@ -79,9 +79,17 @@ it("reads a cloudy border without a strength as a weak one", () => {
     },
   };
   readCloudsWithoutStrength({ AscPDF: { CPDFDoc: { prototype } } } as never);
-  const borders = [{ S: 1 }, { S: 1, I: 0 }, { S: 1, I: 0.01 }, { S: 1, I: 2 }, { S: 0, I: 0 }];
+  const borders = [
+    { S: 1 },
+    { S: 1, I: 0 },
+    { S: 1, I: -1 },
+    { S: 1, I: 0.01 },
+    { S: 1, I: 2 },
+    { S: 0, I: 0 },
+  ];
   prototype.private_AddAnnotsByInfo([...borders.map((BE) => ({ BE })), {}], 0);
   expect(read.map(({ BE }) => BE)).toEqual([
+    { S: 1, I: 0.5 },
     { S: 1, I: 0.5 },
     { S: 1, I: 0.5 },
     { S: 1, I: 0.01 },
