@@ -191,6 +191,10 @@ describe("the VAT rate in the text", () => {
   it("stays open when the lines of cells do not tell what belongs together", () => {
     expect(rateWith([["Rabatt\n10 %\nUSt\n19 %", "x"]])).toBeUndefined();
     expect(rateWith([["Rabatt\nUSt", "10 %\n1,90 €"]])).toBeUndefined();
+    // 7 % gehören zum Rabatt, nicht zur USt daneben.
+    expect(rateWith([["Rabatt\nUSt", "7 %\n19,00 €"]])).toBeUndefined();
+    expect(rateWith([["Zwischensumme\nTreuerabatt\nzzgl. MwSt.", "7 %\n100,00 €\n19,00 €"]])).toBeUndefined();
+    expect(rateWith([["Netto\nUSt 7 %", "100,00 €\n7,00 €"]])).toBe(700);
   });
 
   it("is looked for below the headings of a table of sums", () => {
@@ -203,6 +207,19 @@ describe("the VAT rate in the text", () => {
     expect(rateWith(sums("USt", "19 %"))).toBe(1900);
     expect(rateWith(sums("USt", "7 %", "19 %"))).toBeUndefined();
     expect(rateWith(sums("USt %", "7", "19"))).toBeUndefined();
+  });
+
+  it.each(["USt", "Satz", "%"])("stays open when only a bare number under %j names it", (label) => {
+    expect(
+      rateWith([
+        ["Netto", label, "Brutto"],
+        ["100,00 €", "7", "107,00 €"],
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("stays open when a reduced rate is named without a number", () => {
+    expect(rateWith("MwSt. erm. 7,00 €")).toBeUndefined();
   });
 
   it.each([
