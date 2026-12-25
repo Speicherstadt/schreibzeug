@@ -730,18 +730,6 @@ export interface EngineAutoFilterValue {
 /** Was `asc_onContextMenu` der Tabelle mitgibt: das Mausereignis, oder ein Tastenereignis ohne Punkt. */
 export type CellContextMenuEvent = { clientX?: number; clientY?: number } | undefined;
 
-/** cell/view/WorksheetView.js: ein Blatt, so weit cell-lock.ts es braucht. */
-export interface EngineSheetLocks {
-  /** Das Blatt des Dokuments (cell/model/Workbook.js `Worksheet`). */
-  model: { getId(): string; getRange2(range: string): { bbox: object } };
-  /** cell/model/CollaborativeEditing.js */
-  collaborativeEditing: {
-    getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
-    getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
-  };
-  _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
-}
-
 /** cell/view/WorksheetView.js: wo das Blatt im Gitter steht, in Gerätepixeln. */
 export interface EngineSheetPlace {
   /** Die Ecke der ersten Zelle, unter und neben den Köpfen. */
@@ -832,6 +820,31 @@ export type EngineBuilderApi = {
   GetActiveSheet(): { GetUsedRange(): { GetText(): string | string[][] } };
 };
 
+/** cell/view/WorksheetView.js: ein Blatt, so weit cell-lock.ts es braucht. */
+export type LockableSheet = {
+  model: { getId(): string; getRange2(range: string): { bbox: object } };
+  /** cell/model/CollaborativeEditing.js */
+  collaborativeEditing: {
+    getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
+    getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
+  };
+  _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
+};
+
+/** cell/view/WorksheetView.js: ein Blatt mit seinen Kommentaren (comments.ts). */
+export type CommentedSheet = {
+  model: { selectionRange: { activeCell: { col: number; row: number } } };
+  /** cell/model/CellComment.js `CCellCommentator` */
+  cellCommentator: {
+    getComment(
+      col: number,
+      row: number,
+      excludeHidden: boolean,
+      withoutViewCheck: boolean,
+    ): { asc_getId(): string } | null;
+  };
+};
+
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
 export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
@@ -902,8 +915,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
     cellEditor: { isOpened: boolean; isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
-    /** Ein Blatt, ohne `index` das sichtbare. */
-    getWorksheet(index?: number): EngineSheetLocks & EngineSheetPlace;
+    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
+    getWorksheet(index?: number): LockableSheet & CommentedSheet & EngineSheetPlace;
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;

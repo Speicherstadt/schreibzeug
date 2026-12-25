@@ -1,4 +1,4 @@
-import type { CellEngineApi, EngineSheetLocks } from "./engine-types";
+import type { CellEngineApi, LockableSheet } from "./engine-types";
 import { ANSWER_TIMEOUT_MS } from "./lock-answer";
 
 /**
@@ -17,21 +17,18 @@ const LOCKED_BY_OTHERS = 3;
 type LockApi = Pick<
   CellEngineApi,
   "asc_getWorksheetsCount" | "asc_getWorksheetName" | "asc_getActiveWorksheetIndex" | "canEdit"
-> & { wb: { getWorksheet(index?: number): EngineSheetLocks } };
+> & { wb: { getWorksheet(index?: number): LockableSheet } };
 
 /**
  * Das Relay sagt auch für Bereiche zu, die sich mit einem gerade vergebenen überschneiden (#390). Es
  * schickt aber immer alle Sperren mit: Wer dort Zweiter ist, kennt die erste, wenn die Zusage kommt.
  */
-const isLockedByOthers = (
-  { collaborativeEditing: editing, model }: EngineSheetLocks,
-  bbox: object,
-): boolean => {
+const isLockedByOthers = ({ collaborativeEditing: editing, model }: LockableSheet, bbox: object): boolean => {
   const wanted = editing.getLockInfo(RANGE, null, model.getId(), bbox);
   return editing.getLockIntersection(wanted, LOCKED_BY_OTHERS, false) !== false;
 };
 
-const askLock = (view: EngineSheetLocks, range: string): Promise<boolean> =>
+const askLock = (view: LockableSheet, range: string): Promise<boolean> =>
   new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), ANSWER_TIMEOUT_MS);
     const { bbox } = view.model.getRange2(range);

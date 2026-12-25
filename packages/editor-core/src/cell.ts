@@ -28,7 +28,7 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { cellCommentEvents, commentEvents } from "./comment-state";
-import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -261,6 +261,10 @@ const cellBinding: EditorBinding<
       if (event) contextMenu.emit(toCellContextMenuRequest(event) ?? menuAtCell());
     });
     onContextMenuKey(win, () => contextMenu.emit(menuAtCell()), [NAME_BOX_ID, FORMULA_INPUT_ID]);
+    const isProtected = () => {
+      const protection = api.asc_getProtectedSheet();
+      return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+    };
     return {
       view: createCellViewCommands(api, win),
       search: createCellSearchCommands(api, win, () =>
@@ -282,24 +286,25 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: selectingResolved(
-        api,
-        () => store.get().comments,
-        createCommentCommands(
-          cellCommentApi(api, () => {
-            const protection = api.asc_getProtectedSheet();
-            return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
-          }),
+      comments: {
+        ...selectingResolved(
+          api,
           () => store.get().comments,
-          options.user,
-          () => {
-            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-            const data = new win.Asc.asc_CCommentData();
-            data.asc_putDocumentFlag(false);
-            return data;
-          },
+          createCommentCommands(
+            cellCommentApi(api, isProtected),
+            () => store.get().comments,
+            options.user,
+            () => {
+              // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+              const data = new win.Asc.asc_CCommentData();
+              data.asc_putDocumentFlag(false);
+              return data;
+            },
+          ),
         ),
-      ),
+        // Auf einem geschützten Blatt kann man ihm nicht antworten.
+        existing: () => (isProtected() ? null : commentOfCell(api)),
+      },
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
