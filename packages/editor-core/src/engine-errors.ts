@@ -7,10 +7,11 @@ const CRITICAL_ERROR_LEVEL = -1;
  * Nimmt beim Ausfall noch auf, was gerade getippt wird, damit die Kopie es enthält. Nur in diesem
  * Moment geht das: `sendUnhandledError` meldet den Fehler, bevor es auf „nur ansehen“ stellt
  * (common/apiBase.js), und danach verwirft die Engine die Eingabe beim Verlassen des Felds
- * (cell/view/CellEditorView.js close, pdf/src/document.js BlurActiveObject). Scheitert es, muss die
+ * (cell/view/CellEditorView.js close, pdf/src/document.js BlurActiveObject). Ebenso, wenn die Verbindung
+ * für immer weg ist: `setViewModeDisconnect` meldet es vor dem Umstellen. Scheitert es, muss die
  * Engine trotzdem weiter umstellen können.
  */
-const keepInput = (endInput: () => void): void => {
+export const keepInput = (endInput: () => void): void => {
   try {
     endInput();
   } catch (error) {

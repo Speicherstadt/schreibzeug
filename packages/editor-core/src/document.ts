@@ -13,13 +13,14 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
-import { engineErrorHandler } from "./engine-errors";
+import { engineErrorHandler, keepInput } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { valueIfGranted } from "./lock-answer";
+import { followLocks } from "./lost-locks";
 import {
   addImage,
   createMediaUrls,
@@ -245,6 +246,13 @@ export type EditorBinding<
    * sofort auf; was dort wartet, verfällt beim Ausfall (held-input.ts).
    */
   endInput?: (api: Api) => void;
+  /**
+   * Ob die Engine das offene Feld verlässt, sobald die Verbindung weg ist, ohne es zu übernehmen: So der
+   * PDF-Editor (pdf/src/document.js onUpdateRestrictions). Dann nimmt es `endInput` vorher auf, denn
+   * gemeldet wird es, bevor sie jede Eingabe sperrt (common/apiBase.js sync_StartAction). Eine Zelle
+   * bleibt offen, und nach der Rückkehr geht es darin weiter.
+   */
+  leavesInputWhenLost?: boolean;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -667,8 +675,13 @@ export const openDocument = <
           resolve(opened);
         });
       });
-      const endInput = () => binding.endInput?.(api);
+      const locks = followLocks(base);
+      const endInput = () => locks.takeOver(() => binding.endInput?.(api));
       base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
+      base.asc_registerCallback("asc_onCoAuthoringDisconnect", () => keepInput(endInput));
+      base.asc_registerCallback("asc_onStartAction", (_type, id) => {
+        if (binding.leavesInputWhenLost && id === win.Asc.c_oAscAsyncAction.Disconnect) keepInput(endInput);
+      });
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

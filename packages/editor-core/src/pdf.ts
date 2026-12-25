@@ -359,6 +359,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
+  leavesInputWhenLost: true,
   saveFile: savePdf,
   copyBeforeSending: ({ win, api, options, withMedia }) => ({
     copy: () => copyPdf(api, options, withMedia),
