@@ -27,7 +27,7 @@ the name the others see is that of the signed-in user ([Accounts](accounts.md)).
    changes since the session started (`authChanges`) and plays them on top.
 
 Everyone opens the same bytes and applies the same changes in the same order, so
-all copies match. A PDF takes the same path, without the conversion: the engine opens
+all copies match, except in the rare cases under [One saves at a time](#one-saves-at-a-time). A PDF takes the same path, without the conversion: the engine opens
 the PDF itself, and saving writes the changes into it ([PDFs](pdf.md#together)).
 
 ## The engine side { #the-engine-side }
@@ -67,7 +67,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | to the sender `saveLock: false` if it may send now, `true` if someone else is saving: the engine asks again on its own. See [One saves at a time](#one-saves-at-a-time). |
 | `unSaveLock` | gives the save lock back; `unSaveLock` (-1) to the sender. |
-| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
+| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). A save too late gets error 4004 instead, and the others get nothing ([One saves at a time](#one-saves-at-a-time)); one sent again after a minute without an answer (`reSave` 1) is ignored, because the first one has arrived. `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
 | `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
 | `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
@@ -130,25 +130,42 @@ The lock (`src/collab/save-lock.ts`) is free again
 
 - after the last part of `saveChanges`, or when the save had nothing to send (`unLockDocument` with
   `isSave`) or was given up (`unSaveLock`);
-- when its holder leaves, loses the connection or comes back;
+- when its holder leaves, loses the connection, comes back or signs in again;
 - when the relay refuses the save (a full log, a failed write to the database, a save too late);
-- 60 seconds after it was given or after the last part of a save (`SAVE_LOCK_MS`, DocsCoServer's
-  `expire.saveLock`). The relay notices this when the next person asks, so an engine that hangs
+- 60 seconds after it was given, or after the newest part of a save that is not finished
+  (`SAVE_LOCK_MS`, DocsCoServer's `expire.saveLock`). The relay notices this when the next person asks, so an engine that hangs
   holds the others up for a minute at most;
 - after a restart: it is not in the database.
 
 A save too late is refused with error 4004, like a reconnection after someone else changed the
 document ([Losing the connection](#losing-the-connection)): its engine has to reopen the document,
 because its change builds on a text that is gone. That happens if someone else took over the lock
-after the 60 seconds, or if an engine whose connection broke while it was saving sends the same changes
-again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. DocsCoServer drops such a save
-only while someone else holds the lock, and otherwise takes it. Two rare cases go unnoticed: the
-connection breaks a second time before the engine gets the lock again, or it breaks between two parts of
-a long save and someone else saves after the first part.
+after the 60 seconds and is still saving or has saved, or if an engine whose connection broke while it was saving
+sends the same changes again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. An
+undo counts too, although it brings no changes: its `deleteIndex` would cut what the others have saved.
+DocsCoServer drops such a save only while someone else holds the lock, and otherwise takes it.
 
-Refused engines ask again after about 40 ms (`common/apiBase.js` `_autoSave`), so the lock costs
-little on a fast line. On a slow one its holder keeps it for one round trip, from the relay's yes to
-the changes, and the others wait that much longer.
+The refused engine has received the others' changes but never applies them. Its editor counts them all the
+same and saves what is left once ([Losing the connection](#losing-the-connection)), so the relay remembers how much of the log the copy
+really holds (`refuseSave`): while others are editing, that save gets 409, and otherwise the session
+keeps waiting with the changes the copy lacks.
+
+A few rare cases go unnoticed, as they did without the lock:
+
+- An engine is back and someone else saves, but the connection breaks again before the engine has the answer to
+  the changes it sent again: the next attempt is taken.
+- An engine is overtaken after the 60 seconds, still receives the other's change, and then loses the connection:
+  after it is back, its old save is taken.
+- A save in several parts stops before its last one, and someone else saves next. The engines apply the parts only
+  with the last one (`common/docscoapi.js` `_onSaveChanges`), so that change does not build on the parts the
+  log already holds. If the first engine goes on, it is refused.
+- The relay has taken a save, but the connection breaks before its answer arrives: the engine sends the same
+  changes again, and the log holds them twice.
+
+Refused the lock, an engine asks again after about 40 ms (`common/apiBase.js` `_autoSave`), or after a second if it
+is sending its changes again after a reconnect (`common/docscoapi.js` `_onAuth`), so the lock costs little on a
+fast line. On a slow one its holder keeps it for one round trip, from the relay's yes to the changes, and the
+others wait that much longer.
 
 The lock orders what the relay gets, not what an engine has not sent yet. If two people start typing in
 the same paragraph at the same moment, or add sheets to a spreadsheet, the engine applies the other's
@@ -206,7 +223,8 @@ different version, otherwise mostly because it lacks a change of the others. Onc
 save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
 viewer: the connection) has ended; until then, or if the save fails, it shows the
 unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
-`close` and may leave its socket open; the relay sends it no more changes, because its editor would
+`close` and may leave its socket open; if that breaks, the engine comes back with `isCloseCoAuthoring`, and the relay does not
+let it take part again. The relay sends it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
 (`session-progress.ts` `sentAway`). A session
@@ -263,7 +281,7 @@ a larger one; the engine splits its changes into messages of about 1.5 MiB
 (`common/docscoapi.js` `websocketMaxPayloadSize`).
 
 Saving works as without collaboration: the editor converts its copy to .docx and
-saves it as a new version. All copies have the same content, so one person's save
+saves it as a new version. All copies normally have the same content, so one person's save
 saves everyone's changes. The saving editor sends the header
 `x-schreibzeug-session-save: b:n:key` with the upload: its copy comes from the session that started at version `b`
 with that key, and holds the first `n` changes of its log. A second header, `x-schreibzeug-session-cuts`,
@@ -426,7 +444,7 @@ sessions in memory only.
 locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
-`collab-save-lock.test.ts` who may save when,
+`collab-save-lock.test.ts` who may save when, `collab-save-refused.test.ts` what follows a save too late,
 `collab-undo.test.ts` a log cut by an undo,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-gespeichert.test.ts` the same for a session with everything saved,
