@@ -282,7 +282,7 @@ would change the text waits (`locked-text.ts`). The engine does not tell when th
 this is checked every 40 ms. After a moment the header says what the text is waiting for
 (`apps/web/src/editor/waiting-notice.tsx`), and leaving the editor waits too. After 60 seconds, the longest a
 hanging engine keeps the save lock, the editor stops waiting: the text is shown above the document, to be
-copied (`left-out-text.tsx`), and the editor takes input again.
+copied (`left-out-text.tsx`), and the editor takes input again. Leaving or reloading asks first while it is there.
 
 If two people ask for the same paragraph at once, the relay refuses one of them, and that engine takes the key
 back. The key is then pressed again as soon as the paragraph is free, before anything typed after it, at most

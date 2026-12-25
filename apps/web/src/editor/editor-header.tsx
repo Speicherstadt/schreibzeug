@@ -29,6 +29,7 @@ import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
+import type { LeftOut } from "./use-left-out-text";
 import { WaitingNotice } from "./waiting-notice";
 
 export type EditorHeaderProps = {
@@ -62,6 +63,8 @@ export type EditorHeaderProps = {
   notice?: string | null;
   /** Jemand will gehen und wartet auf ein Einfügen oder auf Getipptes (use-stay-while-waiting.ts). */
   leaving?: boolean;
+  /** Getippter Text, der nicht ins Dokument kam (use-left-out-text.ts). */
+  leftOut?: LeftOut | null;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -129,6 +132,21 @@ const SaveButton = ({ onClick, ...state }: { disabled: boolean; busy: boolean; o
   </Button>
 );
 
+type NoticesProps = Pick<EditorHeaderProps, "document" | "leaving" | "leftOut" | "notice">;
+
+/** Was gerade nicht geht oder nicht ankam, und kurze Meldungen. */
+const Notices = ({ document, leaving = false, leftOut = null, notice = null }: NoticesProps) => (
+  <>
+    <WaitingNotice pasting={document.pasting} textWaiting={document.textWaiting} leaving={leaving} />
+    {leftOut && <LeftOutText {...leftOut} />}
+    {notice && (
+      <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
+        {notice}
+      </p>
+    )}
+  </>
+);
+
 /**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
  * what happens to it, the menus under it, the buttons on the right, then the editor's toolbar.
@@ -154,6 +172,7 @@ export const EditorHeader = ({
   screenReader = null,
   notice,
   leaving = false,
+  leftOut = null,
   actions,
   toolbar,
 }: EditorHeaderProps) => {
@@ -238,15 +257,13 @@ export const EditorHeader = ({
       <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
       <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
-      <WaitingNotice pasting={document.pasting} textWaiting={document.textWaiting} leaving={leaving} />
-      <LeftOutText texts={document.textLeftOut} />
-      {notice && (
-        <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
-          {notice}
-        </p>
-      )}
+      <Notices {...{ document, leaving, leftOut }} notice={notice ?? null} />
       {document.failed ? (
-        <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
+        <EngineFailedNotice
+          readOnly={readOnly}
+          onDownload={onDownload}
+          onReopen={leftOut?.before(file.onReopen) ?? file.onReopen}
+        />
       ) : (
         !readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
       )}

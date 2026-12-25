@@ -72,8 +72,12 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst;
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
   Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
-  „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
-  weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen
+  „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/waiting-notice.tsx`, `role="status"`), bis es
+  weitergeht. Ebenso, wenn Getipptes wartet, weil jemand anderes dieselbe Stelle bearbeitet. Will jemand dann gehen,
+  sagt die Zeile sofort, dass sich das Dokument danach schließt. Kam getippter Text nicht mehr ins Dokument, steht er
+  in einem Kasten über der Werkzeugleiste (`editor/left-out-text.tsx`) mit „Text kopieren“ und „Text verwerfen“. Er
+  nimmt den Fokus nicht, F6 führt zwischen Menüs und Werkzeugleiste hin, und solange er da ist, fragt der Editor vor
+  dem Verlassen und vor „Neu laden“ nach. Kurze Meldungen
   (`ui/use-notice.ts`) stehen 6 s, lange so lange, wie man zum Lesen braucht.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.

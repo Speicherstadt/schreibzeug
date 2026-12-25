@@ -21,8 +21,8 @@ it.each([
   ],
   [
     "textWaiting",
-    "Jemand anderes bearbeitet gerade diesen Absatz. Dein Text erscheint gleich danach.",
-    "Dein Text wartet noch auf einen Absatz, danach schließt sich das Dokument …",
+    "Jemand anderes bearbeitet gerade diese Stelle. Dein Text erscheint, sobald sie frei ist.",
+    "Dein Text ist noch nicht im Dokument. Es schließt sich, sobald er drin ist …",
   ],
 ] as const)(
   "keeps its live region there before it says something (%s), or a screen reader would not read it out",

@@ -105,3 +105,37 @@ describe("moveRegion with a roving toolbar", () => {
     expect(document.activeElement?.textContent).toBe("Fett");
   });
 });
+
+describe("moveRegion with text that did not get into the document", () => {
+  const box = '<div data-region="left-out"><button>Kopieren</button></div>';
+  const stops = (html: string, count: number) => {
+    document.body.innerHTML = html;
+    return Array.from({ length: count }, () => {
+      moveRegion(
+        document,
+        1,
+        () => (document.activeElement as HTMLElement | null)?.blur(),
+        () => true,
+      );
+      return document.activeElement?.textContent;
+    });
+  };
+
+  it("goes there and still to the toolbar, to the notice of a failed engine and to “Werkzeuge”", () => {
+    const menus = '<div role="menubar"><button>Datei</button></div>';
+    expect(stops(`${menus}${box}<div role="toolbar"><button>Fett</button></div>`, 3)).toEqual([
+      "Datei",
+      "Kopieren",
+      "Fett",
+    ]);
+    expect(stops(`${menus}${box}<div data-region="notice"><button>Neu laden</button></div>`, 3)).toEqual([
+      "Datei",
+      "Kopieren",
+      "Neu laden",
+    ]);
+    expect(stops(`<div data-region="tools"><button>Werkzeuge</button></div>${box}`, 2)).toEqual([
+      "Werkzeuge",
+      "Kopieren",
+    ]);
+  });
+});

@@ -22,10 +22,13 @@ export const CopyButton = ({
   text,
   label,
   copiedText = m.copy_button_copied(),
+  isLabelShown = false,
 }: {
   text: string;
   label: string;
   copiedText?: string;
+  /** Mit sichtbarem Text, wo Kopieren die Hauptsache ist (editor/left-out-text.tsx). */
+  isLabelShown?: boolean;
 }) => {
   const [announcement, announce] = useNotice<Announcement>();
   const [checked, setChecked] = useState(false);
@@ -47,8 +50,14 @@ export const CopyButton = ({
   };
   return (
     <>
-      <Button variant="ghost" className={TOUCH_SIZE} aria-label={label} onClick={() => void copy()}>
+      <Button
+        variant={isLabelShown ? "outline" : "ghost"}
+        className={TOUCH_SIZE}
+        aria-label={label}
+        onClick={() => void copy()}
+      >
         {checked ? <Check size={15} /> : <Copy size={15} />}
+        {isLabelShown && label}
       </Button>
       {/* The failure is shown to everyone, on a line of its own under the row (the row wraps), so
           it hides no other button the focus can go to (WCAG 2.4.11); “copied” is already told by

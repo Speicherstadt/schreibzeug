@@ -98,8 +98,10 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
   // ausgefallene Engine trennt sich auch, dann zählt der Ausfall: Gespeichert wird nichts mehr.
   const ended = Boolean(document.ended) && !failed && !saving && !modified;
   const going = working && !ended;
-  useLeaveWarning(modified);
-  useReportUnsaved(modified);
+  // Text, der nicht ins Dokument kam, steht nur noch in diesem Tab (left-out-text.tsx).
+  const isUnsafe = modified || document.textLeftOut.length > 0;
+  useLeaveWarning(isUnsafe);
+  useReportUnsaved(isUnsafe);
   const showsEnded = ended && !failure && !saveFailure;
   const hasIcon = failed || (!failure && !saveFailure && !ended && status !== "error");
   return (

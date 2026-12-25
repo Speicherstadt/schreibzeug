@@ -44,10 +44,9 @@ export const useStayWhileWaiting = (
       if (!store || isWaiting.current) return;
       isWaiting.current = true;
       setIsLeaving(true);
-      const { textLeftOut } = store.get().document;
       await waitFor(store, (state) => !isWaitingIn(state) || state.document.failed);
       // Kam Getipptes nicht mehr ins Dokument, steht es nur noch hier: Dann bleibt der Editor offen.
-      const isLost = store.get().document.textLeftOut !== textLeftOut;
+      const isLost = store.get().document.textLeftOut.length > 0;
       const isDone = open.current === store && !isLost && (store.get().document.failed || (await save()));
       isWaiting.current = false;
       setIsLeaving(false);

@@ -709,7 +709,7 @@ test("text typed where the other person has just pressed Enter is kept", async (
   // Nach kurzer Zeit steht da, worauf der Text wartet.
   const status = page
     .getByRole("status")
-    .filter({ hasText: "Jemand anderes bearbeitet gerade diesen Absatz" });
+    .filter({ hasText: "Jemand anderes bearbeitet gerade diese Stelle" });
   await expect(status).toBeVisible();
   // Nichts davon ist verloren, und die Pfeiltasten warten nicht auf den Absatz, sondern auf den Text.
   await page.keyboard.press("Backspace");
