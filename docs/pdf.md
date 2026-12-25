@@ -643,7 +643,8 @@ boxes with a finger, on an emulated phone and tablet, also a word the keyboard h
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
 `e2e/pdf-note-page.spec.ts` checks which page a note is saved on, on an emulated phone and in
-windows of two widths, also for a note from the context menu. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+windows of two widths, also for a note from the context menu and after a click
+on a link. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf-links.spec.ts` clicks links and buttons with an address, a script or a reset, while editing, in
