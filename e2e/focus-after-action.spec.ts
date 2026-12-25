@@ -64,6 +64,24 @@ test("typing goes on in the document after Escape in the name, which stays", asy
   await expect(title(page)).toHaveValue("hello");
 });
 
+test("keys already on their way when Escape is pressed in the name do not rename the file", async ({
+  page,
+}, testInfo) => {
+  const fileId = await open(page, testInfo);
+  const renames: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH") renames.push(request.postData() ?? "");
+  });
+  await title(page).click();
+  // Ohne aufeinander zu warten, wie Tasten, die sich stauen, während die Seite noch rechnet.
+  await Promise.all(["Escape", ..."weiter"].map((key) => page.keyboard.press(key)));
+  await expect(engineInput(page)).toBeFocused();
+  await save(page);
+  expect(await storedXml(page, fileId)).toContain("weiter");
+  await expect(title(page)).toHaveValue("hello");
+  expect(renames).toEqual([]);
+});
+
 test("typing goes on in a note after renaming with Enter", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);
   await createFile(page, "Notiz (Markdown)", "Notiz");
