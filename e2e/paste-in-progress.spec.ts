@@ -50,7 +50,8 @@ const pasteAndHold = async (page: Page, at: Place, end: "continue" | "abort" = "
   return resolve;
 };
 
-const inserting = (page: Page) => page.getByRole("status").filter({ hasText: "Bilder werden eingefügt …" });
+const inserting = (page: Page) =>
+  page.getByRole("status").filter({ hasText: "Bilder werden eingefügt … Tippen geht gleich wieder." });
 
 const chooseFromMenu = async (page: Page) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
@@ -166,11 +167,43 @@ test("Dokument – the browser's back button meanwhile does not lose the pasted 
   const fileId = openFileId(page);
   const go = await pasteAndHold(page, EDITORS[0].text);
   await page.evaluate(() => history.back());
-  await page.waitForTimeout(500);
+  const leaving = page.getByRole("status").filter({ hasText: "danach schließt sich das Dokument" });
+  await expect(leaving).toBeVisible({ timeout: 1_000 });
   go();
   await expect(frame(page)).toHaveCount(0);
   await expect.poll(() => storedText(page, fileId)).toMatch(BOTH);
 });
+
+for (const stored of [true, false])
+  test(`Dokument – going back twice meanwhile keeps address and page together, ${stored ? "stored" : "not stored"}`, async ({
+    page,
+  }, testInfo) => {
+    await openNew(page, testInfo, "Dokument");
+    const editorPath = new URL(page.url()).pathname;
+    if (!stored)
+      await page.route("**/api/files/*/content", (route) =>
+        route.request().method() === "PUT" ? route.abort() : route.continue(),
+      );
+    const go = await pasteAndHold(page, EDITORS[0].text);
+    for (const _ of [1, 2]) {
+      await page.evaluate(() => history.back());
+      await page.waitForTimeout(200);
+    }
+    const answered = page.waitForEvent(
+      stored ? "requestfinished" : "requestfailed",
+      (request) => request.method() === "PUT" && request.url().endsWith("/content"),
+    );
+    go();
+    await answered;
+    await expect(frame(page)).toHaveCount(stored ? 0 : 1);
+    await page.waitForTimeout(1000);
+    if (stored) expect(new URL(page.url()).pathname).toMatch(/^\/folders\//);
+    else {
+      expect(new URL(page.url()).pathname).toBe(editorPath);
+      await expect(frame(page)).toBeVisible();
+      await expect(page.getByTestId("editor-status")).toContainText("Nicht gespeichert");
+    }
+  });
 
 test("Tabelle – a connection lost meanwhile does not lose the pasted text", async ({ page }, testInfo) => {
   const links: WebSocketRoute[] = [];
