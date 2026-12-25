@@ -196,7 +196,8 @@ faster than one round trip to the server.
 
 An engine that comes back after a lost connection announces the cells it still holds. There the rule is
 DocsCoServer's, which compares only if a key is already taken: nobody has to reopen the document
-because someone else began in that cell meanwhile.
+because someone else began in that cell meanwhile. Then both hold the cell, and if both leave it
+at the same moment, each keeps seeing their own value.
 
 ## One saves at a time { #one-saves-at-a-time }
 
