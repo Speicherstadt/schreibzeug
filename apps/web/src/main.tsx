@@ -52,7 +52,13 @@ const networkMode = info.mode === "local" ? "always" : "online";
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 10_000, networkMode }, mutations: { networkMode } },
   queryCache: new QueryCache({ onError: onRequestError }),
-  mutationCache: new MutationCache({ onError: onRequestError }),
+  mutationCache: new MutationCache({
+    // Abbrechen lässt sich eine Änderung nicht. Das Abmelden und das Anmelden nehmen die alten aus dem
+    // Zwischenspeicher: Fehlt sie dort, gilt ihr 401 der vorigen Sitzung (#507).
+    onError: (error, _variables, _result, mutation) => {
+      if (queryClient.getMutationCache().has(mutation)) onRequestError(error);
+    },
+  }),
 });
 // `onError` of a query comes only after its last retry, seven seconds later: the first refusal is enough.
 // The retries stay as they are: a default `retry` would also repeat what `fetchQuery` asks for once
