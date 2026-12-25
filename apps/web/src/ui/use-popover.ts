@@ -5,7 +5,7 @@ import { useReturnFocus } from "./return-focus";
 /**
  * Open state for a small menu next to its button. It closes on a click elsewhere and on Escape. A
  * click into the document lands in the engine's iframe and never reaches this document; the window
- * losing focus stands for it. With `returnTo`, Escape puts the focus back there (the button that
+ * losing focus stands for it. It also closes when the focus goes elsewhere on the page (F6). With `returnTo`, Escape puts the focus back there (the button that
  * opened it), as it would otherwise fall to the page when the menu goes. Over an open document
  * return-focus.tsx decides: opened with the mouse, the focus goes into the document.
  */
@@ -26,10 +26,17 @@ export const usePopover = (returnTo?: RefObject<HTMLElement | null>) => {
       if (ref.current?.contains(document.activeElement)) returnTo?.current?.focus();
       close();
     };
+    // Ohne Ziel verlässt der Fokus die Seite, oder der Eintrag ist weg.
+    const panel = ref.current;
+    const onFocusOut = ({ relatedTarget }: FocusEvent) => {
+      if (relatedTarget && !panel?.contains(relatedTarget as Node)) close();
+    };
+    panel?.addEventListener("focusout", onFocusOut);
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
     window.addEventListener("blur", close);
     return () => {
+      panel?.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", close);

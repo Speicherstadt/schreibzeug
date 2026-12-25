@@ -1,6 +1,6 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { X } from "lucide-react";
-import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { isBehindDialog } from "../ui/return-focus";
@@ -18,23 +18,19 @@ type Leaving = { id: string; next: readonly string[] };
 const focusRow = (body: HTMLElement | null, id: string, options?: FocusOptions) =>
   body?.querySelector(`tr[data-id="${id}"]`)?.querySelector<HTMLElement>("a, button")?.focus(options);
 
-/**
- * Hinter einem modalen Dialog hört ein Screenreader die Meldung nicht. Ist er zu, kommt sie noch einmal als neue.
- */
-const useSayAgain = (failure: Failure | null, setFailure: Dispatch<SetStateAction<Failure | null>>) => {
+/** Holt nach, was hinter einem modalen Dialog niemand hört: `act` läuft, sobald keiner mehr offen ist. */
+const useOnceUncovered = (waiting: boolean, act: () => void) =>
   useEffect(() => {
-    if (!failure?.unheard) return;
-    const sayAgain = () => {
-      if (isBehindDialog()) return;
-      setFailure((current) => (current === failure ? { ...current, unheard: false } : current));
+    if (!waiting) return;
+    const check = () => {
+      if (!isBehindDialog()) act();
     };
     // Bei jedem Rendern: Ging der Dialog mit seiner Zeile, ist er weg, ohne dass ein `close` kommt.
-    sayAgain();
+    check();
     // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
-    document.addEventListener("close", sayAgain, true);
-    return () => document.removeEventListener("close", sayAgain, true);
+    document.addEventListener("close", check, true);
+    return () => document.removeEventListener("close", check, true);
   });
-};
 
 /**
  * The messages of one table and where the focus goes when a row leaves it. A failure stays until
@@ -71,7 +67,23 @@ export const useTableMessages = (
     focusRow(body.current, next);
   }, [leaving, shown, body, emptyNote]);
 
-  useSayAgain(failure, setFailure);
+  // Die Meldung steht schon da und kommt noch einmal als neue.
+  useOnceUncovered(failure?.unheard === true, () =>
+    setFailure((current) => (current === failure && current ? { ...current, unheard: false } : current)),
+  );
+  const [held, setHeld] = useState<readonly Notice[]>([]);
+  const say = (next: Notice) => {
+    confirmed.current += 1;
+    confirm({ ...next, id: confirmed.current });
+  };
+  useOnceUncovered(held.length > 0, () => {
+    // Eine Zeile für alle: Nacheinander hörte man nur die letzte.
+    say({
+      look: held.some(({ look }) => look === "shown") ? "shown" : "said",
+      text: held.map(({ text }) => text).join(", "),
+    });
+    setHeld([]);
+  });
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
   const settle = () => setFailure((current) => (current?.id === failure?.id ? null : current));
@@ -85,8 +97,8 @@ export const useTableMessages = (
         return;
       }
       if (next.look === "shown") settle();
-      confirmed.current += 1;
-      confirm({ ...next, id: confirmed.current });
+      if (isBehindDialog()) setHeld((last) => [...last, next]);
+      else say(next);
     },
     succeeded: settle,
     refused: (id) => {
@@ -114,6 +126,52 @@ export const useTableMessages = (
 const isTyping = () =>
   document.activeElement?.matches("input, textarea") && !document.activeElement.closest("dialog");
 
+/** Eine Meldung mit „Schließen“; `onGone` sagt beim Gehen, ob der Fokus darin lag. */
+const FailureBar = ({
+  text,
+  close,
+  onDismiss,
+  onGone,
+}: {
+  text: string;
+  close: RefObject<HTMLButtonElement | null>;
+  onDismiss: (options?: FocusOptions) => void;
+  onGone: (hadFocus: boolean) => void;
+}) => {
+  const bar = useRef<HTMLDivElement>(null);
+  const gone = useRef(onGone);
+  useLayoutEffect(() => {
+    const element = bar.current;
+    // Beim Aufräumen steht es noch in der Seite.
+    return () => gone.current(element?.contains(document.activeElement) ?? false);
+  }, []);
+  // Mit großer Schrift am Handy beginnt die Liste unter dem Fensterrand. Wer gerade tippt, behält sein Feld im Bild.
+  useEffect(() => {
+    // In Klammern: Neuere Browser geben ein Promise zurück, und React nähme es für die Funktion zum Aufräumen.
+    if (!isTyping()) void bar.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
+  return (
+    <div
+      ref={bar}
+      role="alert"
+      className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:20rem)]:sticky"
+    >
+      <span className="min-w-0 grow [overflow-wrap:anywhere]">{text}</span>
+      <Button
+        ref={close}
+        variant="ghost"
+        // Große Schrift am Handy: Das Wort ließe dem Text kaum Platz. Dort in px, sonst wüchse der Knopf mit.
+        className={`shrink-0 ${TOUCH_SIZE} @max-[21rem]:h-[44px] @max-[21rem]:min-w-[44px] @max-[21rem]:px-0`}
+        // Mit der Maus (`detail` zählt ihre Klicks) bleibt die Seite stehen, wo man gerade liest.
+        onClick={({ detail }) => onDismiss({ preventScroll: detail > 0 })}
+      >
+        <span className="@max-[21rem]:sr-only">{m.common_close()}</span>
+        <X size={20} className="hidden @max-[21rem]:block" aria-hidden />
+      </Button>
+    </div>
+  );
+};
+
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
  * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht; nur in sehr
@@ -131,15 +189,16 @@ export const TableMessages = ({
   failure: Failure | null;
   onDismiss: (options?: FocusOptions) => void;
 }) => {
-  const bar = useRef<HTMLDivElement>(null);
-  // Kommt sie nach einem Dialog noch einmal, ist sie für Screenreader eine neue.
-  const said = failure ? `${failure.id} ${failure.unheard}` : undefined;
-  // Mit großer Schrift am Handy beginnt die Liste unter dem Fensterrand. Wer gerade tippt, behält sein Feld im Bild.
-  useEffect(() => {
-    if (isTyping()) return;
-    // In Klammern: Neuere Browser geben ein Promise zurück, und React nähme es für die Funktion zum Aufräumen.
-    if (said !== undefined) void bar.current?.scrollIntoView?.({ block: "nearest" });
-  }, [said]);
+  const hadFocus = useRef(false);
+  // Jede Meldung ist ein neues Element, und eine kann gehen, ohne dass jemand sie schließt. Lag der Fokus auf
+  // „Schließen“, geht er auf das der nächsten, sonst in die Liste.
+  const close = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!hadFocus.current) return;
+    hadFocus.current = false;
+    if (close.current) close.current.focus({ preventScroll: true });
+    else onDismiss();
+  });
   return (
     <>
       <p
@@ -155,24 +214,14 @@ export const TableMessages = ({
         {notice && <span key={notice.id}>{notice.text}</span>}
       </p>
       {failure && (
-        <div
-          key={said}
-          ref={bar}
-          role="alert"
-          className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:20rem)]:sticky"
-        >
-          <span className="min-w-0 grow [overflow-wrap:anywhere]">{failure.text}</span>
-          <Button
-            variant="ghost"
-            // Große Schrift am Handy: Das Wort ließe dem Text kaum Platz. Dort in px, sonst wüchse der Knopf mit.
-            className={`shrink-0 ${TOUCH_SIZE} @max-[21rem]:h-[44px] @max-[21rem]:min-w-[44px] @max-[21rem]:px-0`}
-            // Mit der Maus (`detail` zählt ihre Klicks) bleibt die Seite stehen, wo man gerade liest.
-            onClick={({ detail }) => onDismiss({ preventScroll: detail > 0 })}
-          >
-            <span className="@max-[21rem]:sr-only">{m.common_close()}</span>
-            <X size={20} className="hidden @max-[21rem]:block" aria-hidden />
-          </Button>
-        </div>
+        <FailureBar
+          // Kommt sie nach einem Dialog noch einmal, ist sie für Screenreader eine neue.
+          key={`${failure.id} ${failure.unheard}`}
+          text={failure.text}
+          close={close}
+          onDismiss={onDismiss}
+          onGone={(had) => (hadFocus.current = had)}
+        />
       )}
     </>
   );
