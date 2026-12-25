@@ -28,8 +28,13 @@ export interface PdfOpenForm {
   IsPassword?(): boolean;
   /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
   IsNeedCommit(): boolean;
+  SetNeedCommit(isNeeded: boolean): void;
+  /** Ersetzt den Text im Feld, wenn sich sein Wert ändert; nur Text- und Kombifeld. */
+  UpdateDisplayValue?(text: string): void;
   /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
   UndoNotAppliedChanges(): void;
+  /** Sein Text; der Cursor ans Ende, ohne etwas zu markieren (pdf/src/forms/textBoxContent.js). */
+  GetDocContent(): { MoveCursorToEndPos(select: boolean): void };
 }
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
@@ -39,6 +44,7 @@ export interface PdfHistory {
   Index: number;
   SavedIndex: number | null;
   Can_Undo(): boolean;
+  Can_Redo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
   TurnOff(): void;

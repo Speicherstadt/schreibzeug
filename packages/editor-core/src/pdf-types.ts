@@ -167,6 +167,8 @@ export interface PdfDocument {
   LocalHistory: PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
+  /** Schreibt in den Verlauf des offenen Felds. */
+  SetLocalHistory(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   CollaborativeEditing: PdfCollaborativeEditing;

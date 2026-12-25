@@ -528,6 +528,13 @@ they have typed. Of a group of options only the last one chosen stays checked. I
 numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list and check
 another option; `editor-core` compares the values first.
 
+Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
+engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
+the text was damaged, or the editor failed. When the person leaves the field, what they typed counts for everyone;
+nothing tells them that it replaces the other value. Escape and undoing everything typed show the other value instead.
+In a field that is open but holds nothing typed, the other value shows up at once, but only after the engine has
+put the cursor back: a cursor behind the end of a shorter value would make the editor fail too.
+
 In a text box on the page, unlike in a form field, every key still fetches the lock.
 
 ## Tests { #tests }
@@ -609,7 +616,9 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
 open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while two people fill in a form: every
 key and click counts, also taps on a phone and what is typed while the other one clicks, a rating arrives as
-it was chosen, and after filling in the same field at once both and the file have the same value. `e2e/pdf-phone.spec.ts` writes into form fields and text
+it was chosen, and after filling in the same field at once both and the file have the same value. `e2e/pdf-same-field.spec.ts`
+has one person type into a text field, a combo box and a field with several lines while the other one fills it in,
+takes the typing back with undo and Escape, and has a shorter value arrive in a field that is only open. `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.

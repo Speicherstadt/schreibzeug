@@ -1,0 +1,181 @@
+import { writeFile } from "node:fs/promises";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
+import {
+  collectErrors,
+  expectEditorReady,
+  openAs,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
+import { click, type Field, openField } from "./pdf-page";
+import { test } from "./test";
+
+/**
+ * Zwei Personen schreiben ins selbe Formularfeld (#514, packages/editor-core/src/pdf-typed.ts). Wer noch
+ * tippt, behält seinen Text; vorher war er danach beschädigt, oder der Editor fiel aus.
+ */
+
+const TEXT: Field = { name: "name", at: [270, 773] };
+const COMBO: Field = { name: "farbe", at: [160, 723] };
+const LINES: Field = { name: "text", at: [270, 655] };
+const EMPTY = [500, 560] as const;
+
+/** Das Formular; mit `value` steht das schon in jedem Feld. */
+const form = async (value = "") => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const fields = pdf.getForm();
+  const name = fields.createTextField(TEXT.name);
+  name.setText(value);
+  name.addToPage(sheet, { x: 60, y: 760, width: 420, height: 26 });
+  const combo = fields.createDropdown(COMBO.name);
+  combo.addOptions(["Rot", "Blau"]);
+  combo.enableEditing();
+  if (value) combo.select(value);
+  combo.addToPage(sheet, { x: 60, y: 710, width: 420, height: 26 });
+  const lines = fields.createTextField(LINES.name);
+  lines.enableMultiline();
+  lines.setText(value);
+  lines.addToPage(sheet, { x: 60, y: 620, width: 420, height: 70 });
+  return pdf.save();
+};
+
+const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, value?: string) => {
+  const path = testInfo.outputPath("formular.pdf");
+  await writeFile(path, await form(value));
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  return { ben: ben.page, errors: () => [...errors, ...ben.errors].filter((it) => it.includes("[engine]")) };
+};
+
+/** Was im Feld steht, auch bevor es übernommen ist (pdf/src/forms/text.js GetValue). */
+const textIn = async (page: Page, { name }: Field) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate((fieldName) => {
+    type Widget = { GetFullName(): string; GetValue(): string | undefined };
+    const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): { widgets: Widget[] } } } }).Asc;
+    return editor
+      .getPDFDoc()
+      .widgets.find((widget) => widget.GetFullName() === fieldName)
+      ?.GetValue();
+  }, name);
+};
+
+const expectText = async (who: Page, field: Field, text: string) =>
+  expect.poll(() => textIn(who, field)).toBe(text);
+
+const storedText = async (page: Page) => {
+  const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+  return pdf.getForm().getTextField(TEXT.name).getText();
+};
+
+/** Ben ersetzt, was im Feld steht, und verlässt es. */
+const fillIn = async (ben: Page, field: Field, text: string) => {
+  await openField(ben, field);
+  await ben.keyboard.press("ControlOrMeta+a");
+  await ben.keyboard.type(text, { delay: 80 });
+  await click(ben, EMPTY);
+};
+
+const KINDS = [
+  { kind: "a text field", field: TEXT },
+  { kind: "a combo box", field: COMBO },
+  { kind: "a field with several lines", field: LINES },
+] as const;
+
+for (const { kind, field } of KINDS)
+  test(`whoever is typing into ${kind} keeps the text when someone else fills it in`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, errors } = await openTogether(page, browser, testInfo);
+    await openField(page, field);
+    const text = "Anna Berger aus Kiel an der Förde";
+    // Ein kürzerer Wert kommt mitten im Tippen: Beim Zeichnen vor der nächsten Taste fiel der Editor aus.
+    await Promise.all([
+      page.keyboard.type(text, { delay: 250 }),
+      page.waitForTimeout(2_000).then(() => fillIn(ben, field, "Be")),
+    ]);
+    await expectText(page, field, text);
+    await click(page, EMPTY);
+    for (const who of [page, ben]) await expectText(who, field, text);
+    expect(errors()).toEqual([]);
+  });
+
+for (const { kind, field } of KINDS)
+  test(`a shorter value arriving in ${kind} nobody has typed into leaves it writable`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, errors } = await openTogether(page, browser, testInfo, "Anna Berger aus Kiel an der Förde");
+    await openField(page, field);
+    await page.keyboard.press("End");
+    await fillIn(ben, field, "B");
+    await expectText(page, field, "B");
+    // Der Cursor stand hinter dem Ende des neuen Texts, und der Editor fiel beim nächsten Zeichnen aus.
+    await page.waitForTimeout(1_000);
+    await page.keyboard.type("en", { delay: 250 });
+    await click(page, EMPTY);
+    for (const who of [page, ben]) await expectText(who, field, "Ben");
+    expect(errors()).toEqual([]);
+  });
+
+test("a shorter value arriving after undo has taken back the typing shows up", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo, "Anna Berger aus Kiel an der Förde");
+  await openField(page, TEXT);
+  await page.keyboard.press("End");
+  await page.keyboard.type("x");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await expectText(page, TEXT, "Anna Berger aus Kiel an der Förde");
+  await fillIn(ben, TEXT, "B");
+  await expectText(page, TEXT, "B");
+  await click(page, EMPTY);
+  for (const who of [page, ben]) await expectText(who, TEXT, "B");
+  expect(errors()).toEqual([]);
+});
+
+test("undo and Escape lead to what the other person wrote, and the file has it too", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo);
+  await openField(page, TEXT);
+  await page.keyboard.type("An", { delay: 80 });
+  await fillIn(ben, TEXT, "Ben");
+  // Bens Wert ist da, sobald auch seine eigene Kopie nichts mehr zu senden hat.
+  await save(ben);
+  await expectText(page, TEXT, "An");
+  const undo = page.getByRole("button", { name: "Rückgängig", exact: true }).first();
+  await undo.click();
+  await expectText(page, TEXT, "A");
+  await undo.click();
+  await expectText(page, TEXT, "Ben");
+  await click(page, EMPTY);
+  for (const who of [page, ben]) await expectText(who, TEXT, "Ben");
+
+  // Dasselbe mit Escape: Es verwirft nur, was Anna getippt hat.
+  await openField(page, TEXT);
+  await page.keyboard.type("Anna ");
+  await fillIn(ben, TEXT, "Berta");
+  await save(ben);
+  await expectText(ben, TEXT, "Berta");
+  await expect.poll(() => textIn(page, TEXT)).toContain("Anna");
+  await page.keyboard.press("Escape");
+  await click(page, EMPTY);
+  for (const who of [page, ben]) await expectText(who, TEXT, "Berta");
+  await save(page);
+  expect(await storedText(page)).toBe("Berta");
+  expect(errors()).toEqual([]);
+});
