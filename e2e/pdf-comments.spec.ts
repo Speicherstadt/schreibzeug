@@ -298,36 +298,40 @@ test("a refused deletion leaves what was typed into the open field", async ({ pa
   expect(await fieldState(page)).toMatchObject({ open: "name", name: "Ann", waiting: false });
 });
 
-test("after undo both see the same value when the other one wrote into the open field", async ({
-  page,
-  browser,
-}, testInfo) => {
-  const { ben, fileId } = await openTogether(page, browser, testInfo);
-  await addNote(page, "Stimmt der Ort?");
-  await expect(card(ben)).toHaveCount(1);
-  await openNameField(page);
-  await typeIntoName(page, "", "An");
-  await page.waitForTimeout(1_000);
-  await ben.bringToFront();
-  await openNameField(ben);
-  await typeIntoName(ben, "", "Ben");
-  await leaveField(ben);
-  await expect.poll(async () => (await fieldState(page)).name).toBe("Ben");
-  await page.bringToFront();
-  for (let step = 0; step < 3; step++) {
-    await history(page, "Rückgängig").click();
+// Was die andere Person ins offene Feld schreibt, bleibt: ein anderer Text und einer, der so lang ist
+// wie das Getippte, sodass nach dem „Rückgängig“ nichts Auffälliges im Feld steht.
+for (const [anna, bens] of [
+  ["An", "Ben"],
+  ["a", "B"],
+] as const)
+  test(`undo behind the open field with “${anna}” keeps the other one's “${bens}” in it`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, engineErrors, fileId } = await openTogether(page, browser, testInfo);
+    await addNote(page, "Stimmt der Ort?");
+    await expect(card(ben)).toHaveCount(1);
+    await openNameField(page);
+    await typeIntoName(page, "", anna);
     await page.waitForTimeout(1_000);
-  }
-  await leaveField(page);
-  await page.waitForTimeout(1_500);
-  const values = [(await fieldState(page)).name, (await fieldState(ben)).name];
-  await save(page);
-  const form = (await PDFDocument.load(await storedDocx(page, fileId))).getForm();
-  expect({ anna: values[0], file: form.getTextField("name").getText() }).toEqual({
-    anna: values[1],
-    file: values[1],
+    await ben.bringToFront();
+    await openNameField(ben);
+    await typeIntoName(ben, "", bens);
+    await leaveField(ben);
+    await expect.poll(async () => (await fieldState(page)).name).toBe(bens);
+    await page.bringToFront();
+    // Zurück: das Getippte, dann die Notiz.
+    await expect(async () => {
+      await history(page, "Rückgängig").click({ timeout: 500 });
+      await expect(card(ben)).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    await expect.poll(() => fieldState(page)).toEqual({ open: null, name: bens, waiting: false });
+    expect((await fieldState(ben)).name).toBe(bens);
+    await save(page);
+    const form = (await PDFDocument.load(await storedDocx(page, fileId))).getForm();
+    expect(form.getTextField("name").getText()).toBe(bens);
+    expect(engineErrors()).toEqual([]);
   });
-});
 
 test("undoing what was typed into the open field leaves the reply someone else wrote meanwhile", async ({
   page,
