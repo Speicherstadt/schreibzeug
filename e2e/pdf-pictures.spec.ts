@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   collectErrors,
@@ -104,46 +104,108 @@ for (const kind of ["Dokument", "Tabelle", "Präsentation"] as const)
     expect(pdf.match(/\/Subtype \/Image/g) ?? []).toHaveLength(2);
   });
 
-/** test-files/vortrag.pptx mit einem blauen Bild als Aufzählungszeichen vor dem Untertitel. */
-const withPictureBullet = async (): Promise<Uint8Array> => {
-  const files = unzipSync(await readFile(join(import.meta.dirname, "../test-files/vortrag.pptx")));
+type Picture = { type: string; mime: string; bytes: Uint8Array };
+
+const PNG: Picture = { type: "png", mime: "image/png", bytes: solidPng(60, 60, [0, 0, 200]) };
+const SVG: Picture = {
+  type: "svg",
+  mime: "image/svg+xml",
+  bytes: strToU8(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><path d="M0 0H60V60H0Z" fill="#0000c8"/></svg>',
+  ),
+};
+
+/** Eine Datei aus test-files mit Bildern, auf die einer ihrer Teile mit ihrem Namen verweist (`refer`). */
+const withPicture = async (
+  source: string,
+  part: string,
+  pictures: Record<string, Picture>,
+  refer: (xml: string) => string,
+): Promise<Uint8Array> => {
+  const files = unzipSync(await readFile(join(import.meta.dirname, "../test-files", source)));
   const edit = (name: string, change: (xml: string) => string) => {
     const file = files[name];
     if (!file) throw new Error(`No ${name}`);
     files[name] = strToU8(change(strFromU8(file)));
   };
   const picture = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
-  edit("[Content_Types].xml", (xml) =>
-    xml.includes('Extension="png"')
-      ? xml
-      : xml.replace(/<Types[^>]*>/, '$&<Default Extension="png" ContentType="image/png"/>'),
-  );
-  edit("ppt/slides/_rels/slide1.xml.rels", (xml) =>
-    xml.replace(
-      "</Relationships>",
-      `<Relationship Id="rIdBlau" Type="${picture}" Target="../media/blau.png"/></Relationships>`,
-    ),
-  );
-  edit("ppt/slides/slide1.xml", (xml) =>
+  const [root, name] = [part.split("/")[0], part.split("/").at(-1)];
+  for (const [id, { type, mime }] of Object.entries(pictures)) {
+    edit("[Content_Types].xml", (xml) =>
+      xml.includes(`Extension="${type}"`)
+        ? xml
+        : xml.replace(/<Types[^>]*>/, `$&<Default Extension="${type}" ContentType="${mime}"/>`),
+    );
+    edit(part.replace(/[^/]+$/, `_rels/${name}.rels`), (xml) =>
+      xml.replace(
+        "</Relationships>",
+        `<Relationship Id="${id}" Type="${picture}" Target="/${root}/media/${id}.${type}"/></Relationships>`,
+      ),
+    );
+  }
+  edit(part, refer);
+  const media = Object.entries(pictures).map(([id, { type, bytes }]) => [
+    `${root}/media/${id}.${type}`,
+    bytes,
+  ]);
+  return zipSync({ ...files, ...Object.fromEntries(media) });
+};
+
+/** test-files/vortrag.pptx mit einem blauen Bild als Aufzählungszeichen vor dem Untertitel. */
+const withPictureBullet = (picture: Picture) =>
+  withPicture("vortrag.pptx", "ppt/slides/slide1.xml", { blau: picture }, (xml) =>
     xml.replace(
       /<a:p>(?=<a:r><a:rPr[^>]*><a:t>Projektstart)/,
-      '<a:p><a:pPr marL="600000" indent="-600000"><a:buSzPct val="100000"/><a:buBlip><a:blip r:embed="rIdBlau"/></a:buBlip></a:pPr>',
+      '<a:p><a:pPr marL="600000" indent="-600000"><a:buSzPct val="100000"/><a:buBlip><a:blip r:embed="blau"/></a:buBlip></a:pPr>',
     ),
   );
-  return zipSync({ ...files, "ppt/media/blau.png": solidPng(60, 60, [0, 0, 200]) });
+
+const inline = (id: string) =>
+  `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="1800000" cy="1800000"/><wp:docPr id="1" name="${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="1800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+
+/** test-files/hello.docx mit Bildern, je 5 × 5 cm (4 % einer A4-Seite), vor dem Text. */
+const withInlinePictures = (pictures: Record<string, Picture>) =>
+  withPicture("hello.docx", "word/document.xml", pictures, (xml) =>
+    xml.replace("<w:body>", `<w:body>${Object.keys(pictures).map(inline).join("")}`),
+  );
+
+const openMade = async (page: Page, testInfo: TestInfo, name: string, bytes: Uint8Array) => {
+  await measurePrint(page);
+  await openOwnFolder(page, testInfo);
+  const path = testInfo.outputPath(name);
+  await writeFile(path, bytes);
+  await upload(page, path, name);
+  await openDocument(page, name, collectErrors(page));
 };
 
 test("a picture used as a bullet shows when printed, and so do the slides after it", async ({
   page,
 }, testInfo) => {
-  await measurePrint(page);
-  await openOwnFolder(page, testInfo);
-  const path = testInfo.outputPath("punkt.pptx");
-  await writeFile(path, await withPictureBullet());
-  await upload(page, path, "punkt.pptx");
-  await openDocument(page, "punkt.pptx", collectErrors(page));
+  await openMade(page, testInfo, "punkt.pptx", await withPictureBullet(PNG));
   const { pages, blue } = await printed(page);
   expect(blue).toBeGreaterThan(0.02);
   // Ohne den Code des Befehls brach x2t hier ab, und die Folien danach fehlten.
   expect(pages).toBe(3);
 });
+
+// An manchen Bildern bricht x2t ab, an einem SVG immer („memory access out of bounds“); EMF und WMF macht es beim
+// Öffnen einer Präsentation oder Tabelle selbst dazu. Das PDF kommt trotzdem. Neben einem SVG erscheinen auch die
+// anderen Bilder, neben einem beschädigten bleiben sie schwarz.
+for (const [title, name, picture, othersShow] of [
+  ["an SVG", "svg", SVG, true],
+  ["a PNG that is cut off", "halb", { ...PNG, bytes: PNG.bytes.slice(0, 60) }, false],
+] as const) {
+  test(`a document with ${title} is printed`, async ({ page }, testInfo) => {
+    await openMade(page, testInfo, `${name}.docx`, await withInlinePictures({ [name]: picture, blau: PNG }));
+    const { pages, blue } = await printed(page);
+    expect(pages).toBe(1);
+    if (othersShow) expect(blue).toBeGreaterThan(3);
+  });
+
+  test(`a presentation with ${title} as a bullet is printed with all its slides`, async ({
+    page,
+  }, testInfo) => {
+    await openMade(page, testInfo, `${name}.pptx`, await withPictureBullet(picture));
+    expect((await printed(page)).pages).toBe(3);
+  });
+}
