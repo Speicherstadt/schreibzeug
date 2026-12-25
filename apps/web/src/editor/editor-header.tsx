@@ -156,13 +156,13 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
-  const leave = useLeaveAfterSave(saving, file.onClose);
+  useLeaveAfterSave(saving);
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
       menus={[
-        fileMenu({ ...file, onClose: leave }, onDownload, pdf, ready, downloads, archive?.item ?? null),
+        fileMenu(file, onDownload, pdf, ready, downloads, archive?.item ?? null),
         ...menus,
         helpMenu(setDialog, screenReader),
       ]}
@@ -176,7 +176,7 @@ export const EditorHeader = ({
       className="flex flex-col gap-2 border-b border-[var(--border)] px-2 pt-1.5 pb-1.5 sm:px-4 sm:pt-2 sm:pb-2"
     >
       <div className="flex items-center gap-x-2 sm:flex-wrap sm:gap-x-3 sm:gap-y-2">
-        <Button variant="ghost" aria-label={m.common_back()} onClick={leave}>
+        <Button variant="ghost" aria-label={m.common_back()} onClick={file.onClose}>
           <ArrowLeft size={18} />
         </Button>
         <span className="hidden sm:contents">
