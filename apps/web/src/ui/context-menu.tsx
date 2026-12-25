@@ -39,7 +39,9 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
       ?.focus({ focusVisible: byKeys });
   }, [byKeys]);
 
-  useEffect(() => {
+  // Vor jedem useEffect wieder da: Dort nimmt sich die Suchleiste den Fokus, und `onClose` ist mit jedem
+  // Rendern neu.
+  useLayoutEffect(() => {
     const menu = ref.current;
     const onPointer = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose();
