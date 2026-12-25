@@ -13,7 +13,7 @@ const POLL_MS = 50;
 /** common/Drawings/Externals.js `ImageLoadStatus.Loading` */
 const IMAGE_LOADING = 0;
 
-/** So lange darf die Engine nach der Übergabe höchstens noch an den Bildern laden. */
+/** So lange darf die Engine nach der Übergabe höchstens noch an den Bildern laden und speichern. */
 const SETTLE_LIMIT_MS = 30_000;
 
 /**
@@ -47,14 +47,19 @@ export const callEngine = (win: EngineWindow, call: () => void): void => {
  * (common/clipboard_base.js `Paste_Process_End`), beim Ziehen in Texte und beim Einfügen in Präsentationen
  * nur ihre globale Sperre (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock`).
  */
-export const trackPasting = ({ win, api }: Engine, tell: (pasting: boolean) => void) => {
+export const trackPasting = (
+  { win, api }: Engine,
+  tell: (pasting: boolean) => void,
+  isConnected: () => boolean,
+) => {
   const running = new Set<object>();
+  // Ohne Verbindung hält die Engine die globale Sperre, bis sie wieder da ist (common/apiBase.js
+  // `sync_StartAction`), und fragt niemanden.
+  const isAsking = () => isConnected() && win.AscCommon.CollaborativeEditing?.Get_GlobalLock?.() === true;
+  // Solange sie speichert, stellt sie die Frage nach den Sperren zurück (common/docscoapi.js `askLock`).
+  const isSaving = () => isConnected() && api.canSave === false;
   const isPasted = () =>
-    !(
-      api.isLongAction() ||
-      win.AscCommon.g_specialPasteHelper?.pasteStart ||
-      win.AscCommon.CollaborativeEditing?.Get_GlobalLock?.()
-    );
+    !(api.isLongAction() || win.AscCommon.g_specialPasteHelper?.pasteStart || isAsking());
   const isLoading = (url: string) => api.ImageLoader?.map_image_index[url]?.Status === IMAGE_LOADING;
   /**
    * Beginnt ein Einfügen; das Ergebnis aufgerufen, ist alles übergeben. `images` sind Bilder für
@@ -65,7 +70,7 @@ export const trackPasting = ({ win, api }: Engine, tell: (pasting: boolean) => v
     running.add(paste);
     tell(true);
     return (images = []) => {
-      const isFree = () => win.closed || !(api.isLongAction() || images.some(isLoading));
+      const isFree = () => win.closed || !(api.isLongAction() || images.some(isLoading) || isSaving());
       void until(isFree, SETTLE_LIMIT_MS)
         .then(() => until(() => win.closed || isPasted(), PASTE_END_LIMIT_MS))
         .then(() => {

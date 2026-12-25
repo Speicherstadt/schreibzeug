@@ -737,7 +737,8 @@ and the lock ends. The editor says why images are missing (`onImagesMissing`,
 
 Until then nothing pasted is in the document, and the engine takes no input. `src/pasting.ts` keeps this time
 in the store as `document.pasting`, until the engine has put everything in place. In a shared session it first asks
-the relay for the locks, for up to 10 seconds; `document.pasting` waits 2 seconds longer. Meanwhile:
+the relay for the locks, once a running save is answered, for up to 10 seconds; `document.pasting` waits 2 seconds
+longer. Meanwhile:
 
 - After a moment the header says that images are being inserted and typing has to wait
   (`apps/web/src/editor/pasting-notice.tsx`).

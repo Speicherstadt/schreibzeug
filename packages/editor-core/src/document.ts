@@ -406,7 +406,12 @@ const followPastedImages = (
   dispatch: (event: CoreEvent) => void,
 ) => {
   const missing = createListeners<MissingImage[]>();
-  const pasting = trackPasting({ win, api }, (value) => dispatch({ type: "pasting", value }));
+  const isConnected = (state: CoreState) => state.document.connected;
+  const pasting = trackPasting(
+    { win, api },
+    (value) => dispatch({ type: "pasting", value }),
+    () => isConnected(store.get()),
+  );
   const start = () =>
     takePastedImages({
       win,
@@ -414,7 +419,7 @@ const followPastedImages = (
       images: mode === "view" ? undefined : images,
       spreadsheet: format === EDITOR_FORMAT.cell,
       onMissing: missing.emit,
-      connection: (limitMs) => waitFor(store, (state) => state.document.connected, limitMs),
+      connection: (limitMs) => waitFor(store, isConnected, limitMs),
       pasting,
     });
   return { pasting, onMissing: missing.add, start };

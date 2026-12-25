@@ -315,6 +315,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
   sync_StartAction(type: number, id: number): void;
   sync_EndAction(type: number, id: number): void;
+  /** common/apiBase.js: `false`, solange ein Speichern beim Relay unbeantwortet ist. */
+  canSave?: boolean;
   asc_CloseFile?(): void;
 }
 
