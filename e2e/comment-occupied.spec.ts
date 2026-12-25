@@ -7,12 +7,15 @@ import { goTo } from "./sheet";
 const cards = (page: Page) => page.getByRole("complementary", { name: "Kommentare" }).getByRole("article");
 const field = (page: Page) => page.getByRole("textbox", { name: "Kommentar zur Zelle" });
 
-const comment = async (page: Page, cell: string, text: string) => {
-  await goTo(page, cell);
+const compose = async (page: Page, text: string) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
   await page.getByRole("menuitem", { name: "Kommentar", exact: true }).click();
   await field(page).fill(text);
   await page.keyboard.press("Control+Enter");
+};
+const comment = async (page: Page, cell: string, text: string) => {
+  await goTo(page, cell);
+  await compose(page, text);
 };
 
 // Die Engine erlaubt je Zelle einen Kommentar und bricht beim zweiten ohne Rückmeldung ab (#482).
@@ -27,7 +30,7 @@ test("a second comment on a cell stays in its field and points to the first", as
   await expect(cards(page)).toHaveCount(2);
 
   await comment(page, "B4", "Zweiter");
-  await expect(page.getByRole("alert")).toContainText("hat schon einen Kommentar");
+  await expect(page.getByRole("alert")).toContainText("B4 hat schon einen Kommentar");
   await expect(field(page)).toHaveValue("Zweiter");
   await expect(field(page)).toBeFocused();
   await expect(cards(page)).toHaveCount(2);
@@ -49,4 +52,21 @@ test("a second comment on a cell stays in its field and points to the first", as
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(field(page)).toHaveCount(0);
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+// Ist ein Objekt ausgewählt, legt die Engine den Kommentar trotzdem auf die aktive Zelle dahinter.
+test("a comment is not lost either while a chart is selected on a cell that has one", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", errors);
+  await comment(page, "B4", "Erster");
+  await expect(cards(page)).toHaveCount(1);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Diagramm: Säulen" }).click();
+  await compose(page, "Zweiter");
+  await expect(page.getByRole("alert")).toContainText("B4 hat schon einen Kommentar");
+  await expect(field(page)).toHaveValue("Zweiter");
 });

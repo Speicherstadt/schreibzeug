@@ -1,3 +1,4 @@
+import type { Comment } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,15 +9,34 @@ import { CommentsPanel } from "./comments-panel";
 const host = document.createElement("div");
 let root: Root;
 
-const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
+const commands = {
+  add: vi.fn(),
+  existing: vi.fn<() => string | null>(() => null),
+  reply: vi.fn(),
+  setResolved: vi.fn(),
+  remove: vi.fn(),
+  select: vi.fn(),
+};
+
+const commentOn = (cell: string, resolved = false): Comment => ({
+  id: cell,
+  authorId: "u1",
+  author: "Anna",
+  text: `Kommentar an ${cell}`,
+  time: 0,
+  quote: cell,
+  resolved,
+  guid: "",
+  replies: [],
+});
 
 const onComposed = vi.fn();
 
-const showComposing = (readOnly: boolean, locked = false, request = 1) =>
+const showComposing = (readOnly: boolean, locked = false, request = 1, comments: Comment[] = []) =>
   act(async () =>
     root.render(
       <CommentsPanel
-        comments={[]}
+        comments={comments}
         active={[]}
         commands={commands}
         readOnly={readOnly}
@@ -128,5 +148,52 @@ describe("CommentsPanel", () => {
         ),
       );
     expect(commands.add).toHaveBeenCalledOnce();
+  });
+
+  describe("on a cell that has a comment", () => {
+    const alertText = () => host.querySelector('[role="alert"]')?.textContent;
+    const show = (...comments: Comment[]) => showComposing(false, false, 1, comments);
+    const refuse = async (...comments: Comment[]) => {
+      commands.add.mockReturnValueOnce(null);
+      commands.existing.mockReturnValueOnce("B4");
+      await show(...comments);
+      return send("Zweiter");
+    };
+
+    it("names the cell and shows its comment right below the field, until the text is taken", async () => {
+      const comments = [commentOn("A2"), commentOn("B4")];
+      const field = await refuse(...comments);
+      expect(field.value).toBe("Zweiter");
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      const [first, second] = host.querySelectorAll("article");
+      expect(first?.textContent).toContain("Kommentar an B4");
+      expect(first?.dataset.active).toBe("true");
+      expect(second?.dataset.active).toBe("false");
+
+      commands.add.mockReturnValueOnce("");
+      await send("Zweiter");
+      expect(host.querySelector("article")?.textContent).toContain("Kommentar an A2");
+    });
+
+    it("says to reopen a resolved one first, and no longer once it is open", async () => {
+      await refuse(commentOn("B4", true));
+      expect(alertText()).toContain("Öffne ihn wieder");
+      await show(commentOn("B4"));
+      expect(alertText()).not.toContain("Öffne ihn wieder");
+    });
+
+    it("takes the message away when that comment is gone", async () => {
+      await refuse(commentOn("B4"));
+      await show();
+      expect(alertText()).toBeUndefined();
+    });
+
+    it("starts anew when the field is asked for again", async () => {
+      const comments = [commentOn("A2"), commentOn("B4")];
+      await refuse(...comments);
+      await showComposing(false, false, 2, comments);
+      expect(alertText()).toBeUndefined();
+      expect(host.querySelector("article")?.textContent).toContain("Kommentar an A2");
+    });
   });
 });
