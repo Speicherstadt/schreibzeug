@@ -9,8 +9,11 @@ import {
 import {
   isPictureLost,
   prepareComments,
+  prepareOdp,
+  prepareOds,
   prepareOdt,
   repairComments,
+  repairOdpComments,
   repairOdtComments,
   type SvgFallbacks,
   svgFallbacks,
@@ -30,12 +33,15 @@ export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
 /** Womit eine Datei vor dem Konverter mit allem im Editor ankommt. */
 const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: prepareComments,
+  odp: prepareOdp,
+  ods: prepareOds,
   odt: prepareOdt,
 };
 
-/** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
+/** Womit eine Datei aus dem Konverter samt ihren Kommentaren auch in LibreOffice stimmt. */
 const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: repairComments,
+  odp: repairOdpComments,
   odt: repairOdtComments,
 };
 
