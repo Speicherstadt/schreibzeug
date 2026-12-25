@@ -43,6 +43,11 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
+one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
+`src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else
+has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
@@ -511,6 +516,21 @@ run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
+## Links { #links }
+
+A click on a link, or on a button with an address, opens http, https and mailto addresses in a new tab;
+other addresses open nothing. In a [text document](engine.md#links) it takes Ctrl+click. On the page behind
+a link to sign, links in the PDF open nothing.
+
+- **The answer is always “don't open”:** the engine asks with `asc_onOpenLinkPdfForm`, and until it gets an
+  answer it sends nothing to the others and never reports the PDF as saved. It would open any address
+  itself, so the app does it (`src/pdf-actions.ts` `pdfLinkOpens`).
+- **Only after a click:** a PDF can also ask when the mouse passes over a button, and the engine asks on a
+  right click on a button as well.
+- **An action that fails** would count as a [failed engine](engine.md#when-the-engine-fails), so
+  `finishFailedActions` ends it and the next one runs. `resetKnownFields` leaves out fields that “reset”
+  names but the PDF doesn't have.
+
 ## Copying { #copying }
 
 `packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
@@ -626,6 +646,8 @@ engine draws, waits for the relay or has no connection.
 windows of two widths, also for a note from the context menu. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
+`e2e/pdf-links.spec.ts` clicks links and buttons with an address, a script or a reset, while editing, in
+an older version and on a phone, and checks what opens and that changes are still saved and reach the others.
 `e2e/pdf.spec.ts` works its way through the app with
 `test-files/formular.pdf`: rotate a page and insert one, fill in both fields
 (typed right away, with Tab to the next), remove a page and not the last one, add a

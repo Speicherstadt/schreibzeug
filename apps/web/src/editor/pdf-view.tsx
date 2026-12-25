@@ -30,6 +30,7 @@ import { useDigitalSigning } from "./use-digital-signing";
 import { replaceUnlessFailed, useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
+import { useLinkOpening } from "./use-links";
 import { useOcr } from "./use-ocr";
 import { usePageFiles } from "./use-page-files";
 import { useSignatureRequests } from "./use-signature-requests";
@@ -94,6 +95,12 @@ const PageMenu = ({
     />
   );
 
+/** Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226). */
+const addTextBox = (editor: PdfEditor | null) => {
+  editor?.commands.addTextBox();
+  editor?.focus();
+};
+
 /** "Seite 1 von 2", under the pages. */
 const PdfPosition = ({ state }: { state: PdfState }) => {
   const pages = Math.max(state.document.pages, 1);
@@ -136,6 +143,7 @@ export const PdfView = ({
     save: saving.save,
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
+  useLinkOpening(editor);
   const notes = useNotes(editor, state, file.readOnly);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
@@ -169,12 +177,6 @@ export const PdfView = ({
     if (editor) downloadBytes((await editor.save()).bytes, fileNameFor(name, "pdf"), MIME.pdf);
   };
 
-  // Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226).
-  const addTextBox = () => {
-    editor?.commands.addTextBox();
-    editor?.focus();
-  };
-
   const context: PdfMenuContext = {
     state,
     commands: editor?.commands ?? null,
@@ -183,7 +185,7 @@ export const PdfView = ({
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onFind: () => chrome.searchBar.open("find"),
     onAddNote: () => notes.add(),
-    onAddTextBox: addTextBox,
+    onAddTextBox: () => addTextBox(editor),
     onSign: drawnSignature.start,
     onSignDigitally: digitalSigning.start,
     onRequestSignatures: requests.open,
@@ -218,7 +220,7 @@ export const PdfView = ({
             commands={editor?.commands ?? null}
             pages={editor?.pages ?? null}
             onAddNote={context.onAddNote}
-            onAddTextBox={addTextBox}
+            onAddTextBox={context.onAddTextBox}
             onSign={drawnSignature.start}
             notify={chrome.notify}
           />
