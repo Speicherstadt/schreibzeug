@@ -157,3 +157,37 @@ for (const silent of [false, true]) {
     expect(await nameIn(await storedDocx(page, fileId))).toBe("AnnaB");
   });
 }
+
+test("PDF zu zweit, nach einem Abriss mit wartender Taste geht es im Feld gleich weiter", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const line = await openFormular(page, testInfo);
+  const fileId = openFileId(page);
+  const ben = await joinBen(browser, page, testInfo);
+  await openField(page, NAME);
+  await typeIntoField(page, "name", "Anna");
+  await click(page, BESIDE);
+  // Mit dem Speichern gibt die Engine die Sperre des Felds zurück; die nächste Taste fragt wieder.
+  await expect.poll(async () => nameIn(await storedDocx(page, fileId)), { timeout: 30_000 }).toBe("Anna");
+
+  await openField(page, NAME);
+  await page.keyboard.press("End");
+  line.silence();
+  await page.keyboard.type("B");
+  await expect.poll(() => fieldState(page, "name")).toMatchObject({ text: "AnnaB", waiting: true });
+  await line.cut();
+  await expect(status(page)).toHaveAttribute("data-connected", "false");
+  await expect(status(page)).toHaveAttribute("data-connected", "true", { timeout: 15_000 });
+
+  // Die Engine wartet noch bis zu zehn Sekunden auf die Antwort von vorher und fragt dasselbe Feld so lange nicht noch einmal.
+  await openField(page, NAME);
+  await page.keyboard.press("End");
+  await page.keyboard.type("C");
+  await expect
+    .poll(() => fieldState(page, "name"), { timeout: 30_000 })
+    .toMatchObject({ text: "AnnaBC", waiting: false });
+  await click(page, BESIDE);
+  await expect.poll(async () => nameIn(await storedDocx(page, fileId)), { timeout: 40_000 }).toBe("AnnaBC");
+  await expect.poll(async () => (await fieldState(ben, "name")).text).toBe("AnnaBC");
+});

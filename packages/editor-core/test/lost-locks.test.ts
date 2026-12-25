@@ -60,3 +60,36 @@ it("asks the relay again when taking over fails", () => {
   relay.askLock(["danach"]);
   expect(asked).toEqual([["danach"]]);
 });
+
+it("answers a question the engine would drop because the same one from before the break is still open", async () => {
+  // common/docscoapi.js askLock: „Два раза для одного id нельзя запрашивать lock, не дождавшись ответа“.
+  const waiting = new Map<string, (answer: object) => void>();
+  const relay = {
+    askLock: ([block]: Array<{ guid: string }>, answer: (answer: object) => void) => {
+      const guid = block?.guid as string;
+      if (!waiting.has(guid)) waiting.set(guid, answer);
+    },
+  };
+  const locks = followLocks({ CoAuthoringApi: relay } as unknown as Parameters<typeof followLocks>[0]);
+  const before = vi.fn();
+  relay.askLock([{ guid: "feld" }], before);
+  locks.takeOver(() => {});
+  expect(before).toHaveBeenCalledTimes(1);
+
+  // Zurück: Die nächste Taste im selben Feld. Die Engine sperrt sich gleich nach der Frage, also kommt die Antwort später.
+  const after = vi.fn();
+  relay.askLock([{ guid: "feld" }], after);
+  expect(after).not.toHaveBeenCalled();
+  await Promise.resolve();
+  expect(after).toHaveBeenCalledTimes(1);
+
+  // Zehn Sekunden nach der ersten Frage gibt die Engine auf; danach antwortet wieder das Relay.
+  waiting.get("feld")?.({ error: "Timed out" });
+  waiting.delete("feld");
+  expect(after).toHaveBeenCalledTimes(1);
+  const later = vi.fn();
+  relay.askLock([{ guid: "feld" }], later);
+  await Promise.resolve();
+  expect(later).not.toHaveBeenCalled();
+  expect(waiting.has("feld")).toBe(true);
+});
