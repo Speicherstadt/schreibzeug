@@ -1,5 +1,7 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   collectErrors,
   insertImageFromMenu,
@@ -45,16 +47,45 @@ const engineCounts = (page: Page) =>
     });
 const selectedPictures = async (page: Page) => (await engineCounts(page)).selected;
 
+const HELLO = join(import.meta.dirname, "../test-files/hello.docx");
+
 /** hello.docx, am Ende des ersten Absatzes ein Bild, das nach dem Einfügen ausgewählt ist. */
-const openWithPicture = async (page: Page, testInfo: TestInfo): Promise<string> => {
+const openWithPicture = async (page: Page, testInfo: TestInfo, path = HELLO): Promise<string> => {
   await allowClipboard(page.context());
   await openOwnFolder(page, testInfo);
-  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await upload(page, path, "hello.docx");
   await openDocument(page, "hello.docx", collectErrors(page));
   await frame(page).click({ position: { x: 640, y: 210 } });
   await insertImageFromMenu(page, solidPng(80, 40, [20, 90, 200]));
   await expect.poll(() => selectedPictures(page)).toBe(1);
   return openFileId(page);
+};
+
+/** hello.docx schreibgeschützt, nur der erste Absatz ist für alle freigegeben (`w:documentProtection`, `w:permStart`). */
+const protectedHello = (testInfo: TestInfo): string => {
+  const parts = unzipSync(new Uint8Array(readFileSync(HELLO)));
+  const change = (name: string, from: string, to: string) => {
+    parts[name] = strToU8(strFromU8(parts[name] as Uint8Array).replace(from, () => to));
+  };
+  const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  parts["word/settings.xml"] = strToU8(
+    `<w:settings xmlns:w="${word}"><w:documentProtection w:edit="readOnly" w:enforcement="1"/></w:settings>`,
+  );
+  change(
+    "[Content_Types].xml",
+    "</Types>",
+    '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>',
+  );
+  change(
+    "word/_rels/document.xml.rels",
+    "</Relationships>",
+    '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+  );
+  change("word/document.xml", "<w:p>", '<w:p><w:permStart w:id="1" w:edGrp="everyone"/>');
+  change("word/document.xml", "</w:p>", '<w:permEnd w:id="1"/></w:p>');
+  const path = testInfo.outputPath("hello.docx");
+  writeFileSync(path, zipSync(parts));
+  return path;
 };
 
 /** Die Absätze der gespeicherten Datei, ein Bild als [Bild]. */
@@ -179,6 +210,12 @@ test("pasting where nothing may be changed leaves the picture selected", async (
       return !editor.WordControl.m_oLogicDocument.IsDrawingSelected();
     });
   expect(isLeft).toBe(false);
+});
+
+test("typing on a picture goes on where a protected document may be changed", async ({ page }, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo, protectedHello(testInfo));
+  await page.keyboard.type("XY");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]XY", SECOND]);
 });
 
 test("a word of an input method on a picture clicked comes behind it", async ({ page }, testInfo) => {
