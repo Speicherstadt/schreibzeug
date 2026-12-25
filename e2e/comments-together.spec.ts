@@ -125,11 +125,15 @@ const askTogether = async (
   await finish?.(anna);
   for (const page of [anna, ben.page]) await expect(texts(page)).toHaveText(["Frage"]);
 
-  /** Beide sehen genau diese Texte, egal in welcher Reihenfolge, und sie stehen auch in der Datei. */
+  /** Beide sehen genau diese Texte, und sie stehen auch in der Datei. */
   const expectForAll = async (thread: string[]) => {
     const expectThread = (page: Page) =>
       expect.poll(async () => (await texts(page).allTextContents()).sort()).toEqual(thread.toSorted());
     for (const page of [anna, ben.page]) await expectThread(page);
+    // Und bei beiden in derselben Reihenfolge, der des Relays.
+    await expect
+      .poll(async () => (await texts(ben.page).allTextContents()).join())
+      .toBe((await texts(anna).allTextContents()).join());
     await anna.bringToFront();
     await save(anna);
     const url = anna.url();
