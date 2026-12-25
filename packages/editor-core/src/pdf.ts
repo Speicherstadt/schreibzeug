@@ -348,7 +348,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
           addInkSignature(win, api, strokes, color, textsOf(options)),
       },
       pages: createPageCommands(win, api),
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       search: createPdfFindCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),

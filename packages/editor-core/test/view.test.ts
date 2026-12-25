@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { clampZoom, createListeners, createViewCommands, toContextMenuRequest } from "../src/view";
+import {
+  clampZoom,
+  clipboardOf,
+  createListeners,
+  createViewCommands,
+  toContextMenuRequest,
+} from "../src/view";
 import { createFakeEngine } from "./fake-engine";
 
 const setup = () => {
   const engine = createFakeEngine();
   const api = new engine.window.Asc.asc_docs_api({});
-  return { commands: createViewCommands(api), calls: engine.api().calls };
+  const { calls } = engine.api();
+  return {
+    commands: createViewCommands(api, {
+      focus: () => calls.push(["focus"]),
+      navigator: {},
+      AscCommon: {},
+    }),
+    calls,
+  };
 };
 
 describe("view commands", () => {
@@ -14,8 +28,47 @@ describe("view commands", () => {
     expect(commands.clipboard("copy")).toBe(true);
     expect(commands.clipboard("cut")).toBe(true);
     expect(commands.clipboard("paste")).toBe(false);
-    expect(calls.slice(-3).map(([name]) => name)).toEqual(["Copy", "Cut", "Paste"]);
+    // Ohne Fokus im Frame lehnt der Browser das Schreiben ab.
+    expect(calls.slice(-6).map(([name]) => name)).toEqual([
+      "focus",
+      "Copy",
+      "focus",
+      "Cut",
+      "focus",
+      "Paste",
+    ]);
   });
+
+  it.each([
+    { browser: "does not know the permission", query: () => Promise.reject(new TypeError()), during: true },
+    {
+      browser: "knows neither the permission nor ClipboardItem",
+      query: () => Promise.reject(new TypeError()),
+      item: {},
+      during: false,
+    },
+    {
+      browser: "denies it",
+      query: () => Promise.resolve({ state: "denied" } as PermissionStatus),
+      during: false,
+    },
+  ])(
+    "copies with navigator.clipboard unless refused: the browser $browser",
+    async ({ query, item = { ClipboardItem: class {} }, during }) => {
+      const g_clipboardBase = { canUseNewCopy: false };
+      const seen: boolean[] = [];
+      const copy = () => seen.push(g_clipboardBase.canUseNewCopy) > 0;
+      const clipboard = clipboardOf(
+        { ...item, focus: () => {}, navigator: { permissions: { query } }, AscCommon: { g_clipboardBase } },
+        { copy, cut: copy, paste: copy },
+        { asc_SelectionCut: () => {} },
+      );
+      await Promise.resolve();
+      clipboard("copy");
+      expect(seen).toEqual([during]);
+      expect(g_clipboardBase.canUseNewCopy, "Strg+C behält den Weg der Engine").toBe(false);
+    },
+  );
 
   it("zooms within the range the menus offer", () => {
     const { commands, calls } = setup();
