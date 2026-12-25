@@ -44,10 +44,12 @@ const NOT_IN_TIME = outcomeOpen(
   "Ruf zuerst outline auf, das wartet auf ihn, und sieh dann mit read_… nach; bis dahin zeigt das den alten Stand.",
 );
 
-// Diesen Tab erreicht auch outline nicht mehr. Sein begonnener Auftrag kann noch fertig werden.
+// Der begonnene Auftrag läuft im Tab weiter. Der Tab kommt von selbst zurück (agent-jobs.ts takeJobs), außer er
+// ist geschlossen oder darf nicht mehr. Bis dahin geht outline an einen anderen offenen Tab oder sagt, dass das
+// Dokument nicht offen ist.
 const DISCONNECTED = outcomeOpen(
   "Der Tab mit dem Dokument ist nicht mehr verbunden.",
-  "Bitte die Person, das Dokument neu zu laden, sobald es gespeichert ist, und sieh dann mit outline und read_… nach.",
+  "Meist verbindet er sich in höchstens einer halben Minute von selbst wieder. Ruf so lange outline auf, auch wenn es sagt, dass das Dokument nicht offen ist, oder die Änderung noch nicht zeigt: Ist der Tab zurück, wartet es auf den Auftrag; ein anderer offener Tab antwortet sofort und weiß nichts von ihm. Sieh erst danach mit read_… nach, vorher zeigt das den alten Stand.",
 );
 
 const CANCELLED = "Der Auftrag wurde abgesagt, bevor er beim Tab ankam; nichts geändert.";

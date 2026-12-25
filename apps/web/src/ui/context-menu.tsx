@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { EDGE, FREE, limitHeight, measure } from "./fit-height";
 import { type MenuItem, MenuList } from "./menu";
 import { useReturnFocus } from "./return-focus";
 
@@ -11,9 +12,9 @@ export type ContextMenuProps = {
 };
 
 /**
- * A menu at the point of a right click. It moves left or up when it would leave the window, and
- * closes on a click elsewhere, Escape, when the focus goes elsewhere on the page (F6), or when the window
- * loses it to the document, which gets the focus back (return-focus.tsx).
+ * A menu at the point of a right click. It moves left or up when it would leave the window, and scrolls when it is
+ * higher than that. It closes on a click elsewhere, Escape, when the focus goes elsewhere on the page (F6), or when
+ * the window loses it to the document, which gets the focus back (return-focus.tsx).
  */
 export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: ContextMenuProps) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -21,13 +22,23 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
   useReturnFocus(true);
 
   useLayoutEffect(() => {
-    const box = ref.current?.getBoundingClientRect();
-    if (!box) return;
-    const margin = 8;
-    setPlace({
-      left: Math.max(margin, Math.min(x, window.innerWidth - box.width - margin)),
-      top: Math.max(margin, Math.min(y, window.innerHeight - box.height - margin)),
-    });
+    const move = () => {
+      if (!ref.current) return;
+      const { clientWidth, clientHeight } = document.documentElement;
+      Object.assign(ref.current.style, FREE);
+      limitHeight(ref.current, measure(ref.current), clientHeight - EDGE);
+      // Neu gemessen, steht die Liste wieder oben: Der Eintrag mit Fokus bleibt zu sehen.
+      if (ref.current.contains(document.activeElement))
+        document.activeElement?.scrollIntoView({ block: "nearest" });
+      const box = ref.current.getBoundingClientRect();
+      setPlace({
+        left: Math.max(EDGE, Math.min(x, clientWidth - box.width - EDGE)),
+        top: Math.max(EDGE, Math.min(y, clientHeight - box.height - EDGE)),
+      });
+    };
+    move();
+    window.addEventListener("resize", move);
+    return () => window.removeEventListener("resize", move);
   }, [x, y]);
 
   // The first entry takes the focus: keys work in the menu, and the window holds the focus, so a
@@ -76,7 +87,7 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
     <div
       ref={ref}
       style={{ left: place.left, top: place.top }}
-      className="fixed z-30 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
+      className="fixed z-30 max-w-[calc(100vw-1rem)] rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
     >
       <MenuList label={label} groups={groups} onDone={onClose} />
     </div>

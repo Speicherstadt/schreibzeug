@@ -21,13 +21,14 @@ export const accepts = (journal: Journal, before: Session, after: Session, store
 /**
  * Wie eine Sitzung mit ganz gespeichertem Protokoll endet: mit den Kennungen, deren Kopie die
  * gespeicherte `version` ist. Ohne Änderung ist das jede, mit einer nur, wer bis zum Ende da war
- * (`left`: wer nach der letzten Änderung ging).
+ * (`left`: wer nach der letzten Änderung ging). Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`).
  */
 export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
-  const whole =
-    session.changes.length === 0
-      ? session.issued
-      : session.issued.filter(({ sessionId }) => left.includes(sessionId));
+  const { refused } = session.saveLock;
+  const whole = session.issued.filter(
+    ({ sessionId, account, indexUser }) =>
+      !(`${account}${indexUser}` in refused) && (session.changes.length === 0 || left.includes(sessionId)),
+  );
   const { baseVersion, key, cuts } = session;
   return { ids: whole.slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
 };
