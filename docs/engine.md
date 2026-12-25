@@ -748,16 +748,19 @@ if the document needs it, x2t aborts, nothing is saved and the message says what
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image.
 
-An **SVG** made x2t crash while saving a .docx, .xlsx or .pptx, and nothing was saved: it draws a PNG of it for programs
-that read none (core v9.3.2, `OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp`, `GenerateImageExec`), although Office
-and LibreOffice put one beside the SVG. x2t loses that one when opening, so the app keeps it (`packages/ooxml`
-`svgFallbacks`, called in `apps/web/src/editor/engine.ts`). x2t looks at the content, not the name: when saving it gets
-the PNG in the SVG's place and only copies it (`withSvgStandIns`). Then the SVG goes back into the file, with the PNG
-beside it, and with the reference to it where x2t leaves it out: when the picture is there again, as a shape's fill, as
-a background or as a bullet (`e2e/svg-save.spec.ts`). An SVG that had no PNG beside it gets an empty one. The browser
-draws none, because a prepared SVG of 2 KB would freeze the tab. Still not saved: an .ods or .odp with an SVG, an .odt
-with an SVG and no PNG beside it, and files with an EMF or WMF, which x2t turns into an SVG when opening. Whether it
-survives that depends on the file, so a saved copy might never open again.
+An **SVG** in a .docx, .xlsx or .pptx crashes x2t when saving: it draws a PNG of it for programs that read none (core
+v9.3.2, `OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp`, `GenerateImageExec`), although such a file usually has
+a picture beside the SVG for them, a PNG or a JPEG. x2t loses that one when opening, so the app keeps it
+(`packages/ooxml` `svgFallbacks`, called in `apps/web/src/editor/engine.ts`). x2t looks at the content, not the name: when
+saving it gets a tiny empty PNG in the SVG's place and only copies it (`withSvgStandIns`). Then the SVG and the picture
+beside it go back into the file, with the reference to the SVG where x2t leaves it out: when the picture is there again,
+as a fill, as a background, as a bullet or in a chart (`e2e/svg-save.spec.ts`,
+`packages/ooxml/test/svg-pictures.test.ts`). The empty PNG stays if there was no such picture beside the SVG, or if they
+add up to more than 128 MB. The browser draws none, because a prepared SVG of 2 KB would freeze the tab.
+
+Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG beside it, a .pptx with an SVG and a chart
+filled with one, which x2t leaves out when opening, and files with an EMF or WMF, which x2t turns into an SVG when
+opening. Whether it survives that depends on the file, so a saved copy might never open again.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
