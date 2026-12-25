@@ -390,8 +390,9 @@ for the page (`documentFontSize`), so the toolbar shows and changes the document
 reckons the next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, Backspace at
 the start of a paragraph, and lists), `changeDocumentSizes` has it reckon for the page meanwhile.
 Commands that read widths or page numbers off the laid out document (a new table, adding and removing
-columns, the table of contents) run with the pages laid out, as a PDF does (`changeOnPages`). Dragging a
-column border still takes the width on the screen.
+columns, the table of contents) run with the pages laid out, as a PDF does (`changeOnPages`). So does dragging
+a table's handle by touch: the column or row gets as many times larger on the page as on the screen
+(`dragTableOnPages`). Dragging a table's border with the mouse still takes the sizes on the screen.
 
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
 (`word/api.js` `sync_ContextMenuCallback`): the point relative to its view element and whether it was in a

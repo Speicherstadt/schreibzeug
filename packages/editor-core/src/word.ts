@@ -53,6 +53,7 @@ import {
   changeOnPages,
   createMobileViewCommands,
   documentFontSize,
+  dragTableOnPages,
   type MobileViewCommands,
   onPages,
 } from "./word-mobile-view";
@@ -319,6 +320,7 @@ const wordBinding: EditorBinding<
       keepCursorLabels(win.AscCommon);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
+    dragTableOnPages(api, win.AscWord.Table);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,

@@ -15,7 +15,7 @@ import type {
 import type { SlideShowApi } from "./slide-show";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
-import type { LaidOutDocument, ParagraphClass, RunClass } from "./word-mobile-view";
+import type { LaidOutDocument, ParagraphClass, RunClass, TableClass } from "./word-mobile-view";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
  * member here is traceable to Euro-Office/sdkjs (file named per member). Only this package touches
@@ -512,7 +512,12 @@ export interface WordWindow extends EngineWindow {
   /** word/Editor/Serialize2.js: writes a document in the engine's binary format, as asc_nativeGetFile. */
   AscCommonWord: { BinaryFileWriter: new (document: unknown) => { Write(): string } };
   /** word/Editor/Paragraph/ComplexFields/types.js, word/Editor/Paragraph.js, word/Editor/Run.js */
-  AscWord: { fieldtype_MERGEFIELD: number; Paragraph: ParagraphClass; ParaRun: RunClass };
+  AscWord: {
+    fieldtype_MERGEFIELD: number;
+    Paragraph: ParagraphClass;
+    ParaRun: RunClass;
+    Table: TableClass;
+  };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
   AscCommon: EngineWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
 }

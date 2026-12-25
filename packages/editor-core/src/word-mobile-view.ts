@@ -218,3 +218,52 @@ export const changeDocumentSizes = ({ prototype }: ParagraphClass): void => {
     };
   }
 };
+
+/** common/Drawings/Metafile.js `CTableMarkup`: the columns of a row and the rows of a page, as laid out in mm. */
+type TableMarkup = {
+  Internal: { RowIndex: number; CellIndex: number; PageNum: number };
+  Cols: number[];
+  Rows: { H: number }[];
+  CreateDublicate(): TableMarkup;
+};
+
+/** word/Editor/Table.js `CTable`, as far as its columns and rows are dragged. */
+type DraggedTable = {
+  Markup: TableMarkup;
+  Pages: { FirstRow: number }[];
+  private_UpdateTableMarkup(row: number, cell: number, page: number): void;
+};
+
+export type TableClass = {
+  prototype: {
+    /** Takes the column or row before border `index` as large as it was dragged. */
+    Update_TableMarkupFromRuler(this: DraggedTable, to: TableMarkup, isColumn: boolean, index: number): void;
+  };
+};
+
+/**
+ * Dragging a table's handle by touch writes the sizes on the screen into the document, for all columns: in the
+ * mobile view a table came out about half as wide. So the column or row gets as many times larger on the page
+ * as it was dragged on the screen, and the others keep their size, as when the pages show.
+ */
+export const dragTableOnPages = (api: MobileViewApi, { prototype }: TableClass): void => {
+  const drag = prototype.Update_TableMarkupFromRuler;
+  prototype.Update_TableMarkupFromRuler = function (to, isColumn, index) {
+    if (!api.WordControl.IsReaderMode()) return drag.call(this, to, isColumn, index);
+    const { RowIndex, CellIndex, PageNum } = to.Internal;
+    const before = index - 1;
+    const row = isColumn ? RowIndex : (this.Pages[PageNum]?.FirstRow ?? 0) + before;
+    const sizeOf = ({ Cols, Rows }: TableMarkup, at: number): number =>
+      (isColumn ? Cols[at] : Rows[at]?.H) ?? 0;
+    const grown = sizeOf(to, before) / sizeOf(this.Markup, before);
+    onPages(api, () => {
+      const page = this.Pages.findLastIndex(({ FirstRow }) => FirstRow <= row);
+      this.private_UpdateTableMarkup(row, CellIndex, page);
+      const onPage = this.Markup.CreateDublicate();
+      const at = isColumn ? before : row - (this.Pages[page]?.FirstRow ?? 0);
+      if (isColumn) onPage.Cols[at] = sizeOf(onPage, at) * grown;
+      else onPage.Rows[at] = { ...onPage.Rows[at], H: sizeOf(onPage, at) * grown };
+      drag.call(this, onPage, isColumn, at + 1);
+    });
+  };
+};
