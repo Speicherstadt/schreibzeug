@@ -42,7 +42,14 @@ export const usePageStatus = (text: string) => {
   }, [text, say]);
 };
 
-type Listing = { isPending: boolean; isFetching: boolean; data: { length: number } | undefined };
+type Listing = {
+  isPending: boolean;
+  isFetching: boolean;
+  /** Ohne Netz wartet die Anfrage; die Liste ist dann die von vorher. */
+  isPaused: boolean;
+  isError: boolean;
+  data: { length: number } | undefined;
+};
 
 /**
  * Was eine Liste sagt, solange `busy` nichts Dringenderes nennt: dass sie lädt, und dass nichts darin ist,
@@ -52,14 +59,14 @@ type Listing = { isPending: boolean; isFetching: boolean; data: { length: number
  * ist nur noch nicht neu geladen.
  */
 export const useListStatus = (
-  { isPending, isFetching, data }: Listing,
+  { isPending, isFetching, isPaused, isError, data }: Listing,
   { loading, empty, busy = "" }: { loading: string; empty: string; busy?: string },
 ) => {
   const [opened, setOpened] = useState<"empty" | "filled" | null>(null);
   const answered = data !== undefined && !isFetching;
   const isFilled = busy !== "" || (data !== undefined && data.length > 0 && (answered || opened === "empty"));
   if (opened !== "filled" && isFilled) setOpened("filled");
-  else if (opened === null && answered) setOpened("empty");
+  else if (opened === null && answered && !isPaused && !isError) setOpened("empty");
   const idle = isPending ? loading : opened === "empty" && data?.length === 0 ? empty : "";
   usePageStatus(busy || idle);
 };

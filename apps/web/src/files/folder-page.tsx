@@ -102,7 +102,13 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
 
   const uploading = uploadingText(state.running);
   useListStatus(
-    { isPending: listing.isPending, isFetching: listing.isFetching, data: listing.data?.children },
+    {
+      isPending: listing.isPending,
+      isFetching: listing.isFetching,
+      isPaused: listing.isPaused,
+      isError: listing.isError,
+      data: listing.data?.children,
+    },
     { loading: m.folder_page_loading(), empty: m.folder_page_empty(), busy: uploading },
   );
 
