@@ -153,8 +153,7 @@ export const prepareComments = (docx: Uint8Array): Uint8Array => {
     });
     if (changed.length === 0) return docx;
     // Die Datei kann von Fremden kommen: Ausgepackt darf sie nicht zu groß sein.
-    boundedUnzip(docx);
-    return withParts(docx, Object.fromEntries(changed));
+    return withParts(docx, Object.fromEntries(changed), boundedUnzip(docx));
   } catch (error) {
     // Lieber ohne den Kommentar geöffnet als gar nicht.
     console.warn("Comments in the .docx could not be prepared for the editor.", error);
