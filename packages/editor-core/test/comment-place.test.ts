@@ -71,11 +71,14 @@ const emptyPlace = ({
         SelectAsText: () => {
           selected.as = "text";
         },
-        SelectAsDrawing: () => {
-          selected.as = "object";
-        },
       }),
     },
+    GetSelectionState: () => [selected.as],
+    SetSelectionState: ([as]: string[]) => {
+      selected.as = as ?? "nothing";
+    },
+    UpdateInterface: () => {},
+    UpdateSelection: () => {},
   });
   /** Wo der Kommentar landet (word/Editor/Document.js AddComment, word/api.js asc_addComment). */
   const add = () => {

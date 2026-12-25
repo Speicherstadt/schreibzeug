@@ -150,6 +150,10 @@ export const fakeCommentPlace: CommentDocument = {
   GetDocPosType: () => 0,
   GetSelectedElementsInfo: () => ({ GetInlineLevelSdt: () => null, GetBlockLevelSdt: () => null }),
   DrawingObjects: { getMajorParaDrawing: () => null },
+  GetSelectionState: () => [],
+  SetSelectionState: () => {},
+  UpdateInterface: () => {},
+  UpdateSelection: () => {},
 };
 
 export const createFakeEngine = (): FakeEngine => {

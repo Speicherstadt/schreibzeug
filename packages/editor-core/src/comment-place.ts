@@ -13,14 +13,17 @@ export type CommentDocument = CanAddComment & {
   GetCurrentParagraph(): CommentParagraph | null;
   GetSelectedElementsInfo(): { GetInlineLevelSdt(): object | null; GetBlockLevelSdt(): object | null };
   DrawingObjects: { getMajorParaDrawing(): CommentDrawing | null };
+  /** Auswahl und Cursor, auch im Text eines Textfelds. */
+  GetSelectionState(): unknown[];
+  SetSelectionState(state: unknown[]): void;
+  UpdateInterface(): void;
+  UpdateSelection(): void;
 };
 /** word/Editor/Paragraph/ParaDrawing.js `ParaDrawing`, so weit es diese Datei braucht. */
 type CommentDrawing = {
   GetId(): string;
   /** Wählt die Zeichnung wie ein Zeichen im Text aus; nur so lässt die Engine einen Kommentar zu. */
   SelectAsText(): void;
-  /** Wählt sie als Objekt aus, mit Griffen. */
-  SelectAsDrawing(): void;
   GetParagraph(): CommentParagraph | null;
 };
 /** word/Editor/Paragraph.js `Paragraph`, so weit es diese Datei braucht. */
@@ -108,6 +111,7 @@ const fitsMarkAfter = (paragraph: CommentParagraph, position: number): boolean =
   position < paragraph.Content.length - 1;
 
 const addToDrawing = (
+  document: CommentDocument,
   drawing: CommentDrawing,
   Mark: CommentMarkConstructor,
   add: () => string | null,
@@ -115,10 +119,14 @@ const addToDrawing = (
   const paragraph = drawing.GetParagraph();
   const position = paragraph?.Get_DrawingObjectContentPos(drawing.GetId())?.Get(0);
   if (!paragraph || position === undefined || !fitsMarkAfter(paragraph, position)) return null;
+  const selection = document.GetSelectionState();
   drawing.SelectAsText();
   const id = addAroundElement(paragraph, position, Mark, add);
-  // Bliebe sie als Text ausgewählt, ließe die Engine den nächsten Kommentar selbst zu und teilte doch.
-  drawing.SelectAsDrawing();
+  // Bliebe sie als Text ausgewählt, ließe die Engine den nächsten Kommentar selbst zu und teilte doch. Und wer
+  // im Textfeld schreibt, schreibt dort weiter; als Objekt ausgewählt, löschte die Rücktaste es.
+  document.SetSelectionState(selection);
+  document.UpdateInterface();
+  document.UpdateSelection();
   return id;
 };
 
@@ -154,7 +162,9 @@ export const addAtPlace = (
   const drawing =
     document.GetDocPosType() === DRAWING ? inMainText(document.DrawingObjects.getMajorParaDrawing()) : null;
   const paragraph = document.GetDocPosType() === MAIN_TEXT ? document.GetCurrentParagraph() : null;
-  const id = drawing ? addToDrawing(drawing, Mark, add) : paragraph && addAtCursor(paragraph, Mark, add);
+  const id = drawing
+    ? addToDrawing(document, drawing, Mark, add)
+    : paragraph && addAtCursor(paragraph, Mark, add);
   // Hat gerade jemand anderes den Absatz gesperrt, lehnt die Engine ab (word/api.js asc_addComment). Zum
   // ganzen Dokument nimmt sie den Kommentar auch dann.
   return id ?? answering(document, false, add);
