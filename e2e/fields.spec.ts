@@ -1,7 +1,17 @@
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { createFile, credentialsFor, openDocument, openOwnFolder, signUp, upload } from "./app";
+import {
+  collectErrors,
+  createFile,
+  credentialsFor,
+  expectEditorReady,
+  openDocument,
+  openOwnFolder,
+  signUp,
+  upload,
+} from "./app";
 import { contrast } from "./contrast";
+import { formulaBar, nameBox } from "./sheet";
 
 /** Felder (apps/web/src/ui/input.tsx, select.tsx): Rand, Platzhalter, Fokusring und Höhe, wie sie der Browser zeigt. */
 const FIELDS = 'input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select';
@@ -163,3 +173,35 @@ test("the unit of an invoice line scrolls into view with the keyboard focus", as
   await expect(unit).toBeFocused();
   await expect.poll(() => cutOff(unit)).toBeLessThanOrEqual(1);
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the name box and the formula bar of a spreadsheet show the focus (${scheme})`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openOwnFolder(page, testInfo);
+    const errors = collectErrors(page);
+    await createFile(page, "Tabelle", "Fokus");
+    await expectEditorReady(page, errors);
+    const fields = [nameBox(page), formulaBar(page)];
+    // Eine Zelle auswählen und in sie tippen: Der Fokus liegt im Blatt, die Leiste zeigt nur mit, was darin steht.
+    await page.getByTestId("engine-frame").click({ position: { x: 300, y: 300 } });
+    for (const field of fields) await expect(field).toHaveCSS("outline-style", "none");
+    await page.keyboard.type("Hallo");
+    await expect(formulaBar(page)).toHaveValue("Hallo");
+    for (const field of fields) await expect(field).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("Enter");
+    for (const field of fields) {
+      await field.focus();
+      await expect(field).toHaveCSS("outline-style", "solid");
+      await expect(field).toHaveCSS("outline-width", "2px");
+      // Innen, weil über der Leiste nichts und direkt darunter das Blatt ist: Außen wäre er abgeschnitten.
+      await expect(field).toHaveCSS("outline-offset", "-2px");
+      const { ring, fill } = await field.evaluate((element) => ({
+        ring: getComputedStyle(element).outlineColor,
+        fill: getComputedStyle(element.parentElement as Element).backgroundColor,
+      }));
+      expect(contrast(ring, fill), `${ring} on ${fill}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+}
