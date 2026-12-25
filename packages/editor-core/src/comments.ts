@@ -75,7 +75,7 @@ export type CommentCommands = {
   reply: (id: string, text: string) => void;
   setResolved: (id: string, resolved: boolean) => void;
   remove: (id: string) => void;
-  /** Moves the selection to the commented text. */
+  /** Führt zur Stelle des Kommentars; in der Präsentation zu seiner Folie. */
   select: (id: string) => void;
 };
 

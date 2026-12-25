@@ -315,7 +315,7 @@ in milliseconds and writes both.
 | add (to the selection) | `asc_addComment(data)`, then the selection is ended (below) | `asc_onAddComment(id, data)` |
 | reply, resolve | `asc_changeComment(id, data)` with the whole comment and all replies | `asc_onChangeCommentData` |
 | delete | `asc_removeComment(id)` | `asc_onRemoveComment` |
-| go to | `asc_selectComment(id)` | – |
+| go to | `asc_selectComment(id)`; in a presentation `asc_showComment(id)` | – (in a presentation `asc_onShowComment`) |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
 The engine leaves the commented text selected; in a text document without a selection it selects the word at
@@ -355,8 +355,9 @@ For an open note of a PDF the engine reports `undefined` instead of `false` as "
 resolved for them. So `src/pdf-notes.ts` makes the engine report `false`.
 
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
-exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
-`asc_showComments()` on content ready shows the comment markers on the slides.
+exported as `Asc.asc_CCommentData`), but its `asc_selectComment` does nothing; `asc_showComment` goes to the
+comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready
+shows the comment markers on the slides.
 
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its
@@ -366,7 +367,8 @@ the ID comes with `asc_onAddComment`. Besides the single events it reports lists
 sheet on opening and when it is shown (`asc_onAddComments`), moved ones (`asc_onChangeComments`)
 and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>_` for its sheet
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
-filters them. `asc_showComments(false)` marks commented cells.
+filters them. `asc_showComments(false)` marks commented cells. The engine does not go to a
+resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
@@ -1179,7 +1181,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
-| `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
+| `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
