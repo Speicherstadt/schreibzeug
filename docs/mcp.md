@@ -328,7 +328,8 @@ and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
 approval, cells outside the sheet, a replacement that changes nothing, a placeholder, no connection,
 no answer about a lock, a paragraph someone else has locked, a job taken back or a tab disconnected
-before the approval, and a tab that comes back after a break.
+before the approval, a tab that comes back after a break, and a job the client cancels after a break or
+while the tab connects again.
 `e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
