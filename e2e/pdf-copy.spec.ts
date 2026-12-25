@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { click, clickMark, type Field, fieldState, openField, pagePoint, typeIntoField } from "./pdf-page";
+import { test } from "./test";
 
 /**
  * Kopieren und Ausschneiden im PDF (packages/editor-core/src/pdf-copy.ts, #406 und #426). Greift der
