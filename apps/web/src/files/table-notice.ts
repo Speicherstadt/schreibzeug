@@ -25,13 +25,13 @@ export type Notice = {
 /** Ob es den Eintrag nicht mehr gibt, etwa in einem anderen Tab gelöscht; fehlt nur das Ziel, bleibt er. */
 export const isGone = (error: unknown): boolean => isApiFailure(error) && error.error.code === "not_found";
 
-const LONG_NAME = 40;
+const LONG_NAME = 30;
 
 /** Ein langer Name, in der Mitte gekürzt: Am Handy stünde der Grund sonst unter dem sichtbaren Teil der Meldung. */
 export const shortName = (name: string): string => {
   const characters = [...new Intl.Segmenter().segment(name)].map(({ segment }) => segment);
   if (characters.length <= LONG_NAME) return name;
-  return `${characters.slice(0, 24).join("").trimEnd()}…${characters.slice(-16).join("").trimStart()}`;
+  return `${characters.slice(0, 18).join("").trimEnd()}…${characters.slice(-11).join("").trimStart()}`;
 };
 
 /**
@@ -60,7 +60,7 @@ export const rowFailure = (
  * What a row tells its table (node-table.tsx): a message for the line above the table, seen and
  * heard even when the row is gone or its buttons are faded out, and that a node is about to leave
  * the list, so the focus then goes on to the next row instead of the top of the page (an error
- * after it keeps the row, and the focus where it is).
+ * after it keeps the row, and the focus where it is, unless only the answer was lost).
  */
 export type TableContext = {
   list: SortList;

@@ -11,7 +11,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useShown } from "../ui/use-shown";
-import { isGone, reportFailure, useTableNotice } from "./table-notice";
+import { isGone, reportFailure, shortName, useTableNotice } from "./table-notice";
 
 export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => void };
 
@@ -151,6 +151,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
     if (opened > 0) list.current?.focus();
   }, [opened]);
   const shown = useShown();
+  const unsure = useRef(false);
   const moveHere = () => {
     if (move.isPending || refreshing) return;
     move.mutateAsync([folderId]).then(
@@ -163,7 +164,13 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
         // Ging nur die Antwort verloren, geht die Zeile vielleicht mit der neuen Liste: Dann steht es an beiden Stellen.
         const isOpen = shown.current;
-        if (!isGone(error) && !wasLost(error) && isOpen) return;
+        if (!isGone(error) && !wasLost(error) && isOpen) {
+          // Die Absage gilt: Was der Versuch davor über der Liste offenließ, ist damit beantwortet.
+          if (unsure.current) table.succeeded();
+          unsure.current = false;
+          return;
+        }
+        unsure.current = wasLost(error);
         if (wasLost(error) && table.list === "folder") table.leaving(node.id);
         reportFailure(table, node, m.node_actions_move_failed, m.node_actions_move_unsure)(error);
         if (isGone(error) && isOpen) onClose();
@@ -217,7 +224,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
       {move.isError && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {wasLost(move.error)
-            ? m.node_actions_move_unsure({ name: node.name })
+            ? m.node_actions_move_unsure({ name: shortName(node.name) })
             : m.move_dialog_failed({ reason: messageOf(move.error) })}
         </p>
       )}

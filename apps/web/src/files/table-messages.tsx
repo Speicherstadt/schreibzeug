@@ -1,5 +1,6 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { isBehindDialog } from "../ui/return-focus";
@@ -16,6 +17,26 @@ type Leaving = { id: string; next: readonly string[] };
 
 const focusRow = (body: HTMLElement | null, id: string, options?: FocusOptions) =>
   body?.querySelector(`tr[data-id="${id}"]`)?.querySelector<HTMLElement>("a, button")?.focus(options);
+
+/**
+ * Hinter einem modalen Dialog hört ein Screenreader die Meldung nicht. Ist er zu, kommt sie noch einmal als neue.
+ */
+const useSayAgain = (failure: Failure | null, setFailure: Dispatch<SetStateAction<Failure | null>>) => {
+  useEffect(() => {
+    if (!failure?.unheard) return;
+    const sayAgain = () => {
+      if (isBehindDialog()) return;
+      setFailure((current) =>
+        current === failure ? { ...current, id: current.id + 1, unheard: false } : current,
+      );
+    };
+    // Bei jedem Rendern: Ging der Dialog mit seiner Zeile, ist er weg, ohne dass ein `close` kommt.
+    sayAgain();
+    // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
+    document.addEventListener("close", sayAgain, true);
+    return () => document.removeEventListener("close", sayAgain, true);
+  });
+};
 
 /**
  * The messages of one table and where the focus goes when a row leaves it. A failure stays until
@@ -51,21 +72,7 @@ export const useTableMessages = (
     focusRow(body.current, next);
   }, [leaving, shown, body, emptyNote]);
 
-  // Hinter einem modalen Dialog hört ein Screenreader die Meldung nicht. Ist er zu, kommt sie noch einmal als neue.
-  useEffect(() => {
-    if (!failure?.unheard) return;
-    const sayAgain = () => {
-      if (isBehindDialog()) return;
-      setFailure((current) =>
-        current === failure ? { ...current, id: current.id + 1, unheard: false } : current,
-      );
-    };
-    // Bei jedem Rendern: Ging der Dialog mit seiner Zeile, ist er weg, ohne dass ein `close` kommt.
-    sayAgain();
-    // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
-    document.addEventListener("close", sayAgain, true);
-    return () => document.removeEventListener("close", sayAgain, true);
-  });
+  useSayAgain(failure, setFailure);
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
   const settle = () => setFailure((current) => (current === failure ? null : current));
@@ -105,11 +112,15 @@ export const useTableMessages = (
   return { notice, failure, dismiss, context };
 };
 
+/** Ob der Fokus in einem Feld der Seite steht; in einem Dialog verdeckt der sie ohnehin. */
+const isTyping = () =>
+  document.activeElement?.matches("input, textarea") && !document.activeElement.closest("dialog");
+
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
  * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht.
- * Was in der Tabelle den Fokus bekommt, hält mit `scroll-mt-28` Abstand (node-table.tsx); `max-h-24` hält
- * sie darunter. `z-1` liegt über der Tabelle, aber unter den Menüs (ui/use-popover.ts).
+ * Was in der Tabelle den Fokus bekommt, hält mit `scroll-mt-28` Abstand (node-table.tsx), bei wenig Platz
+ * `scroll-mt-36`; `max-h-24` und `max-h-32` halten sie darunter. `z-1` liegt über der Tabelle, aber unter den Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
   notice,
@@ -122,8 +133,9 @@ export const TableMessages = ({
 }) => {
   const bar = useRef<HTMLDivElement>(null);
   const said = failure?.id;
-  // Mit großer Schrift am Handy beginnt die Liste unter dem Fensterrand.
+  // Mit großer Schrift am Handy beginnt die Liste unter dem Fensterrand. Wer gerade tippt, behält sein Feld im Bild.
   useEffect(() => {
+    if (isTyping()) return;
     // In Klammern: Neuere Browser geben ein Promise zurück, und React nähme es für die Funktion zum Aufräumen.
     if (said !== undefined) void bar.current?.scrollIntoView?.({ block: "nearest" });
   }, [said]);
@@ -146,17 +158,18 @@ export const TableMessages = ({
           key={failure.id}
           ref={bar}
           role="alert"
-          className="sticky top-2 z-1 flex max-h-24 flex-wrap overflow-y-auto items-start justify-between gap-x-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
+          className="sticky top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
         >
-          {/* Große Schrift am Handy: Bleiben neben „Schließen“ keine 10rem, rückt es unter den Text. */}
-          <span className="min-w-0 grow basis-40 [overflow-wrap:anywhere]">{failure.text}</span>
+          <span className="min-w-0 grow [overflow-wrap:anywhere]">{failure.text}</span>
           <Button
             variant="ghost"
-            className={`ml-auto shrink-0 ${TOUCH_SIZE}`}
+            // Große Schrift am Handy: Das Wort ließe dem Text kaum Platz. Dort in px, sonst wüchse der Knopf mit.
+            className={`shrink-0 ${TOUCH_SIZE} @max-[21rem]:h-[44px] @max-[21rem]:min-w-[44px] @max-[21rem]:px-0`}
             // Mit der Maus (`detail` zählt ihre Klicks) bleibt die Seite stehen, wo man gerade liest.
             onClick={({ detail }) => onDismiss({ preventScroll: detail > 0 })}
           >
-            {m.common_close()}
+            <span className="@max-[21rem]:sr-only">{m.common_close()}</span>
+            <X size={20} className="hidden @max-[21rem]:block" aria-hidden />
           </Button>
         </div>
       )}

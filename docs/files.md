@@ -162,9 +162,9 @@ its dialog. If the entry is gone by then, or the dialog was already closed, it s
 that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
 succeeds then, nothing opens. When an entry is gone, the focus goes on to the next row, after a failed copy too.
 
-If a request to create, copy, move, rename, trash, restore or delete went out but no answer came back, the message
-does not claim that it failed: it says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`), and the list
-loads again to show what holds. An alert that appears above the list while a dialog is open is put in again when the
+If a request to create, copy, move, rename, trash, restore from the trash or delete went out but no answer came back, the message
+does not claim that it failed: it says that it may have worked, also in a dialog that is still open (`wasLost` in
+`apps/web/src/api/lost.ts`), and the list loads again to show what holds. An alert that appears above the list while a dialog is open is put in again when the
 dialog closes, because a screen reader does not reach the page behind it. It scrolls into view, and a long name is
 shortened in the middle, so that the reason stays readable on a phone.
 
@@ -458,7 +458,8 @@ editor). `e2e/files.spec.ts` goes through the file list the way a person does.
 The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
 very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
 restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
-a long list, with several requests at once, after a failure is closed and after a move.
+a long list, with several requests at once, after a failure is closed, after a move, behind a dialog, on a phone
+with large text and when only the answer is lost.
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
 it is back. `e2e/offline.spec.ts` does the same for sharing, links, tokens, accounts, versions, downloading,
 converting, archiving, signing in and out and the name in the editor's title. `e2e/move-dialog.spec.ts` checks

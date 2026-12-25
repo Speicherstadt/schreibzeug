@@ -13,6 +13,7 @@
   "common_ok": "OK",
   "common_done": "Fertig",
   "common_stale_list": "Liste nicht aktualisiert: {reason}",
+  "common_unsure": "Keine Antwort vom Server: Vielleicht hat es trotzdem geklappt.",
   "common_back": "Zurück",
   "common_copy": "Kopieren",
   "common_apply": "Übernehmen",

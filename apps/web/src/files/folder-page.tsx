@@ -6,7 +6,7 @@ import { type RefObject, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
-import { beforeSending, wasLost } from "../api/lost";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
@@ -90,10 +90,7 @@ const useCreate = (folderId: string | null) => {
       (format: BlankFormat, name: string) => commands.createBlank(folderId, name, format),
       atOnce,
     ),
-    uploadFile: useFileMutation(
-      async (load: () => Promise<File>) => commands.upload(folderId, await beforeSending(load())),
-      atOnce,
-    ),
+    uploadFile: useFileMutation((file: File) => commands.upload(folderId, file), atOnce),
   };
 };
 
@@ -159,7 +156,8 @@ const CreateDialogs = ({
       ))}
       <TemplateDialog
         open={creating === "template"}
-        create={(load) => settling(uploadFile.mutateAsync([load]))}
+        // Erst laden: Was dabei scheitert, ging nicht hinaus und hat sicher nichts angelegt (api/lost.ts).
+        create={(load) => settling(load().then((file) => uploadFile.mutateAsync([file])))}
         onCreated={async (fileId, isOpen) => {
           if (isOpen) await edit(fileId);
         }}
