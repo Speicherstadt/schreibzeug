@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { separateOdtSections, withoutEmptyFirstPages, withSectionHeaders } from "../src";
+import { prepareOdt as separateOdtSections, withoutEmptyFirstPages, withSectionHeaders } from "../src";
 
 const pack = (part: string, xml: string) => zipSync({ [part]: strToU8(xml) });
 const read = (file: Uint8Array, part: string) => strFromU8(unzipSync(file)[part] ?? new Uint8Array());
@@ -44,13 +44,28 @@ describe("separateOdtSections", () => {
   });
 
   // Steht ein Kommentar in der Kopfzeile mehrerer Abschnitte, stürzt die Engine beim Tippen ab.
-  it("does not separate page styles when a header has a comment", () => {
+  it("separates page styles with a comment in a header only when the text does not come back to one", () => {
     const commented = page("Standard", "A").replace(
       "/>",
       "><style:header><text:p><office:annotation>K</office:annotation>Kopf</text:p></style:header></style:master-page>",
     );
-    const odt = pack("styles.xml", styles(layout("A"), commented + page("Zwei", "A")));
-    expect(separateOdtSections(odt)).toBe(odt);
+    const beginning = (...names: string[]) =>
+      zipSync({
+        "styles.xml": strToU8(styles(layout("A"), commented + page("Zwei", "A"))),
+        "content.xml": strToU8(
+          ["Standard", "Zwei"]
+            .map(
+              (name) =>
+                `<style:style style:name="In${name}" style:family="paragraph" style:master-page-name="${name}"/>`,
+            )
+            .concat(names.map((name) => `<text:p text:style-name="In${name}"/>`))
+            .join(""),
+        ),
+      });
+    const back = beginning("Standard", "Zwei", "Standard");
+    expect(separateOdtSections(back)).toBe(back);
+    const once = beginning("Standard");
+    expect(read(separateOdtSections(once), "styles.xml")).toContain('"kopie1"');
   });
 
   it("leaves a file it cannot read to the converter", () => {

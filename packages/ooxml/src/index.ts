@@ -8,12 +8,12 @@ export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
 export { repairOdtComments } from "./odt-comments";
 export {
   type SectionHeaders,
-  separateOdtSections,
   withoutEmptyFirstPages,
   withSectionHeaders,
 } from "./odt-sections";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
+export { prepareOdt } from "./prepare-odt";
 export { type SvgFallbacks, svgFallbacks } from "./svg-fallbacks";
 export { isPictureLost, withSvgStandIns } from "./svg-pictures";
 export { TEMPLATES, type Template, type TemplateFormat } from "./templates";

@@ -1,4 +1,6 @@
 import { strFromU8 } from "fflate";
+import { MAX_LENGTH } from "./odt-comment-marks";
+import { canReturnToPageStyle } from "./odt-page-styles";
 import { withParts } from "./repack";
 import { boundedUnzip } from "./unzip";
 
@@ -13,7 +15,6 @@ import { boundedUnzip } from "./unzip";
  */
 
 const STYLES = "styles.xml";
-const CONTENT = "content.xml";
 /** XML-Kommentare, CDATA und Verarbeitungsanweisungen: Darin stünden Tags, die keine sind. */
 const OPAQUE = /<!|<\?(?!xml\s)/;
 /** Mehr Zeichen haben die Kopien in keinem echten Text; je Million braucht x2t bis zu 1 s und 200 MB. */
@@ -48,9 +49,7 @@ const layoutOf = (masterPage: string) => / style:page-layout-name="([^"]*)"/.exe
 
 /** `styles.xml`, in der jede Seitenvorlage ein eigenes Seitenformat hat, eine Kopie des gemeinsamen. */
 const separateLayouts = (styles: string): string => {
-  // Steht ein Kommentar in der Kopfzeile mehrerer Abschnitte, stürzt die Engine beim Tippen ab (sdkjs,
-  // word/Editor/Comments.js, ParaComment.SaveRecalculateObject). Ohne eigenes Format bleibt es ein Abschnitt.
-  if (styles.includes("<office:annotation") || OPAQUE.test(styles)) return styles;
+  if (OPAQUE.test(styles)) return styles;
   const layouts = new Map([...styles.matchAll(LAYOUT)].map(([xml]) => [nameOf(xml), xml]));
   const longest = Math.max(0, ...[...layouts.values()].map((xml) => xml.length));
   // Die Datei kann von Fremden kommen: Tausende Vorlagen mit einem riesigen Format sind keine echte.
@@ -100,20 +99,20 @@ const canBeSaved = (content: string, styles: string): boolean => {
   return pageStartsIn(content, styles) ** 2 * longest <= MAX_WORK;
 };
 
-/** Die .odt, deren Abschnitte im Editor alle ankommen; sonst dieselben Bytes. */
-export const separateOdtSections = (odt: Uint8Array): Uint8Array => {
-  try {
-    const styles = partOf(odt, STYLES);
-    const separated = separateLayouts(styles);
-    if (separated === styles) return odt;
-    const parts = boundedUnzip(odt);
-    const content = strFromU8(parts[CONTENT] ?? new Uint8Array());
-    return canBeSaved(content, styles) ? withParts(odt, { [STYLES]: separated }, parts) : odt;
-  } catch (error) {
-    // Lieber mit den Kopfzeilen nur eines Abschnitts geöffnet als gar nicht.
-    console.warn("The sections of the .odt could not be prepared for the editor.", error);
-    return odt;
-  }
+/**
+ * Ob ein Kommentar in Kopf- oder Fußzeilen in mehreren Abschnitten stünde: Dann stürzt die Engine beim Tippen ab (sdkjs,
+ * word/Editor/Comments.js, ParaComment.SaveRecalculateObject). Ohne eigenes Format bleibt es ein Abschnitt.
+ */
+const wouldRepeatComments = (styles: string, content: string): boolean =>
+  styles.includes("<office:annotation") &&
+  (Math.max(styles.length, content.length) > MAX_LENGTH || canReturnToPageStyle(content, styles));
+
+/** `styles.xml`, mit der alle Abschnitte im Editor ankommen; dieselbe, wenn es nichts zu trennen gibt oder nicht geht. */
+export const withSeparateSections = (styles: string, content: string): string => {
+  const separated = separateLayouts(styles);
+  return separated === styles || wouldRepeatComments(styles, content) || !canBeSaved(content, styles)
+    ? styles
+    : separated;
 };
 
 /**

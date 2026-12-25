@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { expect, it } from "vitest";
-import { separateOdtSections } from "../src";
+import { prepareOdt as separateOdtSections } from "../src";
 import { growth } from "./growth";
 
 /*

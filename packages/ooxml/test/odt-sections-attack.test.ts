@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
-import { separateOdtSections, withoutEmptyFirstPages, withSectionHeaders } from "../src";
+import { prepareOdt as separateOdtSections, withoutEmptyFirstPages, withSectionHeaders } from "../src";
 import { growth } from "./growth";
 
 /* Angriffe über eine .odt von Fremden: Sie läuft im Hauptthread der Seite, danach durch x2t. */
