@@ -362,11 +362,12 @@ all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes th
 LibreOffice 24.2 does not open a .docx either in which a comment mark follows an empty content control around
 paragraphs before any other text. If such a control holds a single empty paragraph, `repairComments` puts four
 no-break spaces into it, the engine's placeholder for controls without a prompt text of their own, so it still
-counts as empty. If it holds more, such as a comment mark, a picture, a table, a section break or several empty
-paragraphs, it gets a character without width instead, because the engine deletes a placeholder with everything
-around it as soon as someone types. Date, list and picture controls, checkboxes, building blocks and citations
-stay as they are; LibreOffice reads those empty. Still unreadable: a mark before a footnote or endnote reference
-in the control, and a mark in another part or outside the text box that the empty control ends.
+counts as empty. If it holds more, such as a comment mark, a picture, a table, a section break, several empty
+paragraphs or a font format, it gets a character without width instead, in that format, because the engine
+deletes a placeholder with everything around it as soon as someone types. Date, list and picture controls,
+checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
+mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
+that the empty control ends.
 An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
 style, and LibreOffice fails on it; in notes it opens.
 

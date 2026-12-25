@@ -13,7 +13,7 @@ const PLACEHOLDER = `<w:r><w:t xml:space="preserve">${"\u00a0".repeat(4)}</w:t><
  * Ein Zeichen ohne Breite, wo schon etwas steht, etwa eine Kommentarmarke oder ein Bild: Einen Platzhalter
  * löscht die Engine samt allem im Steuerelement, sobald jemand hineinschreibt.
  */
-const NO_WIDTH = "<w:r><w:t>\u200b</w:t></w:r>";
+const noWidth = (format: string) => `<w:r>${format}<w:t>\u200b</w:t></w:r>`;
 
 /** Ein Stapel, der beim Ablegen nichts kopiert: Die Dateien können von Fremden kommen und groß sein. */
 type Stack<T> = { top: T; rest: Stack<T>; depth: number } | null;
@@ -125,11 +125,19 @@ const endsOfContent = (xml: string): Map<number, number> => {
 /** Was im ersten Absatz schon Inhalt ist, oder sein Ende. */
 const CONTENT = /<w:r[ >]|<w:comment|<w:sdt>|<m:oMath|<\/w:p>/;
 /**
- * Nur ein einziger leerer Absatz ohne Abschnittswechsel bekommt den Platzhalter: Die Engine setzt ihn selbst
- * nur dort und ersetzt ihn beim Hineinschreiben samt allen Absätzen.
+ * Nur ein einziger leerer Absatz ohne Abschnittswechsel und Schriftformat bekommt den Platzhalter: Die Engine
+ * ersetzt ihn beim Hineinschreiben samt allen Absätzen und ihrem Format.
  */
 const EMPTY_PARAGRAPH =
-  /^<w:p(?: [^>]*)?>(?:<w:pPr>(?:(?!<\/w:pPr>|<w:sectPr\b)[\s\S])*<\/w:pPr>)?(?:<w:r(?: [^>]*)?>(?:<w:rPr>(?:(?!<\/w:rPr>)[\s\S])*<\/w:rPr>)?<\/w:r>)*<\/w:p>$/;
+  /^<w:p(?: [^>]*)?>(?:<w:pPr>(?:(?!<\/w:pPr>|<w:sectPr\b)[\s\S])*<\/w:pPr>)?(?:<w:r(?: [^>]*)?>(?:<w:rPr><\/w:rPr>)?<\/w:r>)*<\/w:p>$/;
+/** Darüber liefe in V8 der Stapel des Ausdrucks über, gemessen ab rund 10 Millionen Zeichen. */
+const MAX_EMPTY_LENGTH = 1_000_000;
+const isEmptyParagraph = (inner: string) => inner.length <= MAX_EMPTY_LENGTH && EMPTY_PARAGRAPH.test(inner);
+
+/** Das Schriftformat eines leeren Laufs am Anfang; in ihm schriebe weiter, wer das Steuerelement ausfüllt. */
+const FORMAT = /^<w:r(?: [^>]*)?>(<w:rPr>(?!<\/w:rPr>)(?:(?!<\/w:rPr>)[\s\S])*<\/w:rPr>)<\/w:r>/;
+const MAX_FORMAT_LENGTH = 10_000;
+const formatAt = (xml: string, at: number) => FORMAT.exec(xml.slice(at, at + MAX_FORMAT_LENGTH))?.[1] ?? "";
 
 type Insertion = { at: number; text: string };
 
@@ -141,7 +149,7 @@ const insertionsFor = (xml: string, { content, properties }: Control, end: numbe
   if (paragraph === -1 || /<w:(?:footnote|endnote)Reference/.test(inner)) return [];
   const before = inner.slice(paragraph).search(CONTENT);
   const at = before === -1 ? end : content + paragraph + before;
-  if (!properties || !EMPTY_PARAGRAPH.test(inner)) return [{ at, text: NO_WIDTH }];
+  if (!properties || !isEmptyParagraph(inner)) return [{ at, text: noWidth(formatAt(xml, at)) }];
   return [
     ...(properties.isMarked ? [] : [{ at: properties.end, text: "<w:showingPlcHdr/>" }]),
     { at, text: PLACEHOLDER },
