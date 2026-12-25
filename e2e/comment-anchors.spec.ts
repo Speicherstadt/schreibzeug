@@ -286,6 +286,65 @@ test("a comment on a text box keeps the comments in it", async ({ page }, testIn
   expect(await storedComments(page, fileId)).toEqual({ placed: [true, true, true], onDocument: 0 });
 });
 
+/** Die Absätze im ersten Textfeld der gespeicherten Datei. */
+const boxParagraphs = async (page: Page, fileId: string) => {
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  const box = xml.match(/<w:txbxContent>([\s\S]*?)<\/w:txbxContent>/)?.[1] ?? "";
+  return [...box.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].map(([paragraph]) =>
+    [...paragraph.matchAll(/<w:t(?: [^>]*)?>([^<]*)/g)].map(([, text]) => text).join(""),
+  );
+};
+
+for (const { step, go, expected } of [
+  {
+    step: "typing goes on there",
+    go: (page: Page) => page.keyboard.type("Zwei"),
+    expected: ["Eins", "Zwei", "Drei"],
+  },
+  {
+    step: "Backspace deletes only that line",
+    go: (page: Page) => page.keyboard.press("Backspace"),
+    expected: ["Eins", "Drei"],
+  },
+  {
+    step: "Enter and typing replace nothing",
+    go: async (page: Page) => {
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Zwei");
+    },
+    expected: ["Eins", "", "Zwei", "Drei"],
+  },
+])
+  test(`after a comment in an empty line of a text box, ${step}`, async ({ page }, testInfo) => {
+    const fileId = await openEmpty(page, testInfo);
+    await pick(page, "Einfügen", "Textfeld");
+    await clickDrawing(page);
+    for (const key of ["Eins", "Enter", "Enter", "Drei", "ArrowUp"])
+      await (/^(Enter|Arrow)/.test(key) ? page.keyboard.press(key) : page.keyboard.type(key));
+    await comment(page, "Hier fehlt etwas");
+    await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
+    await go(page);
+    await save(page);
+    expect(await boxParagraphs(page, fileId)).toEqual(expected);
+  });
+
+test("after a comment on a picture in a text box, Delete deletes only the picture", async ({
+  page,
+}, testInfo) => {
+  const fileId = await openEmpty(page, testInfo);
+  await pick(page, "Einfügen", "Textfeld");
+  await clickDrawing(page);
+  await page.keyboard.type("Kasten");
+  await insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30]));
+  await comment(page, "Zum Bild");
+  await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
+  await page.keyboard.press("Delete");
+  await save(page);
+  expect(await boxParagraphs(page, fileId)).toEqual(["Kasten"]);
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
+});
+
 test("a comment on a picture in a text box does not land elsewhere in the text", async ({
   page,
 }, testInfo) => {
