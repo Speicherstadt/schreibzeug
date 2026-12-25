@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
   createFile,
@@ -79,13 +80,18 @@ const typeTitle = async (page: Page) => {
   await page.keyboard.type("Neu");
 };
 
-/** Ins Feld „name“ (pdf.spec.ts onPage); es bleibt offen, erst das Speichern übernimmt den Wert. */
-const typeField = async (page: Page) => {
+/** Klickt auf die erste Seite des PDFs, `y` in Punkten von unten (pdf.spec.ts onPage). */
+const clickPdf = async (page: Page, y: number) => {
   const frame = page.getByTestId("engine-frame");
   const box = await frame.boundingBox();
   if (!box) throw new Error("The engine frame is not visible.");
   const scale = (box.width - 180 - 40 - 14) / 595;
-  await frame.click({ position: { x: 200 + 240 * scale, y: 20 + (842 - 716) * scale } });
+  await frame.click({ position: { x: 200 + 240 * scale, y: 20 + (842 - y) * scale } });
+};
+
+/** Ins Feld „name“; es bleibt offen, erst das Speichern übernimmt den Wert. */
+const typeField = async (page: Page) => {
+  await clickPdf(page, 716);
   await page.keyboard.type("Tristan");
 };
 
@@ -170,6 +176,32 @@ test("Schweigt das Relay, wird trotzdem gespeichert, auch was danach kommt", asy
   await page.waitForTimeout(QUIET_MS); // langsam, nicht alle paar Sekunden (AUTOSAVE_DELAY.fallback)
   expect(await versionsOf(page)).toBeLessThanOrEqual(versions + 1);
   await expect.poll(stored, { timeout: 20_000 }).toContain("Strom");
+});
+
+/** Eine langsame Verbindung zum Relay: Jede Nachricht braucht 150 ms je Richtung. */
+const slowRelay = (page: Page) =>
+  page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => void setTimeout(() => server.send(message), 150));
+    server.onMessage((message) => void setTimeout(() => socket.send(message), 150));
+  });
+
+test("Speichern schneidet kein PDF-Feld ab, das inzwischen offen ist", async ({ page }, testInfo) => {
+  // Die Kopie nimmt das offene Feld heraus (pdf/src/viewer.js CHtmlPage.Save → BlurActiveObject), und die
+  // Tasten danach gehen ins Leere: Erst nach dem Senden genommen, träfe sie das nächste Feld.
+  await slowRelay(page);
+  await openOwnFolder(page, testInfo);
+  await openPdf(page);
+  await typeField(page);
+  await page.keyboard.press("Control+s");
+  await clickPdf(page, 698); // „ort“, gleich darunter
+  await page.keyboard.type("Friedrichshafen", { delay: 100 });
+  await clickPdf(page, 500);
+  const field = async (name: string) =>
+    (await PDFDocument.load(await storedDocx(page, openFileId(page)))).getForm().getTextField(name).getText();
+  await expect.poll(() => field("ort"), { timeout: 30_000 }).toBeTruthy();
+  expect(await field("ort")).toBe("Friedrichshafen");
+  expect(await field("name")).toBe("Tristan");
 });
 
 /**
