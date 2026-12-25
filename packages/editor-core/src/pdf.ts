@@ -1,6 +1,5 @@
 import { mergePdfCommentChanges } from "./comment-changes";
-import { waitForUnlock } from "./comment-wait";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import type { CommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -14,9 +13,9 @@ import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
+import { createPdfComments, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
-import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import {
   addAnswersLast,
@@ -282,13 +281,6 @@ type PdfParts = Pick<
   "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
 >;
 
-/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (pdf-notes.ts shareAnswerIds). */
-const newEntry = (win: PdfWindow) => {
-  const data = new win.Asc.asc_CCommentDataWord(null);
-  data.asc_putUserData(win.AscCommon.CreateGUID());
-  return data;
-};
-
 /**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
@@ -353,15 +345,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         () => store.get().search.current >= 0,
       ),
       typing: () => isTyping(win, api),
-      comments: createCommentCommands(
-        pdfCommentApi(api, commentsOfDocument(win, api)),
-        () => store.get().comments,
-        options.user,
-        () => newEntry(win),
-        Date.now,
-        undefined,
-        waitForUnlock(() => win.AscCommon.CollaborativeEditing),
-      ),
+      comments: createPdfComments(win, api, () => store.get().comments, options.user),
       onContextMenu,
     };
   },
