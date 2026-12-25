@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { isLost, messageOf, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
+import { askNow } from "../api/files";
+import { sentOnline } from "../api/lost";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { MIME } from "./opened-file";
@@ -19,12 +21,6 @@ export type SignatureRequestsHandle = {
 
 /** Ein Vorgang, der angelegt wird: die Eingaben und das vorbereitete Formular, aus dem sie kommen. */
 type Creation = { input: RequestInput; prepared: Prepared };
-
-/**
- * Ohne Netz gleich scheitern, wie beim Unterschreiben (signing/lost-answer.ts): Sonst wartet, was man
- * auslöst, und läuft von selbst los, sobald das Netz wieder da ist, auch bei geschlossenem Dialog.
- */
-const OFFLINE_FAILS = "always";
 
 const CREATE_KEY = ["files", "signature-requests", "create"];
 
@@ -80,7 +76,6 @@ export const useSignatureRequests = ({
   const download = useMutation({
     mutationFn: async (request: SignatureRequest) =>
       downloadBytes(await api.content(request.id), name, MIME.pdf),
-    networkMode: OFFLINE_FAILS,
   });
   // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen. Was noch läuft, etwa ein
   // Abbruch, behält seine Anzeige und meldet sich, wenn es scheitert.
@@ -205,20 +200,11 @@ const usePrepare = ({
     mutationFn: async (): Promise<Prepared> => {
       if (!fileId) throw ownFailure(m.use_signature_requests_no_file());
       if (unsaved && !(await save())) throw ownFailure(m.use_signature_requests_not_saved());
-      const node = queries.node(fileId);
-      // Eine Abfrage, die ohne Netz schon wartet (zurück im Tab), gäbe `fetchQuery` nur weiter: Dann wartete
-      // auch das hier (query-core, query.ts, `fetch`).
-      await queryClient.cancelQueries({ queryKey: node.queryKey, exact: true });
-      const current = await queryClient.fetchQuery({
-        ...node,
-        staleTime: 0,
-        networkMode: OFFLINE_FAILS,
-      });
+      const current = await askNow(queryClient, queries.node(fileId));
       const version = current.version ?? 1;
       const bytes = await commands.content(fileId, version);
       return { version, pages: await pagesOf(bytes) };
     },
-    networkMode: OFFLINE_FAILS,
   });
 };
 
@@ -238,7 +224,6 @@ const useCancel = ({
   const { signatureRequests: api } = useFiles();
   const cancel = useMutation({
     mutationFn: (request: SignatureRequest) => api.cancel(request.id),
-    networkMode: OFFLINE_FAILS,
     onSuccess: async () => {
       announce(m.signature_request_dialog_cancelled());
       await refresh();
@@ -285,8 +270,7 @@ const useCreate = ({
     mutationKey: CREATE_KEY,
     mutationFn: ({ input, prepared: { version } }: Creation) =>
       api.create(fileId ?? "", { ...input, version }),
-    networkMode: OFFLINE_FAILS,
-    onMutate: () => navigator.onLine,
+    onMutate: sentOnline,
     onSuccess: (_created, creation) =>
       onCreated(shown.current === null || shown.current === creation.prepared),
     onError: (error, creation, online) => {

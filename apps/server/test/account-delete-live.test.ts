@@ -16,6 +16,7 @@ import { signWithLink } from "../src/signing/flow";
 import { json, type Person, STROKES, type Steps, stepsOn } from "./account-harness";
 import { startServer, type TestServer } from "./harness";
 import { change } from "./journal-harness";
+import { letIn } from "./switching";
 
 /**
  * Ein Konto löschen, während jemand arbeitet: offene Editoren an den Dateien, eine Unterschrift, die
@@ -107,6 +108,7 @@ const openEditor = async (who: Person, fileId: string) => {
     close,
   )) as string;
   hub.message(id, { type: "auth", user: { id: who.id } });
+  letIn(hub, fileId);
   const tab: number[] = [];
   server.agent.join(who.id, fileId, () => {}, { close: (code) => tab.push(code) });
   return { id, closed, messages, tab };
@@ -181,6 +183,7 @@ describe("a signature in flight", () => {
   const signWhile = (token: string, meanwhile: () => unknown) => {
     const blobs = createBlobStore(join(server.dataDir, "blobs"));
     const deps = {
+      serverSignature: server.serverSignature,
       db,
       blobs: {
         ...blobs,

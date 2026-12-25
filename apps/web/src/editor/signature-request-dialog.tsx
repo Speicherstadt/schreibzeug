@@ -156,15 +156,7 @@ const Requests = ({
         <Button variant="ghost" onClick={onClose}>
           {m.common_close()}
         </Button>
-        {/* Nicht `disabled`, solange vorbereitet wird: sonst fiele der Fokus auf die Seite. */}
-        <Button
-          ref={start}
-          variant="primary"
-          aria-disabled={preparing || undefined}
-          onClick={() => {
-            if (!preparing) onStart();
-          }}
-        >
+        <Button ref={start} variant="primary" busy={preparing} onClick={onStart}>
           {preparing ? m.signature_request_dialog_preparing() : m.signature_request_dialog_new()}
         </Button>
       </div>

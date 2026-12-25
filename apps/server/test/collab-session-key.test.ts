@@ -1,6 +1,7 @@
 import { collabMessageSchema, type SessionSave } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
 import { createHub } from "../src/collab/hub";
+import { letIn } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const ANNA = { id: "anna", name: "Anna" };
@@ -21,6 +22,7 @@ const setup = () => {
     const messages: Array<Record<string, unknown>> = [];
     const id = (await hub.open(FILE, user, (message) => messages.push(message))) as string;
     hub.message(id, auth(user.id));
+    letIn(hub, FILE);
     return { id, messages, key: messages[0]?.key as string };
   };
   return { hub, join };

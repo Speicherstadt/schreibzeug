@@ -1,9 +1,17 @@
+import type { FontLoadingApi } from "./cell-fonts";
+import type { BarCursorEditor, CellTextEditor } from "./cell-text";
+import type { CommentWindow } from "./comment-changes";
+import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
+import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
+import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
+import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
+import type { GlobalLock } from "./relay-lock";
 import type { DisplayModes, RevisionTypes } from "./review";
 import type {
   DesignApi,
@@ -12,9 +20,20 @@ import type {
   EngineSlideTransition,
   EngineThemeInfo,
 } from "./slide-design";
+import type { SlideMoves } from "./slide-move";
 import type { SlideShowApi } from "./slide-show";
+import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
+import type {
+  ChangingDocument,
+  LaidOutDocument,
+  ParagraphClass,
+  RunClass,
+  ScrolledView,
+  TableClass,
+} from "./word-mobile-view";
+import type { PastingApi, PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
  * member here is traceable to Euro-Office/sdkjs (file named per member). Only this package touches
@@ -45,6 +64,8 @@ export interface EngineCommentData {
   asc_getUserName(): string;
   asc_getSolved(): boolean;
   asc_getGuid(): string;
+  /** Freier Platz für das Programm, das die Datei schreibt; im PDF die Kennung der Notiz oder Antwort. */
+  asc_getUserData(): string;
   asc_getRepliesCount(): number;
   asc_getReply(index: number): EngineCommentData;
   asc_putText(text: string): void;
@@ -55,6 +76,7 @@ export interface EngineCommentData {
   asc_putUserName(name: string): void;
   asc_putSolved(solved: boolean): void;
   asc_putGuid(guid: string): void;
+  asc_putUserData(tag: string): void;
   asc_addReply(reply: EngineCommentData): void;
 }
 
@@ -72,6 +94,8 @@ export type CommonEventArgs = {
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
+  /** common/apiBase.js setViewModeDisconnect: getrennt für immer, ab jetzt nur noch Ansicht. */
+  asc_onCoAuthoringDisconnect: [enableDownload: boolean];
 };
 
 /**
@@ -138,7 +162,7 @@ export interface ContextMenuArgs {
  * Clipboard and zoom, named the same in the text and the presentation editor (word/api.js,
  * slide/api.js; common/clipboard_base.js Button_Copy, Button_Cut, Button_Paste).
  */
-export interface ViewApi {
+export interface ViewApi extends CutApi {
   Copy(): boolean | undefined;
   Cut(): boolean | undefined;
   Paste(): boolean | undefined;
@@ -216,14 +240,22 @@ export type CommentEventArgs = {
   asc_onHideComment: [];
 };
 
-/** The comment calls, the same in word/api.js and slide/api.js. */
+/** The comment calls, the same in word/api.js and slide/api.js, but there asc_selectComment does nothing. */
 export interface CommentApi {
-  /** Returns the new comment's id (the spreadsheet engine reports it only with asc_onAddComment). */
+  /**
+   * Die ID des neuen Kommentars. Lehnt die Engine ab, etwa weil der Absatz oder das ganze Dokument gesperrt
+   * ist, gibt das Textdokument null zurück, Präsentation und PDF undefined.
+   */
   asc_addComment(data: EngineCommentData): string | null | undefined;
   asc_changeComment(id: string, data: EngineCommentData): void;
   asc_removeComment(id: string): void;
   asc_selectComment(id: string): void;
 }
+
+/** cell/api.js: dieselben Aufrufe, ein neuer Kommentar meldet seine ID aber nur mit asc_onAddComment. */
+export type CellCommentApi = Omit<CommentApi, "asc_addComment"> & {
+  asc_addComment(data: EngineCommentData): undefined | false;
+};
 
 export type WordEventName = keyof WordEventArgs;
 
@@ -286,6 +318,15 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   isDocumentModified(): boolean;
   /** common/apiBase.js, pdf/api.js: whether the engine has changes the relay did not get yet. */
   _haveChanges(): boolean;
+  /** common/apiBase.js: false while the engine sends its changes, until the relay's `unSaveLock`. */
+  readonly canSave: boolean;
+  /**
+   * common/apiBase.js: sends the changes to the relay, as the engine's own autosave does; false when
+   * it cannot right now (it is sending already; `_saveCheck`, say during a slide show).
+   */
+  asc_Save(isAutoSave: boolean): boolean;
+  /** common/apiBase.js: whether changes from others have arrived that the engine has yet to apply. */
+  _haveOtherChanges(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */
@@ -307,6 +348,11 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.
    */
   AddImageUrl(urls: string[]): void;
+  /** common/GlobalLoaders.js `CGlobalImageLoader`: every image by its URL; Status is 0 while it loads. */
+  ImageLoader?: { map_image_index: Record<string, { Status: number } | undefined> };
+  /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
+  sync_StartAction(type: number, id: number): void;
+  sync_EndAction(type: number, id: number): void;
   asc_CloseFile?(): void;
 }
 
@@ -332,6 +378,8 @@ export interface CharacterApi {
 /** word/api.js `asc_docs_api` (with common/apiBase.js `baseEditorsApi`) */
 export interface WordEngineApi
   extends EngineApiBase<WordEventArgs>,
+    HeldInputApi,
+    PastingApi,
     SpellingApi,
     CharacterApi,
     ViewApi,
@@ -342,8 +390,6 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
-  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
-  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -355,15 +401,27 @@ export interface WordEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
-    /** word/Editor/Document.js `CDocument`, as far as a mail merge and the mobile view read it. */
-    m_oLogicDocument: MailMergeDocument & {
-      /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
-      RecalculateAllAtOnce(isFromStart: boolean): void;
-      SearchEngine: { Replace(...args: unknown[]): boolean };
-      CollaborativeEditing: { Get_GlobalLock(): boolean };
-      /** word/Editor/History.js: die Punkte bis `Index` gelten. */
-      History: { Points: { Items: unknown[] }[]; Index: number };
-    };
+    /**
+     * word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view, comments and pictures
+     * need it.
+     */
+    m_oLogicDocument: MailMergeDocument &
+      LaidOutDocument &
+      ChangingDocument &
+      CommentDocument &
+      PictureDocument & {
+        /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
+        RecalculateAllAtOnce(isFromStart: boolean): void;
+        /** Sucht, ohne etwas auszuwählen (word/Editor/Document.js). */
+        Search(settings: SearchSettings): { Count: number };
+        IsTextSelectionUse(): boolean;
+        /** Without `addToSelect` a selection ends and the cursor goes to its end. */
+        MoveCursorRight(addToSelect: boolean, word: boolean): void;
+        SearchEngine: { Replace(...args: unknown[]): boolean };
+        CollaborativeEditing: { Get_GlobalLock(): boolean };
+        /** word/Editor/History.js: die Punkte bis `Index` gelten. */
+        History: { Points: { Items: unknown[] }[]; Index: number };
+      };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
     /** word/Drawing/HtmlPage.js: the mobile view's font sizes and which one it lays the text out at. */
@@ -371,7 +429,7 @@ export interface WordEngineApi
     ReaderFontSizeCur: number;
     /** word/Drawing/HtmlPage.js: the loop that draws the pages (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
-  };
+  } & ScrolledView;
   /** word/api.js: switches between the pages and the mobile view (word-mobile-view.ts). */
   ChangeReaderMode(): void;
   /** word/api.js: shows or hides the rulers. */
@@ -425,18 +483,51 @@ export interface WordEngineApi
   SetUnchangedDocument(): void;
 }
 
+/** common/wordcopypaste.js `sendImgUrls`: where a pasted picture is now and its path in the file. */
+export type PastedImage = { url: string; path: string };
+
 /** common/editorscommon.js `DocumentUrls` */
 export interface DocumentUrls {
   getUrls(): Record<string, string>;
   addUrls(urls: Record<string, string>): void;
+  /** Der Pfad („media/image1.png“) zu einer Adresse. */
+  getLocal(url: string): string | undefined;
 }
+
+/** common/Drawings/Metafile.js `CMetafile`: sammelt die Druckbefehle einer Seite. */
+export interface PrintPage {
+  put_brushTexture(url: string, mode: number): void;
+  drawImage(url: string, x: number, y: number, width: number, height: number, asIs?: boolean): void;
+}
+
+/** common/Drawings/Externals.js CFontFileLoader: Status -1 before loading, 2 meanwhile, 0 once loaded, 1 given up. */
+export type FontFile = {
+  Id: string;
+  Status: number;
+  /** How often loading failed; the fonts a PDF embeds do not count it (CFontFileLoaderEmbed). */
+  LoadingCounter?: number;
+  /** Which loaded bytes it draws with (`g_fonts_streams`), -1 for none. */
+  stream_index?: number;
+};
 
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
 export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
   fontFilesPath: string;
-  /** common/Drawings/Externals.js CFontFileLoader: Status 0 or 1 once loaded. */
-  fontFiles: Array<{ Id: string; Status: number }>;
+  fontFiles: FontFile[];
+  /**
+   * The fonts by name: `map_font_index` says where in `fontInfos`, `indexR` where the regular style's file is,
+   * `faceIndexR` which font in that file it is.
+   */
+  fontInfos: Array<{ indexR: number; faceIndexR: number }>;
+  map_font_index: Record<string, number>;
+}
+
+/** common/text_input2.js: das Eingabefeld der Engine (pdf-keyboard.ts). */
+export interface InputContext {
+  /** Übernimmt das Wort, das die Tastatur noch nicht bestätigt hat, sonst ohne Wirkung. */
+  apiCompositeEnd(): void;
+  setReadOnlyWrapper(readOnly: boolean): void;
 }
 
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
@@ -447,20 +538,27 @@ export interface EngineWindow extends Window {
   JSON: JSON;
   URL: typeof URL;
   Blob: typeof Blob;
+  HTMLElement: typeof HTMLElement;
   Asc: {
     asc_CDocInfo: new () => EngineDocInfo;
     asc_CUserInfo: new () => EngineUserInfo;
     asc_CColor: EngineColorConstructor;
     /** common/commonDefines.js */
-    c_oAscAsyncAction: { Disconnect: number };
+    c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
+    c_oAscAsyncActionType: { BlockInteraction: number };
   };
-  AscCommon: {
+  AscFonts: FallbackFontWindow["AscFonts"];
+  AscCommon: FallbackFontWindow["AscCommon"] & {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
     offlineMode: string;
+    g_clipboardBase?: ClipboardBase;
     /** common/CollaborativeEditingBase.js: how long the name over another's cursor stays (cursor-labels.ts). */
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
-    /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
-    CollaborativeEditing?: ForeignCursors;
+    /**
+     * common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts), and
+     * whether the engine waits for an answer about locks (pasting.ts; the spreadsheet always says no).
+     */
+    CollaborativeEditing?: ForeignCursors & GlobalLock;
     align_Right: number;
     align_Left: number;
     align_Center: number;
@@ -474,16 +572,34 @@ export interface EngineWindow extends Window {
     spellcheckGetLanguages?: () => SpellLanguages;
     /** common/editorscommon.js: the URLs of the document's images by their path ("media/…"). */
     g_oDocumentUrls: DocumentUrls;
+    CMetafile: { prototype: PrintPage };
+    /** common/wordcopypaste.js: stores pasted pictures; one answer per URL (pasted-images.ts). */
+    sendImgUrls?: (api: unknown, urls: string[], callback: (images: PastedImage[]) => void) => void;
+    /**
+     * common/clipboard_base.js: the last paste, with the picture files next to its HTML or text;
+     * `pasteStart` holds until all of it is in the document and the engine calls `Paste_Process_End`.
+     */
+    g_specialPasteHelper?: {
+      specialPasteData: { images?: File[] | null };
+      pasteStart?: boolean;
+      Paste_Process_End(): void;
+    };
+    /** common/editorscommon.js: stores dropped files; the last argument is the callback. */
+    UploadImageFiles?: (files: ArrayLike<File> & Iterable<File>, ...rest: unknown[]) => void;
     /**
      * common/workerspeech.js: what reads the editor out to a screen reader; `isLanched` (sic)
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** Erst da, wenn die Engine ihr Eingabefeld angelegt hat. */
+    g_inputContext?: (TextInput & InputContext) | null;
   };
 }
 
 /** The text editor's frame (engine/frame/editor/word/main). */
 export interface WordWindow extends EngineWindow {
+  AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
+  AscDFH: CommentWindow["AscDFH"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => WordEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -509,16 +625,45 @@ export interface WordWindow extends EngineWindow {
   } & InsertConstants;
   /** word/Editor/Serialize2.js: writes a document in the engine's binary format, as asc_nativeGetFile. */
   AscCommonWord: { BinaryFileWriter: new (document: unknown) => { Write(): string } };
-  /** word/Editor/Paragraph/ComplexFields/types.js */
-  AscWord: { fieldtype_MERGEFIELD: number };
+  /** word/Editor/Paragraph/ComplexFields/types.js, word/Editor/Paragraph.js, Run.js, Table.js */
+  AscWord: {
+    fieldtype_MERGEFIELD: number;
+    Paragraph: ParagraphClass;
+    ParaRun: RunClass;
+    CTable: TableClass;
+  };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
-  AscCommon: EngineWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
+  AscCommon: EngineWindow["AscCommon"] &
+    CommentWindow["AscCommon"] & {
+      CMobileDelegateEditor?: MobileScrollDelegate;
+      ParaComment: CommentMarkConstructor;
+    };
 }
 
 /** A field of the document (word/Editor/Field.js `ParaField`). */
 export interface EngineField {
   Get_Argument(index: number): string | undefined;
 }
+
+/** common/clipboard_base.js `CClipboardBase`; `canUseNewCopy`: whether it writes with `navigator.clipboard`. */
+export interface ClipboardBase {
+  canUseNewCopy: boolean | null;
+  /** Was zuletzt in der Engine kopiert wurde; `Button_Paste` fügt es ein, wenn der Browser ablehnt. */
+  LastCopyBinary?: { type: number; data: unknown }[] | null;
+  /** An, solange sie ausschneidet; die Tabelle entscheidet danach, ob sie Zellen sofort leert. */
+  bCut?: boolean;
+}
+
+/** Löscht die Auswahl nach dem Ausschneiden, in jedem Editor gleich benannt (word/api.js, cell/api.js, …). */
+export interface CutApi {
+  asc_SelectionCut(): void;
+}
+
+/** What copying from a menu needs of the frame's window (view.ts). */
+export type ClipboardWindow = Pick<Window, "focus"> & {
+  navigator: { permissions?: Pick<Permissions, "query">; clipboard?: Pick<Clipboard, "write"> };
+  AscCommon: { g_clipboardBase?: ClipboardBase };
+} & Partial<Pick<Window, "addEventListener" | "removeEventListener">>;
 
 /** word/Editor/Document.js `CDocument`, as a mail merge uses it. */
 export interface MailMergeDocument {
@@ -666,6 +811,10 @@ export type CellEventArgs = CommonEventArgs & {
   /** The reference of the selection, e.g. "A1" or "B2:C4" (a string, or an object with asc_getName). */
   asc_onSelectionNameChanged: [name: string | { asc_getName(): string }];
   asc_onSheetsChanged: [];
+  /** common/apiBase.js asc_setRestriction, asc_addRestriction, asc_removeRestriction: what is not allowed now. */
+  asc_onChangeRestrictions: [restrictions: number];
+  /** cell/view/CellEditorView.js _setEditorState: an edit started, moved or ended (c_oAscCellEditorState). */
+  asc_onEditCell: [state: number];
   asc_onActiveSheetChanged: [index: number];
   asc_onCanUndoChanged: [canUndo: boolean];
   asc_onCanRedoChanged: [canRedo: boolean];
@@ -702,16 +851,54 @@ export type EngineBuilderApi = {
   GetActiveSheet(): { GetUsedRange(): { GetText(): string | string[][] } };
 };
 
+/** cell/view/WorksheetView.js: ein Blatt, so weit cell-lock.ts es braucht. */
+export type LockableSheet = {
+  model: { getId(): string; getRange2(range: string): { bbox: object } };
+  /** cell/model/CollaborativeEditing.js */
+  collaborativeEditing: {
+    getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
+    getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
+  };
+  _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
+};
+
+/** cell/view/WorksheetView.js: ein Blatt mit seinen Kommentaren (comments.ts). */
+export type CommentedSheet = {
+  model: { selectionRange: { activeCell: { col: number; row: number } } };
+  /** cell/model/CellComment.js `CCellCommentator` */
+  cellCommentator: {
+    getComment(
+      col: number,
+      row: number,
+      excludeHidden: boolean,
+      withoutViewCheck: boolean,
+    ): { asc_getId(): string } | null;
+  };
+};
+
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi {
+export interface CellEngineApi
+  extends EngineApiBase<CellEventArgs>,
+    HeldInputApi,
+    FontLoadingApi,
+    CellCommentApi,
+    CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
+  /** cell/model/CollaborativeEditing.js, sobald das Dokument lädt. */
+  collaborativeEditing?: GlobalLock;
+  /** cell/view/WorkbookView.js undo: „Rückgängig“ wartet auf das Relay (cell/api.js _onSaveCallbackInner). */
+  forceSaveUndoRequest?: boolean;
+  /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
+  asc_getProtectedSheet(): { asc_getSheet(): boolean; asc_getObjects(): boolean } | null | undefined;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */
   asc_getWorksheetId(index: number): string;
   asc_setFontRenderingMode(mode: number): void;
   /** cell/api.js: the regional format (LCID), e.g. 0x0407 for German: decimal comma, ";" between arguments. */
   asc_setLocale(lcid: number): void;
   asc_Resize(): void;
+  /** common/apiBase.js: ob die Engine auf Ansehen steht; eine unterbrochene Verbindung zählt nicht dazu. */
+  getViewMode(): boolean;
   asc_Undo(): void;
   asc_Redo(): void;
   asc_getCellInfo(): EngineCellInfo;
@@ -740,6 +927,10 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_getWorksheetName(index: number): string;
   asc_isWorksheetHidden(index: number): boolean;
   asc_getActiveWorksheetIndex(): number;
+  /** common/apiBase.js: nicht im Ansichtsmodus, auch nicht, nachdem das Relay endgültig getrennt hat. */
+  canEdit(): boolean;
+  /** common/apiBase.js: false while only viewed and while the connection is down; the cell editor drops its text then. */
+  canUndoRedoByRestrictions(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
   asc_renameWorksheet(name: string): boolean;
@@ -756,15 +947,55 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   /** The number of matches; selects the next (or previous) one. */
   asc_findText(options: CellFindOptions): number | null;
   asc_replaceText(options: CellFindOptions): void;
+  asc_endFindText(): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
+    /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
+    wsActive: number;
+    /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
+    cellEditor: BarCursorEditor &
+      CellTextEditor & {
+        isOpened: boolean;
+        isTopLineActive: boolean;
+        /** The steps of the open entry that can be undone; empty before anything is typed. */
+        undoList: unknown[];
+        /** true while the font for the formula bar's new text loads; the text is read after that. */
+        loadFonts: boolean;
+        input: HTMLTextAreaElement;
+        getText(): string;
+        textRender: { getEndOfText(): number };
+        replaceText(pos: number, len: number, text: string): number;
+        /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
+        move(): void;
+        /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
+        close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
+      };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
+    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
+    getWorksheet(
+      index?: number,
+    ): LockableSheet & CommentedSheet & ScrolledSheet & { _scrollToRange(range: object): void };
+    /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
+    Search(options: CellFindOptions): {
+      Count: number;
+      Elements: Record<number, { col: number; row: number }>;
+      /** Meldet den Treffer mit `asc_onSetSearchCurrent`. */
+      SetCurrent(id: number): void;
+    };
+    GetSearchElementId(isNext: boolean): number | null;
+    /** Wählt den Treffer aus; ohne einen mit dieser Nummer nichts. */
+    SelectSearchElement(id: number): void;
+    /** `GetCurrent`: die Nummer des aktuellen Treffers, -1 ohne einen. */
+    SearchEngine: { GetCurrent(): number };
+    controller: SheetScroller;
   };
-  /** Leaves the cell being typed into; `cancel` drops what was typed. */
-  asc_closeCellEditor(cancel?: boolean): void;
+  /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
+  asc_closeCellEditor(cancel?: boolean): boolean | undefined;
+  /** cell/api.js: whether someone is typing into a cell or the formula bar. */
+  asc_getCellEditMode(): boolean;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
   asc_sortCellsRangeExpand(): number;
   /** Sorts the selection, or a filtered column by its button's cell id and table name. */
@@ -812,6 +1043,15 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
+  AscCommon: EngineWindow["AscCommon"] & {
+    /** common/Drawings/WorkEvents.js: copies the event into the one the engine reads its keys from. */
+    check_KeyboardEvent(event: KeyboardEvent): void;
+  };
+  AscCommonExcel: {
+    /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
+    getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
+  };
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
@@ -821,6 +1061,13 @@ export interface CellWindow extends EngineWindow {
     c_oAscInsertOptions: { InsertColumns: number; InsertRows: number };
     c_oAscDeleteOptions: { DeleteColumns: number; DeleteRows: number };
     asc_CFindOptions: new () => CellFindOptions;
+    /** cell/utils/utils.js: Zellen von Spalte und Zeile bis Spalte und Zeile. */
+    Range: new (
+      c1: number,
+      r1: number,
+      c2: number,
+      r2: number,
+    ) => object;
     c_oAscFindLookIn: { Formulas: number; Value: number };
     c_oAscSortOptions: { Ascending: number; Descending: number };
     c_oAscSelectionSortExpand: {
@@ -881,6 +1128,7 @@ export type SlideEventArgs = TextEventArgs & {
 /** slide/api.js `asc_docs_api` (with common/apiBase.js `baseEditorsApi`). */
 export interface SlideEngineApi
   extends EngineApiBase<SlideEventArgs>,
+    HeldInputApi,
     SpellingApi,
     CharacterApi,
     ViewApi,
@@ -888,6 +1136,8 @@ export interface SlideEngineApi
     SlideShowApi,
     DesignApi,
     CommentApi {
+  /** Zeigt die Folie des Kommentars und meldet ihn mit asc_onShowComment (slide/Editor/Format/Presentation.js ShowComment). */
+  asc_showComment(id: string): void;
   SetFontRenderingMode(mode: number): void;
   /** Holds back drawing while the document opens (web-apps presentationeditor/mobile Main.jsx). */
   SetDrawingFreeze(freeze: boolean): void;
@@ -913,8 +1163,26 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, its cursor and moving slides. */
+    m_oLogicDocument: SlideMoves & {
+      GetCurrentController(): {
+        /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
+        getTargetDocContent(
+          updateHistory?: boolean,
+          orTable?: boolean,
+        ): {
+          IsTextSelectionUse(): boolean;
+          /** Without `addToSelect` a selection ends; false at the end of the content. */
+          MoveCursorRight(addToSelect: boolean, word: boolean): boolean;
+        } | null;
+      } | null;
+      /** Draws the cursor and the selection as they are now. */
+      Document_UpdateSelectionState(): void;
+    };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
+    /** Fehlt nur in den Tests von `editor-core` (slide-thumbnails.ts). */
+    Thumbnails?: SlideThumbnails;
     /** slide/Drawing/HtmlPage.js: allows the notes pane, which the mobile mode switches off (slide.ts). */
     setNotesEnable?(enabled: boolean): void;
   };
@@ -922,6 +1190,8 @@ export interface SlideEngineApi
 
 /** The presentation editor's frame (engine/frame/editor/slide/main). */
 export interface SlideWindow extends EngineWindow {
+  AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
+  AscDFH: CommentWindow["AscDFH"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */
@@ -938,4 +1208,5 @@ export interface SlideWindow extends EngineWindow {
     CAscSlideProps: new () => EngineSlideProps;
     CAscSlideTransition: new () => EngineSlideTransition;
   } & DesignConstants;
+  AscCommon: EngineWindow["AscCommon"] & CommentWindow["AscCommon"];
 }

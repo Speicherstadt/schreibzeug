@@ -47,12 +47,17 @@ test("merges a letter with Word's merge fields and a table of recipients into on
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" Bis bald in ");
   await bar.getByRole("button", { name: "Feld Ort einfügen" }).click();
+  // Weiter im Brief: Auf dem Knopf fügte die Leertaste das Feld noch einmal ein.
+  await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
+  await page.keyboard.type(" um zehn");
 
   await bar.getByRole("button", { name: "Vorschau" }).click();
   await expect(bar.getByRole("status")).toHaveText("Empfänger 1 von 3");
   await bar.getByRole("button", { name: "Nächster Empfänger" }).click();
   await expect(bar.getByRole("status")).toHaveText("Empfänger 2 von 3");
   await bar.getByRole("button", { name: "Vorschau beenden" }).click();
+  // Der Knopf verschwindet mit dem Fokus; weitergetippt wird im Brief.
+  await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
 
   await bar.getByRole("button", { name: "Serienbrief erstellen" }).click();
   await expect(page.getByText("3 Briefe als „einladung – Serienbrief.docx“ gespeichert.")).toBeVisible({
@@ -78,7 +83,7 @@ test("merges a letter with Word's merge fields and a table of recipients into on
   ]) {
     expect(text).toContain(line);
   }
-  expect(text).toContain("Bis bald in Rastatt");
+  expect(text).toContain("Bis bald in Rastatt um zehn");
   expect(text).not.toContain("«");
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });

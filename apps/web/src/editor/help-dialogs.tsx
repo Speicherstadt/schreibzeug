@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -42,7 +43,8 @@ export const SHEET_SHORTCUTS: Shortcut[] = [
   { keys: keys("Ctrl+F"), label: m.common_find() },
   { keys: keys("Ctrl+P"), label: m.common_print() },
   { keys: keys("Ctrl+S"), label: m.common_save() },
-  { keys: keys("F6 / Shift+F6"), label: m.help_dialogs_cycle_focus() },
+  { keys: keys("F6 / Shift+F6"), label: m.help_dialogs_cycle_focus_sheets() },
+  { keys: keys("← / → / Enter"), label: m.help_dialogs_switch_sheet() },
   { keys: keys("Ctrl+Alt+Z"), label: m.help_dialogs_screen_reader() },
 ];
 
@@ -110,7 +112,19 @@ export const AboutDialog = ({ open, onClose }: { open: boolean; onClose: () => v
     <p className="m-0 text-sm">
       {m.help_dialogs_source_code()}{" "}
       <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="text-[var(--foreground)] underline">
-        {SOURCE_URL.replace("https://", "")}
+        {/* Umbruch vor den Schrägstrichen, erst danach mitten im Wort. */}
+        {SOURCE_URL.replace("https://", "")
+          .split("/")
+          .map((part, index) => (
+            <Fragment key={part}>
+              {index > 0 && (
+                <>
+                  <wbr />/
+                </>
+              )}
+              {part}
+            </Fragment>
+          ))}
       </a>
     </p>
     <div className="flex justify-end">

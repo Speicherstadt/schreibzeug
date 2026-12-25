@@ -16,10 +16,10 @@ export type DialogProps = {
    */
   locked?: boolean;
   /**
-   * Id des Textes, den ein Screenreader beim Öffnen nach dem Titel vorliest: nur für einen kurzen, wie in
-   * einer Rückfrage; einen langen Inhalt läse er sonst am Stück.
+   * Id des kurzen Textes, den ein Screenreader beim Öffnen nach dem Titel vorlesen kann. Wann ein Dialog
+   * einen bekommt, steht in DESIGN.md, „Bausteine“.
    */
-  describedBy?: string;
+  describedBy?: string | undefined;
   children: ReactNode;
 };
 
@@ -74,8 +74,9 @@ export const Dialog = ({
       className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
     >
       {open && (
-        <div className="flex flex-col gap-4 p-5">
-          <h2 className="m-0 break-words text-base font-semibold">{title}</h2>
+        // Lange Dateinamen ohne Leerstelle brechen um, in Titel und Text.
+        <div className="flex flex-col gap-4 p-5 break-words">
+          <h2 className="m-0 text-base font-semibold">{title}</h2>
           {children}
         </div>
       )}

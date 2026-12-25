@@ -91,8 +91,9 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
 /** Was in der App selbst scheiterte, nicht am Server, in Worten für die Person (`messageOf`). */
 type OwnFailure = Error & { own: true };
 
-export const ownFailure = (text: string): OwnFailure =>
-  Object.assign(new Error(text), { own: true as const });
+/** `cause`: der technische Fehler dahinter, nicht für die Person. */
+export const ownFailure = (text: string, cause?: unknown): OwnFailure =>
+  Object.assign(new Error(text, { cause }), { own: true as const });
 
 const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 

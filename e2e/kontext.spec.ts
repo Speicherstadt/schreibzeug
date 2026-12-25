@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { hold } from "./app";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL, kontextNameOf } from "./kontext";
 
 /**
@@ -150,6 +152,97 @@ test("a dialog that closes by itself leaves the focus in Kontext's page", async 
   await expect(frame.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.type("Rechnung");
   await expect(field).toHaveValue("Rechnung");
+});
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading leaves the focus in Kontext's page (${name})`, async ({
+    page,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    await page.evaluate(() => {
+      const field = document.createElement("input");
+      field.setAttribute("aria-label", "Suche in Kontext");
+      document.body.prepend(field);
+    });
+    const field = page.getByLabel("Suche in Kontext");
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    await field.click();
+    await page.keyboard.type("Rech");
+    await arrive();
+    await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+      timeout: 90_000,
+    });
+    await page.waitForTimeout(1_000);
+    await page.keyboard.type("nung");
+    await expect(field).toHaveValue("Rechnung");
+    expect(await frame.getByTestId("editor-status").getAttribute("data-modified")).toBe("false");
+
+    // Ein Klick ins Dokument holt den Fokus wie immer.
+    const engine = frame.getByTestId("engine-frame");
+    await engine.click({ position: { x: 300, y: 200 } });
+    await expect(field).not.toBeFocused();
+    await expect(engine).toBeFocused();
+    await page.keyboard.type("x");
+    await expect(field).toHaveValue("Rechnung");
+  });
+}
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading in a background tab has the focus on coming back (${name})`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    const status = frame.getByTestId("editor-status");
+    await expect(status).toHaveAttribute("data-status", "loading");
+    // Playwright lässt sonst jede Seite glauben, sie sei vorn.
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    const other = await context.newPage();
+    await other.bringToFront();
+    await arrive();
+    await expect(status).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
+    await other.waitForTimeout(1_000);
+    await page.bringToFront();
+    await expect(frame.getByTestId("engine-frame")).toBeFocused();
+  });
+}
+
+test("while a file is being saved, the last link clicked in Kontext counts", async ({ page }, testInfo) => {
+  // Eine langsame Verbindung zum Relay: So lange wartet das Speichern (editor-core send-pending.ts).
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => void setTimeout(() => server.send(message), 300));
+    server.onMessage((message) => void setTimeout(() => socket.send(message), 300));
+  });
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Tabelle" }).click();
+  await frame.getByLabel("Name der Tabelle").fill("Haushalt");
+  await frame.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await frame.getByTestId("engine-frame").click({ position: { x: 300, y: 200 } });
+  await page.keyboard.type("Miete");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+s");
+  await tell(page, { type: "navigate", path: "/recent" });
+  await page.waitForTimeout(300);
+  await tell(page, { type: "navigate", path: "/shared" });
+  const lastRoute = async () => (await received(page)).filter(({ type }) => type === "route").at(-1);
+  await expect.poll(lastRoute).toMatchObject({ path: "/shared" });
 });
 
 test("shows the sign-in page in the frame when nobody is signed in at Kontext", async ({ page }) => {

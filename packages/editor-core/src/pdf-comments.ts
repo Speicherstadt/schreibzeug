@@ -1,5 +1,11 @@
 import { commentEvents } from "./comment-state";
-import type { PdfEngineApi } from "./pdf-types";
+import { waitForUnlock } from "./comment-wait";
+import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
+import type { CommentApi } from "./engine-types";
+import { commentsOfDocument } from "./pdf-history";
+import { newNoteEntry } from "./pdf-notes";
+import type { PdfEngineApi, PdfWindow } from "./pdf-types";
+import type { Comment } from "./state";
 
 /**
  * Die Kommentare eines PDFs. „Geändert“ meldet die Engine hier in zwei Fällen für einen, der nicht in
@@ -21,3 +27,37 @@ export const pdfCommentEvents = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
         : events.asc_onChangeCommentData(id, data)) satisfies typeof events.asc_onChangeCommentData,
   };
 };
+
+/**
+ * Schreibt man zu einer ausgewählten Anmerkung, deren Text leer ist, trägt die Engine ihn dort ein, meldet
+ * aber nichts: Das tut sie nur, wenn der Text vorher fehlte (pdf/src/annotations/base.js SetContents).
+ * Deshalb meldet sie ihn hier noch einmal, sonst sähe der angenommene Kommentar wie ein abgelehnter aus.
+ */
+export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: CommentApi): CommentApi => ({
+  ...calls,
+  asc_addComment: (data) => {
+    const pdf = api.getPDFDoc();
+    const annotation = pdf.mouseDownAnnot;
+    const wasEmpty = annotation?.GetContents() === "";
+    const id = calls.asc_addComment(data);
+    if (annotation && wasEmpty && annotation.GetContents()) pdf.CheckComment(annotation);
+    return id;
+  },
+});
+
+/** Die Befehle an den Kommentaren eines PDFs. */
+export const createPdfComments = (
+  win: PdfWindow,
+  api: PdfEngineApi,
+  getComments: () => Comment[],
+  author: CommentAuthor,
+): CommentCommands =>
+  createCommentCommands(
+    pdfCommentApi(api, commentsOfDocument(win, api)),
+    getComments,
+    author,
+    () => newNoteEntry(win),
+    Date.now,
+    undefined,
+    waitForUnlock(() => win.AscCommon.CollaborativeEditing),
+  );

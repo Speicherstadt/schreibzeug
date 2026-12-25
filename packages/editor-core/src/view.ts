@@ -1,4 +1,6 @@
-import type { ContextMenuArgs, ViewApi } from "./engine-types";
+import { cutAfterWrite, replacing } from "./cut-after-write";
+import type { ClipboardBase, ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
+import { createStore } from "./store";
 
 /** What the clipboard commands do; the engine names them the same in every editor. */
 export type ClipboardAction = "copy" | "cut" | "paste";
@@ -8,9 +10,11 @@ export type ViewCommands = {
   /**
    * Copies, cuts or pastes as a menu entry does (common/clipboard_base.js Button_Copy, Button_Cut,
    * Button_Paste). False when the browser refused: without a key press it may not touch the
-   * clipboard, and the person has to use the keys (web-apps shows the same hint then).
+   * clipboard, and the person has to use the keys (web-apps shows the same hint then). A promise when
+   * the browser answers later. When the browser refuses to paste, `ownCopy` pastes what was last copied
+   * in this editor.
    */
-  clipboard: (action: ClipboardAction) => boolean;
+  clipboard: (action: ClipboardAction, options?: { ownCopy?: boolean }) => boolean | Promise<boolean>;
   zoomIn: () => void;
   zoomOut: () => void;
   /** Percent, clamped to what the toolbar offers. */
@@ -27,14 +31,98 @@ export const clampZoom = (percent: number): number =>
   Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(percent)));
 
 /**
- * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. Paste may read the
- * clipboard asynchronously and returns undefined then; only an explicit false means refused.
+ * Firefox und Safari schreiben mit `navigator.clipboard`, kennen aber den Namen `clipboard-write` nicht und lehnen die
+ * Frage danach ab. Die Engine hält das für ein Verbot (common/clipboard_base.js Check_Copy_New) und nimmt
+ * `execCommand`; davor setzt sie ihr Eingabefeld in den Fokus (Button_Copy). In Firefox kam so aus der Formelzeile
+ * die ganze Zelle statt der Markierung, in WebKit gar nichts. Beantwortet der Browser die Frage, gilt seine Antwort,
+ * und ohne `ClipboardItem` (Firefox vor 127) bleibt `execCommand` der einzige Weg.
  */
-export const createViewCommands = (api: ViewApi): ViewCommands => ({
-  clipboard: (action) => {
-    const done = action === "copy" ? api.Copy() : action === "cut" ? api.Cut() : api.Paste();
-    return done !== false;
-  },
+const withAsyncCopy = (win: ClipboardWindow) => {
+  const isUnknown = createStore(false);
+  win.navigator.permissions
+    ?.query({ name: "clipboard-write" as PermissionName })
+    .catch(() => isUnknown.set(() => "ClipboardItem" in win));
+  return <T>(action: () => T): T => {
+    const engine = win.AscCommon.g_clipboardBase;
+    // Danach wieder wie vorher: Strg+C bekommt vom Browser selbst ein Ereignis und braucht den Umweg nicht.
+    return isUnknown.get() && engine ? replacing(engine, "canUseNewCopy", true, action) : action();
+  };
+};
+
+/** `c_oAscClipboardDataFormat` (common/clipboard_base.js): Text und das Format der Engine selbst. */
+const TEXT = 1;
+const INTERNAL = 4;
+
+/**
+ * Ob `Button_Paste` aus der letzten Kopie etwas einfügt. Text braucht im PDF ein offenes Feld. Ohne Text sind es
+ * Bilder, Formen oder leere Zellen: Dann ist das Format der Engine gefüllt und noch ein Eintrag, meist HTML. War beim
+ * Kopieren nichts markiert, ist einer davon leer. Einen Eintrag für Text gibt es dabei immer, nur nicht bei Seiten
+ * eines PDFs, die sich hier nicht einfügen lassen, und bei einer Form in der Tabelle, in der nichts markiert ist.
+ */
+const hasOwnCopy = (copy: ClipboardBase["LastCopyBinary"], canTakeText: () => boolean): boolean => {
+  const text = copy?.find(({ type }) => type === TEXT);
+  if (text?.data) return canTakeText();
+  const internal = copy?.find(({ type }) => type === INTERNAL);
+  return Boolean(text && internal?.data && copy?.some((entry) => entry !== internal && entry.data));
+};
+
+/**
+ * Lehnt der Browser das Einfügen ab, nimmt die Engine ihre eigene letzte Kopie und antwortet trotzdem mit false
+ * (common/clipboard_base.js Button_Paste). Inzwischen kann in der Zwischenablage etwas anderes stehen, und wer dem
+ * Hinweis auf Strg+V folgt, hätte den Inhalt doppelt. Deshalb sieht sie diese Kopie hier nicht. Mit `ownCopy` fügt
+ * sie sie ein, und das gilt als angenommen: Ohne Tastatur ist es der einzige Weg.
+ */
+const pasteWith = (
+  win: ClipboardWindow,
+  paste: () => boolean | undefined,
+  ownCopy: boolean,
+  canTakeText: () => boolean,
+) => {
+  const engine = win.AscCommon.g_clipboardBase;
+  if (!engine) return paste();
+  if (!ownCopy) return replacing(engine, "LastCopyBinary", null, paste);
+  const isPasted = hasOwnCopy(engine.LastCopyBinary, canTakeText);
+  const isAccepted = paste();
+  return isAccepted === false ? isPasted : isAccepted;
+};
+
+/**
+ * Führt eine Aktion der Zwischenablage aus, wie die Engine sie im jeweiligen Editor nennt. Paste may read the
+ * clipboard asynchronously and returns undefined then; only an explicit false means refused.
+ * Vorher bekommt der Frame den Fokus: Nach einem Klick ins Menü liegt er auf der Seite, der Browser lässt nur das
+ * Dokument mit Fokus in die Zwischenablage schreiben (W3C Clipboard API, 11.2). Zurück zur Eingabe der Engine
+ * bringt ihn die Oberfläche, wenn das Menü zugeht. Lehnt der Browser trotzdem ab: cut-after-write.ts.
+ */
+export const clipboardOf = (
+  win: ClipboardWindow,
+  actions: Record<ClipboardAction, () => boolean | undefined>,
+  api: CutApi,
+  canTakeText: () => boolean = () => true,
+): ViewCommands["clipboard"] => {
+  const run = withAsyncCopy(win);
+  return (action, { ownCopy = false } = {}) => {
+    win.focus();
+    const start =
+      action === "paste" ? () => pasteWith(win, actions.paste, ownCopy, canTakeText) : actions[action];
+    return cutAfterWrite(win, api, () => run(start));
+  };
+};
+
+/**
+ * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. `canTakeText`: whether plain text
+ * has a place to go when it is pasted.
+ */
+export const createViewCommands = (
+  api: ViewApi,
+  win: ClipboardWindow,
+  canTakeText?: () => boolean,
+): ViewCommands => ({
+  clipboard: clipboardOf(
+    win,
+    { copy: () => api.Copy(), cut: () => api.Cut(), paste: () => api.Paste() },
+    api,
+    canTakeText,
+  ),
   zoomIn: () => api.zoomIn(),
   zoomOut: () => api.zoomOut(),
   setZoom: (percent) => api.zoom(clampZoom(percent)),
@@ -119,4 +207,21 @@ export const createListeners = <T>() => {
       for (const listener of listeners) listener(value);
     },
   };
+};
+
+/**
+ * Hands the shortcuts pressed in the engine's frame to listeners, before the engine and the browser
+ * see the key.
+ */
+export const followShortcuts = (win: Window) => {
+  const listeners = createListeners<AppShortcut>();
+  const onKey = (event: KeyboardEvent) => {
+    const shortcut = shortcutOf(event);
+    if (!shortcut) return;
+    event.preventDefault();
+    event.stopPropagation();
+    listeners.emit(shortcut);
+  };
+  win.addEventListener("keydown", onKey, true);
+  return { add: listeners.add, stop: () => win.removeEventListener("keydown", onKey, true) };
 };

@@ -6,6 +6,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { useShown } from "../ui/use-shown";
 
 export type NameDialogProps = {
   open: boolean;
@@ -13,14 +14,17 @@ export type NameDialogProps = {
   label: string;
   initialName: string;
   confirm: string;
-  onSubmit: (name: string) => Promise<unknown>;
+  /** `isOpen`: ob der Dialog noch offen ist, wenn die Antwort kommt; nur dann darf sie die Seite wechseln. */
+  onSubmit: (name: string, isOpen: () => boolean) => Promise<unknown>;
+  /** Es scheiterte, als der Dialog schon zu war. */
+  onLateFailure?: (failure: unknown, name: string) => void;
   onClose: () => void;
 };
 
 /** Asks for a name, checks it like the server does, and shows the server's answer when it refuses. */
 export const NameDialog = (props: NameDialogProps) => (
   <Dialog open={props.open} title={props.title} onClose={props.onClose}>
-    <NameForm key={props.initialName} {...props} />
+    <NameForm {...props} />
   </Dialog>
 );
 
@@ -34,10 +38,11 @@ const selectBaseName = (input: HTMLInputElement) => {
   input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
 };
 
-const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialogProps) => {
+const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClose }: NameDialogProps) => {
   const [name, setName] = useState(initialName);
   const { error, fail, clear } = useInputError();
   const [busy, setBusy] = useState(false);
+  const shown = useShown();
 
   const submit = async () => {
     const parsed = nodeNameSchema.safeParse(name);
@@ -45,10 +50,11 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
       return fail(refusedInput(parsed.error.issues[0]?.message ?? m.name_dialog_invalid()));
     setBusy(true);
     try {
-      await onSubmit(parsed.data);
-      onClose();
+      await onSubmit(parsed.data, () => shown.current);
+      if (shown.current) onClose();
     } catch (failure) {
-      fail(sendingFailed(failure));
+      if (shown.current) fail(sendingFailed(failure));
+      else onLateFailure?.(failure, parsed.data);
     } finally {
       setBusy(false);
     }
@@ -69,7 +75,6 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
             const input = event.currentTarget;
             requestAnimationFrame(() => selectBaseName(input));
           }}
-          // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this name
           autoFocus
           value={name}
           onChange={(event) => {
@@ -88,7 +93,7 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
         <Button variant="outline" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" busy={busy}>
           {confirm}
         </Button>
       </div>

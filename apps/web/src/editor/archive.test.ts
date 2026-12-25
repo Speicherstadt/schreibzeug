@@ -2,6 +2,7 @@ import type { Archived } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
 import { messageOf } from "../api/client";
 import { type ArchiveSteps, archiveDocument, archiveTexts, extensionOf } from "./archive";
+import { insertable } from "./bitmaps";
 import { fileMenu } from "./file-menu";
 
 const ARCHIVED: Archived = {
@@ -99,6 +100,11 @@ describe("archive texts", () => {
     );
     expect(await said({ exportPdfA: fails(new Error("The converter returned nothing.")) })).toBe(
       "Das PDF/A ließ sich nicht erstellen.",
+    );
+    // Ein Bild, das der Browser nicht lesen kann, nennt der Konverter selbst (bitmaps.ts).
+    const broken = new Uint8Array([0x42, 0x4d, 0]);
+    expect(await said({ exportPdfA: () => insertable(broken) })).toBe(
+      "Ein BMP-Bild ist unvollständig oder zu groß für den Browser. Speichere es als PNG.",
     );
     for (const step of ["newestVersion", "exportPdfA", "send"] as const)
       expect(await said({ [step]: fails(new TypeError("Failed to fetch")) })).toBe(

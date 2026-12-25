@@ -1,11 +1,10 @@
 import { SEARCH_LIMIT } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
-import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader } from "./page";
 import { isSearchable, placeOf, renamableHere, searchStatus } from "./search";
 
 /**
@@ -43,13 +42,13 @@ export const SearchPage = ({ term }: { term: string }) => {
       >
         {results.isError ? "" : searchStatus({ searchable, loading, count: found?.length })}
       </p>
-      {searchable && results.isError && <PageMessage tone="error">{messageOf(results.error)}</PageMessage>}
+      {searchable && <ListFailure query={results} />}
       {/* Auch ohne Treffer: Ging der letzte gerade weg, sind Fokus und Bestätigung in der Tabelle. */}
       {hits && (
         <div
           data-testid="search-results"
           aria-busy={loading}
-          className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}
+          className={`flex flex-col gap-4 transition-opacity ${loading ? "opacity-60" : ""}`}
         >
           <NodeTable
             nodes={hits}

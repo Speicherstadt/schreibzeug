@@ -11,6 +11,7 @@ import {
 import { simplifyMergeFields } from "@schreibzeug/ooxml";
 import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useUser } from "../account/context";
+import { expectOk } from "../api/client";
 import { kindOf } from "../lib/format";
 import { readScreenReader, writeScreenReader } from "../settings/screen-reader";
 import { readSpellCheck } from "../settings/spell-check";
@@ -86,6 +87,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           screenReader: readScreenReader(),
           texts: engineTexts(kind),
           phone: isPhone(),
+          expectReply: (reply) => expectOk(Promise.resolve(reply)),
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
         });
@@ -95,6 +97,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           frame.remove();
         };
         if (cancelled) return cleanup();
+        frame.loaded();
         setEditor(opened);
       })
       .catch((error: unknown) => {
@@ -108,11 +111,19 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   }, [container, file, kind, open, userId, userName]);
 
   useEffect(() => {
-    if (!editor) return;
+    const host = container.current;
+    if (!editor || !host) return;
     const onResize = () => editor.resize();
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [editor]);
+    // Auch eine Zeile, die in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice), ändert den Platz;
+    // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
+    const sizes = new ResizeObserver(() => editor.resize({ keepPlace: true }));
+    sizes.observe(host);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      sizes.disconnect();
+    };
+  }, [editor, container]);
 
   // Switched in the menu or with Strg+Alt+Z in the document: kept for the next document.
   useEffect(() => {
