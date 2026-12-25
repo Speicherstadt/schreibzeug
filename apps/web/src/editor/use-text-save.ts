@@ -128,5 +128,19 @@ export const useTextSave = ({
     return save();
   }, [save]);
 
-  return { save: saveByHand, saving, failure, conflict, asking, dismiss: () => setAsking(false) };
+  // Nach einem Konflikt speichert nichts mehr von selbst: Ist etwas offen, muss das dastehen, auch wenn
+  // „Rückgängig“ den Fehler zwischendurch gelöscht hat.
+  const unresolved =
+    conflict && modified.value && !saving
+      ? m.use_text_save_not_saved({ reason: m.use_text_save_changed_since() })
+      : null;
+
+  return {
+    save: saveByHand,
+    saving,
+    failure: failure ?? unresolved,
+    conflict,
+    asking,
+    dismiss: () => setAsking(false),
+  };
 };
