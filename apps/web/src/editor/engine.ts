@@ -5,7 +5,7 @@ import {
   createConverter,
   type WorkerLike,
 } from "@schreibzeug/editor-core";
-import { repairComments, repairOdtComments } from "@schreibzeug/ooxml";
+import { prepareComments, repairComments, repairOdtComments } from "@schreibzeug/ooxml";
 import { withoutBitmaps } from "./bitmaps";
 
 /**
@@ -13,6 +13,11 @@ import { withoutBitmaps } from "./bitmaps";
  * good (engine-plugin.ts, apps/server/src/web.ts cacheControlOf).
  */
 export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
+
+/** Womit eine Datei vor dem Konverter mit allem im Editor ankommt. */
+const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
+  docx: prepareComments,
+};
 
 /** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
 const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
@@ -28,7 +33,13 @@ export const newConverter = (): Converter => {
   return {
     ...converter,
     convert: async (bytes, from, to, media, csvDelimiter) => {
-      const converted = await converter.convert(bytes, from, to, media, csvDelimiter);
+      const converted = await converter.convert(
+        PREPARATIONS[from]?.(bytes) ?? bytes,
+        from,
+        to,
+        media,
+        csvDelimiter,
+      );
       return { ...converted, bytes: REPAIRS[to]?.(converted.bytes) ?? converted.bytes };
     },
   };

@@ -370,6 +370,17 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 filters them. `asc_showComments(false)` marks commented cells. The engine does not go to a
 resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
 
+A .docx may have the marks of a comment between paragraphs instead of in one (ISO/IEC 29500-1,
+`EG_RangeMarkupElements`). x2t still reads them there, but the engine reads them only inside a paragraph
+(`word/Editor/Serialize2.js`): the comment is in the sidebar without the text it marks and gone after the next
+save. So before a .docx is converted, `prepareComments` (`packages/ooxml`) moves a start into the next paragraph
+and an end into the one before. The same happens to a comment without a start or an end, the way LibreOffice
+writes one on a place without marked text; `prepareComments` adds what is missing. If a comment is there more
+than once, as after a template with a loop, it adds or moves marks only for the first, and not even those when
+another paragraph already has them: with two starts of one comment in paragraphs, the engine crashes while typing.
+A part with XML comments, CDATA or a document type, or with a prefix other than `w:`, stays
+as it is, and such a comment is still lost.
+
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
 all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `repairComments`
@@ -870,10 +881,16 @@ opened: on the menu's title the next space bar would open the menu again, and th
 its first entry. Only Escape goes back to the title, and a choice while no document is open or on a touch
 screen.
 
+Enter or Escape in the file's name (`useLeaveToDocument`, same file) and the balloon of a tracked change, once
+it is gone with the last change at the cursor, lead into the document with the keyboard as well. In the comments
+the focus stays in the column: after deleting it goes to the next card, else the one before, else to the button
+that closes the comments; after an answer to its field, on a touch screen to the card
+(`apps/web/src/comments/comment-focus.ts`).
+
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
-header with its toolbar, on the sheet tabs, the comments and the mail merge bar) gives the focus
-to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
-the focus there. Without that a new sheet would get another one with every space, and letters would pick
+header with its toolbar, on the sheet tabs, the comments, the mail merge bar and the balloon of a tracked
+change) gives the focus to the document after a click with the mouse; one that opens a dialog or the field
+for a comment leaves the focus there. Without that a new sheet would get another one with every space, and letters would pick
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 
@@ -936,6 +953,13 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
   after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
   the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
+  While the engine allows no change (`canEdit`: only viewed, failed, sent away by the relay for good, or the
+  connection is down), the field is `readonly` (`src/cell-focus.ts`): the engine starts no edit then, but typed text
+  would stay in the field as if it had been taken over. If the focus is already in it when it is free again,
+  an edit begins with the first input, not before, because it locks the cell for others. An entry open in the bar goes
+  on while the connection is down, and the engine gets its text once the connection is back; ended before that, the
+  engine drops the whole entry (`cell/view/CellEditorView.js` `close`), as it does in view mode, where the field is
+  locked at once.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
@@ -1278,6 +1302,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-refused.spec.ts`, `e2e/comment-refused-reason.spec.ts`, `e2e/comment-protected-sheet.spec.ts` | a comment the engine refuses: in a locked paragraph or content control, while the engine is held or the connection is lost, on a protected sheet |
 | `e2e/pdf-empty-comment.spec.ts` | a comment on a PDF annotation with an empty text |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
+| `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
