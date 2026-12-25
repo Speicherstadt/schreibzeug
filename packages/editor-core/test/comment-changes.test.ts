@@ -71,21 +71,37 @@ describe("mergeCommentChanges", () => {
     expect(textsOf(comment.Data)).toEqual(["Von Ben"]);
   });
 
-  it("puts an answer back where its time says", () => {
+  // Anna hat schon gesendet, Ben noch nicht: Am Relay steht Annas Antwort vor Bens.
+  it("puts an answer in the order of the relay, not of the clocks", () => {
     const { Change } = setup();
-    const comment = { Data: question([BEN]) };
-    new Change(COMMENT, comment, question(), question([ANNA])).Redo();
-    expect(textsOf(comment.Data)).toEqual(["Von Anna", "Von Ben"]);
+    const [early, late] = [
+      { ...ANNA, time: "900" },
+      { ...BEN, time: "100" },
+    ];
+    const atAnna = { Data: question([early]) };
+    new Change(COMMENT, atAnna, question(), question([late])).Redo();
+    const atBen = { Data: question([late]) };
+    const foreign = new Change(COMMENT, atBen, question(), question([early]));
+    foreign.Merge(new Change(COMMENT, atBen, question(), question([late])));
+    foreign.Redo();
+    expect([atAnna, atBen].map(({ Data }) => textsOf(Data))).toEqual([
+      ["Von Anna", "Von Ben"],
+      ["Von Anna", "Von Ben"],
+    ]);
   });
 
-  it("orders answers of the same millisecond the same for everyone", () => {
+  it("lets an own change not sent yet have the last word on what both changed", () => {
     const { Change } = setup();
-    const [anna, ben] = [ANNA, BEN].map((reply) => ({ ...reply, time: "1", id: "" })) as [Entry, Entry];
-    const atAnna = { Data: question([anna]) };
-    const atBen = { Data: question([ben]) };
-    new Change(COMMENT, atAnna, question(), question([ben])).Redo();
-    new Change(COMMENT, atBen, question(), question([anna])).Redo();
-    expect(textsOf(atAnna.Data)).toEqual(textsOf(atBen.Data));
+    const comment = { Data: question([], true) };
+    const [resolve, reopen] = [
+      new Change(COMMENT, comment, question(), question([], true)),
+      new Change(COMMENT, comment, question([], true), question()),
+    ];
+    for (const foreign of [resolve, reopen]) {
+      foreign.Merge(new Change(COMMENT, comment, question(), question([], true)));
+      foreign.Redo();
+    }
+    expect(comment.Data.m_bSolved).toBe(true);
   });
 
   // Eine geöffnete Datei hat andere Zeiten, als comments.ts beim ersten Ändern schreibt.
@@ -94,7 +110,7 @@ describe("mergeCommentChanges", () => {
     const old = { user: "cem", text: "Alt", time: "" };
     const comment = { Data: question([old, BEN]) };
     new Change(COMMENT, comment, question([old]), question([{ ...old, time: "0" }, ANNA])).Redo();
-    expect(textsOf(comment.Data)).toEqual(["Alt", "Von Anna", "Von Ben"]);
+    expect(textsOf(comment.Data)).toEqual(["Alt", "Von Ben", "Von Anna"]);
   });
 
   it("takes back one of two answers with the same words", () => {
@@ -131,8 +147,10 @@ describe("mergeCommentChanges", () => {
       (reply) => new Change(COMMENT, comment, question(), question([reply])),
     ) as [InstanceType<typeof Change>, InstanceType<typeof Change>];
     expect(foreign.Merge(own)).toBe(true);
-    // Entfernt jemand den Kommentar, bleibt es bei der Regel der Engine.
-    expect(foreign.Merge(new Change(COMMENT, comment, question(), undefined))).toBe(false);
+    // Im PDF ist ein Löschen eine Änderung ohne neuen Stand: Danach zählt keine Antwort mehr.
+    const removal = new Change(COMMENT, comment, question(), undefined);
+    expect(foreign.Merge(removal)).toBe(false);
+    expect(removal.Merge(own)).toBe(true);
   });
 
   // Die Präsentation benutzt dieselbe Klasse für andere Eigenschaften.
@@ -189,10 +207,12 @@ describe("mergePdfCommentChanges", () => {
     return Change;
   };
 
-  it("adds an answer and puts all in order, the comment of a text box first", () => {
+  it("puts the answers in order, the comment of a text box first", () => {
     const Change = setupPdf();
     const annotation = annotationWith(["frage", "b", "a"], question([BEN]));
-    new Change(PDF_COMMENT, annotation, question(), question([ANNA])).Redo();
+    const foreign = new Change(PDF_COMMENT, annotation, question(), question([ANNA]));
+    foreign.Merge(new Change(PDF_COMMENT, annotation, question(), question([BEN])));
+    foreign.Redo();
     expect(textsOf(annotation.Data)).toEqual(["Von Anna", "Von Ben"]);
     expect(annotation.GetReplies().map(({ Id }) => Id)).toEqual(["frage", "a", "b"]);
   });
@@ -210,12 +230,15 @@ describe("mergeCellCommentChanges", () => {
   /** cell/model/CellComment.js `asc_CCommentData`. */
   const cellComment = (texts: string[]) => ({
     nId: "sheet1_1",
-    aReplies: texts.map((sText, index) => ({ sUserId: sText, sText, sOOTime: String(index) })),
+    aReplies: texts.map((sText) => ({ sUserId: sText, sText })),
   });
   const setupCell = (texts: string[] | null) => {
     const applied: unknown[] = [];
     const asked = vi.fn();
+    const g_oUndoRedoComment = {};
+    const workbook = { bCollaborativeChanges: false, aCollaborativeActions: [] as object[][] };
     const prototype = {
+      model: { workbook },
       findComment: () => texts && cellComment(texts),
       isLockedComment: asked,
       Undo: (_type: number, { from }: { from: ReturnType<typeof cellComment> }) =>
@@ -230,11 +253,16 @@ describe("mergeCellCommentChanges", () => {
     mergeCellCommentChanges(
       {
         AscCH: { historyitem_Comment_Change: CHANGE },
-        AscCommonExcel: { CCellCommentator: { prototype } },
+        AscCommonExcel: { CCellCommentator: { prototype }, g_oUndoRedoComment },
       } as never,
       api,
     );
-    return { prototype, applied, asked, answers, api };
+    /** Eine eigene Änderung, die noch nicht gesendet ist (cell/model/Workbook.js aCollaborativeActions). */
+    const record = (from: string[], to: string[]) => {
+      const Data = { from: cellComment(from), to: cellComment(to) };
+      workbook.aCollaborativeActions.push([{ Class: g_oUndoRedoComment, Type: CHANGE, Data }]);
+    };
+    return { prototype, applied, asked, answers, api, workbook, record };
   };
 
   it("takes back and adds only the answer of the change", () => {
@@ -242,6 +270,20 @@ describe("mergeCellCommentChanges", () => {
     prototype.Undo(CHANGE, { from: cellComment([]), to: cellComment(["a"]) } as never);
     prototype.Redo(CHANGE, { from: cellComment(["a", "b"]), to: cellComment(["a", "b", "c"]) } as never);
     expect(applied).toEqual([["b"], ["a", "b", "c"]]);
+  });
+
+  it("puts an answer of someone else before an own one not sent yet", () => {
+    const { prototype, applied, workbook, record } = setupCell(["gesendet", "eigene"]);
+    record(["gesendet"], ["gesendet", "eigene"]);
+    const foreign = { from: cellComment([]), to: cellComment(["fremde"]) } as never;
+    workbook.bCollaborativeChanges = true;
+    prototype.Redo(CHANGE, foreign);
+    workbook.bCollaborativeChanges = false;
+    prototype.Redo(CHANGE, foreign);
+    expect(applied).toEqual([
+      ["gesendet", "fremde", "eigene"],
+      ["gesendet", "eigene", "fremde"],
+    ]);
   });
 
   it("leaves other steps and a comment that is gone to the engine", () => {

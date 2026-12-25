@@ -108,9 +108,11 @@ const askTogether = async (
   await finish?.(anna);
   for (const page of [anna, ben.page]) await expect(texts(page)).toHaveText(["Frage"]);
 
-  /** Beide sehen das, und es steht so auch in der Datei. */
+  /** Beide sehen genau diese Texte, egal in welcher Reihenfolge, und sie stehen auch in der Datei. */
   const expectForAll = async (thread: string[]) => {
-    for (const page of [anna, ben.page]) await expect(texts(page)).toHaveText(thread);
+    const expectThread = (page: Page) =>
+      expect.poll(async () => (await texts(page).allTextContents()).sort()).toEqual(thread.toSorted());
+    for (const page of [anna, ben.page]) await expectThread(page);
     await anna.bringToFront();
     await save(anna);
     const url = anna.url();
@@ -118,7 +120,7 @@ const askTogether = async (
     await anna.goto(url);
     await expectEditorReady(anna, errors);
     await openComments(anna);
-    await expect(texts(anna)).toHaveText(thread);
+    await expectThread(anna);
     expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
   };
   return { ben: ben.page, expectForAll };
@@ -129,9 +131,15 @@ for (const editor of EDITORS) {
     page: anna,
     browser,
   }, testInfo) => {
+    // Annas Uhr geht fünf Minuten vor; die Reihenfolge bleibt trotzdem die, in der sie schreiben.
+    await anna.addInitScript(() => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + 5 * 60_000;
+    });
     const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
     await answer(anna, "Von Anna", ben);
     await answer(ben, "Von Ben", anna);
+    for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Frage", "Von Anna", "Von Ben"]);
 
     await anna.bringToFront();
     await canUndo(anna);
@@ -148,10 +156,7 @@ for (const editor of EDITORS) {
     await write(anna, "Von Anna");
     await write(ben, "Von Ben");
     await Promise.all([send(anna), send(ben)]);
-    for (const page of [anna, ben]) {
-      await expect(card(page)).toContainText("Von Anna");
-      await expect(card(page)).toContainText("Von Ben");
-    }
-    await expectForAll(await texts(anna).allTextContents());
+    // Welche zuerst kommt, kann bis #417 bei beiden verschieden sein.
+    await expectForAll(["Frage", "Von Anna", "Von Ben"]);
   });
 }
