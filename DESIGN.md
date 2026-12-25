@@ -90,8 +90,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   ausgewählt). „Rückgängig“ und „Wiederholen“ (`toolbar/undo-redo.tsx`) werden erst `disabled`, wenn der Fokus sie
   verlässt.
   Innen steht der Ring (`ui/focus-ring.ts`) auf der gewählten Ansicht einer Notiz, in der Schriftfarbe der Fläche, weil
-  der Rahmen der Gruppe ihn außen abschneidet, und auf jedem Farbfeld, hell und dunkel zugleich, weil der Umriss außen
-  dort „gewählt“ heißt.
+  der Rahmen der Gruppe ihn außen abschneidet, auf den Blattreitern, weil ihre Leiste scrollt, und auf jedem Farbfeld,
+  hell und dunkel zugleich, weil der Umriss außen dort „gewählt“ heißt. Auch eine Notiz oder Textdatei, die man nur
+  lesen darf, zeigt ihn innen um den sichtbaren Text (`editor/text-view.css`), weil dort die Schreibmarke fehlt.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px

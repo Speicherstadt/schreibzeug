@@ -1,5 +1,5 @@
 import type { FontFile } from "./converter";
-import type { FontLoader } from "./engine-types";
+import type { DocumentUrls, FontLoader, PrintPage } from "./engine-types";
 
 /**
  * The key the engine's web fonts are obfuscated with over their first 32 bytes; the engine undoes
@@ -45,3 +45,42 @@ export const fontsForPdf = async (
       ),
     })),
   );
+
+/**
+ * In den Druckbefehlen heißt ein Bild wie in der Datei („media/image1.png“), und unter diesem Namen liegt
+ * es neben x2t. Zu einer Adresse, die mit „blob:“ beginnt, fragt die Engine aber eine eigene Liste
+ * (common/Drawings/Metafile.js `put_brushTexture` und `drawImage`, common/libfont/engine.js
+ * `getImageBase64`). Die Bilder der geöffneten Datei haben solche Adressen (media.ts createMediaUrls) und
+ * stehen dort nicht: Im PDF blieb die Fläche schwarz. `drawImage`, das Bilder als Aufzählungszeichen
+ * zeichnet, lässt für sie außerdem den Code des Befehls weg. Hier bekommen beide gleich den Namen;
+ * `drawImage` schreibt ihn, wie er ist, wenn das letzte Argument `true` ist.
+ *
+ * Ein Bild ohne Namen bleibt eine schwarze Fläche; als Aufzählungszeichen fehlt es, weil x2t nach einem
+ * Befehl ohne Code nichts mehr liest. Das gilt immer für ein SVG: x2t stürzt beim Zeichnen daran ab.
+ *
+ * `draw` zeichnet die Seiten; danach ist die Engine wieder, wie sie war.
+ */
+export const namePicturesInCommands = <T>(
+  { prototype: page }: { prototype: PrintPage },
+  urls: Pick<DocumentUrls, "getLocal">,
+  draw: () => T,
+): T => {
+  const { put_brushTexture, drawImage } = page;
+  const nameOf = (url: string) => {
+    const name = url.startsWith("blob:") ? urls.getLocal(url) : undefined;
+    return name?.endsWith(".svg") ? url : (name ?? url);
+  };
+  page.put_brushTexture = function (url, mode) {
+    put_brushTexture.call(this, nameOf(url), mode);
+  };
+  page.drawImage = function (url, x, y, width, height, asIs) {
+    const name = nameOf(url);
+    if (name.startsWith("blob:")) return;
+    drawImage.call(this, name, x, y, width, height, name === url ? asIs : true);
+  };
+  try {
+    return draw();
+  } finally {
+    Object.assign(page, { put_brushTexture, drawImage });
+  }
+};
