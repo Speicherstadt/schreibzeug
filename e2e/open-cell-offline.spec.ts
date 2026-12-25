@@ -209,6 +209,21 @@ test("a connection lost while the font still loads does not lose the text", asyn
   await expect(formulaBar(page)).toHaveValue("Artikel漢字");
 });
 
+test("a click on another sheet leaves the cell once the connection is back", async ({ page }, testInfo) => {
+  const connection = await cutWhileTyping(page, testInfo, places["the cell"]);
+  await ends["a click on another sheet"](page);
+  await connection.restore();
+  await ends["a click on another sheet"](page);
+  await expect(page.getByRole("tab", { name: "Notizen" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.type("zwei");
+  await page.keyboard.press("Enter");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("zwei");
+  await page.getByRole("tab", { name: "Preise" }).click();
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikeleins");
+});
+
 test("if someone else changed the cell meanwhile, neither entry is lost without a word", async ({
   page,
   browser,
