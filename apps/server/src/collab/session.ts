@@ -679,8 +679,8 @@ export const stopWaiting = (session: Session): Step => {
 /**
  * Schickt eine Engine weg, deren Kopie nicht mehr zu den anderen passt. Zurück kommt sie nicht: Nach dem
  * `drop` verbindet sie sich neu, bearbeitet aber nichts mehr (sdkjs common/apiBase.js
- * setViewModeDisconnect), und der Nächste wartete vergeblich auf sie. Ihre Kopie zählt als leer: Was sie
- * zurücknahm, fehlt ihr, haben aber alle anderen.
+ * setViewModeDisconnect), und der Nächste wartete vergeblich auf sie. Ihre Kopie zählt als leer: Nahm sie
+ * etwas zurück, fehlt es ihr, und alle anderen haben es.
  */
 const sendAway = (session: Session, connectionId: string, now: number): Step => {
   const user = participantOf(session, connectionId)?.id;
