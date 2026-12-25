@@ -93,6 +93,12 @@ describe("keepLines", () => {
     expect(leave("Ort\nTag", ["Ort", "Tage"]).text).toBe("Ort\rTage");
   });
 
+  // Ohne formatierten Text macht die Engine aus CR einen Absatz und aus LF einen Umbruch darin
+  // (pdf/src/annotations/freeText.js private_UpdateRichContent).
+  it("leaves a text with CRLF that the engine reads as two breaks", () => {
+    expect(leave("Ort\r\nTag", ["Ort", "\rTag"]).text).toBe("Ort\r\nTag");
+  });
+
   it("reads the text outside of leaving as before", () => {
     expect(leave("", ["Ort", "Tag"]).after).toBe("OrtTag");
   });

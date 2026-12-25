@@ -1,6 +1,7 @@
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
   openAs,
@@ -90,4 +91,39 @@ test("a text box keeps its lines in the file", async ({ page }, testInfo) => {
   await save(page);
   // Getrennt mit CR, wie die Engine es im formatierten Text (/RC) schreibt.
   expect(await storedTexts(page)).toEqual(["Ort\rTag"]);
+});
+
+test("a text box from another program keeps its lines when one only looks at it", async ({
+  page,
+}, testInfo) => {
+  const pdf = await PDFDocument.create();
+  const box = {
+    Type: "Annot",
+    Subtype: "FreeText",
+    F: 4,
+    Rect: [50, 700, 250, 760],
+    DA: PDFString.of("0 g /Helv 12 Tf"),
+    Contents: PDFHexString.fromText("Ort\r\nTag"),
+  };
+  const annots = pdf.context.obj([pdf.context.register(pdf.context.obj(box as never))]);
+  pdf.addPage([595, 842]).node.set(PDFName.of("Annots"), annots);
+  const path = testInfo.outputPath("fremd.pdf");
+  await writeFile(path, await pdf.save());
+
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "fremd.pdf");
+  await openDocument(page, "fremd.pdf", errors);
+  const inside = await pagePoint(page, 60, 750);
+  const beside = await pagePoint(page, 400, 750);
+  const undo = page.getByRole("button", { name: "Rückgängig", exact: true }).first();
+  // Das Feld gilt nach dem Verlassen immer als geändert; daran sieht man, dass der Doppelklick ankam.
+  await expect(async () => {
+    await page.mouse.dblclick(inside.x, inside.y);
+    await page.waitForTimeout(500);
+    await page.mouse.click(beside.x, beside.y);
+    await expect(undo).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
+  await save(page);
+  expect(await storedTexts(page)).toEqual(["Ort\r\nTag"]);
 });
