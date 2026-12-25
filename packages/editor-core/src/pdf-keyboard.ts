@@ -71,20 +71,31 @@ export const finishWordBeforeSave = (
  * CPDFCompositeInput.end, canSquashChanges): Das Wort stünde nur im offenen Feld und fehlte in der Datei
  * und bei den anderen. Ein offenes Feld hat aber seinen eigenen Verlauf (`LocalHistory`), der nicht zu den
  * anderen geht; darin darf sie auch zu zweit zurückgehen.
+ *
+ * Nach dem „Rückgängig“ zu einer Notiz schreibt sie bei offenem Feld in den Verlauf des Dokuments
+ * (pdf-history.ts). Zu zweit beginnt ein Wort darum im Verlauf des Felds, wie nach dem Klick hinein. Nicht
+ * schon nach dem „Rückgängig“ und nicht allein: Kommt jemand dazu, sucht die Engine das Zurückgenommene
+ * im gerade benutzten Verlauf (common/apiBase.js _unlockDocument).
  */
 export const keepComposedWord = (
-  api: Pick<PdfEngineApi, "End_CompositeInput" | "compositeInput" | "getPDFDoc">,
+  api: Pick<PdfEngineApi, "Begin_CompositeInput" | "End_CompositeInput" | "compositeInput" | "getPDFDoc">,
 ): void => {
+  const begin = api.Begin_CompositeInput;
   const end = api.End_CompositeInput;
+  api.Begin_CompositeInput = () => {
+    const doc = api.getPDFDoc();
+    const isWriting = doc.activeForm?.IsInForm() && doc.activeForm.canBeginCompositeInput();
+    if (isWriting && !doc.CollaborativeEditing.Is_SingleUser()) doc.SetLocalHistory();
+    begin.call(api);
+  };
   api.End_CompositeInput = () => {
     const { compositeInput: input } = api;
     const doc = api.getPDFDoc();
     const { activeForm, CollaborativeEditing, LocalHistory } = doc;
     if (!input || !activeForm?.IsInForm()) return end.call(api);
     // Bis das Relay antwortet, verwürfe die Engine das neue `EnterText` (document.js IsSelectionLocked).
-    // Nach dem „Rückgängig“ zu einer Notiz schreibt sie bei offenem Feld in den Verlauf des Dokuments
-    // (pdf-history.ts); in dem geht sie nur allein zurück. Sonst bleibt das Wort, wie es dasteht, und ist
-    // nur vorzumerken. Abgebrochen gibt es keins.
+    // Im Verlauf des Dokuments geht sie nur allein zurück; kommt jemand mitten im Wort dazu, nicht mehr.
+    // Dann bleibt das Wort, wie es dasteht, und ist nur vorzumerken. Abgebrochen gibt es keins.
     const isInFieldHistory = doc.GetHistory() === LocalHistory && LocalHistory.Index >= input.startPoint;
     const entersAgain =
       !CollaborativeEditing.Get_GlobalLock() && (input.canSquashChanges() || isInFieldHistory);

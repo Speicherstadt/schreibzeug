@@ -154,6 +154,7 @@ describe("keepComposedWord", () => {
       compositeInput: isComposing
         ? { startPoint: 0, canSquashChanges: () => isAlone, getMaxPos: () => word.length }
         : null,
+      Begin_CompositeInput() {},
       End_CompositeInput() {
         calls.push(this.compositeInput?.canSquashChanges() ? "end with EnterText" : "end");
       },
@@ -168,6 +169,33 @@ describe("keepComposedWord", () => {
     api.End_CompositeInput();
     return calls;
   };
+
+  /** Beginnt ein Wort; was davor geschieht. */
+  const beginWord = ({ isOpen = true, canWrite = true, isAlone = false, hasForm = true } = {}) => {
+    const calls: string[] = [];
+    const doc = {
+      activeForm: hasForm ? { IsInForm: () => isOpen, canBeginCompositeInput: () => canWrite } : null,
+      CollaborativeEditing: { Is_SingleUser: () => isAlone },
+      SetLocalHistory: () => calls.push("history of the field"),
+    };
+    const api = {
+      Begin_CompositeInput: () => calls.push("begin"),
+      End_CompositeInput: () => {},
+      getPDFDoc: () => doc,
+    };
+    keepComposedWord(api as never);
+    api.Begin_CompositeInput();
+    return calls;
+  };
+
+  it("begins a word in the history of the open field when others are there", () => {
+    expect(beginWord()).toEqual(["history of the field", "begin"]);
+  });
+
+  it("leaves the history alone when alone, outside a field and in a check box or list", () => {
+    for (const situation of [{ isAlone: true }, { isOpen: false }, { canWrite: false }, { hasForm: false }])
+      expect(beginWord(situation)).toEqual(["begin"]);
+  });
 
   it("has the engine enter the word in an open form field like typed text", () => {
     expect(endWord()).toEqual(["end with EnterText"]);

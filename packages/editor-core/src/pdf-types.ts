@@ -158,6 +158,8 @@ export interface PdfDocument {
   GetHistory(): PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
+  /** Schreibt in den Verlauf des offenen Felds. */
+  SetLocalHistory(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   CollaborativeEditing: {
@@ -193,6 +195,8 @@ export interface PdfDocument {
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
     SetNeedCommit(isNeeded: boolean): void;
+    /** Nur in Textfeldern und Auswahlfeldern zum Tippen. */
+    canBeginCompositeInput(): boolean;
   } | null;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
   annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
@@ -243,7 +247,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
-  /** Beendet die Eingabe eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
+  /** Beginn und Ende eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
+  Begin_CompositeInput(): void;
   End_CompositeInput(): void;
   /** Die laufende Eingabe; `canSquashChanges`: ob sie das Wort am Ende noch einmal mit `EnterText` schreibt. */
   compositeInput?: { startPoint: number; canSquashChanges(): boolean; getMaxPos(): number } | null;
