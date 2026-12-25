@@ -180,6 +180,30 @@ describe("addAtPlace", () => {
     expect(content).toEqual(["Text", "Bild und Ende"]);
   });
 
+  it.each([true, false, null])(
+    "tracks changes as before afterwards, also when adding fails (%s)",
+    (before) => {
+      const { document, add } = emptyPlace({});
+      const tracking: { own: boolean | null } = { own: before };
+      document.GetLocalTrackRevisions = () => tracking.own;
+      document.SetLocalTrackRevisions = (own) => {
+        tracking.own = own;
+      };
+      const during: (boolean | null)[] = [];
+      addAtPlace(document, Mark, () => {
+        during.push(tracking.own);
+        return add();
+      });
+      expect(during).toEqual([false]);
+      expect(tracking.own).toBe(before);
+      const fail = () => {
+        throw new Error("kaputt");
+      };
+      expect(() => addAtPlace(document, Mark, fail)).toThrow("kaputt");
+      expect(tracking.own).toBe(before);
+    },
+  );
+
   it("leaves the engine's own check as it was when adding fails", () => {
     const { document, paragraph } = emptyPlace({});
     const add = () => {
