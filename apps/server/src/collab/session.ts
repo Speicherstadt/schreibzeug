@@ -56,6 +56,8 @@ export type StoredChange = {
  */
 export type Issued = { sessionId: string; account: string; indexUser: number };
 
+type Struck = Pick<StoredChange, "user" | "time">;
+
 export type Session = {
   fileId: string;
   /** The file version every participant opens; the changes apply on top of it. */
@@ -81,8 +83,8 @@ export type Session = {
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
-  /** Von wem Änderungen gestrichen sind, und wann die erste davon kam (`restore`). */
-  struck?: Readonly<Record<string, number>>;
+  /** Die früheste gestrichene Änderung und die früheste von jemand anderem (`restore`, `strike`). */
+  struck?: ReadonlyArray<Struck>;
   /**
    * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
    * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
@@ -236,9 +238,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
   // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
   // Kennt sie eine fremde Änderung, die inzwischen gestrichen ist, steht die noch in ihrer Kopie.
-  const holdsStruck = Object.entries(session.struck ?? {}).some(
-    ([user, time]) => user !== id && seen >= time,
-  );
+  const holdsStruck = (session.struck ?? []).some(({ user, time }) => user !== id && seen >= time);
   const missed = lastOther ? seen !== lastOther.time : holdsStruck;
   if (missed || id in session.saveLock.refused) {
     return { session, out: [self(MODIFIED)] };
@@ -436,13 +436,18 @@ const storedChanges = (session: Session, participant: Participant, data: Incomin
     }),
   );
 
-/** Das Protokoll gekürzt (saved-log.ts `cutLog`); gemerkt wird, von wem etwas gestrichen ist. */
+/**
+ * Das Protokoll gekürzt (saved-log.ts `cutLog`); gemerkt wird, was davon zuerst kam. Zwei Einträge
+ * reichen `restore` für jede Kennung: Ist der früheste ihr eigener, zählt der früheste von jemand anderem.
+ */
 const strike = (session: Session, deleteIndex: unknown): Session => {
   const cut = cutLog(session, deleteIndex);
   if (cut === session) return session;
-  const dropped = session.changes.slice(cut.changes.length).reverse();
-  const times = Object.fromEntries(dropped.map(({ user, time }) => [user, time]));
-  return { ...cut, struck: { ...times, ...session.struck } };
+  const dropped = session.changes.slice(cut.changes.length).map(({ user, time }): Struck => ({ user, time }));
+  const byTime = [...(session.struck ?? []), ...dropped].sort((a, b) => a.time - b.time);
+  const [first] = byTime;
+  const other = byTime.find(({ user }) => user !== first?.user);
+  return { ...cut, struck: byTime.filter((entry) => entry === first || entry === other) };
 };
 
 /** Ab wo ein Speichern das Protokoll kürzt; nur sein erster Teil tut es. */
