@@ -3,6 +3,8 @@ import { type Asn1, bits, child, children, isTagged, sequence, toDer } from "./a
 import { fromBinary, toBinary } from "./bytes";
 import { asResult, refuse, type Signed } from "./refusal";
 
+const { asn1 } = forge;
+
 /** Wer signiert: ein Zertifikat mit seinem Schlüssel aus einer PKCS#12-Datei (RFC 7292), gelesen oder neu gemacht. */
 
 /** The kinds of bags a PKCS#12 file holds (RFC 7292, 4.2); node-forge's table types them as optional. */
@@ -49,18 +51,67 @@ export const issuerAndSerial = (certificate: Asn1): Asn1 => {
   return sequence(fields[serial + 2] as Asn1, fields[serial] as Asn1);
 };
 
-/** Welche Elemente ein Knoten enthält: der Typ (X.690 8.1.2), ein Kontext-Tag in Klammern. */
-const shapeOf = (node: Asn1): string =>
-  Array.isArray(node.value)
-    ? node.value.map((one) => (isTagged(one, one.type) ? `[${one.type}]` : one.type)).join(" ")
-    : "";
+const NEVER_EMPTY = [asn1.Type.INTEGER, asn1.Type.BITSTRING, asn1.Type.OID, asn1.Type.SET];
 
 /**
- * Ob das ein Zertifikat ist (RFC 5280, 4.1): signierter Teil, Verfahren, Signatur, und im signierten Teil auf
- * die Nummer fünf SEQUENCE. Etwas anderes unter den Zertifikaten macht die ganze Signatur unlesbar.
+ * Der Typ eines Elements (X.690 8.1.2), ein Kontext-Tag in Klammern; „?“ bei einer anderen Klasse, einer
+ * Bauart, die nicht zum Typ passt (zusammengesetzt sind nur SEQUENCE und SET), und einem leeren Wert, wo
+ * keiner erlaubt ist.
+ */
+const labelOf = ({ tagClass, type, constructed, value }: Asn1): string => {
+  if (tagClass === asn1.Class.CONTEXT_SPECIFIC) return `[${type}]`;
+  const composed = type === asn1.Type.SEQUENCE || type === asn1.Type.SET;
+  const empty = value.length === 0 && NEVER_EMPTY.includes(type);
+  return tagClass === asn1.Class.UNIVERSAL && constructed === composed && !empty ? String(type) : "?";
+};
+
+/** Ob ein Knoten genau diese Elemente enthält. */
+const holds = (node: Asn1 | undefined, shape: RegExp): boolean =>
+  Array.isArray(node?.value) && shape.test(node.value.map(labelOf).join(" "));
+
+/** AlgorithmIdentifier (4.1.1.2): die OID und höchstens ein Parameter. */
+const ALGORITHM = /^6( \d+)?$/;
+
+/** Name (4.1.2.4): SETs aus Paaren von OID und Wert; der Name einer Person darf leer sein. */
+const isName = (node: Asn1 | undefined): boolean =>
+  holds(node, /^(17( 17)*)?$/) &&
+  children(node).every(
+    (part) => holds(part, /^16( 16)*$/) && children(part).every((one) => holds(one, /^6 \d+$/)),
+  );
+
+/** Extensions (4.1): je eine OID, vielleicht critical, der Inhalt als OCTET STRING. */
+const isExtensions = (node: Asn1): boolean =>
+  holds(node, /^16$/) &&
+  holds(child(node, 0), /^16( 16)*$/) &&
+  children(child(node, 0)).every((one) => holds(one, /^6( 1)? 4$/));
+
+/** Der signierte Teil (RFC 5280, 4.1): auf die Nummer folgen fünf SEQUENCE, danach nur Kontext-Tags. */
+const isSignedPart = (node: Asn1): boolean => {
+  if (!holds(node, /^(\[0\] )?2( 16){5}( \[1\])?( \[2\])?( \[3\])?$/)) return false;
+  const [, algorithm, issuer, validity, subject, key] = children(node).filter(
+    (field) => !isTagged(field, field.type),
+  );
+  return (
+    holds(algorithm, ALGORITHM) &&
+    isName(issuer) &&
+    holds(validity, /^2[34] 2[34]$/) && // UTCTime oder GeneralizedTime
+    isName(subject) &&
+    holds(key, /^16 3$/) &&
+    holds(children(key).at(0), ALGORITHM) &&
+    children(node).every((field) => !isTagged(field, 0) || holds(field, /^2$/)) &&
+    children(node).every((field) => !isTagged(field, 3) || isExtensions(field))
+  );
+};
+
+/**
+ * Ob das ein Zertifikat ist (RFC 5280, 4.1): signierter Teil, Verfahren, Signatur. Etwas anderes unter den
+ * Zertifikaten macht die ganze Signatur unlesbar, und node-forge prüft nur, was es ganz liest.
  */
 const isCertificate = (node: Asn1): boolean =>
-  shapeOf(node) === "16 16 3" && /^(\[0\] )?2( 16){5}( \[[1-3]\])*$/.test(shapeOf(child(node, 0)));
+  labelOf(node) === "16" &&
+  holds(node, /^16 16 3$/) &&
+  isSignedPart(child(node, 0)) &&
+  holds(child(node, 1), ALGORITHM);
 
 /**
  * Ein Zertifikat der Datei. node-forge verwirft, was eine Stelle mit EC-Schlüssel signiert hat, weil es dabei
