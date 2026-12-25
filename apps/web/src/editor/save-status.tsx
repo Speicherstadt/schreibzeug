@@ -66,20 +66,33 @@ export type SaveStatusProps = {
   saving: boolean;
   saveFailure: string | null;
   readOnly: boolean;
+  /** Die Person darf die Datei nicht mehr öffnen. */
+  noAccess?: boolean | undefined;
 };
 
+type EndedTextProps = { readOnly: boolean; noAccess: boolean; modified: boolean };
+
 /** Am Handy nur, was zu tun ist, dafür immer ganz zu sehen; wer nur ansieht, hat nichts bearbeitet. */
-const EndedText = ({ readOnly }: { readOnly: boolean }) => (
-  <>
-    {m.save_status_ended()}
-    <span className="hidden sm:inline">
-      {readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing()}
-    </span>
-  </>
-);
+const EndedText = ({ readOnly, noAccess, modified }: EndedTextProps) => {
+  const ended = readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing();
+  const lost = modified ? m.save_status_no_access_unsaved() : "";
+  return (
+    <>
+      {noAccess ? m.save_status_no_access() : m.save_status_ended()}
+      <span className="hidden sm:inline">{noAccess ? lost : ended}</span>
+    </>
+  );
+};
 
 /** What happens to the file: opening, saving, saved, connection lost or ended, engine failed, or only looking. */
-export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
+export const SaveStatus = ({
+  document,
+  failure,
+  saving,
+  saveFailure,
+  readOnly,
+  noAccess = false,
+}: SaveStatusProps) => {
   const status: Status = failure ? "error" : document.status;
   const { connected, failed } = document;
   const working = connected && !failed;
@@ -87,11 +100,12 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
   const modified = !readOnly && document.modified;
   // Erst speichert der Editor, was noch offen ist; vorher rät die Zeile nicht zum Neuladen. Eine
   // ausgefallene Engine trennt sich auch, dann zählt der Ausfall: Gespeichert wird nichts mehr.
-  const ended = Boolean(document.ended) && !failed && !saving && !modified;
+  // Ohne Zugriff ist nichts mehr zu speichern, und der letzte Versuch scheitert auch daran.
+  const ended = !failed && (noAccess || (Boolean(document.ended) && !saving && !modified));
   const going = working && !ended;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
-  const showsEnded = ended && !failure && !saveFailure;
+  const showsEnded = ended && !failure && (noAccess || !saveFailure);
   const hasIcon = failed || (!failure && !saveFailure && !ended && status !== "error");
   return (
     <span
@@ -114,7 +128,7 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
       {/* On a phone the icon says it where there is one; the words stay for screen readers. */}
       <span className={hasIcon ? "sr-only sm:not-sr-only" : "truncate"}>
         {showsEnded ? (
-          <EndedText readOnly={readOnly} />
+          <EndedText readOnly={readOnly} noAccess={noAccess} modified={modified} />
         ) : (
           statusText({
             status,

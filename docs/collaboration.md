@@ -101,9 +101,17 @@ every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who 
 lost the file, and an editor who may now only view it, is sent out, the way
 DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
 with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
-session right away, and the socket closes with 4403. The status line says that the page has to be reloaded
-([Losing the connection](#losing-the-connection)); opened again, the document comes as the role now
-allows. The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
+session right away, and the socket closes with 4403.
+
+The web app does not rely on the engine for this: whenever the socket closes or connects again, it asks for
+the file anew (`apps/web/src/editor/use-session-file.ts`). Someone who may now only view it gets it opened
+again as a viewer, with a short message why. Changes the relay already had are in it; what was typed in
+the last moment, or a cell not yet confirmed, may be missing, and the message says so. Someone who may no
+longer open it reads “No access any more” in the status line; the document stays on the screen, because
+what was not saved exists only there. It also shows when the right changed while the network was
+gone: the relay then lets an editor back in as a viewer without telling the engine.
+
+The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
 A connection also ends with the sign-in session it was opened with: on sign-out, a
 revoked session, a password change that signs out the other devices, or when Kontext signs the

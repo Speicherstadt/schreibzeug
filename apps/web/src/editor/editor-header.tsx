@@ -189,6 +189,7 @@ export const EditorHeader = ({
               saving={saving}
               saveFailure={saveFailure}
               readOnly={readOnly}
+              noAccess={file.noAccess}
             />
           </div>
           <div className="hidden sm:block">{menuBar}</div>

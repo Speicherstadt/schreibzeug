@@ -19,7 +19,7 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   const show = (
     state: CoreState,
     saveFailure: string | null = null,
-    { saving = false, readOnly = false, finished = false } = {},
+    { saving = false, readOnly = false, finished = false, noAccess = false } = {},
   ) =>
     act(async () =>
       root.render(
@@ -30,6 +30,7 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
             saving={saving}
             saveFailure={saveFailure}
             readOnly={readOnly}
+            noAccess={noAccess}
           />
         </EmbedProvider>,
       ),
@@ -78,6 +79,16 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   it("wartet, bis ein laufendes Speichern fertig ist", async () => {
     await show(ended, null, { saving: true });
     expect(host.textContent).toBe("Speichert …");
+  });
+
+  it("nennt ohne Zugriff nur noch diesen, und ob etwas verloren geht", async () => {
+    // Der letzte Versuch zu speichern scheitert dann auch, sein Grund wäre nur „existiert nicht“.
+    const unsaved = { ...ended, document: { ...ended.document, modified: true } };
+    await show(unsaved, "Nicht gespeichert: existiert nicht", { noAccess: true });
+    expect(host.textContent).toBe("Kein Zugriff mehr: nicht alles gespeichert");
+    expect(host.querySelector(".hidden")?.textContent).toBe(": nicht alles gespeichert");
+    await show(ended, null, { noAccess: true });
+    expect(host.textContent).toBe("Kein Zugriff mehr");
   });
 
   it("nennt zuerst, warum etwas nicht gespeichert ist", async () => {

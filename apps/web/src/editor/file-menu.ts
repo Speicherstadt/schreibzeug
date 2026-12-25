@@ -18,6 +18,8 @@ export type FileActions = {
   onCopy?: (() => void) | undefined;
   /** Warum die Kopie scheiterte, für einige Sekunden; die Kopfzeile zeigt es. */
   failure?: string | null;
+  /** Die Person darf die Datei nicht mehr öffnen; die Kopfzeile sagt es. */
+  noAccess?: boolean;
   onShare?: (() => void) | undefined;
   onShowVersions?: (() => void) | undefined;
   /** Opens the file again in place, after the engine failed; not in the menu. */

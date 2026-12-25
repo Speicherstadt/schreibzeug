@@ -1,19 +1,20 @@
 import type { FileNode, SessionSave } from "@schreibzeug/files-api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useState } from "react";
-import { messageOf } from "../api/client";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { editorOf, isLegacyFile, isTextFile, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
+import { useNotice } from "../ui/use-notice";
 import { ConvertPage } from "./convert-page";
 import { VIEWS } from "./editor-views";
 import type { OpenedFile } from "./opened-file";
 import { Failure, Loading } from "./page-states";
 import { useEditorPage } from "./use-editor-page";
 import { useSessionFile } from "./use-session-file";
-import { RestoredNotice } from "./version-bar";
+import { PageNotice, RestoredNotice } from "./version-bar";
 import { VersionPage } from "./version-page";
 
 /** CodeMirror and its Markdown come with the first text file opened, not with every page. */
@@ -25,7 +26,7 @@ const TextPage = lazy(() => import("./text-page").then(({ TextPage }) => ({ defa
  * Version, nur zum Ansehen und ohne Sitzung.
  */
 export const EditPage = ({ fileId, version }: { fileId: string; version?: number | undefined }) => {
-  const { queries } = useFiles();
+  const { queries, info } = useFiles();
   const { data, error } = useQuery(queries.node(fileId));
   // Once known, a failed refresh of the node (lists refresh after every save) keeps the editor open.
   if (!data) return error ? <Failure message={messageOf(error)} /> : <Loading />;
@@ -41,7 +42,12 @@ export const EditPage = ({ fileId, version }: { fileId: string; version?: number
     );
   return version === undefined ? (
     <>
-      <SessionPage fileId={fileId} node={data} />
+      <SessionPage
+        fileId={fileId}
+        node={data}
+        // Auf dem eigenen Rechner heißt 404 nur, dass die Datei dort nicht mehr liegt.
+        noAccess={info.mode === "server" && isApiFailure(error) && error.status === 404}
+      />
       <RestoredNotice />
     </>
   ) : (
@@ -49,20 +55,42 @@ export const EditPage = ({ fileId, version }: { fileId: string; version?: number
   );
 };
 
-const SessionPage = ({ fileId, node }: { fileId: string; node: FileNode }) => {
+type SessionPageProps = {
+  fileId: string;
+  node: FileNode;
+  /** Die Person darf die Datei nicht mehr öffnen, seit sie hier offen ist. */
+  noAccess: boolean;
+};
+
+const SessionPage = ({ fileId, node, noAccess }: SessionPageProps) => {
   const [generation, setGeneration] = useState(0);
   const opened = useSessionFile(fileId, generation);
+  // The newest version, in place of what the editor shows: after a restored one, or a lost right.
+  const reopen = useCallback(() => setGeneration((current) => current + 1), []);
+  const [notice, notify] = useNotice(10_000);
 
-  if (opened.status === "loading") return <Loading />;
-  if (opened.status === "error") return <Failure message={opened.message} />;
+  const isReady = opened.status === "ready";
+  const mayOnlyView = isReady && !opened.file.readOnly && node.role === "view";
+  useEffect(() => {
+    if (!mayOnlyView) return;
+    notify(m.edit_page_only_viewing());
+    reopen();
+  }, [mayOnlyView, notify, reopen]);
+  // Das Dokument bleibt stehen: Neu öffnen ginge nicht, und ungespeicherter Text wäre fort.
+  const lostAccess = isReady && noAccess;
+  useEffect(() => {
+    if (lostAccess) notify(m.edit_page_no_access());
+  }, [lostAccess, notify]);
+
   return (
-    <OpenedPage
-      fileId={fileId}
-      file={opened.file}
-      node={node}
-      // The restored version becomes the newest; open it in place of what the editor shows.
-      onRestored={() => setGeneration((current) => current + 1)}
-    />
+    <>
+      <PageNotice>{notice}</PageNotice>
+      {opened.status === "loading" && <Loading />}
+      {opened.status === "error" && <Failure message={opened.message} />}
+      {opened.status === "ready" && (
+        <OpenedPage fileId={fileId} file={opened.file} node={node} noAccess={noAccess} onRestored={reopen} />
+      )}
+    </>
   );
 };
 
@@ -70,10 +98,11 @@ type OpenedPageProps = {
   fileId: string;
   file: OpenedFile & { parentId: string | null; owned: boolean };
   node: FileNode | undefined;
+  noAccess: boolean;
   onRestored: () => void;
 };
 
-const OpenedPage = ({ fileId, file, node, onRestored }: OpenedPageProps) => {
+const OpenedPage = ({ fileId, file, node, noAccess, onRestored }: OpenedPageProps) => {
   const { commands } = useFiles();
   const queryClient = useQueryClient();
   const store = useCallback(
@@ -106,7 +135,7 @@ const OpenedPage = ({ fileId, file, node, onRestored }: OpenedPageProps) => {
         fileId={fileId}
         name={node?.name ?? file.name}
         onSave={store}
-        fileActions={page.actions}
+        fileActions={{ ...page.actions, noAccess }}
         onRename={page.onRename}
         onCreateFile={createFile}
         folderId={file.owned ? file.parentId : null}
