@@ -190,9 +190,10 @@ is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
 the outcome is open and how to find out: `outline` waits for a job that is still running, while the
 `read_…` tools read the stored file and show the old state until then. A tab that lost its connection goes
-on with the job and is usually back within half a minute. Until then `outline` says that the document is not
-open, and the assistant is to keep trying: once the tab is back, `outline` waits for the job. Only if it stays
-away do the `read_…` tools tell; before that they show the old state.
+on with a job it has begun, drops one it has not, and is usually back within half a minute. Until then
+`outline` says that the document is not open, or another open tab answers it without waiting for the job.
+The assistant is to keep trying for that half minute and only then to look with the `read_…` tools, which
+also show what an outline leaves out, such as the values of a spreadsheet.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -330,12 +331,13 @@ numbers and across protocol versions.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
-`apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back.
+`apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back,
+and the answer when a tab loses its connection while another has the document open.
 `apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, the
 50 seconds of a job whose script computes in one go, a job taken back meanwhile, and an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
 without one, the order of the jobs, “Pause” with jobs still waiting, declining, a job that takes long,
-jobs taken back before and after they begin, the bar during and after a job that never ends, no version without a change, and the refusal while offline.
+jobs taken back before and after they begin, the bar when a job runs over its two minutes and when it ends after all, no version without a change, and the refusal while offline.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
