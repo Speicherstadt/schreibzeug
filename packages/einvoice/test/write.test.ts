@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   amount,
   draftProblems,
+  exact,
   facturXml,
   type InvoiceDraft,
   isIban,
-  quantity,
   readInvoiceXml,
   SMALL_BUSINESS_NOTE,
   totalsOf,
@@ -37,7 +37,7 @@ describe("totalsOf", () => {
   it("rounds half away from zero, in cents", () => {
     const totals = totalsOf({
       taxMode: "regular",
-      lines: [{ description: "x", quantity: 333, unit: "HUR", unitPrice: 1050, taxRate: 1900 }],
+      lines: [{ description: "x", quantity: 333_000, unit: "HUR", unitPrice: 10_500_000, taxRate: 1900 }],
     });
     // 0,333 × 10,50 = 3,4965 → 3,50; 19 % of 3,50 = 0,665 → 0,67
     expect(totals).toMatchObject({ lines: [350], net: 350, tax: 67, gross: 417 });
@@ -99,6 +99,17 @@ describe("facturXml", () => {
       paymentReference: "RE-2026-0042",
       iban: "DE02120300000000202051",
     });
+  });
+
+  it("writes a unit price and a quantity with all their decimals, the line amount in cents", () => {
+    const draft = sampleDraft();
+    const lines = draft.lines
+      .slice(0, 1)
+      .map((line) => ({ ...line, quantity: 1_000_500_000, unitPrice: 125_000 }));
+    const xml = facturXml({ ...draft, lines });
+    expect(xml).toContain("<ram:ChargeAmount>0.125</ram:ChargeAmount>");
+    expect(xml).toMatch(/<ram:BilledQuantity[^>]*>1000\.5</);
+    expect(read(xml).lines[0]?.net).toBe(12_506);
   });
 
   it("writes a single day of service as the delivery date", () => {
@@ -163,7 +174,7 @@ describe("draftProblems", () => {
         dueDate: undefined,
         seller: { ...draft.seller, vatId: undefined, taxNumber: "", iban: "DE02 1203 0000 0000 2020 52" },
         buyer: { ...draft.buyer, city: "", country: "Deutschland" },
-        lines: [{ description: "", quantity: 0, unit: "H87", unitPrice: 100, taxRate: 1900 }],
+        lines: [{ description: "", quantity: 0, unit: "H87", unitPrice: 1_000_000, taxRate: 1900 }],
       }),
     ).toEqual([
       "Die Rechnungsnummer fehlt.",
@@ -231,9 +242,9 @@ describe("draftProblems", () => {
     const draft = sampleDraft();
     const discount = {
       description: "Rabatt",
-      quantity: 1000,
+      quantity: 1_000_000,
       unit: "C62" as const,
-      unitPrice: -1000,
+      unitPrice: -10_000_000,
       taxRate: 1900,
     };
     expect(textsOf({ ...draft, lines: [...draft.lines, discount] })).toEqual([
@@ -277,7 +288,7 @@ describe("draftProblems", () => {
       dueDate: "2026-13-01",
       seller: { ...draft.seller, vatId: "123456789", postcode: "" },
       buyer: { ...draft.buyer, vatId: "987654321" },
-      lines: [first, { ...first, unitPrice: -1, taxRate: 10_001 }, ...rest],
+      lines: [first, { ...first, unitPrice: -10_000, taxRate: 10_001 }, ...rest],
     };
     expect(draftProblems(wrong).map(({ fields }) => fields)).toEqual([
       ["dueDate"],
@@ -298,10 +309,16 @@ describe("draftProblems", () => {
       });
     };
     expect(problemsWith({ quantity: undefined })).toEqual([
-      { text: "Position 1 hat keine lesbare Menge (z. B. 2,5).", fields: ["lines.0.quantity"] },
+      {
+        text: "Position 1 hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).",
+        fields: ["lines.0.quantity"],
+      },
     ]);
     expect(problemsWith({ unitPrice: undefined })).toEqual([
-      { text: "Position 1 hat keinen lesbaren Einzelpreis (z. B. 1.234,50).", fields: ["lines.0.unitPrice"] },
+      {
+        text: "Position 1 hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).",
+        fields: ["lines.0.unitPrice"],
+      },
     ]);
     expect(problemsWith({ taxRate: undefined })).toEqual([
       { text: "Position 1 hat keinen gültigen Steuersatz.", fields: ["lines.0.taxRate"] },
@@ -326,7 +343,12 @@ describe("draftProblems", () => {
 describe("numbers as the XML writes them", () => {
   it("writes amounts with two decimals and quantities without trailing zeros", () => {
     expect([amount(121426), amount(-7), amount(0)]).toEqual(["1214.26", "-0.07", "0.00"]);
-    expect([quantity(2500), quantity(4000), quantity(333)]).toEqual(["2.5", "4", "0.333"]);
+    expect([exact(2_500_000), exact(4_000_000), exact(333_300)]).toEqual(["2.5", "4", "0.3333"]);
+    expect([exact(189_000_000, 2), exact(125_000, 2), exact(-4000, 2)]).toEqual([
+      "189.00",
+      "0.125",
+      "-0.004",
+    ]);
   });
 
   it("checks IBANs by their check digits", () => {

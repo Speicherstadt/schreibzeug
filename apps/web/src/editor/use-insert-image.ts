@@ -1,4 +1,4 @@
-import { failureText } from "../api/client";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { insertable } from "./bitmaps";
 
@@ -33,7 +33,7 @@ export const useInsertImage = (
       try {
         await insertImage(await insertable(new Uint8Array(await file.arrayBuffer())));
       } catch (error) {
-        notify(m.use_insert_image_failed({ reason: failureText(error) }));
+        notify(m.use_insert_image_failed({ reason: messageOf(error) }));
       }
     });
 };

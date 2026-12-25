@@ -1,11 +1,12 @@
 import {
   lineAmount,
+  type PriceConflict,
   type TaxMode,
   type UncheckedDraft,
   type UncheckedLine,
   type UnitCode,
 } from "@schreibzeug/einvoice/draft";
-import { parseMoney, parseQuantity, parseRate, soleNumber } from "@schreibzeug/einvoice/german";
+import { parseExact, parseRate, soleNumber } from "@schreibzeug/einvoice/german";
 
 /** The e-invoice code (pdf-lib, the document reader) loads when someone makes one, not with the app. */
 export const loadEinvoiceWriter = () =>
@@ -16,7 +17,7 @@ export const loadEinvoiceWriter = () =>
 
 /*
  * The dialog edits text, as people type it ("2,5", "1.234,56"); the draft has numbers. These turn
- * one into the other: amounts in cents, quantities in thousandths, rates in hundredths of a percent.
+ * one into the other: prices and quantities in millionths, rates in hundredths of a percent.
  */
 
 export type LineForm = {
@@ -25,6 +26,8 @@ export type LineForm = {
   unit: UnitCode;
   unitPrice: string;
   taxRate: string;
+  /** Warum der Preis aus dem Dokument nicht übernommen ist; gilt, solange das Feld leer ist. */
+  conflict?: PriceConflict | undefined;
 };
 
 export type PartyForm = {
@@ -60,7 +63,8 @@ const german = (value: number, decimals: number, minimum = decimals) =>
   }).format(value);
 
 export const centsText = (cents: number) => german(cents / 100, 2);
-export const millisText = (millis: number) => german(millis / 1000, 3, 0);
+export const quantityText = (micros: number) => german(micros / 1e6, 6, 0);
+export const priceText = (micros: number) => german(micros / 1e6, 6, 2);
 export const rateText = (rate: number) => german(rate / 100, 2, 0);
 
 /** Was statt eines Betrags dasteht, solange eine Zahl dafür fehlt. */
@@ -112,10 +116,11 @@ export const formFromDraft = (draft: UncheckedDraft): InvoiceForm => ({
   buyerReference: draft.buyerReference ?? "",
   lines: draft.lines.map((line) => ({
     description: line.description,
-    quantity: textOf(line.quantity, millisText),
+    quantity: textOf(line.quantity, quantityText),
     unit: line.unit,
-    unitPrice: textOf(line.unitPrice, centsText),
+    unitPrice: textOf(line.unitPrice, priceText),
     taxRate: textOf(line.taxRate, rateText),
+    conflict: line.conflict,
   })),
 });
 
@@ -153,10 +158,11 @@ export const draftFromForm = (form: InvoiceForm): UncheckedDraft => ({
   buyerReference: optional(form.buyerReference),
   lines: form.lines.map((line) => ({
     description: line.description.trim(),
-    quantity: soleNumber(line.quantity, parseQuantity),
+    quantity: soleNumber(line.quantity, parseExact),
     unit: line.unit,
-    unitPrice: soleNumber(line.unitPrice, parseMoney),
+    unitPrice: soleNumber(line.unitPrice, parseExact),
     taxRate: form.taxMode === "small-business" ? 0 : soleNumber(line.taxRate, parseRate),
+    conflict: line.unitPrice.trim() === "" ? line.conflict : undefined,
   })),
   taxMode: form.taxMode,
 });

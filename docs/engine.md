@@ -153,8 +153,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
-them in one worker no document could be saved any more.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after some ten to
+thirty of them in one worker, depending on the document, saving fails.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -230,6 +230,32 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
+  x2t loses the headers and footers of an .odt with several sections in two places, so
+  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`, before opening with the comments
+  in one step, `prepareOdt`). A page break is enough: x2t makes
+  a section of what comes before it, even with a single page style.
+    - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
+      `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
+      `withSeparateSections` gives each a layout of its own.
+    - When writing, it leaves out the headers and footers of every section but the last if the section has both,
+      unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
+      a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
+      `w:titlePg` in between and removes the empty first-page headers and footers x2t makes of it. x2t also writes a
+      continuous section with other columns than the one before as an area in the text, without a page style; if it
+      has a header or footer of its own, it becomes a section on a new page.
+
+    If one of the two steps fails, the file is saved the direct way, without these headers and footers, and only the
+    console says so. A continuous section with a header or footer of its own starts a new page in the .odt, because
+    OpenDocument has them only per page style ([ODF 1.3,
+    16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
+    The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
+    style, because the engine crashes while typing when several sections share the comment; when the .odt is written
+    in a way no word processor does, with XML comments, CDATA, processing instructions, another encoding than UTF-8
+    or entities and line breaks in the names of styles; and
+    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong: a
+    title page whose text runs on without a page break loses its header, a section without a header or footer takes
+    over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
+    break within a second page style x2t goes back to the page style “Standard”.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -420,7 +446,7 @@ mark before a footnote or endnote reference in the control, and a mark in anothe
 that the empty control ends.
 From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around a
 comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
-`prepareOdtComments` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
+`withOdtMarks` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
 gives a comment without marked text the end it lacks. It leaves some comments as they are, and they still get lost:
 those in text boxes and shapes, and all in headers and footers when the text may come back to a page style, such as
 portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
@@ -832,10 +858,11 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 `src/media.ts` fills it with blob URLs (`createMediaUrls`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
 (`withMediaOf`), including images added while editing. The map also keeps images that were removed
-again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
-if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+again, and only x2t knows which ones the document still needs. So a PNG, JPG, GIF or BMP that does not load goes to
+x2t empty: if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
-x2t skips a missing image.
+x2t skips a missing image. `media/` also holds the file's embedded objects, videos and sounds, which x2t writes empty
+without an error; if one of those cannot be read, nothing is saved.
 
 x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
 opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
@@ -1432,6 +1459,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt |
 | `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
