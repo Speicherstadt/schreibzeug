@@ -44,8 +44,13 @@ export const completeContents = (win: PdfWindow, api: Pick<PdfEngineApi, "getPDF
   };
 };
 
-/** Zeilenumbrüche, wie sie Programme in den Text einer Anmerkung schreiben. */
-const withSameBreaks = (text: string | undefined) => text?.replace(/\r\n|\n/g, "\r");
+/**
+ * Ob die Engine diesen Text einer Anmerkung so gelesen hat. Umbrüche schreiben Programme als CR, LF oder CRLF;
+ * fehlt der formatierte Text, macht die Engine aus CRLF zwei (pdf/src/annotations/freeText.js
+ * private_UpdateRichContent).
+ */
+const isReadAs = (text: string, read: string) =>
+  [/\r\n|\n/g, /\n/g].some((lineBreak) => text.replace(lineBreak, "\r") === read);
 
 /**
  * Lässt die Engine die Zeilen eines Textfelds in `Contents` trennen, mit CR wie in `RC`. Verlässt man es,
@@ -63,7 +68,7 @@ export const keepLines = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
       // Auch hinter dem letzten Absatz steht einer.
       const text = read.call(content, clear, { ...options, ParaSeparator: "\r" }).replace(/\r$/, "");
       const before = this.GetContents();
-      return before !== undefined && withSameBreaks(before) === text ? before : text;
+      return before !== undefined && isReadAs(before, text) ? before : text;
     };
     try {
       blur.call(this);
