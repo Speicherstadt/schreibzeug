@@ -1,4 +1,11 @@
-import { type Download, expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  type Browser,
+  type Download,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { unzipSync } from "fflate";
 import { documentXml } from "./docx";
 
@@ -69,6 +76,15 @@ export const openOwnFolder = async (page: Page, testInfo: TestInfo): Promise<str
   return name;
 };
 
+/**
+ * Eine Rückfrage, wie ein Screenreader sie beim Öffnen vorliest (#354): Die Folgen sind die Beschreibung
+ * des Dialogs, und der Fokus steht auf „Abbrechen“.
+ */
+export const expectQuestion = async (dialog: Locator, consequences: string) => {
+  await expect(dialog).toHaveAccessibleDescription(consequences);
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+};
+
 export const createFolder = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Neuer Ordner" }).click();
   await fillNameDialog(page, "Name des Ordners", name, "Anlegen");
@@ -126,10 +142,46 @@ export const expectEditorReady = async (page: Page, errors: string[]) => {
   }
 };
 
+/**
+ * A second editor: a browser context of its own, signed in and opening the same file by its
+ * address: the same account on another device (sharing.spec.ts has two accounts).
+ */
+export const openAs = async (
+  browser: Browser,
+  url: string,
+  testInfo: TestInfo,
+): Promise<{ page: Page; errors: string[] }> => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await signIn(page, credentialsFor(testInfo));
+  const errors = collectErrors(page);
+  await page.goto(url);
+  await expectEditorReady(page, errors);
+  return { page, errors };
+};
+
 export const openDocument = async (page: Page, name: string, errors: string[]) => {
   await page.getByRole("link", { name, exact: true }).click();
   await expectEditorReady(page, errors);
 };
+
+/**
+ * Ob der Fokus anderthalb Sekunden lang in jedem Bild im offenen Dialog liegt: Die Engine nimmt ihn sich am
+ * Ende des Ladens und auch kurz danach (#211, #437).
+ */
+export const focusStaysInDialog = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const end = performance.now() + 1_500;
+        const check = () => {
+          if (!document.querySelector("dialog:modal")?.contains(document.activeElement)) resolve(false);
+          else if (performance.now() > end) resolve(true);
+          else requestAnimationFrame(check);
+        };
+        check();
+      }),
+  );
 
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
@@ -266,3 +318,15 @@ export const denyClipboard = (page: Page) =>
       value: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")),
     });
   });
+
+export const goOffline = async (page: Page) => {
+  // Braucht einen Rechner mit Netz: Ist Chromium schon vorher offline, kommt kein `offline`.
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+};
+
+export const goOnline = async (page: Page) => {
+  await page.context().setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+};

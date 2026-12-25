@@ -107,7 +107,7 @@ export const PartyFields = ({
       field={`${at}.city`}
     />
     <Field
-      className="col-span-1"
+      className="col-span-1 [&>span]:break-normal"
       label={m.e_invoice_dialog_country()}
       value={party.country}
       onChange={(country) => onChange({ country })}

@@ -13,6 +13,29 @@ const answering = (value: unknown) => {
   };
 };
 
+/** Die Suche mit so vielen Treffern, von denen sich so viele ersetzen lassen (sonst alle). */
+const searching = ({
+  matches,
+  replaced = matches,
+  calls = [],
+}: {
+  matches: number;
+  replaced?: number;
+  calls?: string[];
+}) => ({
+  find: (query: { text: string }) => {
+    calls.push(`find ${query.text}`);
+    return matches;
+  },
+  replace: () => false,
+  replaceAll: () => {},
+  replaceCounted: async (_query: unknown, replacement: string) => {
+    calls.push(`replaceAll ${replacement}`);
+    return replaced;
+  },
+  end: () => calls.push("end"),
+});
+
 describe("jobs for the open editor", () => {
   it("numbers the elements of a text document", async () => {
     const engine = answering([
@@ -30,15 +53,7 @@ describe("jobs for the open editor", () => {
 
   it("replaces with the search bar's commands and counts the matches", async () => {
     const calls: string[] = [];
-    const search = (matches: number) => ({
-      find: (query: { text: string }) => {
-        calls.push(`find ${query.text}`);
-        return matches;
-      },
-      replace: () => false,
-      replaceAll: (_query: unknown, replacement: string) => calls.push(`replaceAll ${replacement}`),
-      end: () => calls.push("end"),
-    });
+    const search = (matches: number) => searching({ matches, calls });
     const command: AgentCommand = { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true };
     const builder = answering(undefined);
     expect(await runAgentCommand({ runBuilder: builder.run, search: search(2) }, "word", command)).toEqual({
@@ -104,7 +119,118 @@ describe("jobs for the open editor", () => {
     };
     expect(await runAgentCommand({ runBuilder: failing }, "word", { type: "outline" })).toEqual({
       ok: false,
-      text: "Die Engine hat den Auftrag nicht ausgeführt: kaputt",
+      text: "Der Auftrag ist gescheitert: kaputt",
     });
+  });
+
+  it.each([
+    ["word", { type: "outline" }],
+    ["cell", { type: "outline" }],
+    ["slide", { type: "outline" }],
+    ["word", { type: "insertContent", blocks: [], position: "end" }],
+    ["cell", { type: "setCells", range: "A1", values: [[1]] }],
+  ] as const)("says that the %s engine did nothing when it answers nothing: %o", async (editor, command) => {
+    const answer = await runAgentCommand(
+      { runBuilder: answering(undefined).run },
+      editor,
+      command as unknown as AgentCommand,
+    );
+    expect(answer).toMatchObject({ ok: false, text: expect.stringContaining("nichts geändert") });
+  });
+
+  it("reports what the script threw, caught inside so that the engine finishes its action", async () => {
+    let script = "";
+    const runBuilder = async (text: string) => {
+      script = text;
+      return new Function("Api", `return ${text}`)({
+        GetPresentation: () => {
+          throw new Error("kaputt");
+        },
+      });
+    };
+    expect(await runAgentCommand({ runBuilder }, "slide", { type: "outline" })).toEqual({
+      ok: false,
+      text: "Der Auftrag ist gescheitert: kaputt",
+    });
+    expect(script).toContain("catch (error)");
+  });
+
+  it("counts what was replaced, not what was found", async () => {
+    const replace = (matches: number, replaced: number) =>
+      runAgentCommand(
+        { runBuilder: answering(undefined).run, search: searching({ matches, replaced }) },
+        "word",
+        { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true },
+      );
+    expect(await replace(3, 2)).toMatchObject({
+      ok: true,
+      text: expect.stringMatching(/^2 von 3 Treffern ersetzt\./),
+    });
+    expect(await replace(3, 0)).toMatchObject({
+      ok: false,
+      text: expect.stringContaining("nichts geändert"),
+    });
+  });
+
+  it.each(["ZZZ1", "XFE5", "A0", "A9999999"])("refuses %s, which no sheet has", async (range) => {
+    const engine = answering({ sheet: "Preise", range });
+    expect(
+      await runAgentCommand({ runBuilder: engine.run }, "cell", { type: "setCells", range, values: [[1]] }),
+    ).toMatchObject({ ok: false, text: expect.stringContaining("XFD1048576") });
+    expect(engine.scripts).toEqual([]);
+  });
+
+  it("refuses values that reach beyond the sheet, and takes its last cell", async () => {
+    const engine = answering({ sheet: "Preise", range: "XFD1048576:XFD1048576" });
+    const set = (values: number[][]) =>
+      runAgentCommand({ runBuilder: engine.run }, "cell", { type: "setCells", range: "XFD1048576", values });
+    expect(await set([[1, 2]])).toMatchObject({ ok: false });
+    expect(await set([[1], [2]])).toMatchObject({ ok: false });
+    expect(await set([[1]])).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    [
+      { error: "formula", row: 1, column: 27, formula: "=1+", separator: "," },
+      /„=1\+“ in AB2 .*nichts geändert.*„,“/,
+    ],
+    [{ error: "merged", row: 1, column: 27 }, /^AB2 .*verbunden.*nichts geändert/],
+  ])("names the cell the sheet did not take: %o", async (value, text) => {
+    expect(
+      await runAgentCommand({ runBuilder: answering(value).run }, "cell", {
+        type: "setCells",
+        range: "AA2",
+        values: [["x", "=1+"]],
+      }),
+    ).toMatchObject({ ok: false, text: expect.stringMatching(text) });
+  });
+
+  it.each([
+    ["^p", "^^p"],
+    ["Ende.^p", "Ende.^^p"],
+    ["^^p", "^^^^p"],
+    ["2^", "2^^"],
+    ["Name:\t^t", "Name:^t^^t"],
+    ["a\nb\r\nc\rd", "a^lb^lc^ld"],
+  ])("takes %j as it is written, not as a sign of the engine", async (written, forEngine) => {
+    const calls: string[] = [];
+    const replace = (search: string, text: string, matches: number) =>
+      runAgentCommand(
+        { runBuilder: answering(undefined).run, search: searching({ matches, calls }) },
+        "word",
+        { type: "replaceText", search, replace: text, matchCase: true },
+      );
+    expect(await replace(written, "x", 1)).toMatchObject({ ok: true });
+    expect(await replace("x", written, 1)).toMatchObject({ ok: true });
+    expect(calls).toEqual([
+      `find ${forEngine}`,
+      "replaceAll x",
+      "end",
+      "find x",
+      `replaceAll ${forEngine}`,
+      "end",
+    ]);
+    // Die Antwort nennt den Text des Assistenten.
+    expect((await replace(written, "x", 0)).text).toContain(`„${written}“ kommt im Dokument nicht vor`);
   });
 });

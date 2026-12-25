@@ -13,14 +13,24 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
+import { engineErrorHandler } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
-import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
+import { valueIfGranted } from "./lock-answer";
+import {
+  addImage,
+  type ExpectReply,
+  type ImageStore,
+  provideMedia,
+  type WithMedia,
+  withMediaOf,
+} from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
+import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
 
@@ -70,6 +80,8 @@ export type OpenOptions = {
    * participant uses for this document. `bytes` must be the session's base version.
    */
   collaboration?: { channel: CollabChannel; documentId: string };
+  /** Says in the app's words why the server did not answer with an image (media.ts). */
+  expectReply?: ExpectReply;
   /** Where inserted images are kept; without it the document offers no insertImage. */
   images?: ImageStore;
   /**
@@ -81,13 +93,15 @@ export type OpenOptions = {
 
 /**
  * An Office file made from the document, and how many of the session's changes it holds. In a
- * shared session, `session` says which (the version it started at and the relay's key) for the
- * upload to tell the relay (files-api SESSION_SAVE_HEADER).
+ * shared session, `session` says which (the version it started at, the relay's key and how often its
+ * log had been cut) for the upload to tell the relay (files-api SESSION_SAVE_HEADER).
  */
 export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
-  session?: { baseVersion: number; index: number; key: string };
+  session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
+  /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
+  unsentAt?: LogPosition | undefined;
 };
 
 /** What every open document offers, whatever the editor. */
@@ -185,6 +199,14 @@ const csvOf = <Api>(api: Api, sheetText: ((api: Api) => string[][]) | undefined,
   return encodeCsv(sheetText(api), delimiter);
 };
 
+/** Wie das Dokument geöffnet wurde, für das, was ein Editor beim Anzeigen einstellt. */
+const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
+  shared: Boolean(collaboration),
+  spellCheck: spellCheck !== false && mode !== "view",
+  phone: phone === true,
+});
+type OpenedAs = ReturnType<typeof openedAs>;
+
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
   W extends EngineWindow,
@@ -202,14 +224,22 @@ export type EditorBinding<
   /** The editor's own events; the shared ones go through reduceCore. */
   reduce: (state: S, event: E) => S;
   /** Engine events that become the editor's own events. */
-  events: (win: W) => Translators<Events, E | CoreEvent>;
+  events: (win: W, api: Api) => Translators<Events, E | CoreEvent>;
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
-  contentReady: (api: Api, win: W, opened: { shared: boolean; spellCheck: boolean; phone: boolean }) => void;
+  contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
+  /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
+  typingIn?: (api: Api, win: W) => HTMLElement | null;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
+  /**
+   * Schließt ab, was gerade getippt wird und noch nicht im Dokument steht, wie das Verlassen des
+   * Felds: eine Zelle (cell.ts), ein Feld im PDF (pdf.ts). Text und Präsentation nehmen jede Taste
+   * sofort auf.
+   */
+  endInput?: (api: Api) => void;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -218,7 +248,7 @@ export type EditorBinding<
    * Saves the file in its own way, where it is no Office file: a PDF writes the editor's changes
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
-  saveFile?: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>;
+  saveFile?: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>;
   /** The file as PDF/A with these fonts, where it is a PDF itself (pdf.ts). */
   pdfA?: (api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>;
 };
@@ -249,9 +279,6 @@ const runBuilder = (api: EngineApiBase<CommonEventArgs>, script: string): Promis
       resolve(value);
     });
   });
-
-/** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
-const CRITICAL_ERROR_LEVEL = -1;
 
 const subscribe = <Events extends CommonEventArgs, Out>(
   api: EngineApiBase<Events>,
@@ -289,9 +316,6 @@ const createDocInfo = (win: EngineWindow, options: OpenOptions, format: Document
   return info;
 };
 
-/** Reads a URL of the frame (a blob of an image, a font file) with the frame's own fetch. */
-const fetchBytes = (win: EngineWindow) => async (url: string) => (await win.fetch(url)).arrayBuffer();
-
 /**
  * The document as a PDF: the editor's print commands with the fonts it drew with, turned into a
  * PDF by x2t. The fonts come from the frame's own font folder, which the browser has cached.
@@ -301,19 +325,22 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   api: Api,
   printCommands: ((api: Api) => Uint8Array) | undefined,
   renderPdf: RenderPdf | undefined,
-  snapshot: () => Promise<Snapshot>,
+  withMedia: WithMedia,
 ): OpenedDocument<CoreState>["exportPdf"] => {
   if (!printCommands || !renderPdf) return null;
   return async (pdfa = false) => {
-    const { binary, media } = await snapshot();
+    const binary = documentBinary(api);
     const commands = printCommands(api);
-    return renderPdf(binary, commands, await engineFonts(win), media, pdfa);
+    const fonts = await engineFonts(win);
+    return withMedia((media) => renderPdf(binary, commands, fonts, media, pdfa));
   };
 };
 
-/** The fonts the engine has drawn with, as x2t embeds them (print.ts). */
+/** The fonts the engine has drawn with, as x2t embeds them (print.ts), read with the frame's own fetch. */
 const engineFonts = (win: EngineWindow) =>
-  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, fetchBytes(win));
+  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, async (url) =>
+    (await win.fetch(url)).arrayBuffer(),
+  );
 
 /**
  * A PDF's own export: the PDF as saved, or drawn anew as PDF/A with the fonts the engine drew it
@@ -324,20 +351,22 @@ const fileExport =
     api: Api,
     options: OpenOptions,
     win: EngineWindow,
-    media: () => Promise<MediaFiles>,
-    saveFile: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>,
+    withMedia: WithMedia,
+    saveFile: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>,
     pdfA:
       | ((api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>)
       | undefined,
   ): NonNullable<OpenedDocument<CoreState>["exportPdf"]> =>
   async (pdfa = false) => {
-    if (!pdfa) return saveFile(api, options, media);
+    if (!pdfa) return saveFile(api, options, withMedia);
     if (!pdfA) throw new Error("This editor makes no PDF/A of a PDF.");
-    return pdfA(api, options, await engineFonts(win), await media());
+    const fonts = await engineFonts(win);
+    return withMedia((media) => pdfA(api, options, fonts, media));
   };
 
-/** The document in the engine's binary format and the images it refers to. */
-type Snapshot = { binary: Uint8Array; media: MediaFiles };
+/** The document in the engine's binary format. */
+const documentBinary = (api: { asc_nativeGetFile(): string }) =>
+  new TextEncoder().encode(api.asc_nativeGetFile());
 
 /**
  * An image from the user's computer, put in at the cursor: stored first, so that everyone in the
@@ -357,8 +386,18 @@ const insertImage = (
       }
     : null;
 
-/** Which session a save comes from and how much of its log it holds (SavedDocument `session`). */
-const savedFrom = ({ baseVersion, key }: CollabChannel, index: number) => ({ baseVersion, index, key });
+/** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
+const heldBy = (
+  channel: CollabChannel | undefined,
+  { seen, cuts, member }: SessionProgress,
+  hasUnsent: boolean,
+): Omit<SavedDocument, "bytes"> => ({
+  seen,
+  ...(hasUnsent ? { unsentAt: { seen, cuts } } : {}),
+  ...(channel
+    ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts, member } }
+    : {}),
+});
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
 const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
@@ -397,6 +436,20 @@ const connectEngine = (
 const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
   api.asc_SetFastCollaborative(true);
   api.asc_setAutoSaveGap(1);
+};
+
+/**
+ * Öffnet nur zum Ansehen, wie applyMode von web-apps (documenteditor/mobile Main.jsx): Die Engine
+ * lehnt jede Änderung ab. Geteilt liest sie trotzdem mit (common/apiBase.js isLiveViewer), im PDF nur
+ * mit einem eigenen Schalter, den web-apps davor setzt (pdf/api.js isLiveViewer, pdfeditor/main
+ * Main.js); in den anderen Editoren bewirkt er nichts. Was andere vor dem Öffnen geändert haben,
+ * übernimmt das PDF damit nur, wenn schon beim Laden schnell zusammengearbeitet wird (pdf/api.js
+ * _openDocumentEndCallback); sonst wäre kurz der alte Stand zu sehen.
+ */
+const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): void => {
+  if (shared) api.asc_SetFastCollaborative(true);
+  api.asc_setPdfViewer(true);
+  api.asc_setViewMode(true);
 };
 
 /**
@@ -448,15 +501,11 @@ export const openDocument = <
       const urls = win.AscCommon.g_oDocumentUrls;
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
-      const documentMedia = () => collectMedia(urls, fetchBytes(win));
-      const snapshot = async (): Promise<Snapshot> => {
-        const binary = new TextEncoder().encode(api.asc_nativeGetFile());
-        return { binary, media: await documentMedia() };
-      };
+      const withMedia = withMediaOf(urls, win, options.expectReply);
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
-      subscribe(api, binding.events(win), dispatch);
+      subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = createListeners<AppShortcut>();
@@ -469,9 +518,11 @@ export const openDocument = <
       };
       win.addEventListener("keydown", onKey, true);
       // The event carries no value in word and slide; web-apps reads the flag on it.
-      base.asc_registerCallback("asc_onDocumentModifiedChanged", () =>
-        dispatch({ type: "modified", value: api.isDocumentModified() }),
-      );
+      const readModified = () => {
+        const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
+        dispatch({ type: "modified", value: api.isDocumentModified() || undoneUnsent });
+      };
+      base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
 
@@ -479,32 +530,32 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const seen = store.get().session.seen;
-          const channel = options.collaboration?.channel;
-          const held = {
-            seen,
-            ...(channel ? { session: savedFrom(channel, seen) } : {}),
-          };
+          const held = heldBy(options.collaboration?.channel, store.get().session, api._haveChanges());
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
-          if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
+          if (saveFile) return { bytes: await saveFile(api, options, withMedia), ...held };
           if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
-          const { binary: binaryNow, media: mediaNow } = await snapshot();
-          const saved = await options.convert(binaryNow, "bin", file.format, mediaNow);
+          const { format } = file;
+          const binaryNow = documentBinary(api);
+          const saved = await withMedia((media) => options.convert(binaryNow, "bin", format, media));
           return { bytes: saved.bytes, ...held };
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: () => binding.markUnchanged(api),
+        markSaved: ({ seen, unsentAt }) => {
+          binding.markUnchanged(api);
+          dispatch({ type: "stored", seen, unsentAt });
+          readModified();
+        },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
         exportPdf:
           saveFile && file.format === "pdf"
-            ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
-            : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
+            ? fileExport(api, options, win, withMedia, saveFile, binding.pdfA)
+            : pdfExport(win, api, binding.printCommands, options.renderPdf, withMedia),
         insertImage: insertImage(urls, base, options.images),
-        runBuilder: (script) => runBuilder(base, script),
+        runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
-        focus: () => api.getFocusElement().focus(),
+        focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
         close: () => {
           win.removeEventListener("keydown", onKey, true);
           screenReader.stop();
@@ -514,10 +565,7 @@ export const openDocument = <
       };
 
       base.asc_registerCallback("asc_onGetEditorPermissions", () => {
-        // web-apps applyMode (documenteditor/mobile Main.jsx): a viewer's engine refuses every
-        // change. Shared, it still follows the others' changes: in view mode with fast co-editing
-        // the engine is a live viewer (common/apiBase.js isLiveViewer).
-        if (options.mode === "view") base.asc_setViewMode(true);
+        if (options.mode === "view") startViewing(base, Boolean(options.collaboration));
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
@@ -525,19 +573,18 @@ export const openDocument = <
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
-        binding.contentReady(api, win, {
-          shared: Boolean(options.collaboration),
-          spellCheck: options.spellCheck !== false && options.mode !== "view",
-          phone: options.phone === true,
-        });
+        // The engine's shortcut table stays empty unless the UI fills it, so Strg+B or Strg+K did
+        // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
+        // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
+        base.asc_resetAllShortcutTypes();
+        binding.contentReady(api, win, openedAs(options));
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);
         });
       });
-      base.asc_registerCallback("asc_onError", (id, level) => {
-        if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
-      });
+      const endInput = () => binding.endInput?.(api);
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

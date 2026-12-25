@@ -1,6 +1,4 @@
-import { commentEvents } from "./comment-state";
 import { type CommentCommands, createCommentCommands } from "./comments";
-import type { MediaFiles } from "./converter";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -11,8 +9,14 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
+import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { pdfCommentEvents } from "./pdf-comments";
+import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { reportOpenNotes } from "./pdf-notes";
+import { readForeignReplies } from "./pdf-replies";
+import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -29,6 +33,7 @@ import {
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { createPdfFindCommands, type FindCommands } from "./search";
+import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
 
 /** The colours a tool starts with; web-apps lets them be changed the same way. */
@@ -197,7 +202,17 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
     append: (pdf, where) => {
       const doc = api.getPDFDoc();
       const position = where === "end" ? api.getCountPages() : api.getCurrentPage() + 1;
-      doc.DoAction(() => doc.MergePagesBinary(position, pdf), win.AscDFH.historydescription_Pdf_AddPage, doc);
+      try {
+        doc.DoAction(
+          () => doc.MergePagesBinary(position, pdf),
+          win.AscDFH.historydescription_Pdf_AddPage,
+          doc,
+        );
+      } finally {
+        // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
+        // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        doc.Viewer.IsOpenAnnotsInProgress = false;
+      }
     },
     extract: () => api.getPDFDoc().GetPagesBinary(selected(), false),
     render: (page, dpi) => renderPage(api.getPDFDoc().Viewer.file, page, dpi),
@@ -212,13 +227,14 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
 export const savePdf = async (
   api: PdfEngineApi,
   options: OpenOptions,
-  media: () => Promise<MediaFiles>,
+  withMedia: WithMedia,
 ): Promise<Uint8Array> => {
   const changes = api.getDocumentRenderer().Save();
   if (!changes) return options.bytes;
-  if (!options.applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
+  const { applyPdfChanges } = options;
+  if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
   // The images the changes refer to go beside them into "media/", where x2t reads them.
-  return options.applyPdfChanges(options.bytes, changes, await media());
+  return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
 };
 
 /**
@@ -266,13 +282,15 @@ type PdfParts = Pick<
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
   createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () =>
-      silencePdfScripts(win),
-    ),
+    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+      silencePdfScripts(win);
+      readForeignReplies(win);
+      reportOpenNotes(win);
+    }),
   initialState: initialPdfState,
   reduce: reducePdfState,
-  events: () => ({
-    ...commentEvents(),
+  events: (_win, api) => ({
+    ...pdfCommentEvents(api),
     asc_onCountPages: (count) => ({ type: "pages", value: count }),
     asc_onCurrentPage: (page) => ({ type: "currentPage", value: page }),
     asc_onZoomChange: (percent) =>
@@ -300,7 +318,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
-      api,
+      commentsOfDocument(win, api),
       () => store.get().comments,
       options.user,
       () => new win.Asc.asc_CCommentDataWord(null),
@@ -316,13 +334,18 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // the width.
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
+    removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
+    undoBehindField(win, api.getPDFDoc());
+    recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
+    skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
+  endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {

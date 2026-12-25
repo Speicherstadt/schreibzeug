@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { createSearchCommands } from "../src/search";
+import { createTextSearchCommands, isTextSearch } from "../src/text-search";
+
+const query = { text: "Alt", matchCase: true, wholeWords: false };
+const settings = () => ({ put_Text: () => {}, put_MatchCase: () => {}, put_WholeWords: () => {} });
+
+/** Ersetzt wie ReplaceSearchElement jeden Treffer mit `SearchEngine.Replace`; `false` heißt Platzhalter. */
+const createApi = (matches: boolean[]) => {
+  const SearchEngine = { Replace: (index: unknown) => matches[index as number] ?? false };
+  return {
+    asc_findText: () => matches.length,
+    asc_replaceText: () => {
+      for (const index of matches.keys()) SearchEngine.Replace(index);
+      return undefined;
+    },
+    asc_endFindText: () => {},
+    CoAuthoringApi: { askLock: () => {} },
+    isLongAction: () => false,
+    WordControl: { m_oLogicDocument: { SearchEngine } },
+  };
+};
+
+describe("search in a text document", () => {
+  it("counts what the engine replaced, not what it left in a placeholder", async () => {
+    const api = createApi([true, false, true]);
+    const { SearchEngine } = api.WordControl.m_oLogicDocument;
+    const before = SearchEngine.Replace;
+    const search = createTextSearchCommands(api, settings, () => {});
+    expect(await search.replaceCounted(query, "Neu")).toBe(2);
+    expect(SearchEngine.Replace).toBe(before);
+  });
+
+  it("is told apart from the search of the other editors", () => {
+    expect(isTextSearch(createTextSearchCommands(createApi([]), settings, () => {}))).toBe(true);
+    expect(isTextSearch(createSearchCommands(createApi([]), settings, () => {}))).toBe(false);
+  });
+});

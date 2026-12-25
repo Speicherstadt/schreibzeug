@@ -2,7 +2,6 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { useMutation } from "@tanstack/react-query";
 import { Ellipsis, Share2 } from "lucide-react";
 import { useState } from "react";
-import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { downloadBytes } from "../lib/download";
@@ -12,10 +11,37 @@ import { MenuButton, type MenuItem } from "../ui/menu";
 import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
 import { ShareDialog } from "./share-dialog";
-import { useTableNotice } from "./table-notice";
+import { isGone, reportFailure, rowFailure, useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
 
 type ActionDialog = "rename" | "move" | "versions" | "share";
+
+const RenameDialog = ({ node, open, onClose }: { node: FileNode; open: boolean; onClose: () => void }) => {
+  const { commands } = useFiles();
+  const table = useTableNotice();
+  const rename = useFileMutation((name: string) => commands.update(node.id, { name }), {
+    waitForLists: false,
+  });
+  const report = reportFailure(table, node, m.node_actions_rename_failed);
+  return (
+    <NameDialog
+      open={open}
+      title={m.common_rename()}
+      label={m.node_actions_new_name()}
+      initialName={node.name}
+      confirm={m.common_rename()}
+      onSubmit={(name) =>
+        rename.mutateAsync([name]).then(table.succeeded, (error) => {
+          // Mit der Zeile geht gleich der Dialog: Die Meldung gehört dann über die Liste.
+          if (!isGone(error)) throw error;
+          report(error);
+        })
+      }
+      onLateFailure={report}
+      onClose={onClose}
+    />
+  );
+};
 
 /**
  * What one row offers, as far as the user's role allows: renaming needs "edit"; sharing, moving
@@ -29,12 +55,12 @@ type ActionDialog = "rename" | "move" | "versions" | "share";
  */
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
-  const { announce, leaving, succeeded } = useTableNotice();
+  const table = useTableNotice();
+  const { announce, leaving, succeeded } = table;
   const failed = (message: (texts: { name: string; reason: string }) => string) => (error: unknown) =>
-    announce({ look: "error", stays: node.id, text: message({ name: node.name, reason: messageOf(error) }) });
+    announce(rowFailure(error, node, message));
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
-  const rename = useFileMutation((name: string) => commands.update(node.id, { name }));
   const trash = useFileMutation(() => commands.trash(node.id));
   const copy = useFileMutation(() => commands.copy(node.id));
   // Through fetch, not a link: the demo answers in the page (demo/install.ts), only to fetch.
@@ -75,7 +101,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
                     ? m.node_actions_copied({ name: created.name })
                     : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
               }),
-            onError: failed(m.node_actions_copy_failed),
+            onError: reportFailure(table, node, m.node_actions_copy_failed),
           }),
       }),
     ],
@@ -118,15 +144,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
           <Ellipsis size={15} />
         </MenuButton>
       )}
-      <NameDialog
-        open={dialog === "rename"}
-        title={m.common_rename()}
-        label={m.node_actions_new_name()}
-        initialName={node.name}
-        confirm={m.common_rename()}
-        onSubmit={(name) => rename.mutateAsync([name]).then(succeeded)}
-        onClose={close}
-      />
+      <RenameDialog node={node} open={dialog === "rename"} onClose={close} />
       {owner && <MoveDialog node={node} open={dialog === "move"} onClose={close} />}
       {owner && server && <ShareDialog node={node} open={dialog === "share"} onClose={close} />}
       {file && server && <VersionsDialog file={node} open={dialog === "versions"} onClose={close} />}

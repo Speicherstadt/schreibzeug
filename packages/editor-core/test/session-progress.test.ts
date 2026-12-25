@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTOSAVE_DELAY,
   autosaveDelay,
+  holdsUnsent,
   initialProgress,
   isAhead,
   readProgress,
@@ -16,7 +17,12 @@ const read = (messages: object[], start: SessionProgress = initialProgress) =>
 
 describe("readProgress", () => {
   it("counts the log a newcomer gets, others' changes and its own placed changes", () => {
-    expect(read([{ type: "authChanges", changes: [1, 2] }])).toEqual({ seen: 2, saved: 0, lastAuthor: null });
+    expect(read([{ type: "authChanges", changes: [1, 2] }])).toEqual({
+      seen: 2,
+      saved: 0,
+      cuts: 0,
+      lastAuthor: null,
+    });
     expect(read([{ type: "saveChanges", changes: [], syncChangesIndex: 5 }])).toMatchObject({
       seen: 5,
       lastAuthor: "other",
@@ -36,6 +42,29 @@ describe("readProgress", () => {
     ).toBe(2);
   });
 
+  it("knows the id it last joined with: a refused restore gives none", () => {
+    const joined = read([{ type: "auth", result: 1, sessionId: "id-1" }]);
+    expect(joined.member).toBe("id-1");
+    const refused = [
+      { type: "error", code: 4004 },
+      { type: "auth", result: 0 },
+    ];
+    expect(read(refused, joined)).toEqual({ ...joined, sentAway: true });
+    expect(read([{ type: "auth", result: 1, sessionId: "id-2" }], joined).member).toBe("id-2");
+  });
+
+  it("weiß auch nach einem Neustart des Servers noch von Ungesendetem in der neuesten Version", () => {
+    // Das Relay zählt die Kürzungen dann wieder ab 0, das Protokoll ist dasselbe (docs/collaboration.md).
+    const at = { seen: 3, cuts: 2 };
+    const progress = { ...initialProgress, ...at, saved: 3, unsentAt: at };
+    const back = read([{ type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 }], progress);
+    expect(back.cuts).toBe(0);
+    expect(holdsUnsent(back)).toBe(true);
+    // Eine Kürzung zählt hoch: Dann hat sich das Protokoll bewegt.
+    const cut = read([{ type: "schreibzeug:saved", index: -1, length: 2, cuts: 3 }], progress);
+    expect(holdsUnsent(cut)).toBe(false);
+  });
+
   it("leaves the progress as it is for other messages and broken text", () => {
     expect(readProgress(initialProgress, '{"type":"cursor"}')).toBe(initialProgress);
     expect(readProgress(initialProgress, "{")).toBe(initialProgress);
@@ -46,18 +75,120 @@ describe("readProgress", () => {
   it("keeps the last saved index when a saved message does not fit, and ignores fields it does not know", () => {
     const start = read([{ type: "schreibzeug:saved", index: 4, version: 7 }]);
     expect(start.saved).toBe(4);
-    for (const index of [undefined, "5", -1, 1.5]) {
+    for (const index of [undefined, "5", -2, 1.5]) {
       expect(read([{ type: "schreibzeug:saved", index }], start)).toBe(start);
     }
   });
 });
 
+/*
+ * Rückgängig streicht schon gesendete Änderungen aus dem Protokoll. Die Nachrichten sind die des
+ * Relays, mitgelesen beim Tippen, Speichern und Rückgängig (#303); `schreibzeug:saved` mit `index: -1`
+ * heißt: Die neueste Version enthält Gestrichenes (docs/collaboration.md, „Undo after a save“).
+ */
+describe("a log that gets shorter", () => {
+  const typedAndSaved = read([
+    { type: "unSaveLock", index: 0, syncChangesIndex: 4 },
+    { type: "schreibzeug:saved", index: 4 },
+  ]);
+
+  it("has the undo to save once, and nothing after that", () => {
+    expect(isAhead(typedAndSaved)).toBe(false);
+    const undone = read(
+      [
+        { type: "unSaveLock", index: -1, syncChangesIndex: 0 },
+        { type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 },
+      ],
+      typedAndSaved,
+    );
+    expect(undone).toEqual({ seen: 0, saved: -1, cuts: 1, lastAuthor: "me" });
+    expect(autosaveDelay(undone, false)).toBe(AUTOSAVE_DELAY.author);
+    const stored = read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 }], undone);
+    expect(autosaveDelay(stored, false)).toBeNull();
+  });
+
+  it("has something to save when as many changes follow the undo: the length stays the same", () => {
+    const retyped = read(
+      [
+        { type: "unSaveLock", index: -1, syncChangesIndex: 4 },
+        { type: "schreibzeug:saved", index: -1, length: 4, cuts: 1 },
+      ],
+      typedAndSaved,
+    );
+    expect(isAhead(retyped)).toBe(true);
+    expect(isAhead(read([{ type: "schreibzeug:saved", index: 4, length: 4, cuts: 1 }], retyped))).toBe(false);
+  });
+
+  it("takes the length from the relay when the engine's own message got lost with the connection", () => {
+    const back = read([{ type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 }], typedAndSaved);
+    expect(back.seen).toBe(0);
+    expect(isAhead(read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 }], back))).toBe(false);
+  });
+
+  it("keeps what it knows of the log when the relay names only the index, outside the session", () => {
+    const start = read([{ type: "schreibzeug:saved", index: 2, length: 4, cuts: 1 }], typedAndSaved);
+    expect(read([{ type: "schreibzeug:saved", index: 5 }], start)).toMatchObject({ seen: 4, cuts: 1 });
+  });
+
+  it("leaves saving an undo to its author when it reaches someone who just joined", () => {
+    // Ben bekommt das ganze Protokoll, gleich danach streicht Annas Engine (unLockDocument, common/apiBase.js
+    // _unlockDocument). Seine Kopie enthält das Gestrichene noch: Speicherte er so früh wie Anna, käme es
+    // zurück, sobald seine Version nach ihrer landet.
+    const joined = read([
+      { type: "authChanges", changes: [1, 2, 3, 4] },
+      { type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 },
+    ]);
+    const cut = read([{ type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 }], joined);
+    expect(autosaveDelay(cut, false)).toBe(AUTOSAVE_DELAY.fallback);
+  });
+
+  it("follows a shorter log also for others and for a whole log sent anew", () => {
+    const { seen } = typedAndSaved;
+    expect(seen).toBe(4);
+    expect(read([{ type: "saveChanges", changes: [], syncChangesIndex: 1 }], typedAndSaved).seen).toBe(1);
+    expect(read([{ type: "authChanges", changes: [1] }], typedAndSaved).seen).toBe(1);
+  });
+});
+
+/*
+ * Nach einem abgelehnten Wiederverbinden (4004) wendet die Engine nichts mehr an, die Verbindung bleibt
+ * aber offen (sdkjs common/docscoapi.js `_onDrop`: `disconnect()` ohne Code trennt den Socket nicht),
+ * und das Relay schickt ihr weiter, was es allen sagt. Mitgelesen: Ben tippt, sein Netz fällt kurz
+ * aus, Anna tippt weiter.
+ */
+describe("a copy the relay has sent away", () => {
+  const typed = read([{ type: "unSaveLock", index: 0, syncChangesIndex: 6 }]);
+  const refused = { type: "error", description: "Restore error. Document modified.", code: 4004 };
+
+  it("never says it holds what others changed meanwhile", () => {
+    const sentAway = read([refused, { type: "schreibzeug:saved", index: 6, length: 13, cuts: 1 }], typed);
+    expect(sentAway).toMatchObject({ seen: 6, cuts: 0 });
+    const heard = read([{ type: "saveChanges", changes: [], syncChangesIndex: 13 }], sentAway);
+    expect(heard).toMatchObject({ seen: 6, cuts: 0 });
+  });
+
+  it("saves what no version holds yet, and nothing after that", () => {
+    const sentAway = read([refused], typed);
+    expect(autosaveDelay(sentAway, false)).toBe(AUTOSAVE_DELAY.author);
+    const stored = read([{ type: "schreibzeug:saved", index: 6, length: 13, cuts: 0 }], sentAway);
+    expect(autosaveDelay(stored, false)).toBeNull();
+    const cut = read([{ type: "schreibzeug:saved", index: -1, length: 12, cuts: 1 }], stored);
+    expect(autosaveDelay(cut, false)).toBeNull();
+  });
+});
+
 describe("autosaveDelay", () => {
-  const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({ seen: 3, saved: 1, lastAuthor });
+  const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({
+    ...initialProgress,
+    seen: 3,
+    saved: 1,
+    lastAuthor,
+  });
 
   it("has nothing to save when the stored version holds everything and nothing is pending", () => {
-    expect(isAhead({ seen: 2, saved: 2, lastAuthor: "me" })).toBe(false);
-    expect(autosaveDelay({ seen: 2, saved: 2, lastAuthor: "me" }, false)).toBeNull();
+    const stored: SessionProgress = { ...initialProgress, seen: 2, saved: 2, lastAuthor: "me" };
+    expect(isAhead(stored)).toBe(false);
+    expect(autosaveDelay(stored, false)).toBeNull();
   });
 
   it("lets the author of the newest change save first and the others later", () => {
