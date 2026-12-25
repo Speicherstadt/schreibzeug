@@ -1,4 +1,4 @@
-import { nodeNameSchema } from "@schreibzeug/files-api";
+import { type FileNode, nodeNameSchema } from "@schreibzeug/files-api";
 import { TEMPLATES } from "@schreibzeug/ooxml";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -57,8 +57,8 @@ const ChoiceOption = ({
 
 export type TemplateDialogProps = {
   open: boolean;
-  /** Where the new file goes. */
-  folderId: string | null;
+  /** Puts the new file where it goes. */
+  create: (file: File) => Promise<FileNode>;
   /** `isOpen`: ob der Dialog noch offen war, als die Datei da war; nur dann darf sie sich öffnen. */
   onCreated: (fileId: string, isOpen: boolean) => Promise<unknown>;
   /** Es scheiterte, als der Dialog schon zu war. */
@@ -77,7 +77,7 @@ export const TemplateDialog = (props: TemplateDialogProps) => (
   </Dialog>
 );
 
-const TemplateForm = ({ folderId, onCreated, onLateFailure, onClose }: TemplateDialogProps) => {
+const TemplateForm = ({ create, onCreated, onLateFailure, onClose }: TemplateDialogProps) => {
   const { commands } = useFiles();
   const own = useOwnTemplates();
   const [choice, setChoice] = useState<TemplateChoice | null>(null);
@@ -92,7 +92,7 @@ const TemplateForm = ({ folderId, onCreated, onLateFailure, onClose }: TemplateD
     clear();
   };
 
-  const create = async () => {
+  const submit = async () => {
     if (!choice) return;
     const parsed = nodeNameSchema.safeParse(fileNameFor(name, formatOf(choice)));
     if (!parsed.success)
@@ -101,7 +101,7 @@ const TemplateForm = ({ folderId, onCreated, onLateFailure, onClose }: TemplateD
     try {
       const bytes =
         choice.kind === "builtin" ? choice.template.bytes() : await commands.content(choice.node.id);
-      const created = await commands.upload(folderId, new File([bytes as BlobPart], parsed.data));
+      const created = await create(new File([bytes as BlobPart], parsed.data));
       const isOpen = shown.current;
       if (isOpen) onClose();
       await onCreated(created.id, isOpen);
@@ -131,7 +131,7 @@ const TemplateForm = ({ folderId, onCreated, onLateFailure, onClose }: TemplateD
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void create();
+        void submit();
       }}
     >
       {list(m.template_dialog_templates(), BUILT_IN)}

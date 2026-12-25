@@ -1,11 +1,11 @@
 import type { BlankFormat } from "@schreibzeug/files-api";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FilePlus2, FolderPlus, Upload } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
-import { refreshFiles, useFileMutation } from "../api/files";
+import { useFileMutation } from "../api/files";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
@@ -89,6 +89,7 @@ const useCreate = (folderId: string | null) => {
       (format: BlankFormat, name: string) => commands.createBlank(folderId, name, format),
       atOnce,
     ),
+    uploadFile: useFileMutation((file: File) => commands.upload(folderId, file), atOnce),
   };
 };
 
@@ -108,9 +109,15 @@ const CreateDialogs = ({
   onClose: () => void;
 }) => {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { createFolder, createFile } = useCreate(folderId);
+  const { createFolder, createFile, uploadFile } = useCreate(folderId);
   const edit = (fileId: string) => navigate({ to: "/edit/$fileId", params: { fileId } });
+  /** Gelingt es, gilt eine Meldung nicht mehr, die beim Absenden schon dastand. */
+  const settling = async <T,>(making: Promise<T>): Promise<T> => {
+    const table = messages.current;
+    const made = await making;
+    table?.succeeded();
+    return made;
+  };
   const reportLate = (failure: unknown, name: string) =>
     messages.current?.announce({
       look: "error",
@@ -124,11 +131,7 @@ const CreateDialogs = ({
         label={m.folder_page_folder_name()}
         initialName={m.folder_page_new_folder()}
         confirm={m.folder_page_create()}
-        onSubmit={async (name) => {
-          const table = messages.current;
-          await createFolder.mutateAsync([name]);
-          table?.succeeded();
-        }}
+        onSubmit={(name) => settling(createFolder.mutateAsync([name]))}
         onLateFailure={reportLate}
         onClose={onClose}
       />
@@ -141,7 +144,7 @@ const CreateDialogs = ({
           initialName={NEW_FILES[format].name}
           confirm={m.folder_page_create_open()}
           onSubmit={async (name, isOpen) => {
-            const created = await createFile.mutateAsync([format, name]);
+            const created = await settling(createFile.mutateAsync([format, name]));
             if (isOpen()) await edit(created.id);
           }}
           onLateFailure={reportLate}
@@ -150,9 +153,8 @@ const CreateDialogs = ({
       ))}
       <TemplateDialog
         open={creating === "template"}
-        folderId={folderId}
+        create={(file) => settling(uploadFile.mutateAsync([file]))}
         onCreated={async (fileId, isOpen) => {
-          await refreshFiles(queryClient);
           if (isOpen) await edit(fileId);
         }}
         onLateFailure={reportLate}
