@@ -11,7 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
-import { pagePoint } from "./pdf-page";
+import { fieldState, pagePoint } from "./pdf-page";
 import { test } from "./test";
 
 /** Ein PDF-Formular nur mit der Tastatur ausfüllen (#525, WCAG 2.2, 2.1.1). */
@@ -159,6 +159,7 @@ test("they take a whole word with Ctrl, and everything marked", async ({ page },
   await expect.poll(() => field(page)).toEqual(["ort", "Homburg "]);
   await page.keyboard.press("End");
   for (const _ of "burg ") await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(async () => (await fieldState(page, "ort")).selected).toBe("burg ");
   await page.keyboard.press("Backspace");
   await expect.poll(() => field(page)).toEqual(["ort", "Hom"]);
   expect(engineErrors()).toEqual([]);
