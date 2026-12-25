@@ -84,6 +84,14 @@ describe("checking open connections again", () => {
     expect(ben.closed).toEqual([[SOCKET_CLOSE.revoked, "Access changed to view"]]);
   });
 
+  it("leaves someone who could only look from the start", async () => {
+    const { hub, roles, join } = setup();
+    roles.set("vera", "view");
+    const vera = await join("vera");
+    await hub.revalidate();
+    expect(vera.closed).toEqual([]);
+  });
+
   it("leaves everyone else as they are", async () => {
     const { hub, join } = setup();
     const anna = await join("anna");

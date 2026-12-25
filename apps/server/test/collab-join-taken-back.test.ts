@@ -42,8 +42,8 @@ const last = (heard: Message[], type: string) => heard.filter((m) => m.type === 
 const REOPEN = { type: "error", code: RESTORE_CODE };
 
 describe("wer beim Umstellen Eigenes zurücknimmt, das andere Bearbeiter schon haben, öffnet neu", () => {
-  it("wenn beide weg waren und er zuerst zurückkam", async () => {
-    // Allein zurück, gilt er nicht als verspätet; Ben kommt danach mit einer Kopie, die a2 enthält.
+  /** Allein zurück, gilt Anna nicht als verspätet; Ben kommt danach mit einer Kopie, die a2 enthält. */
+  const bothAway = async () => {
     const { hub, join, log } = setup();
     const anna = await join("anna");
     hub.message(anna.id, save(["a1", "a2"]));
@@ -55,8 +55,21 @@ describe("wer beim Umstellen Eigenes zurücknimmt, das andere Bearbeiter schon h
     const benBack = await join("ben", { sessionId: ben.id, lastOtherSaveTime: seen });
     hub.message(benBack.id, switched());
     hub.message(back.id, switched(1));
+    return { hub, log, back };
+  };
+
+  it("wenn beide weg waren und er zuerst zurückkam", async () => {
+    const { log, back } = await bothAway();
     expect(log()).toEqual(["a1", "a2"]);
     expect(last(back.heard, "error")).toMatchObject(REOPEN);
+  });
+
+  it("und seine Kopie gilt nicht als eine, die alles hält: Ihr fehlt, was er zurücknahm", async () => {
+    const { hub, back } = await bothAway();
+    hub.message(back.id, { type: "close" });
+    // Sein Editor speichert den Rest noch einmal und zählt a2 dabei mit (editor-core session-progress.ts).
+    const key = hub.session(FILE)?.key ?? "";
+    expect(hub.begin(FILE, { baseVersion: 3, key, index: 2, cuts: 0, member: back.id })).toBe(false);
   });
 
   it("wenn jemand zurückkam, während sein Speichern unterwegs war", async () => {
