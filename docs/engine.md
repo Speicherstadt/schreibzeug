@@ -743,11 +743,11 @@ content. Bitmaps inside an old .doc or .ppt it reads itself, without that check.
 into a PNG before x2t sees it (`apps/web/src/editor/bitmaps.ts` around the converter, `bmpToPng` in `src/bmp.ts`): in
 the archive of a file that is opened, beside a document that is saved, printed or exported, and before “Insert →
 Image…” or pasting stores it. In an archive only the BMPs are unpacked; the PNGs go behind the other parts, which stay
-packed as they are (`packages/ooxml/src/replace.ts`), so a large document does not block the page. The file on the
-server changes only when it is saved. A BMP that is incomplete or too large for a canvas is not inserted, and a
-document that holds one is refused with that reason. `bmpToPng` checks this itself: of a BMP without all its pixels,
-WebKitGTK makes an empty picture and Firefox, with run-length encoding, a partly black one, and a canvas that is too
-large can stay empty without an error.
+packed as they are (`packages/ooxml/src/replace.ts`), so a large document does not block the page, and between two
+BMPs the page can answer. The file on the server changes only when it is saved. A BMP that is incomplete or too large
+for a canvas is not inserted, and a document that holds one is refused with that reason. `bmpToPng` checks this
+itself: of a BMP without all its pixels, WebKitGTK makes an empty picture and Firefox, with run-length encoding, a
+partly black one, and a canvas that is too large can stay empty without an error.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
