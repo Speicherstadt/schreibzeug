@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 import { keepTyped } from "../src/pdf-typed";
 
 /** Eine Engine mit einem offenen Feld, in das jemand tippt; sein Wert steht hinter dem Getippten. */
-const typingInto = ({ needsCommit = true, isText = true, isAllSelected = false } = {}) => {
+const typingInto = ({
+  needsCommit = true,
+  isText = true,
+  isAllSelected = false,
+  hasSteps = true,
+}: {
+  needsCommit?: boolean;
+  isText?: boolean;
+  isAllSelected?: boolean;
+  hasSteps?: boolean;
+} = {}) => {
   const steps: string[] = [];
   class Field {
     text = "Anna";
@@ -46,16 +56,18 @@ const typingInto = ({ needsCommit = true, isText = true, isAllSelected = false }
     UpdateDisplayValue?: (text: string) => void;
     SelectOption?: () => void;
   };
-  const typed = { steps: 1 };
+  const typed = { steps: hasSteps ? 1 : 0, undone: 0, isInField: true };
   const switches = (name: string) => () => void steps.push(name);
   const doc = {
     activeForm: field as Field | null,
     History: { TurnOff: switches("off"), TurnOn: switches("on") },
-    LocalHistory: { Can_Undo: () => typed.steps > 0, Can_Redo: () => typed.steps < 1 },
+    LocalHistory: { Can_Undo: () => typed.steps > 0, Can_Redo: () => typed.undone > 0 },
+    GetHistory: () => (typed.isInField ? doc.LocalHistory : doc.History),
     SetGlobalHistory: switches("document"),
     SetLocalHistory: switches("field"),
     DoUndo: () => {
       typed.steps -= 1;
+      typed.undone += 1;
       field.text = "";
     },
     BlurActiveObject: () => {},
@@ -77,10 +89,9 @@ const typingInto = ({ needsCommit = true, isText = true, isAllSelected = false }
       },
     },
   };
-  const win = { AscCommon: { History: doc.LocalHistory as object } };
-  keepTyped(win as never, doc as never);
+  keepTyped(doc as never);
   const receive = () => doc.CollaborativeEditing.Apply_Changes();
-  return { win, doc, field, steps, receive };
+  return { doc, field, steps, typed, receive };
 };
 
 describe("keepTyped", () => {
@@ -112,7 +123,7 @@ describe("keepTyped", () => {
   });
 
   it("shows a shorter value where nothing has been typed only once the cursor is back in place", () => {
-    const { field, receive } = typingInto({ needsCommit: false });
+    const { field, receive } = typingInto({ needsCommit: false, hasSteps: false });
     receive();
     expect(field).toMatchObject({ text: "Ben", needCommit: false, cursor: 3 });
   });
@@ -128,21 +139,35 @@ describe("keepTyped", () => {
   });
 
   it("goes on writing into the history that was in use, not always into the field's", () => {
-    const { win, doc, steps, receive } = typingInto({ needsCommit: false });
-    win.AscCommon.History = doc.History;
+    const { typed, steps, receive } = typingInto({ needsCommit: false, hasSteps: false });
+    typed.isInField = false;
     receive();
     expect(steps).toEqual(["document", "off", "on"]);
   });
 
+  it("keeps a word the input method has not confirmed yet", () => {
+    const { doc, field, receive } = typingInto({ needsCommit: false, hasSteps: true });
+    receive();
+    expect(field).toMatchObject({ text: "Anna", needCommit: false });
+    // Verworfen und dann verlassen: Es gilt der fremde Wert.
+    doc.DoUndo();
+    doc.BlurActiveObject();
+    expect(field.text).toBe("Ben");
+  });
+
   it("keeps everything selected, so that the next key replaces the new value too", () => {
-    const { field, steps, receive } = typingInto({ needsCommit: false, isAllSelected: true });
+    const { field, steps, receive } = typingInto({
+      needsCommit: false,
+      hasSteps: false,
+      isAllSelected: true,
+    });
     receive();
     expect(steps).toContain("select all");
     expect(field.cursor).toBe(0);
   });
 
   it("leaves the cursor alone when the same value comes again", () => {
-    const { field, steps, receive } = typingInto({ needsCommit: false });
+    const { field, steps, receive } = typingInto({ needsCommit: false, hasSteps: false });
     field.text = "Ben";
     receive();
     expect(field.cursor).toBe(0);

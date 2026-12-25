@@ -418,13 +418,24 @@ deletes a placeholder with everything around it as soon as someone types. Date, 
 checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
 mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
 that the empty control ends.
+From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around a
+comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
+`prepareOdtComments` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
+gives a comment without marked text the end it lacks. It leaves some comments as they are, and they still get lost:
+those in text boxes and shapes, and all in headers and footers when the text may come back to a page style, such as
+portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
+engine crashes when someone types, because it has the text around the marks more than once. Headers and footers get
+their marks when the text has one page style, or a first page and then one other. A part with XML comments, CDATA, a
+document type or processing instructions stays as it is as well, and so does one over 32 MB or with more than 50,000
+marks. x2t writes neither replies nor “resolved” into an .odt: a reply becomes a comment of its own, and a resolved
+comment is open again.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
 and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
 the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
 the loose ends away. It compares each header and footer on its own; where they differ before the comment, it starts
 right before its end and marks no text. A comment without an end moves only to a header or footer with the same
-content. It also loses its name, the way LibreOffice writes it; with one, x2t waits for the end and loses the
-comment's place the next time. A file in which x2t left a comment empty or put one inside another stays as it is.
+content. It also loses its name, the way LibreOffice writes it: x2t alone would wait for the end of a named one
+and lose its place. A file in which x2t left a comment empty or put one inside another stays as it is.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
@@ -491,15 +502,24 @@ web app adds the position of the frame in the window and shows its own menu ther
 running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).
 
 Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js`
-`Button_Copy`, `Button_Cut`, `Button_Paste`), which uses the asynchronous Clipboard API; the frame allows
-this (`allow="clipboard-read; clipboard-write"`). The frame gets the focus first (`src/view.ts`): after a
-click in a menu it is on the page, and a browser lets only the document with the focus write. No element in the
-frame has the focus then, which `useReturnFocus` counts as lost and gives it back when the menu closes.
+`Button_Copy`, `Button_Cut`, `Button_Paste`). It copies and cuts with the asynchronous Clipboard API, which the frame
+allows (`allow="clipboard-read; clipboard-write"`), and pastes with `execCommand` (`isUseNewPaste`). The frame gets
+the focus first (`src/view.ts`): after a click in a menu it is on the page, and a browser lets only the document with
+the focus write. No element in the frame has the focus then, which `useReturnFocus` counts as lost and gives it back
+when the menu closes.
 
 If the browser refuses, as with paste, the entry answers with `false`, and the app tells you which keys you can
 use, like web-apps. The engine itself drops a refused write and deletes what was cut all the same (`Copy_New`,
 `Button_Cut`). `src/cut-after-write.ts` therefore holds back its deletion (`asc_SelectionCut`) until the browser
 has the content. This covers the menu entries, not Ctrl+X.
+
+When the browser refuses to paste, `Button_Paste` inserts what was last copied in the engine itself (`LastCopyBinary`)
+and still answers with `false`. If the clipboard holds something else by then, that is the wrong content; if not,
+whoever follows the hint has it twice (in a spreadsheet, Ctrl+V only overwrites the same cell). `src/view.ts`
+therefore hides that copy while the menu entry runs, so nothing changes in the document until Ctrl+V.
+A touchscreen is the exception (`ownCopy`): without a keyboard the menu is the only way to paste, so the engine's own
+last copy goes in, even if the clipboard holds something else by then. The hint appears when there is none, or when a
+PDF has no open field for the text. A protected sheet refuses without a word.
 
 Firefox and Safari can write this way too, but reject the engine's question for the `clipboard-write` permission
 (`Check_Copy_New`), and the engine then falls back to `execCommand`. In Firefox that copied the whole cell instead of
@@ -1380,6 +1400,8 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
+| `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |

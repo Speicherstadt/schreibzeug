@@ -14,6 +14,8 @@ export interface PdfOpenForm {
   /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
   IsNeedCommit(): boolean;
   SetNeedCommit(isNeeded: boolean): void;
+  /** Ob eine Eingabemethode hier ein Wort beginnen kann; nur in Text- und Kombifeldern zum Tippen. */
+  canBeginCompositeInput(): boolean;
   /** Ersetzt den Text, wenn sich der Wert ändert; nur Text- und Kombifeld. */
   UpdateDisplayValue?(text: string): void;
   /** Setzt eine gewählte Option, auch beim Einspielen; nur Kombi- und Listenfeld. */

@@ -643,6 +643,8 @@ export interface EngineField {
 /** common/clipboard_base.js `CClipboardBase`; `canUseNewCopy`: whether it writes with `navigator.clipboard`. */
 export interface ClipboardBase {
   canUseNewCopy: boolean | null;
+  /** Was zuletzt in der Engine kopiert wurde; `Button_Paste` fügt es ein, wenn der Browser ablehnt. */
+  LastCopyBinary?: { type: number; data: unknown }[] | null;
   /** An, solange sie ausschneidet; die Tabelle entscheidet danach, ob sie Zellen sofort leert. */
   bCut?: boolean;
 }

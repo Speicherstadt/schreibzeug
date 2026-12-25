@@ -12,8 +12,9 @@ import type {
 } from "./engine-types";
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
+import type { PdfAnnotationClasses } from "./pdf-annotation-types";
 import type { PdfOpenForm } from "./pdf-form-types";
-import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
+import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
@@ -119,6 +120,8 @@ export interface PdfFile {
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
+  /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
+  Index: number;
   Can_Undo(): boolean;
   Can_Redo(): boolean;
   Clear_Redo(): void;
@@ -155,6 +158,8 @@ export interface PdfDocument {
   /** Der Verlauf, den auch die anderen bekommen, und der des offenen Felds (pdf-history.ts). */
   History: PdfHistory;
   LocalHistory: PdfHistory;
+  /** Der von beiden, in den die Engine gerade schreibt. */
+  GetHistory(): PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
   /** Schreibt in den Verlauf des offenen Felds, den die anderen nicht bekommen. */
@@ -201,6 +206,8 @@ export interface PdfDocument {
   } | null;
   /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
   CheckComment(annotation: object): void;
+  /** Das offene Formular- oder Textfeld, in das getippter und eingefügter Text geht. */
+  getTextController(): object | null;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
   GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -235,6 +242,11 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
+  /** Beginn und Ende eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
+  Begin_CompositeInput(): void;
+  End_CompositeInput(): void;
+  /** Die laufende Eingabe; `canSquashChanges`: ob sie das Wort am Ende noch einmal mit `EnterText` schreibt. */
+  compositeInput?: { startPoint: number; canSquashChanges(): boolean; getMaxPos(): number } | null;
   getCountPages(): number;
   getCurrentPage(): number;
   goToPage(page: number): void;
@@ -342,53 +354,19 @@ export interface PdfWindow extends EngineWindow {
   /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
   AscFormat: { Geometry: new () => object };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
-  AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
-    ANNOTATIONS_TYPES: Record<
-      | "Text"
-      | "FreeText"
-      | "Highlight"
-      | "Underline"
-      | "Strikeout"
-      | "Square"
-      | "Circle"
-      | "Line"
-      | "Ink"
-      | "Polygon"
-      | "PolyLine",
-      number
-    >;
-    /** pdf/src/defines.js */
-    BORDER_TYPES: { solid: number };
+  AscPDF: PdfAnnotationClasses & {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
-    FREE_TEXT_INTENT_TYPE: { freeText: number };
-    /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
-    ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
-    /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
-    TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
-    /** pdf/src/annotations/text.js: Notiz und Antwort; ohne Text meldet sie nichts. */
-    CAnnotationText: { prototype: PdfAnswer };
-    /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
-    TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
     CPDFDoc: {
       prototype: PdfDocument & {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
         private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+        /** pdf/src/document.js: zeichnet einen Stempel der Engine; null, wenn sie den Namen nicht kennt. */
+        CreateStampRender(name: string, author?: string, time?: number): { m_aStack: unknown[] } | null;
       };
     };
-    /** pdf/src/annotations/circle.js: der wolkige Rand (`BE`) durch diese Punkte; ohne Punkte eine Ellipse. */
-    generateCloudyGeometry(points: Array<{ x: number; y: number }> | undefined, ...rest: unknown[]): unknown;
-    /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(
-      answered: PdfAnswered,
-      reply: {
-        Contents?: string;
-        State?: number;
-        StateModel?: number;
-        rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
-      },
-    ): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
-  } & PdfActionClasses;
+  } & PdfActionClasses &
+    PdfReadingClasses;
 }

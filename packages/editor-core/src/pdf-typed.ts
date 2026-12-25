@@ -1,5 +1,5 @@
 import type { PdfOpenForm } from "./pdf-form-types";
-import type { PdfDocument, PdfWindow } from "./pdf-types";
+import type { PdfDocument } from "./pdf-types";
 
 /**
  * Lässt stehen, was jemand gerade in ein Formularfeld tippt, wenn jemand anderes dessen Wert ändert (#514).
@@ -10,7 +10,7 @@ import type { PdfDocument, PdfWindow } from "./pdf-types";
  * Escape und sobald nichts Getipptes (mehr) darin steht. Sonst gilt beim Verlassen das Getippte, denn es
  * kommt zuletzt beim Relay an.
  */
-export const keepTyped = (win: PdfWindow, doc: PdfDocument): void => {
+export const keepTyped = (doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History, LocalHistory } = doc;
   /** Das Feld, in dem noch etwas anderes steht als sein Wert. */
   const state: { overtaken: PdfDocument["activeForm"] } = { overtaken: null };
@@ -18,7 +18,9 @@ export const keepTyped = (win: PdfWindow, doc: PdfDocument): void => {
   /** Setzt den Wert des Felds in seinen Text und den Cursor dorthin, wo weitergeschrieben wird. */
   const showValue = (field: PdfOpenForm) => {
     const isAllSelected = field.GetDocContent().IsSelectedAll();
-    const isInFieldHistory = win.AscCommon.History === LocalHistory;
+    // Nach Enter oder Escape ist es der Verlauf des Dokuments. In den des Felds darf dann nichts mehr: Die
+    // anderen bekämen es nicht.
+    const isInFieldHistory = doc.GetHistory() === LocalHistory;
     // Leert den Verlauf des Felds: „Wiederholen“ passte nicht zum neuen Text.
     doc.SetGlobalHistory();
     History.TurnOff();
@@ -34,13 +36,8 @@ export const keepTyped = (win: PdfWindow, doc: PdfDocument): void => {
   const showValueIfNothingTyped = () => {
     const field = doc.activeForm;
     if (!field || field !== state.overtaken) return;
-    // Mit Enter oder Escape verlassen: Es zeigt schon, was gilt. In seinen Verlauf darf nichts mehr, die
-    // anderen bekämen es nicht.
-    if (!field.IsInForm()) {
-      state.overtaken = null;
-      return;
-    }
-    const hasTyped = field.IsNeedCommit();
+    // Ein Wort, das die Eingabemethode noch nicht bestätigt hat, steht erst nur im Verlauf.
+    const hasTyped = field.IsNeedCommit() || LocalHistory.Can_Undo();
     if (hasTyped && (LocalHistory.Can_Undo() || !LocalHistory.Can_Redo())) return;
     state.overtaken = null;
     // Kam nur derselbe Wert noch einmal, bleibt der Cursor, wo er ist.
@@ -60,7 +57,7 @@ export const keepTyped = (win: PdfWindow, doc: PdfDocument): void => {
     // und auch, wenn jemand anderes gewählt hat: Was darin getippt war, sahen die anderen nie.
     const closeField = doc.EnterDownActiveField;
     doc.EnterDownActiveField = () => {};
-    const hasTyped = field.IsNeedCommit();
+    const needsCommit = field.IsNeedCommit();
     const replaced = replacing.filter((name) => field[name]);
     for (const name of replaced)
       field[name] = () => {
@@ -72,7 +69,7 @@ export const keepTyped = (win: PdfWindow, doc: PdfDocument): void => {
       doc.EnterDownActiveField = closeField;
       for (const name of replaced) Reflect.deleteProperty(field, name);
       // Eine fremde Auswahl gilt im Kombifeld als übernommen (SetCurIdxs): Was getippt ist, bliebe hier.
-      if (hasTyped) field.SetNeedCommit(true);
+      if (needsCommit) field.SetNeedCommit(true);
     }
   };
 
@@ -94,6 +91,7 @@ export const keepTyped = (win: PdfWindow, doc: PdfDocument): void => {
   // Beim Verlassen gilt das Getippte: Öffnet jemand das Feld wieder, ist nichts mehr nachzuholen.
   const leave = doc.BlurActiveObject;
   doc.BlurActiveObject = () => {
+    showValueIfNothingTyped();
     leave.call(doc);
     state.overtaken = null;
   };

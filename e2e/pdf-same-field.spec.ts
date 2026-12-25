@@ -11,7 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
-import { click, type Field, fieldState, openField, typeIntoField } from "./pdf-page";
+import { click, type Field, fieldState, openField, textIn, typeIntoField } from "./pdf-page";
 import { test } from "./test";
 
 /**
@@ -63,19 +63,6 @@ const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, va
   const ben = await openAs(browser, page.url(), testInfo);
   await page.bringToFront();
   return { ben: ben.page, errors: () => [...errors, ...ben.errors].filter((it) => it.includes("[engine]")) };
-};
-
-/** Was im Feld steht, auch bevor es übernommen ist (pdf/src/forms/text.js GetValue). */
-const textIn = async (page: Page, { name }: Field) => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  return frame?.evaluate((fieldName) => {
-    type Widget = { GetFullName(): string; GetValue(): string | undefined };
-    const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): { widgets: Widget[] } } } }).Asc;
-    return editor
-      .getPDFDoc()
-      .widgets.find((widget) => widget.GetFullName() === fieldName)
-      ?.GetValue();
-  }, name);
 };
 
 const expectText = async (who: Page, field: Field, text: string) =>
