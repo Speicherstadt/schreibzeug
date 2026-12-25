@@ -1,6 +1,7 @@
 import { columnsOf, isGrossPrice, linesFromTable, real } from "./document-lines";
 import { type DraftParty, type DraftSeller, isIban, type UncheckedDraft } from "./draft";
 import { addDays, DATE_PATTERN, parseDate, parseMoney } from "./german";
+import { isSmallBusiness } from "./small-business";
 import { statedRate } from "./stated-rate";
 import type { Cents } from "./types";
 
@@ -54,7 +55,6 @@ const DUE = new RegExp(
   "i",
 );
 const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
-const SMALL_BUSINESS = /§\s*19\s*UStG|Kleinunternehmer/i;
 const TOTAL = /Rechnungsbetrag|Gesamt-?betrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
 /** After a space only digits go on ("DE 123 456 789"), so the next word is not taken along. */
 const VAT_ID = /USt-?Id(?:\.|-)?(?:Nr\.?)?\s*:?\s*([A-Z]{2}\s?[\dA-Z]+(?:\s\d[\dA-Z]*)*)/i;
@@ -183,7 +183,7 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
     first(all, (text) => parseDate(DUE.exec(text)?.[1] ?? "")) ??
     (issueDate && dueInDays ? addDays(issueDate, Number(dueInDays)) : undefined);
 
-  const smallBusiness = all.some((text) => SMALL_BUSINESS.test(text));
+  const smallBusiness = isSmallBusiness(all);
   // Bei § 19 steht im Dokument kein Satz; wer im Dialog doch Umsatzsteuer wählt, gibt ihn an.
   const taxRate = smallBusiness
     ? undefined

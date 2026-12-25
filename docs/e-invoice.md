@@ -56,6 +56,10 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
     - A line item's own rate comes from a column such as “USt”: a cell with a percent sign, or a number
       without “€” under a heading such as “USt %” or “USt-Satz”. Under “USt 19 %”, “Umsatzsteuer” or
       “USt-Betrag”, numbers without a percent sign are amounts, so the document's rate applies.
+    - A small business is recognized by “Kleinunternehmer” or by § 19 UStG with or without its first paragraph
+      (“§ 19 Abs. 1 Satz 1 UStG”, “§ 19 (1) UStG”). Other paragraphs of § 19 and “§ 19a UStG” don't count, nor
+      does a sentence that says the rule doesn't apply (“kein Kleinunternehmer”, “§ 19 UStG findet keine
+      Anwendung”, “Verzicht auf die Kleinunternehmerregelung”).
     - For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
     - The country isn't read: it starts as Germany, the seller's as remembered.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
