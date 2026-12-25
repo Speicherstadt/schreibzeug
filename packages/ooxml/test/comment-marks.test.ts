@@ -142,6 +142,24 @@ describe("prepareComments", () => {
     },
   );
 
+  it("leaves a mark with something inside where it is", () => {
+    const inside = `${p(ONE)}${START.replace("/>", ">")}<w:sdt>${p(TWO)}</w:sdt></w:commentRangeStart>${p(ONE)}`;
+    expect(prepared(inside)).toBe(inside);
+  });
+
+  it("leaves a part with a document type as it is", () => {
+    const xml = `<!DOCTYPE d [<!ENTITY a "<w:commentReference w:id='0'/>">]><w:body>${p(ONE)}</w:body>`;
+    const docx = pack("word/document.xml", xml);
+    expect(prepareComments(docx)).toBe(docx);
+  });
+
+  it.each(["\tw:id", "\nw:id", " w:id = "])("finds the comment of a mark with %j", (attribute) => {
+    const spaced = (mark: string) =>
+      mark.replace(/ w:id=?/, attribute.includes("=") ? attribute : `${attribute}=`);
+    const inside = p(spaced(START) + ONE + spaced(END) + REFERENCE);
+    expect(prepared(inside)).toBe(inside);
+  });
+
   it("moves no mark into another footnote or out of a text box", () => {
     const notes = (first: string) => `<w:footnote>${first}</w:footnote><w:footnote>${p(TWO)}</w:footnote>`;
     const inFirst = notes(`${START}<w:p/>${END}`);
