@@ -71,9 +71,8 @@ const checkedFor = (paragraph: Paragraph, event: KeyboardEvent): Lockable[] => {
   if (isPlainEnter && paragraph.IsCursorAtEnd?.()) return [];
   const before = key === "Backspace" && paragraph.IsCursorAtBegin?.() ? paragraph.Get_DocumentPrev?.() : null;
   const after = key === "Delete" && paragraph.IsCursorAtEnd?.() ? paragraph.Get_DocumentNext?.() : null;
-  return [before, after, paragraph].flatMap((each) =>
-    each === paragraph || each?.IsParagraph?.() ? [each] : [],
-  );
+  const neighbour = before ?? after;
+  return neighbour?.IsParagraph?.() ? [neighbour, paragraph] : [paragraph];
 };
 
 /** Die fremden Sperren, wegen denen die Engine die Eingabe jetzt verwürfe. */
