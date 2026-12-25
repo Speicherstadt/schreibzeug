@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
@@ -8,9 +9,11 @@ import {
   openFileId,
   openOwnFolder,
   save,
+  storedDocx,
   storedMedia,
   upload,
 } from "./app";
+import { embeddedObject, withEmbeddedObject } from "./docx";
 import { solidPng } from "./png";
 
 /**
@@ -95,4 +98,37 @@ test("a document can still be saved after an image did not load many times", asy
   }
   await save(page);
   expect(await storedMedia(page, openFileId(page))).toContainEqual(image);
+});
+
+test("an embedded object that cannot be read is not saved empty", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  const object = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 1, 2, 3, 4]);
+  const hello = new Uint8Array(await readFile(join(import.meta.dirname, "../test-files/hello.docx")));
+  const docx = withEmbeddedObject(hello, object, solidPng(90, 45, [30, 40, 200]));
+  await page.getByTestId("upload-input").setInputFiles({
+    name: "objekt.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: Buffer.from(docx),
+  });
+  await openDocument(page, "objekt.docx", errors);
+  // x2t puts the object into "media/" beside the images; from now on the browser cannot read it.
+  const revoked = await page.getByTestId("engine-frame").evaluate((frame: HTMLIFrameElement) => {
+    const win = frame.contentWindow as unknown as {
+      URL: typeof URL;
+      AscCommon: { g_oDocumentUrls: { getUrls: () => Record<string, string> } };
+    };
+    const objects = Object.entries(win.AscCommon.g_oDocumentUrls.getUrls()).filter(([name]) =>
+      /^media\/.*\.bin$/.test(name),
+    );
+    for (const [, url] of objects) win.URL.revokeObjectURL(url);
+    return objects.length;
+  });
+  expect(revoked).toBe(1);
+  await insertImageFromMenu(page, solidPng(120, 60, [200, 30, 40]));
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  const status = page.getByTestId("editor-status");
+  await expect(status).toHaveText(/^(Gespeichert$|Nicht gespeichert: )/);
+  expect(embeddedObject(await storedDocx(page, openFileId(page)))).toEqual(object);
+  await expect(status).toHaveText(/^Nicht gespeichert: /);
 });
