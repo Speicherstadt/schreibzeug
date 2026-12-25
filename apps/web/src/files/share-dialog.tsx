@@ -1,19 +1,19 @@
-import { type FileNode, putShareSchema, type Share, type ShareRole } from "@schreibzeug/files-api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { type FileNode, putShareSchema, type ShareRole } from "@schreibzeug/files-api";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { initialsOf } from "../account/initials";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
-import { fileKeys } from "../api/files";
 import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
 import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { StaleList } from "../ui/stale-list";
 import { InviteLinks } from "./invite-links";
 import { RoleSelect } from "./role-select";
+import { ShareRow } from "./share-row";
+import { useShareMutation } from "./use-share-mutation";
 
 export type ShareDialogProps = { node: FileNode; open: boolean; onClose: () => void };
 
@@ -24,24 +24,6 @@ export const ShareDialog = ({ node, open, onClose }: ShareDialogProps) => (
   </Dialog>
 );
 
-/** The line under a name: the address, and what is not settled about it. */
-export const detailOf = ({ email, pending, unverified }: Share): string => {
-  if (pending) return m.share_dialog_pending();
-  return unverified ? m.share_dialog_unverified({ email }) : email;
-};
-
-/** The writes answer with the new list, which replaces the cached one. */
-const useShareMutation = <A extends unknown[]>(id: string, run: (...args: A) => Promise<Share[]>) => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (args: A) => run(...args),
-    onSuccess: (list) => {
-      queryClient.setQueryData(fileKeys.shares(id), list);
-      void queryClient.invalidateQueries({ queryKey: fileKeys.all });
-    },
-  });
-};
-
 const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
   const { queries, commands } = useFiles();
   const shares = useQuery(queries.shares(node.id));
@@ -51,7 +33,6 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
   const share = useShareMutation(node.id, (address: string, given: ShareRole) =>
     commands.share(node.id, address, given),
   );
-  const unshare = useShareMutation(node.id, (userId: string) => commands.unshare(node.id, userId));
 
   const submit = async () => {
     const parsed = putShareSchema.safeParse({ email, role });
@@ -104,52 +85,19 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         )}
       </form>
 
-      {shares.isError && (
+      {shares.isError && !shares.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(shares.error)}
         </p>
       )}
+      <StaleList query={shares} />
       {shares.data && shares.data.length === 0 && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.share_dialog_nobody()}</p>
       )}
       {shares.data && shares.data.length > 0 && (
         <ul aria-label={m.share_dialog_shared_with()} className="m-0 flex list-none flex-col p-0">
           {shares.data.map((entry) => (
-            <li
-              key={entry.userId}
-              data-share={entry.email}
-              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0"
-            >
-              <span
-                aria-hidden
-                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--muted)] text-xs font-semibold"
-              >
-                {initialsOf(entry.name)}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm font-medium">{entry.name}</span>
-                <span
-                  className="truncate text-xs text-[var(--muted-foreground)]"
-                  title={entry.unverified ? m.share_dialog_unverified_hint() : undefined}
-                >
-                  {detailOf(entry)}
-                </span>
-              </span>
-              <RoleSelect
-                value={entry.role}
-                label={m.share_dialog_role_of({ name: entry.name })}
-                onChange={(next) => share.mutate([entry.email, next])}
-              />
-              <Button
-                variant="ghost"
-                className={TOUCH_SIZE}
-                aria-label={m.share_dialog_remove({ name: entry.name })}
-                busy={unshare.isPending}
-                onClick={() => unshare.mutate([entry.userId])}
-              >
-                <X size={15} />
-              </Button>
-            </li>
+            <ShareRow key={entry.userId} node={node} entry={entry} />
           ))}
         </ul>
       )}
