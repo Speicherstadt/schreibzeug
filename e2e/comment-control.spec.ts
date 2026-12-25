@@ -69,12 +69,26 @@ test("a comment that ends in an empty content control has text before its mark, 
 const LANDSCAPE =
   '<w:p><w:pPr><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:pPr></w:p>';
 
-// Einen Platzhalter ersetzt die Engine beim Hineinschreiben samt allen Absätzen (#477).
-for (const { name, inside, lines, paragraphs, sections } of [
-  { name: "several empty paragraphs", inside: "<w:p/><w:p/><w:p/>", lines: 5, paragraphs: 3, sections: 0 },
-  { name: "a section break", inside: LANDSCAPE, lines: 2, paragraphs: 1, sections: 1 },
+const FORMAT = '<w:rPr><w:b/><w:sz w:val="40"/></w:rPr>';
+const FORMATTED = `<w:p><w:pPr><w:jc w:val="center"/>${FORMAT}</w:pPr><w:r>${FORMAT}</w:r></w:p>`;
+
+// Einen Platzhalter ersetzt die Engine beim Hineinschreiben samt allen Absätzen und ihrem Format (#477).
+for (const { name, inside, lines, keeps } of [
+  {
+    name: "several empty paragraphs",
+    inside: "<w:p/><w:p/><w:p/>",
+    lines: 5,
+    keeps: /(?:<w:p[ >][\s\S]*){3}/,
+  },
+  { name: "a section break", inside: LANDSCAPE, lines: 2, keeps: /<w:sectPr/ },
+  {
+    name: "formatting",
+    inside: FORMATTED,
+    lines: 3,
+    keeps: /<w:jc w:val="center"[\s\S]*<w:b\/><w:sz w:val="40" ?\/><\/w:rPr><w:t[^>]*>Lena/,
+  },
 ])
-  test(`a content control with ${name} before a comment keeps them when someone writes into it`, async ({
+  test(`a content control with ${name} before a comment keeps it when someone writes into it`, async ({
     page,
   }, testInfo) => {
     const path = testInfo.outputPath("vorlage.docx");
@@ -103,6 +117,5 @@ for (const { name, inside, lines, paragraphs, sections } of [
     const [, content = ""] =
       (await storedXml(page, fileId)).match(/<w:sdtContent>([\s\S]*?)<\/w:sdtContent>/) ?? [];
     expect(content).toContain("Lena");
-    expect(content.match(/<w:p[ >]/g)).toHaveLength(paragraphs);
-    expect(content.match(/<w:sectPr/g) ?? []).toHaveLength(sections);
+    expect(content).toMatch(keeps);
   });

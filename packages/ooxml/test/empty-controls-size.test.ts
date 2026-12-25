@@ -47,6 +47,12 @@ describe("fillControlsBeforeComments with a large part", () => {
       50,
       (n) => `${CONTENT}${MARK}`.repeat(n) + "a".repeat(100 * n) + CLOSING.repeat(n),
     ],
+    [
+      "contents in each other without anything else",
+      1_500,
+      (n) => "<w:sdtContent><w:commentRangeEnd".repeat(n) + "</w:sdtContent>".repeat(n),
+    ],
+    ["ends of the same properties", 3_000, (n) => `<w:sdt><w:sdtPr>${"</w:sdtPr>".repeat(n)}<w:sdtContent>`],
   ])("takes linear time for %s", { timeout: 120_000 }, (_, n, make) => {
     expect(growth(make, n)).toBeLessThan(30);
   });
@@ -72,5 +78,12 @@ describe("fillControlsBeforeComments with a large part", () => {
     expect(fillControlsBeforeComments(`${CONTENT}<w:p>${bookmarks}${MARK}</w:p>${CLOSING}`)).toBe(
       `${CONTENT}<w:p>${bookmarks}${MARKER}${MARK}</w:p>${CLOSING}`,
     );
+  });
+
+  // Auch das lief nur in V8 über.
+  it("fills a control whose paragraph has very long properties", () => {
+    const properties = `<w:pPr><w:rPr><w:lang w:val="${"a".repeat(12_000_000)}"/></w:rPr></w:pPr>`;
+    const xml = (inside: string) => `${CONTENT}<w:p>${properties}${inside}</w:p>${CLOSING}<w:p>${MARK}</w:p>`;
+    expect(fillControlsBeforeComments(xml("")) === xml(MARKER)).toBe(true);
   });
 });

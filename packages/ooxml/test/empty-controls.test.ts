@@ -55,12 +55,44 @@ describe("fillControlsBeforeComments", () => {
     expect(filled.replace(MARKER, "")).toBe(control(inside) + COMMENT);
   });
 
-  // So schreibt Schreibzeug ein leeres Steuerelement in fetter Schrift.
-  it("puts the placeholder into an empty control whose empty runs are formatted", () => {
+  // So schreibt Schreibzeug ein leeres Steuerelement in fetter Schrift. Mit einem Platzhalter ginge sie beim
+  // Hineinschreiben verloren (e2e/comment-control.spec.ts).
+  it("keeps the formatting of an empty control", () => {
     const bold = "<w:r><w:rPr><w:b/></w:rPr></w:r>";
-    expect(fillControlsBeforeComments(control(paragraph(bold + bold)) + COMMENT)).toBe(
-      control(paragraph(SPACES + bold + bold), "<w:showingPlcHdr/>") + COMMENT,
+    const marker = "<w:r><w:rPr><w:b/></w:rPr><w:t>\u200b</w:t></w:r>";
+    for (const inside of [bold + bold, bold + END])
+      expect(fillControlsBeforeComments(control(paragraph(inside)) + COMMENT)).toBe(
+        control(paragraph(marker + inside)) + COMMENT,
+      );
+  });
+
+  // Text daneben wäre sonst auch versteckt.
+  it("does not take the formatting of a run with something in it", () => {
+    const hidden = "<w:r><w:rPr><w:vanish/></w:rPr><w:drawing></w:drawing></w:r>";
+    expect(fillControlsBeforeComments(control(paragraph(hidden)) + COMMENT)).toBe(
+      control(paragraph(MARKER + hidden)) + COMMENT,
     );
+  });
+
+  it("fills nested controls that both stand before a comment", () => {
+    const inner = control(paragraph());
+    const filled = control(paragraph(SPACES), "<w:showingPlcHdr/>");
+    expect(fillControlsBeforeComments(control(END + inner) + COMMENT)).toBe(
+      control(END + filled.replace(SPACES, MARKER + SPACES)) + COMMENT,
+    );
+  });
+
+  it("fills a control as deep as the converter writes them", () => {
+    const deep = (inside: string) =>
+      Array.from({ length: 126 }).reduce<string>((inner) => control(inner), inside);
+    expect(fillControlsBeforeComments(deep(EMPTY) + COMMENT)).toBe(deep(PLACEHOLDER) + COMMENT);
+  });
+
+  it.each([
+    ["the second control in a building block", control(EMPTY + EMPTY, "<w:docPartObj/>")],
+    ["a control without a paragraph", control("")],
+  ])("leaves %s alone", (_, xml) => {
+    expect(fillControlsBeforeComments(xml + COMMENT)).toBe(xml + COMMENT);
   });
 
   // Der Kommentar steht im leeren Absatz, in einer Formel, an einem Bild oder in einer Tabellenzelle dahinter.
