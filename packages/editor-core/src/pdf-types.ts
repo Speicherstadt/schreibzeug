@@ -121,6 +121,7 @@ export interface PdfHistory {
   TurnOn(): void;
   /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
   TurnOffHistory: number;
+  Create_NewPoint(description: number): boolean;
 }
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
@@ -180,6 +181,11 @@ export interface PdfDocument {
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    content: { GetSelectionState(): object; SetSelectionState(state: object): void };
+    /** `false`, wenn das Feld den Text nicht annimmt; dann steht darin wieder, was vorher da war. */
+    EnterText(codes: number[]): boolean;
+    /** Nur Textfelder haben das (pdf/src/forms/text.js). */
+    IsDoNotScroll?(): boolean;
   } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur

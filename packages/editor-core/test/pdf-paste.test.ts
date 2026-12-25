@@ -22,10 +22,29 @@ const setUp = (
   const steps: string[] = [];
   const fontsFor: string[] = [];
   const waiting: Array<() => void> = [];
+  const restored: unknown[] = [];
+  const selection = { marked: true };
+  const activeForm = {
+    IsInForm: () => true,
+    GetType: () => field,
+    IsDoNotScroll: () => room !== Number.POSITIVE_INFINITY,
+    content: {
+      GetSelectionState: () => selection,
+      SetSelectionState: (state: unknown) => restored.push(state),
+    },
+    EnterText: (codes: number[]) => {
+      const text = String.fromCodePoint(...codes);
+      if (text.split("\n").length > room) return false;
+      entered.push(text);
+      return true;
+    },
+  };
+  // Wie zu zweit: Das erste asc_enterText fragt nach der Sperre, bis zur Antwort geht kein weiteres.
+  const lock = { asked: false };
   const api = {
     getPDFDoc: () => ({
       Viewer: { canInteract: () => !painting, thumbnails: { isInFocus: pages } },
-      activeForm: field === undefined ? null : { IsInForm: () => true, GetType: () => field },
+      activeForm: field === undefined ? null : activeForm,
       mouseDownAnnot: { IsFreeText: () => true, IsInTextBox: () => textBox },
       StartAction: (description: number) => steps.push(`start ${description}`),
       FinalizeAction: () => steps.push("end"),
@@ -33,14 +52,16 @@ const setUp = (
     asc_PasteData: (...given: unknown[]) => pasted.push(given),
     pre_Paste: (_: string[], __: string[], loaded: () => void) => waiting.push(loaded),
     asc_enterText: (codes: number[]) => {
-      const text = String.fromCodePoint(...codes);
-      if (text.split("\n").length > room) return false;
-      entered.push(text);
-      return true;
+      if (lock.asked) return false;
+      lock.asked = true;
+      return activeForm.EnterText(codes);
     },
   } as unknown as PdfEngineApi;
   const win = {
-    AscCommon: { c_oAscClipboardDataFormat: { Text: TEXT, HtmlElement: HTML } },
+    AscCommon: {
+      c_oAscClipboardDataFormat: { Text: TEXT, HtmlElement: HTML },
+      History: { Create_NewPoint: (description: number) => steps.push(`again ${description}`) },
+    },
     AscDFH: { historydescription_Document_PasteHotKey: 159 },
     AscFonts: { FontPickerByCharacter: { getFontsByString: (text: string) => fontsFor.push(text) } },
     AscPDF: { FIELD_TYPES: { text: TEXT_FIELD, combobox: 31 } },
@@ -48,9 +69,12 @@ const setUp = (
   pasteTextIntoFields(win, api);
   const paste = (...given: Parameters<PdfEngineApi["asc_PasteData"]>) => {
     api.asc_PasteData(...given);
-    for (const loaded of waiting.splice(0)) loaded();
+    for (const loaded of waiting.splice(0)) {
+      lock.asked = false;
+      loaded();
+    }
   };
-  return { api, paste, entered, pasted, steps, fontsFor };
+  return { api, paste, entered, pasted, steps, fontsFor, restored, selection };
 };
 
 const html = (innerText: string) => ({ innerText }) as HTMLElement;
@@ -83,11 +107,13 @@ describe("pasteTextIntoFields", () => {
     expect(pasted).toEqual([]);
   });
 
-  it("never enters the engine's own format, only the text to it", () => {
-    const { paste, entered } = setUp(FIELD);
+  it("never enters the engine's own format: only the text to it, or the engine puts it on the page", () => {
+    const { paste, entered, pasted } = setUp(FIELD);
     paste(INTERNAL, "UERGOzE=", null, "eins");
+    expect(pasted).toEqual([]);
     paste(INTERNAL, "UERGOzE=", null);
     expect(entered).toEqual(["eins"]);
+    expect(pasted).toEqual([[INTERNAL, "UERGOzE=", null, undefined]]);
   });
 
   it("asks for the fonts of the text and enters it once they are there", () => {
@@ -100,9 +126,13 @@ describe("pasteTextIntoFields", () => {
   });
 
   it("puts everything in one line when the field has no room for the lines", () => {
-    const { paste, entered } = setUp(FIELD, 2);
+    const { paste, entered, steps, restored, selection } = setUp(FIELD, 2);
     paste(TEXT, "eins\nzwei\ndrei");
     expect(entered).toEqual(["eins zwei drei"]);
+    expect(steps).toEqual(["start 159", "again 159", "end"]);
+    expect(restored).toEqual([selection]);
+    paste(TEXT, "vier\nfünf");
+    expect(entered).toEqual(["eins zwei drei", "vier\nfünf"]);
   });
 
   it("hands over the text of HTML while the engine is painting, as the HTML is hidden after it", () => {
