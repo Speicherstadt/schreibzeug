@@ -258,7 +258,9 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
-  CoAuthoringApi: { getParticipantName(id: string): string };
+  CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
+  /** common/apiBase.js: ob sie lädt oder eine Aktion läuft; Speichern zählt nicht. */
+  isLongAction(): boolean;
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;
   /** apiBase.js: called by onEndLoadDocInfo in offline mode to open the local file. */
@@ -340,6 +342,8 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
+  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
+  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -355,6 +359,13 @@ export interface WordEngineApi
     m_oLogicDocument: MailMergeDocument & {
       /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
       RecalculateAllAtOnce(isFromStart: boolean): void;
+      IsTextSelectionUse(): boolean;
+      /** Without `addToSelect` a selection ends and the cursor goes to its end. */
+      MoveCursorRight(addToSelect: boolean, word: boolean): void;
+      SearchEngine: { Replace(...args: unknown[]): boolean };
+      CollaborativeEditing: { Get_GlobalLock(): boolean };
+      /** word/Editor/History.js: die Punkte bis `Index` gelten. */
+      History: { Points: { Items: unknown[] }[]; Index: number };
     };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
@@ -752,6 +763,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
+    /** cell/view/CellEditorView.js: true while a cell is edited in the formula bar. */
+    cellEditor: { isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
   };
@@ -907,6 +920,22 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
+    m_oLogicDocument: {
+      GetCurrentController(): {
+        /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
+        getTargetDocContent(
+          updateHistory?: boolean,
+          orTable?: boolean,
+        ): {
+          IsTextSelectionUse(): boolean;
+          /** Without `addToSelect` a selection ends; false at the end of the content. */
+          MoveCursorRight(addToSelect: boolean, word: boolean): boolean;
+        } | null;
+      } | null;
+      /** Draws the cursor and the selection as they are now. */
+      Document_UpdateSelectionState(): void;
+    };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
     /** slide/Drawing/HtmlPage.js: allows the notes pane, which the mobile mode switches off (slide.ts). */

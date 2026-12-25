@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
+import { useClickFocus } from "../ui/return-focus";
 
 export type SheetTabsProps = {
   sheets: SheetTab[];
@@ -75,9 +76,11 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const locked = !commands || readOnly;
+  const clickFocus = useClickFocus();
 
   return (
     <nav
+      {...clickFocus}
       aria-label={m.sheet_tabs_label()}
       className="flex h-10 shrink-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--background)] px-2"
     >

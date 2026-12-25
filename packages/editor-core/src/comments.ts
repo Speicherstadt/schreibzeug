@@ -82,6 +82,8 @@ export const createCommentCommands = (
   author: CommentAuthor,
   create: CommentDataFactory,
   now: () => number = Date.now,
+  /** Runs once a comment is there. */
+  onAdded: () => void = () => {},
 ): CommentCommands => {
   const entry = (text: string): CommentEntry => ({
     authorId: author.id,
@@ -95,10 +97,14 @@ export const createCommentCommands = (
   };
 
   return {
-    add: (text) =>
-      api.asc_addComment(
-        writeComment(create, { ...entry(text), quote: null, resolved: false, guid: "", replies: [] }),
-      ) ?? null,
+    add: (text) => {
+      const id =
+        api.asc_addComment(
+          writeComment(create, { ...entry(text), quote: null, resolved: false, guid: "", replies: [] }),
+        ) ?? null;
+      if (id !== null) onAdded();
+      return id;
+    },
     reply: (id, text) =>
       change(id, (comment) => ({ ...comment, replies: [...comment.replies, entry(text)] })),
     setResolved: (id, resolved) => change(id, (comment) => ({ ...comment, resolved })),

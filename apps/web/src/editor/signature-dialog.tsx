@@ -190,7 +190,7 @@ const SignaturePad = ({
         data-testid="signature-pad"
         // Narrower on a phone, but in proportion: a circle stays a circle in the PDF.
         style={{ width: "100%", maxWidth: WIDTH, aspectRatio: `${WIDTH} / ${HEIGHT}`, touchAction: "none" }}
-        className="rounded-md border border-[var(--border)] bg-white"
+        className="rounded-md border border-[var(--border)] bg-white forced-color-adjust-none forced-colors:border-[CanvasText]"
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={end}
@@ -290,7 +290,8 @@ const PadFooter = ({
           disabled={!drawn}
           aria-disabled={pending || undefined}
           aria-busy={pending || undefined}
-          className="aria-disabled:opacity-40"
+          // Bei 320 px passt „Unterschreiben und abschließen“ trotzdem nicht in eine Zeile.
+          className="aria-disabled:opacity-40 max-sm:h-auto max-sm:min-h-9 max-sm:py-1.5"
           onClick={onInsert}
         >
           {action}

@@ -61,7 +61,7 @@ export const startServer = async ({
   const connection = connect(join(dataDir, "schreibzeug.db"));
   migrateDatabase(connection.db);
   // Tabs that take jobs are stood in for by the tests (mcp-edit.test.ts), with a short wait.
-  const agent = createAgentHub({ timeoutMs: 1000 });
+  const agent = createAgentHub({ timeoutMs: 1000, graceMs: 200 });
   const sockets = openSockets({ db: connection.db, ...(collab ? { collab: collab.hub } : {}), agent });
   const auth = createAuth({
     db: connection.db,
