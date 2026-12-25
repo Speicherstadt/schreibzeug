@@ -11,19 +11,13 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
+import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
-import {
-  addAnswersLast,
-  keepAnswerPlaces,
-  reportOpenNotes,
-  reportResolvedAnswers,
-  saveReopenedNotes,
-  shareAnswerIds,
-} from "./pdf-notes";
+import { newNoteEntry, prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -280,13 +274,6 @@ type PdfParts = Pick<
   "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
 >;
 
-/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (pdf-notes.ts shareAnswerIds). */
-const newEntry = (win: PdfWindow) => {
-  const data = new win.Asc.asc_CCommentDataWord(null);
-  data.asc_putUserData(win.AscCommon.CreateGUID());
-  return data;
-};
-
 /**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
@@ -300,12 +287,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       readForeignReplies(win);
       skipUnreadableDetails(win);
       readStampsWithoutDrawing(win);
-      reportOpenNotes(win);
-      reportResolvedAnswers(win);
-      keepAnswerPlaces(win);
-      saveReopenedNotes(win);
-      addAnswersLast(win);
-      shareAnswerIds(win);
+      prepareNotes(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,
@@ -353,7 +335,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         pdfCommentApi(api, commentsOfDocument(win, api)),
         () => store.get().comments,
         options.user,
-        () => newEntry(win),
+        () => newNoteEntry(win),
       ),
       onContextMenu,
     };
@@ -367,6 +349,10 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
+    // Die Engine beginnt mit der Hand (pdf/src/viewer.js onDocumentReady, setMouseLockMode), Schreibzeug mit
+    // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
+    api.asc_setViewerTargetType("select");
+    scrollOnlyWhileMarking(api.getPDFDoc().Viewer);
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
