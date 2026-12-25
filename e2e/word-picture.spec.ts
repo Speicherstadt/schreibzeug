@@ -174,8 +174,25 @@ test("a line break after a picture reaches the other person", async ({ page, bro
   expect((await engineState(page)).texts).toEqual(["Hallo Schreibzeug\r", SECOND]);
 });
 
-for (const key of ["Shift+Enter", "Control+Shift+Space"]) {
-  test(`${key} on a picture leaves a paragraph alone that someone else has locked`, async ({
+const press = (key: string) => (page: Page) => page.keyboard.press(key);
+const compose = async (page: Page) => {
+  const input = await page.context().newCDPSession(page);
+  await input.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
+  await input.send("Input.insertText", { text: "neu" });
+};
+const pasteText = async (page: Page) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => navigator.clipboard.writeText("neu"));
+  await page.keyboard.press("Control+v");
+};
+
+for (const [name, write] of [
+  ["Shift+Enter", press("Shift+Enter")],
+  ["Control+Shift+Space", press("Control+Shift+Space")],
+  ["An input method", compose],
+  ["Pasting", pasteText],
+] as const) {
+  test(`${name} on a picture leaves a paragraph alone that someone else has locked`, async ({
     page,
     browser,
   }, testInfo) => {
@@ -188,7 +205,7 @@ for (const key of ["Shift+Enter", "Control+Shift+Space"]) {
     await expect.poll(async () => (await engineState(page)).isLocked, { intervals: [50] }).toBe(true);
     await page.bringToFront();
     expect(await selectedPictures(page)).toBe(1);
-    await page.keyboard.press(key);
+    await write(page);
     expect((await engineState(page)).texts).toEqual(["Hallo Schreibzeug", SECOND]);
     release();
     await expect.poll(async () => (await engineState(page)).texts).toEqual(["", "Hallo Schreibzeug", SECOND]);

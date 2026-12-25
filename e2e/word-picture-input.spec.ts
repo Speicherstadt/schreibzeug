@@ -112,6 +112,32 @@ test("a paragraph pasted leaves the picture where it is, and what follows comes 
   expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]neu", "XY", SECOND]);
 });
 
+test("a paragraph pasted behind a picture leaves the cursor after it", async ({ page }, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("End");
+  await expect.poll(() => selectedPictures(page)).toBe(0);
+  await paste(page, () => copyHtml(page, "<p><b>neu</b></p>"));
+  await expect.poll(async () => (await engineCounts(page)).paragraphs).toBe(3);
+  await page.keyboard.type("XY");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]neu", "XY", SECOND]);
+});
+
+test("text dragged in goes where it is dropped, not to the picture selected", async ({ page }, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo);
+  const box = await frame(page).boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const mouse = await page.context().newCDPSession(page);
+  const data = { items: [{ mimeType: "text/plain", data: "neu" }], dragOperationsMask: 1 };
+  // Rechts neben dem zweiten Absatz: Der Text kommt an dessen Ende.
+  for (const type of ["dragEnter", "dragOver", "drop"] as const)
+    await mouse.send("Input.dispatchDragEvent", { type, x: box.x + 860, y: box.y + 280, data });
+  await expect
+    .poll(() => storedParagraphs(page, fileId))
+    .toEqual(["Hallo Schreibzeug[Bild]", `${SECOND}neu`]);
+});
+
 test("a picture pasted stands beside the one selected and is selected itself", async ({ page }, testInfo) => {
   const fileId = await openWithPicture(page, testInfo);
   await paste(page, () => copyPicture(page));
