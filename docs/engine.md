@@ -353,8 +353,9 @@ someone types. Date, list and picture controls, checkboxes, building blocks and 
 LibreOffice reads those empty. Still unreadable: a mark before a footnote in the control, and a mark in another
 part or outside the text box that the empty control ends.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
-and just its end into the others. LibreOffice 24.2 does not open that either, so `repairOdtComments` takes the
-loose ends away.
+and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
+the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
+the loose ends away.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
