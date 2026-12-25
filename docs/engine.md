@@ -393,12 +393,14 @@ Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js
 `Button_Copy`, `Button_Cut`, `Button_Paste`), which uses the asynchronous Clipboard API; the frame allows
 this (`allow="clipboard-read; clipboard-write"`). The frame gets the focus first (`src/view.ts`): after a
 click in a menu it is on the page, a browser lets only the document with the focus write, and the engine
-drops the refusal (`Copy_New`). Firefox and Safari write this way too, but reject the engine's question for
-the `clipboard-write` permission (`Check_Copy_New`), and the engine falls back to `execCommand`: that copied
-the whole cell instead of what is marked in the formula bar, and nothing at all in Safari. For a menu entry
-`src/view.ts` therefore sets `canUseNewCopy`, unless the browser says it is denied. No element in the frame has the focus then, which `useReturnFocus` counts as
-lost and gives it back when the menu closes. Where the browser does not allow it at all, as with paste, the entry answers
-with `false`, and the app tells you which keys you can use, like web-apps.
+drops the refusal (`Copy_New`). No element in the frame has the focus then, which `useReturnFocus` counts as
+lost and gives it back when the menu closes. Where the browser does not allow it at all, as with paste, the entry
+answers with `false`, and the app tells you which keys you can use, like web-apps.
+
+Firefox and Safari can write this way too, but reject the engine's question for the `clipboard-write` permission
+(`Check_Copy_New`), and the engine then falls back to `execCommand`. In Firefox that copied the whole cell instead of
+what is marked in the formula bar, in WebKit nothing at all. When the question is rejected and the browser
+has `ClipboardItem`, `src/view.ts` therefore sets `canUseNewCopy` while a menu entry runs. Ctrl+C keeps the engine's own way.
 
 ## Scrolling on a touch screen { #touch-scrolling }
 

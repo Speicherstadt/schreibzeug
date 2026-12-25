@@ -42,23 +42,32 @@ describe("view commands", () => {
   it.each([
     { browser: "does not know the permission", query: () => Promise.reject(new TypeError()), during: true },
     {
+      browser: "knows neither the permission nor ClipboardItem",
+      query: () => Promise.reject(new TypeError()),
+      item: {},
+      during: false,
+    },
+    {
       browser: "denies it",
       query: () => Promise.resolve({ state: "denied" } as PermissionStatus),
       during: false,
     },
-  ])("copies with navigator.clipboard unless refused: the browser $browser", async ({ query, during }) => {
-    const g_clipboardBase = { canUseNewCopy: false };
-    const seen: boolean[] = [];
-    const copy = () => seen.push(g_clipboardBase.canUseNewCopy) > 0;
-    const clipboard = clipboardOf(
-      { focus: () => {}, navigator: { permissions: { query } }, AscCommon: { g_clipboardBase } },
-      { copy, cut: copy, paste: copy },
-    );
-    await Promise.resolve();
-    clipboard("copy");
-    expect(seen).toEqual([during]);
-    expect(g_clipboardBase.canUseNewCopy, "Strg+C behält den Weg der Engine").toBe(false);
-  });
+  ])(
+    "copies with navigator.clipboard unless refused: the browser $browser",
+    async ({ query, item = { ClipboardItem: class {} }, during }) => {
+      const g_clipboardBase = { canUseNewCopy: false };
+      const seen: boolean[] = [];
+      const copy = () => seen.push(g_clipboardBase.canUseNewCopy) > 0;
+      const clipboard = clipboardOf(
+        { ...item, focus: () => {}, navigator: { permissions: { query } }, AscCommon: { g_clipboardBase } },
+        { copy, cut: copy, paste: copy },
+      );
+      await Promise.resolve();
+      clipboard("copy");
+      expect(seen).toEqual([during]);
+      expect(g_clipboardBase.canUseNewCopy, "Strg+C behält den Weg der Engine").toBe(false);
+    },
+  );
 
   it("zooms within the range the menus offer", () => {
     const { commands, calls } = setup();

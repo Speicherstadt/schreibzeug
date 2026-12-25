@@ -1,4 +1,5 @@
 import type { ClipboardWindow, ContextMenuArgs, ViewApi } from "./engine-types";
+import { createStore } from "./store";
 
 /** What the clipboard commands do; the engine names them the same in every editor. */
 export type ClipboardAction = "copy" | "cut" | "paste";
@@ -29,17 +30,18 @@ export const clampZoom = (percent: number): number =>
 /**
  * Firefox und Safari schreiben mit `navigator.clipboard`, kennen aber den Namen `clipboard-write` nicht und lehnen die
  * Frage danach ab. Die Engine hält das für ein Verbot (common/clipboard_base.js Check_Copy_New) und nimmt
- * `execCommand`: Der setzt ihr Eingabefeld in den Fokus, kopiert aus der Formelzeile die ganze Zelle statt der
- * Markierung und in Safari gar nichts. Nur wo der Browser ausdrücklich nein sagt, bleibt es dabei.
+ * `execCommand`; davor setzt sie ihr Eingabefeld in den Fokus (Button_Copy). In Firefox kam so aus der Formelzeile
+ * die ganze Zelle statt der Markierung, in WebKit gar nichts. Beantwortet der Browser die Frage, gilt seine Antwort,
+ * und ohne `ClipboardItem` (Firefox vor 127) bleibt `execCommand` der einzige Weg.
  */
 const withAsyncCopy = (win: ClipboardWindow) => {
-  const permission = { isUnknown: false };
-  win.navigator.permissions?.query({ name: "clipboard-write" as PermissionName }).catch(() => {
-    permission.isUnknown = true;
-  });
+  const isUnknown = createStore(false);
+  win.navigator.permissions
+    ?.query({ name: "clipboard-write" as PermissionName })
+    .catch(() => isUnknown.set(() => "ClipboardItem" in win));
   return <T>(action: () => T): T => {
     const engine = win.AscCommon.g_clipboardBase;
-    if (!permission.isUnknown || !engine) return action();
+    if (!isUnknown.get() || !engine) return action();
     const before = engine.canUseNewCopy;
     engine.canUseNewCopy = true;
     try {
