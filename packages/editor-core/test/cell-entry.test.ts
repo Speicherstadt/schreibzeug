@@ -7,29 +7,39 @@ import type { CellEngineApi, CellWindow } from "../src/engine-types";
 const engine = () => {
   document.body.innerHTML = `<textarea id="${FORMULA_INPUT_ID}"></textarea>`;
   const listeners: Record<string, () => void> = {};
-  const now = { isConnected: true };
+  const now = { isConnected: true, isViewMode: false };
   const close = vi.fn((_saveValue?: boolean, callback?: (isClosed: boolean) => void) => {
     callback?.(true);
     return true;
   });
-  const cellEditor = { undoList: [] as unknown[], close };
+  const cellEditor = { undoList: [] as unknown[], loadFonts: false, close };
   const api = {
     wb: { cellEditor },
     canEdit: () => now.isConnected,
-    canUndoRedoByRestrictions: () => now.isConnected,
+    canUndoRedoByRestrictions: () => now.isConnected && !now.isViewMode,
+    getViewMode: () => now.isViewMode,
     asc_getCellEditMode: () => true,
-    asc_closeCellEditor: () => cellEditor.close(true),
     asc_registerCallback: (name: string, listener: () => void) => {
       listeners[name] = listener;
     },
   } as unknown as CellEngineApi;
-  keepEntryWhileDisconnected(window as unknown as CellWindow, api);
+  const check_KeyboardEvent = vi.fn();
+  const win = Object.assign(window, { AscCommon: { check_KeyboardEvent } });
+  keepEntryWhileDisconnected(win as unknown as CellWindow, api);
   listeners.asc_onDocumentContentReady?.();
   const connect = (isConnected: boolean) => {
     now.isConnected = isConnected;
     listeners.asc_onChangeRestrictions?.();
   };
-  return { cellEditor, close, connect };
+  /** Drückt eine Taste; verlässt sie die Zelle, gibt die Engine dabei mit, wie es danach weitergeht. */
+  const press = (key: string, leaves = false) => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    const moveOn = vi.fn();
+    if (leaves) cellEditor.close(true, moveOn);
+    return { event, moveOn };
+  };
+  return { cellEditor, close, connect, press, now, check_KeyboardEvent };
 };
 
 describe("keepEntryWhileDisconnected", () => {
@@ -44,22 +54,49 @@ describe("keepEntryWhileDisconnected", () => {
     expect(cell.close).toHaveBeenCalledOnce();
   });
 
-  it("keeps the cell open without a connection, and closes it once it is back", () => {
+  it("keeps the cell open without a connection, and once it is back moves on with the same key", () => {
     cell.connect(false);
-    const isClosed = vi.fn();
-    expect(cell.cellEditor.close(true, isClosed)).toBe(false);
-    expect(isClosed).toHaveBeenCalledWith(false);
+    const { event, moveOn } = cell.press("Tab", true);
+    expect(moveOn).toHaveBeenLastCalledWith(false);
+    expect(event.defaultPrevented).toBe(true);
     expect(cell.close).not.toHaveBeenCalled();
+    cell.press("Control");
     cell.connect(true);
-    expect(cell.close).toHaveBeenCalledOnce();
+    expect(cell.check_KeyboardEvent).toHaveBeenCalledWith(event);
+    expect(moveOn).toHaveBeenLastCalledWith(true);
   });
 
-  it("leaves the cell open if a key was pressed since", () => {
+  it("leaves the cell open after a click, or if a key was pressed since", () => {
     cell.connect(false);
-    cell.cellEditor.close(true);
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(cell.cellEditor.close(true)).toBe(false);
+    cell.connect(true);
+    cell.connect(false);
+    cell.press("Enter", true);
+    cell.press("a");
     cell.connect(true);
     expect(cell.close).not.toHaveBeenCalled();
+  });
+
+  it("waits until the engine has read the text", () => {
+    vi.useFakeTimers();
+    try {
+      cell.connect(false);
+      cell.press("Enter", true);
+      cell.cellEditor.loadFonts = true;
+      cell.connect(true);
+      vi.advanceTimersByTime(1_000);
+      expect(cell.close).not.toHaveBeenCalled();
+      cell.cellEditor.loadFonts = false;
+      vi.advanceTimersByTime(1_000);
+      expect(cell.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not hold a cell once editing is over for good", () => {
+    cell.now.isViewMode = true;
+    expect(cell.cellEditor.close(true)).toBe(true);
   });
 
   it("drops the entry with Escape, and leaves a cell that was only opened", () => {
@@ -68,7 +105,6 @@ describe("keepEntryWhileDisconnected", () => {
     expect(cell.cellEditor.close(false)).toBe(true);
     cell.cellEditor.undoList.length = 0;
     expect(cell.cellEditor.close(true)).toBe(true);
-    cell.connect(true);
     expect(cell.close).toHaveBeenCalledTimes(2);
   });
 

@@ -860,6 +860,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
       isTopLineActive: boolean;
       /** The steps of the open entry that can be undone; empty before anything is typed. */
       undoList: unknown[];
+      /** true while the font for the formula bar's new text loads; the text is read after that. */
+      loadFonts: boolean;
       /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
       close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
     };
@@ -927,6 +929,10 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscCommon: EngineWindow["AscCommon"] & {
+    /** common/Drawings/WorkEvents.js: copies the event into the one the engine reads its keys from. */
+    check_KeyboardEvent(event: KeyboardEvent): void;
+  };
   AscCommonExcel: {
     /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
     getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
