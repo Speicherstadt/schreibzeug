@@ -35,6 +35,6 @@ describe("skipUnreadableDetails", () => {
   it("does not read an annotation without its place, and reports the first error", () => {
     const { reads, read } = reading("rect");
     expect(() => read(POLYGON, "doc")).toThrow("rect");
-    expect(reads.every((info) => info["rect"] !== undefined)).toBe(true);
+    expect(reads.every(({ rect }) => rect !== undefined)).toBe(true);
   });
 });
