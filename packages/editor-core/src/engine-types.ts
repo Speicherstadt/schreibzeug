@@ -4,7 +4,7 @@ import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
-import type { ScrolledSheet } from "./held-view";
+import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
@@ -928,6 +928,7 @@ export interface CellEngineApi
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
     getWorksheet(index?: number): LockableSheet & CommentedSheet & ScrolledSheet;
+    controller: SheetScroller;
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
