@@ -365,6 +365,10 @@ export interface PdfWindow extends EngineWindow {
         CreateStampRender(name: string, author?: string, time?: number): { m_aStack: unknown[] } | null;
       };
     };
+    /** pdf/src/annotations/stamp.js: die Zeichnung eines Stempels; ob stattdessen sein Aussehen aus der Datei gilt. */
+    CAnnotationStamp: {
+      prototype: { SetRenderStructure(drawing?: unknown): void; SetDrawFromStream(fromFile: boolean): void };
+    };
     /** pdf/src/document.js: legt eine Anmerkung aus der Datei an. */
     ReadAnnotFromJSON(info: PdfAnnotationInfo, doc: unknown): unknown;
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */

@@ -59,7 +59,8 @@ describe("readStampsWithoutDrawing", () => {
   const drawing = (draw: (turnOff: () => void) => object | null) => {
     const { AscCommon, turnOff } = historyOf();
     const prototype = { CreateStampRender: (_name: string) => draw(turnOff) };
-    readStampsWithoutDrawing({ AscCommon, AscPDF: { CPDFDoc: { prototype } } } as never);
+    const CAnnotationStamp = { prototype: { SetRenderStructure: () => {} } };
+    readStampsWithoutDrawing({ AscCommon, AscPDF: { CAnnotationStamp, CPDFDoc: { prototype } } } as never);
     return { drawn: prototype.CreateStampRender("SB_Draft"), AscCommon };
   };
 

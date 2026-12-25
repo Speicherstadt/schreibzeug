@@ -39,12 +39,21 @@ export const skipUnreadableDetails = (win: PdfWindow): void => {
 /**
  * Liest auch einen Stempel ohne Aussehen, den die Engine nachzeichnen will (`isOO` in `OMetadata`), aber nicht
  * kann (pdf/src/document.js CreateStampRender): weil sie den Namen nicht kennt oder die Liste ihrer Stempel
- * nicht geladen hat (pdf/api.js loadStampsJSON). Er bleibt dann leer. Hier und nicht mit einem zweiten
+ * nicht geladen hat (pdf/api.js loadStampsJSON). Er bleibt dann leer und gilt als Stempel mit Aussehen aus der
+ * Datei: Sonst schriebe die Engine ihn beim nächsten Speichern mit leerem Aussehen (pdf/src/annotations/base.js
+ * IsNeedWriteOnSave), und niemand zeichnete ihn mehr. Hier und nicht mit einem zweiten
  * Leseversuch: Jeder verschiebt die Kennungen der folgenden Anmerkungen, und lädt die Liste nur bei einer von
  * zwei Personen, kämen Antworten bei der anderen nicht an.
  */
 export const readStampsWithoutDrawing = (win: PdfWindow): void => {
   const pdf = win.AscPDF.CPDFDoc.prototype;
+  const stamps = win.AscPDF.CAnnotationStamp.prototype;
+  const setDrawing = stamps.SetRenderStructure;
+  stamps.SetRenderStructure = function (drawing) {
+    setDrawing.call(this, drawing);
+    // Gilt nur beim Einlesen, danach lässt die Engine es sein (pdf/src/annotations/stamp.js SetDrawFromStream).
+    if (!drawing) this.SetDrawFromStream(true);
+  };
   const draw = pdf.CreateStampRender;
   pdf.CreateStampRender = function (...stamp) {
     const restoreHistory = keepHistory(win);

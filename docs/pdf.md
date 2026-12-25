@@ -47,8 +47,9 @@ If one detail of an annotation makes the engine fail, it stops reading, and the 
 comment. `src/pdf-unreadable.ts` reads that annotation again without this detail (`pdf/src/document.js`
 `ReadAnnotFromJSON`). Two such details are known: line endings (`LE`) on a polygon, which Table 178 has for
 polylines only, and a link to a page that does not exist. The save leaves both in the file. A stamp without an
-appearance that the engine wants to draw anew but cannot (`CreateStampRender`) is read without a drawing; the engine
-writes every stamp without an appearance anew on save, and it loses its place and size there.
+appearance that the engine wants to draw anew but cannot (`CreateStampRender`) is read without a drawing and
+stays in the file as it is until someone changes it. The engine writes every other stamp without an appearance anew
+on save, and unless its `OMetadata` has an `InRect`, it loses its place and size there.
 `e2e/pdf-unreadable-details.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
