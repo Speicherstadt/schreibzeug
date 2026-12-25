@@ -123,7 +123,20 @@ describe("spreadsheet context menu and print", () => {
 
   describe("opened with a key", () => {
     const grid = { left: 5, top: 7, width: 800, height: 400 };
-    const menuAt = (x: number, y: number, width: number, height: number, pixelRatio = 1) =>
+    /** Ein Blatt, das 300 Pixel nach unten gerollt ist; die Zellen beginnen bei 50 und 40. */
+    const sheet = (frozenHeight: number) => ({
+      cellsLeft: 50,
+      cellsTop: 40,
+      getFrozenPaneOffset: () => ({ offsetX: 0, offsetY: frozenHeight }),
+      objectRender: { getScrollOffset: () => ({ getX: () => 50, getY: () => -260 }) },
+    });
+    const menuAt = (
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      { pixelRatio = 1, frozenHeight = 0 } = {},
+    ) =>
       cellContextMenuAt(
         {
           asc_getActiveCellCoord: () => ({
@@ -132,6 +145,7 @@ describe("spreadsheet context menu and print", () => {
             asc_getWidth: () => width,
             asc_getHeight: () => height,
           }),
+          wb: { getWorksheet: () => sheet(frozenHeight) },
         },
         grid,
         pixelRatio,
@@ -139,11 +153,21 @@ describe("spreadsheet context menu and print", () => {
 
     it("is below the active cell, whatever the device pixels", () => {
       expect(menuAt(30, 40, 80, 20)).toEqual({ x: 35, y: 67, area: "body" });
-      expect(menuAt(30, 40, 80, 20, 2)).toEqual({ x: 35, y: 67, area: "body" });
+      expect(menuAt(30, 40, 80, 20, { pixelRatio: 2 })).toEqual({ x: 35, y: 67, area: "body" });
     });
 
     it("is at a chosen object, whose place the engine gives in device pixels", () => {
-      expect(menuAt(300, 200, 0, 0, 2)).toEqual({ x: 155, y: 107, area: "body" });
+      expect(menuAt(300, 200, 0, 0, { pixelRatio: 2 })).toEqual({ x: 155, y: 107, area: "body" });
+    });
+
+    it("is at a chosen object in the frozen rows, which the engine counts as scrolled away", () => {
+      expect(menuAt(300, -260, 0, 0, { pixelRatio: 2, frozenHeight: 80 })).toEqual({
+        x: 155,
+        y: 27,
+        area: "body",
+      });
+      // Ohne Fixierung ist dasselbe Objekt wirklich weggerollt.
+      expect(menuAt(300, -260, 0, 0, { pixelRatio: 2 })).toEqual({ x: 405, y: 207, area: "body" });
     });
 
     it("is in the middle of the grid when the cell is out of view", () => {

@@ -180,6 +180,42 @@ test("opens it in the middle of the grid when the active cell is out of view", a
   expect(engineErrors()).toEqual([]);
 });
 
+test("opens it at an image in the frozen rows, also after scrolling below them", async ({
+  page,
+}, testInfo) => {
+  const engineErrors = await open(page, testInfo, "umsatz.xlsx");
+  await goTo(page, "A150");
+  await page.keyboard.type("Ende");
+  await page.keyboard.press("Enter");
+  await goTo(page, "A5");
+  await page.getByRole("menuitem", { name: "Ansicht", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fenster fixieren", exact: true }).click();
+  await goTo(page, "B1");
+  await insertImageFromMenu(page, solidPng(100, 40, [30, 160, 60]));
+  const box = await frame(page).boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const firstRowBelow = () =>
+    frame(page).evaluate((element: HTMLIFrameElement) => {
+      const { Asc } = element.contentWindow as unknown as {
+        Asc: { editor: { wb: { getWorksheet(): { getFirstVisibleRow(): number } } } };
+      };
+      return Asc.editor.wb.getWorksheet().getFirstVisibleRow();
+    });
+  await page.mouse.move(box.x + 400, box.y + 400);
+  // Bis ganz nach oben: Dort ist der Ort des Bilds derselbe wie ohne Fixierung.
+  for (let turn = 0; turn < 60; turn++) await page.mouse.wheel(0, -100);
+  await expect.poll(firstRowBelow).toBe(4);
+  const atTop = await menuPlace(page, "Shift+F10");
+  expect(atTop.y).toBeLessThan(box.y + 100);
+
+  await page.mouse.move(box.x + 400, box.y + 400);
+  for (let turn = 0; turn < 8; turn++) await page.mouse.wheel(0, 100);
+  await expect.poll(firstRowBelow).toBeGreaterThan(20);
+  // Das Bild steht in den fixierten Zeilen, es rollt nicht mit.
+  expectNear(await menuPlace(page, "Shift+F10"), atTop);
+  expect(engineErrors()).toEqual([]);
+});
+
 for (const deviceScaleFactor of [1, 2])
   test.describe(`at ${deviceScaleFactor} device pixels per pixel`, () => {
     test.use({ deviceScaleFactor });
