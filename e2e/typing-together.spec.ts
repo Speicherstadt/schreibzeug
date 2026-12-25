@@ -403,18 +403,24 @@ test("text typed right after undoing a saved change is kept", async ({ page, bro
     .toMatch(/^(ab?)?xyzHallo Schreibzeug$/);
 });
 
-/** Hält Antworten des Relays an diese Seite je nach Art zurück, bis `release` sie freigibt. */
-const holdAnswers = async (page: Page) => {
+/** Hält Nachrichten zwischen dieser Seite und dem Relay je nach Art zurück, bis `release` sie freigibt. */
+const holdMessages = async (page: Page) => {
   const held = new Map<string, (() => void)[]>();
   const seen: string[] = [];
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
+    const pass = (type: string, send: () => void) => {
+      const waiting = held.get(type);
+      if (waiting) waiting.push(send);
+      else send();
+    };
+    socket.onMessage((message) =>
+      pass((JSON.parse(String(message)) as { type: string }).type, () => server.send(message)),
+    );
     server.onMessage((message) => {
       const { type } = JSON.parse(String(message)) as { type: string };
       seen.push(type);
-      const waiting = held.get(type);
-      if (waiting) waiting.push(() => socket.send(message));
-      else socket.send(message);
+      pass(type, () => socket.send(message));
     });
   });
   return {
@@ -425,6 +431,7 @@ const holdAnswers = async (page: Page) => {
       held.delete(type);
       for (const send of messages) send();
     },
+    /** Wie oft das Relay dieser Seite so eine Nachricht geschickt hat. */
     seen: (type: string) => seen.filter((each) => each === type).length,
   };
 };
@@ -433,27 +440,58 @@ test("text after Enter waits for the lock although others' changes arrive before
   page,
   browser,
 }, testInfo) => {
-  const relay = await holdAnswers(page);
+  const relay = await holdMessages(page);
   const { ben } = await openTogether(page, browser, testInfo);
   await ben.keyboard.type("B");
   await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/B$/);
-  // Annas Engine will speichern; solange fragt sie nach keiner Sperre und übernimmt nichts von Ben.
-  relay.hold("saveLock");
+  // Annas Engine will speichern; solange fragt sie nach keiner Sperre und übernimmt nichts von Ben. Ihre
+  // Frage hängt fest, nicht die Antwort: Mit dem Ja des Relays dürfte Ben nicht mehr speichern (#380).
+  relay.hold("isSaveLock");
   relay.hold("getLock");
   await page.keyboard.type("a");
-  await expect.poll(() => relay.waiting("saveLock")).toBe(1);
+  await expect.poll(() => relay.waiting("isSaveLock")).toBe(1);
   const before = relay.seen("saveChanges");
   await ben.keyboard.type("C");
   await expect.poll(() => relay.seen("saveChanges")).toBeGreaterThan(before);
   await page.keyboard.press("Enter");
   await page.keyboard.type("xy");
   // Jetzt übernimmt sie Bens Zeichen, speichert und fragt; auf die Antwort wartet sie noch.
-  relay.release("saveLock");
+  relay.release("isSaveLock");
   await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/BC$/);
   await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(0);
   await page.keyboard.type("z");
   relay.release("getLock");
   await expectText(page, ben, ["a", "xyzHallo Schreibzeug"]);
+});
+
+test("text typed after undo is kept while the undo waits for the other person's save", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  // Bens Engine lädt dabei die Schriften; fehlten sie noch, bliebe sie nach dem Rückgängig hängen (#497).
+  await page.keyboard.type("A");
+  await expect.poll(async () => (await paragraphs(ben))[0]).toMatch(/^A/);
+  await ben.keyboard.type("abc");
+  await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/abc$/);
+  // Erst wenn die Änderung gespeichert ist, muss die Engine für „Rückgängig“ das Relay fragen.
+  await ben.waitForTimeout(3000);
+  // Anna hat die Speichersperre, ihr Speichern steckt fest: Bens Rückgängig muss warten (#380).
+  relay.hold("saveChanges");
+  await page.keyboard.type("B");
+  await expect.poll(() => relay.waiting("saveChanges")).toBe(1);
+  await ben.keyboard.press("Control+z");
+  await ben.keyboard.type("xyz", { delay: 60 });
+  await ben.waitForTimeout(2000);
+  expect((await paragraphs(ben)).at(-1)).toMatch(/abc$/);
+  relay.release("saveChanges");
+  // Wie viel von „abc“ ein Schritt zurücknimmt, bestimmt die Engine.
+  await expect.poll(async () => (await paragraphs(ben)).at(-1)).toMatch(/Text\.(ab?)?xyz$/);
+  await expect
+    .poll(async () => (await paragraphs(page)).join("|") === (await paragraphs(ben)).join("|"))
+    .toBe(true);
+  expect((await paragraphs(page))[0]).toMatch(/^AB/);
 });
 
 const menuEntry = async (page: Page, menu: string, entry: RegExp) => {
@@ -642,8 +680,5 @@ test("Enter stays although the other person asked for a lock while the page save
   await page.keyboard.type("B");
   await page.keyboard.press("Enter");
   await page.keyboard.type("C");
-  // Nur Annas Seite: Speichern beide zugleich, können ihre Absätze verschieden geordnet sein.
-  await expect
-    .poll(async () => (await paragraphs(page)).slice(0, 3))
-    .toEqual(["", "B", "CHallo Schreibzeug"]);
+  await expectText(page, ben, ["", "B", "CHallo Schreibzeug"]);
 });

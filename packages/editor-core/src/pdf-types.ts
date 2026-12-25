@@ -10,7 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
-import type { PdfField, PdfPlaced, PdfQuad, PdfThumbnails } from "./pdf-place-types";
+import type { PdfAnnot, PdfField, PdfPlaced, PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
@@ -209,9 +209,9 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot:
-    | (PdfPlaced & { IsTextMarkup(): boolean; IsFreeText(): boolean; IsInTextBox?(): boolean })
-    | null;
+  mouseDownAnnot: PdfAnnot | null;
+  /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
+  CheckComment(annotation: object): void;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
   GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */

@@ -19,6 +19,14 @@ export interface PdfField extends PdfPlaced {
   UndoNotAppliedChanges(): void;
 }
 
+/** Eine Anmerkung (pdf/src/annotations/base.js), `IsInTextBox` nur beim Textfeld (freeText.js). */
+export interface PdfAnnot extends PdfPlaced {
+  IsTextMarkup(): boolean;
+  IsFreeText(): boolean;
+  IsInTextBox?(): boolean;
+  GetContents(): string | undefined;
+}
+
 /** Die Seitenvorschau (pdf/src/thumbnails.js `CDocument`); Maße in Gerätepixeln. */
 export interface PdfThumbnails {
   /** Ob zuletzt in sie geklickt wurde. */
