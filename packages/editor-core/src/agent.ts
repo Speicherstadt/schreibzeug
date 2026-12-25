@@ -1,5 +1,6 @@
 import type { EditorKind } from "./frame";
 import type { SearchCommands } from "./search";
+import { CELL_SET, type CellRefusal, columnName, whyNotSet } from "./set-cells";
 import { isTextSearch } from "./text-search";
 
 /*
@@ -51,9 +52,6 @@ const refused = (text: string): AgentOutcome => ({ ok: false, text });
 /** Die Engine führt nichts aus, solange sie lädt oder eine Aktion läuft, und nimmt Gesperrtes zurück. */
 const NOTHING_DONE =
   "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Meist ist sie gerade beschäftigt oder die Stelle gesperrt, weil dort jemand schreibt; dann hilft ein neuer Versuch.";
-
-const NOT_EDITABLE =
-  "Der Tab nimmt keine Änderungen mehr an, nichts geändert. Die Person muss das Dokument neu laden.";
 
 /** What a job runs against: the builder, and the search the editor's search bar uses. */
 export type AgentEngine = { runBuilder: RunBuilder; search?: SearchCommands | null | undefined };
@@ -161,6 +159,13 @@ const replacedText = (found: number, replaced: number): AgentOutcome => {
 };
 
 /**
+ * Ob in der Suche „^p“ steht („^^“ ist ein einzelnes „^“, word/Editor/Search/Pattern.js). Beim Ersetzen
+ * bliebe das Absatzende stehen, und der neue Text käme davor (DocumentSearch.js Replace).
+ */
+const findsParagraphEnd = (search: string): boolean =>
+  [...search.matchAll(/\^([\s\S])/g)].some(([, sign]) => sign === "p");
+
+/**
  * Replacing goes the search bar's way (word/api.js asc_replaceText), not the builder's
  * SearchAndReplace: in a shared session ReplaceSearchElement asks the relay for locks and sets the
  * global lock until it answers, and the builder action around it would then see that lock and undo
@@ -172,6 +177,10 @@ const replaceAll = async (
   { search: text, replace, matchCase }: Extract<AgentCommand, { type: "replaceText" }>,
 ): Promise<AgentOutcome> => {
   if (!search || !isTextSearch(search)) return refused("Suchen und Ersetzen geht in diesem Editor nicht.");
+  if (findsParagraphEnd(text))
+    return refused(
+      "„^p“ sucht das Ende eines Absatzes. Die Engine findet es, kann es aber nicht ersetzen; nichts geändert.",
+    );
   const sign = search.notReplaceable(replace);
   if (sign !== null)
     return refused(
@@ -218,11 +227,6 @@ const wordJob = (command: AgentCommand): Job | AgentOutcome => {
 const columnIndex = (letters: string): number =>
   [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
-const columnName = (index: number): string =>
-  index < 26
-    ? String.fromCharCode(65 + index)
-    : columnName(Math.floor(index / 26) - 1) + columnName(index % 26);
-
 /** The range the values fill, from the top left cell of `range`: "B2" with 2 × 3 values → "B2:D3". */
 export const filledRange = (range: string, values: unknown[][]): string => {
   const [, letters = "A", row = "1"] = /^([A-Z]+)(\d+)/.exec(range.toUpperCase()) ?? [];
@@ -248,35 +252,6 @@ return Api.GetSheets().map(function (sheet) {
   return { name: sheet.GetName(), active: sheet.GetName() === active, used: used ? used.GetAddress(false, false) : "" };
 });`;
 
-/**
- * Wer nicht mehr bearbeiten darf, bekommt seine Änderung zurückgenommen und trotzdem Erfolg gemeldet
- * (cell/model/History.js EndTransaction mit isActionLock, cell/api.js _onEndBuilderScript). So ist es
- * auch, nachdem das Relay die Verbindung endgültig beendet hat; der Zustand sagt dann „verbunden“, weil
- * die Engine die Aktion „Disconnect“ beendet (common/apiBase.js onDisconnect).
- */
-const CELL_SET = `
-if (!Asc.editor.canEdit()) return { error: "readonly" };
-const sheet = input.sheet ? Api.GetSheet(input.sheet) : Api.GetActiveSheet();
-if (!sheet) return { error: "sheet" };
-const width = input.values.reduce(function (most, row) { return Math.max(most, row.length); }, 1);
-// SetValue writes every value as text the sheet then reads in its language (cell/apiBuilder.js
-// checkFormat, Range.setValue): a number needs the decimal separator of the document's locale.
-const culture = AscCommon.g_oDefaultCultureInfo;
-const separator = (culture && culture.NumberDecimalSeparator) || ".";
-const asText = function (value) {
-  if (value === undefined || value === null) return "";
-  if (typeof value === "number") return String(value).replace(".", separator);
-  if (typeof value === "boolean") return value ? "=TRUE()" : "=FALSE()";
-  return value;
-};
-const values = input.values.map(function (row) {
-  const full = [];
-  for (let i = 0; i < width; i++) full.push(asText(row[i]));
-  return full;
-});
-const written = sheet.GetRange(input.target).SetValue(values);
-return written === false ? { error: "protected" } : { sheet: sheet.GetName(), range: input.target };`;
-
 const cellJob = (command: AgentCommand): Job | AgentOutcome => {
   switch (command.type) {
     case "outline":
@@ -300,13 +275,10 @@ const cellJob = (command: AgentCommand): Job | AgentOutcome => {
       return {
         script: withInput({ ...command, target }, CELL_SET),
         answer: (value) => {
-          const result = value as
-            | { sheet: string; range: string }
-            | { error: "sheet" | "protected" | "readonly" };
-          if (!("error" in result)) return done(`${result.range} auf Blatt „${result.sheet}“ gesetzt.`);
-          if (result.error === "sheet") return refused(`Ein Blatt „${command.sheet ?? ""}“ gibt es nicht.`);
-          if (result.error === "readonly") return refused(NOT_EDITABLE);
-          return refused("Der Bereich ist geschützt.");
+          const result = value as { sheet: string; range: string } | CellRefusal;
+          return "error" in result
+            ? refused(whyNotSet(result, command.sheet))
+            : done(`${result.range} auf Blatt „${result.sheet}“ gesetzt.`);
         },
       };
     }

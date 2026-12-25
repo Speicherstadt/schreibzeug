@@ -263,6 +263,33 @@ The interface never calls the engine. `editor-core` translates engine events int
 | mark as saved | `SetUnchangedDocument()` | `asc_onDocumentModifiedChanged` |
 | – | – | `asc_onCountPages` |
 | – | – | `asc_onStartAction` / `asc_onEndAction` with `c_oAscAsyncAction.Disconnect`: `document.connected` |
+| – | – | `asc_onError` with `EditingError` (-25): `document.failed` ([below](#when-the-engine-fails)) |
+
+## When the engine fails { #when-the-engine-fails }
+
+The engine listens for errors in its frame that nobody caught (`common/apiBase.js`,
+`window.onerror` and `onunhandledrejection`). After the first one in an open document it reports
+`asc_onError` with `EditingError`, leaves the shared session and stays in view mode for good. While
+the document is still opening it reports the critical `ConvertationOpenError` instead, and the file
+does not open. After `EditingError` it does not start its
+`Disconnect` action, so `document.connected` stays true. Other errors that are not critical do not
+set this state; that the relay sends an engine away for good is a case of its own
+([Collaboration](collaboration.md#messages)).
+
+`document.failed` is then true until the file is opened again, and the editor becomes view-only:
+
+- It stores no version any more, on its own, with “Save” or Ctrl+S, for an assistant, or after text
+  recognition or a digital signature in a PDF. The copy lacks what others typed since, and as the
+  newest version it would take that away from them ([Collaboration](collaboration.md#when-an-engine-fails)).
+- A notice (`apps/web/src/editor/engine-failed-notice.tsx`) takes the toolbar's place, for people who
+  only view the file too. “Reload” opens the file again without loading the page; “Download copy”
+  gives what this editor holds, with what was still being typed into a cell or a field of a PDF: the
+  engine tells the error just before it goes to view mode, and `editor-core` ends that input then
+  (`src/engine-errors.ts`). Later the engine would drop it. Input the engine refuses, such as an
+  unfinished formula, is not in the copy. web-apps advises downloading a copy too, and locks editing
+  (`documenteditor/main` `Main.js`, `EditingError`).
+- The warning before closing the tab stays while something is not saved.
+- The sheet tabs still switch between the sheets; adding, renaming and deleting them is off.
 
 ## Builder scripts { #builder-scripts }
 
@@ -289,6 +316,13 @@ in milliseconds and writes both.
 | go to | `asc_selectComment(id)` | – |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
+`asc_onChangeCommentData` only updates a comment that is in the list. A PDF needs a closer look
+(`src/pdf-comments.ts`): when a note is undone, the engine reports it as removed
+(`pdf/src/history/documentChanges.js`) and then once more as changed, and it has to stay away; but a
+comment on a text box from an appended PDF reaches the others, and comes back with redo, only as changed
+(both `pdf/src/history/annotsChanges.js`). So there the comment is added if its annotation is in the PDF
+(`GetAnnotById`, `pdf/src/document.js`).
+
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
 
@@ -306,7 +340,7 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells.
 
-All three editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
+All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
@@ -480,9 +514,8 @@ text, a new link goes in with `add_Hyperlink`; otherwise the cursor is in a link
 `Asc.CHyperlinkProperty` from `getSelectedElements()` is changed or removed with `change_Hyperlink` and
 `remove_Hyperlink` (`src/links.ts`). An address without a scheme gets `http://` (an
 email address `mailto:`), and unchanged text is passed as null so that the linked text
-keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`; the engine's shortcut table
-is empty until it is reset to the defaults (`asc_resetAllShortcutTypes`, as web-apps'
-`Shortcuts.js` does), which the text editor does once as soon as the document is shown.
+keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`
+([Keyboard shortcuts](#keyboard-shortcuts)).
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses
 in a new tab.
 
@@ -625,7 +658,7 @@ two ways (`apps/web/src/editor/print-pages.ts`):
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
 Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server). The document's images go along as `media/`, as described below.
+talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 
@@ -697,6 +730,28 @@ The document does not get the focus while another dialog is still open over it (
 behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) it only gets the focus after Escape, which takes a real keyboard; otherwise
 the on-screen keyboard would open. A tapped button keeps the focus there.
+
+## Keyboard shortcuts { #keyboard-shortcuts }
+
+The engine looks up every key press in a table that is empty until its interface fills it. `document.ts`
+does so in every editor as soon as the document is shown, with the defaults (`asc_resetAllShortcutTypes`, as
+web-apps' `Shortcuts.js` does); only the actions in `c_oAscUnlockedShortcutActionTypes` get a key
+(`word/Editor/Shortcuts.js`, which PDFs share, `slide/Editor/Shortcuts.js`, `cell/model/Shortcuts.js`).
+Ctrl+F, Ctrl+H, Ctrl+P, Ctrl+S and F6 don't get there: the app takes them first (`shortcutOf`), by the
+letter, so not on a keyboard set to another script, such as Cyrillic.
+
+`src/shortcuts.ts` takes some out again or lets them rest, because the engine runs them where they are not
+allowed or where it fails on them:
+
+- **PDF:** Alt+= would put a formula on the page, whose content is to stay as it is. In a form field the
+  engine throws an error on bold, alignment, indents and the like and disconnects. So indents, which
+  otherwise exist only in the page's content, are gone, and the others do nothing while a form field is
+  selected; they still format the text of a text box.
+- **Presentation, only viewed:** Ctrl+Alt+E (€) and Ctrl+E (centered).
+- **Spreadsheet, only viewed:** F9 and Shift+F9 (recalculate).
+
+“Only viewed” is what the engine says at each key press (`canEdit`): after an error of its own it
+disconnects and only shows the document, also to someone who may edit it.
 
 ## Screen reader { #screen-reader }
 
