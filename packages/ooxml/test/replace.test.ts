@@ -37,6 +37,17 @@ describe("replacing parts by what they start with", () => {
     expect(entriesStartingWith(archive, BM).found.map(({ path }) => path)).toEqual(BITMAPS);
   });
 
+  it("reads only where a part begins, so a damaged one does not hide them", () => {
+    const damaged = zipSync({
+      "a.png": noise("\x89PNG", 3000),
+      "b.bmp": strToU8("BM"),
+      "c.dib": noise("BM", 3000),
+    });
+    // Der Packer ließ „a.png“ ungepackt; sein Block nennt jetzt mehr Bytes, als da sind (RFC 1951, 3.2.4).
+    damaged.set([0xff, 0xff, 0, 0], 30 + "a.png".length + 1);
+    expect(entriesStartingWith(damaged, BM).found.map(({ path }) => path)).toEqual(["b.bmp", "c.dib"]);
+  });
+
   it("replaces them and leaves the rest as it is, still packed", async () => {
     const replaced = await replaceStartingWith(archive, BM, newContent);
     const [before, after] = [unzipSync(archive), unzipSync(replaced)];
