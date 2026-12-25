@@ -5,6 +5,7 @@ import type { AuthEnv } from "../session/context";
 import type { Hub } from "./hub";
 import { SOCKET_CLOSE as CLOSE } from "./limits";
 import type { Incoming } from "./session";
+import { createTurns } from "./turns";
 
 const parse = (data: unknown): Incoming | null => {
   if (typeof data !== "string") return null;
@@ -22,8 +23,9 @@ const parse = (data: unknown): Incoming | null => {
  * `/api/collab/:fileId`: one WebSocket per open editor. JSON messages in both directions: sdkjs's
  * own (see session.ts) and ours, prefixed `schreibzeug:`.
  */
-export const collabRoutes = ({ hub, upgradeWebSocket }: { hub: Hub; upgradeWebSocket: UpgradeWebSocket }) =>
-  new Hono<AuthEnv>().get(
+export const collabRoutes = ({ hub, upgradeWebSocket }: { hub: Hub; upgradeWebSocket: UpgradeWebSocket }) => {
+  const takeTurn = createTurns();
+  return new Hono<AuthEnv>().get(
     "/collab/:fileId",
     upgradeWebSocket((c) => {
       const fileId = c.req.param("fileId") ?? "";
@@ -46,19 +48,23 @@ export const collabRoutes = ({ hub, upgradeWebSocket }: { hub: Hub; upgradeWebSo
           });
         },
         onMessage: async (event, ws) => {
-          const id = await connectionId;
-          if (id === null) return;
-          const data = parse(event.data);
-          if (!data) {
-            ws.close(CLOSE.badMessage, "Not a message");
-            return;
-          }
-          hub.message(id, data);
+          const connection = await connectionId;
+          if (connection === null) return;
+          const work = () => {
+            const data = parse(event.data);
+            if (data) hub.message(connection, data);
+            else ws.close(CLOSE.badMessage, "Not a message");
+          };
+          const size = typeof event.data === "string" ? event.data.length + 1 : 1;
+          const isTaken = takeTurn({ account: id, size, work });
+          if (!isTaken) ws.close(CLOSE.badMessage, "Too many messages waiting");
         },
         onClose: async () => {
-          const id = await connectionId;
-          if (id !== null) hub.close(id);
+          const connection = await connectionId;
+          if (connection === null) return;
+          takeTurn({ account: id, size: 0, work: () => hub.close(connection) });
         },
       };
     }),
   );
+};

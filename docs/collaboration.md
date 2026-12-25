@@ -115,8 +115,8 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | to the sender `saveLock: false` if it may send now, `true` if someone else is saving: the engine asks again on its own. See [One saves at a time](#one-saves-at-a-time). |
 | `unSaveLock` | gives the save lock back; `unSaveLock` (-1) to the sender. |
-| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `releaseLock` with the locks the save gave back, then `unSaveLock` (or only `savePartChanges` for part of a longer save). DocsCoServer leaves out that `releaseLock`: a `getLock` answer crossing the save names the sender's lock again, and the engine then refuses the sender's next Enter in that paragraph. A save too late gets error 4004 instead, and the others get nothing ([One saves at a time](#one-saves-at-a-time)); one sent again after a minute without an answer (`reSave` 1) is ignored, because the first one has arrived. `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
-| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text refuses nothing, but a block keeps its holder, and the engine of anyone else reads that as a refusal (`common/docscoapi.js` `_onGetLock`); spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
+| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `releaseLock` with the locks the save gave back, then `unSaveLock` (or only `savePartChanges` for part of a longer save). DocsCoServer leaves out that `releaseLock`: a `getLock` answer crossing the save can name the sender's lock again, and the engine then refuses the sender's next Enter in that paragraph. A save too late gets error 4004 instead, and the others get nothing ([One saves at a time](#one-saves-at-a-time)); one sent again after a minute without an answer (`reSave` 1) is ignored, because the first one has arrived. `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
+| `getLock` | to everyone the locks on the blocks asked for, with their holders. DocsCoServer sends all locks each time; the engine only adds what it hears (`common/docscoapi.js` `_onGetLock`), and whoever joins gets them all with `auth`. The editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text refuses nothing, but a block keeps its holder, and the engine of anyone else reads that as a refusal (`common/docscoapi.js` `_onGetLock`); spreadsheets refuse ranges that overlap someone else's on the same sheet, presentations the same slide or the same object. A refused engine hears so at once, see [Two people in one cell](#two-in-one-cell). A question that would need more than a million comparisons, or that would make the locks of a session larger than 16 MiB, is refused (`MAX_COMPARISONS`, `MAX_LOCK_BYTES`). |
 | `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins), but never someone else's changes ([One saves at a time](#one-saves-at-a-time)); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
 | `close` | the person takes no further part, as after a disconnect; the socket stays open. |
@@ -128,9 +128,9 @@ not count, because naming another editor would loosen everyone's locks.
 
 `auth` passes the locks for text documents as a map and for the other editors as a list, and
 the `excelAdditionalInfo` of spreadsheets goes on to the others with their changes, as
-DocsCoServer does. What it does not do yet: shift other people's range locks when
-someone inserts or deletes rows or columns (`_recalcLockArray`); their next lock request
-puts them right.
+DocsCoServer does. It says which rows and columns were inserted or deleted, and the relay moves the
+others' range locks along (`src/collab/lock-shift.ts`, DocsCoServer `_recalcLockArray`). Otherwise it
+would refuse the free cell a lock used to be on, and grant the one someone is typing in.
 
 The relay's own messages, `schreibzeug:session` and `schreibzeug:saved`, have one schema for both
 sides (`packages/files-api/src/collab.ts`). During an update an open editor and the relay can be of
@@ -164,6 +164,37 @@ The hub (`hub.ts`) keeps one session per file in memory, writes its log to the d
 does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
 4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
+
+### Two people in one cell { #two-in-one-cell }
+
+A spreadsheet asks for a lock with a new key every time. DocsCoServer compares the ranges only if one of
+the keys is already taken, so two people who start typing in the same cell at the same moment both
+get it, and each keeps seeing their own value. The relay always compares, for spreadsheets and
+presentations: the first one gets the cell, the second is refused. This is a deliberate difference
+from DocsCoServer.
+
+An engine looks for its own key in the answer. If the key is missing, it waits ten seconds
+(`common/docscoapi.js` `_onGetLock`, `errorTimeOut`), and until then what was typed counts. So the relay sends the
+refused engine its key under the name of the person who has the cell, and takes it back right away (`refusal`
+in `src/collab/locks.ts`). The engine then closes the cell and drops the text.
+
+If the person pressed Enter before the refusal arrived, the value is already in the sheet, but usually not
+sent yet, and they may be typing in the next cell: in a spreadsheet the engine does not wait for the answer
+(`Set_GlobalLock` does nothing there), and a refusal closes whichever cell is open. So
+`packages/editor-core/src/refused-cell.ts` remembers which cell each question was about and which step
+of the history holds its value. A refusal closes only that cell and takes only its value back, as the text engine does itself (`word/Editor/CollaborativeEditing.js`
+`OnCallback_AskLock`); later values, the open cell and the selection stay. If no answer comes within ten
+seconds, nobody has refused, and the value stays.
+
+One gap is left: while an engine is saving, it asks for locks only afterwards (`common/docscoapi.js`
+`askLock`). A value that is finished before the relay's yes to the save arrives goes out without a lock, and if
+someone else types in the same cell at that moment, both can keep seeing different values. That takes typing a cell
+faster than one round trip to the server.
+
+An engine that comes back after a lost connection announces the cells it still holds. There the rule is
+DocsCoServer's, which compares only if a key is already taken: nobody has to reopen the document
+because someone else began in that cell meanwhile. Then both hold the cell, and if both leave it
+at the same moment, each keeps seeing their own value.
 
 ## One saves at a time { #one-saves-at-a-time }
 
@@ -270,8 +301,8 @@ answers sorted by time once it is opened again.
 Two more things got in the way. In the text, presentation and PDF editors the engine drops someone else's change to
 a comment while an own one is not sent yet (`common/CollaborativeEditingBase.js` `private_AddOverallChange`). And in
 text documents, spreadsheets and presentations it refuses or takes back, without a word, a change to a comment whose
-lock someone else holds. Both are off for answers and resolving; deleting still asks for the lock. One refusal stays:
-in a presentation an answer is lost while someone else deletes its slide (`slide/Editor/Format/Presentation.js`
+lock someone else holds. Both are off for answers and resolving; deleting asks for the lock except in a spreadsheet.
+One refusal stays: in a presentation an answer is lost while someone else deletes its slide (`slide/Editor/Format/Presentation.js`
 `Document_Is_SelectionLocked`). Whoever deletes a comment also takes an answer with it that someone writes at the
 same moment.
 
@@ -287,6 +318,18 @@ and would take away an answer that came in meanwhile. A spreadsheet refuses no c
 undo waits for the relay the commands wait too: afterwards the engine sends only the undo and clears its history
 (`cell/model/CollaborativeEditing.js` `sendChanges`). A new comment does not wait: when the engine refuses it, the panel
 says so and keeps the text.
+
+A cell holds one comment, but two people can comment on the same empty cell at the same moment. The first to send
+keeps the comment, and the text of the second becomes an answer to it (`src/comment-same-cell.ts`). The second does
+that alone: a foreign comment on a cell whose own one is not sent yet came first, because everyone takes in the
+others' changes before sending ([One saves at a time](#one-saves-at-a-time)). It happens before the engine sends,
+unless the others' changes need a font not loaded yet: then the others see two for a moment. A comment that is moved
+or sorted onto the cell at that moment is treated the same way. In merged cells two comments can still meet, if one
+person merges them while the other comments.
+
+Adding and deleting a comment do not wait for the relay's lock either. For a new one the engine asks for one on its own
+new ID, which nobody else can hold: without an answer the text was lost, and with a late one a second try made a
+second comment. A deletion that waited came too late when the comment had become an answer meanwhile.
 
 ## Losing the connection { #losing-the-connection }
 
@@ -524,6 +567,12 @@ WebSocket messages up to 8 MiB (`maxPayloadLength` in `main.ts`) and closes the 
 a larger one; the engine splits its changes into messages of about 1.5 MiB
 (`common/docscoapi.js` `websocketMaxPayloadSize`).
 
+All sessions share one process, so the relay counts how long the messages of each account take
+(`src/collab/turns.ts`). An account may use one second at once and a quarter of the time in the long run;
+beyond that its messages wait, in order across all its connections, and those of others go first. Nothing
+is refused for it. If more than 64 MiB of one account's messages are waiting, the relay closes the
+connection. An engine does not get there: it sends the next part of a save only after the answer to the last.
+
 Saving works as without collaboration: the editor converts its copy to .docx and
 saves it as a new version. All copies normally have the same content, so one person's save
 saves everyone's changes. The saving editor sends the header
@@ -754,6 +803,9 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-journal-migration.test.ts` sessions
 from before migration 0012, `collab-restart.test.ts` saves after a
 restart,
+`collab-refused-lock.test.ts` what a refused engine hears, `collab-many-locks.test.ts` very many locks,
+`collab-turns.test.ts` how accounts share the server's time,
+`collab-shifted-lock.test.ts` locks after rows and columns moved,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input, an undo
 that comes too early, the shared history after an undo and changes to comments.
 `e2e/comments-together.spec.ts` has two people answer and resolve the same comment in every editor,
@@ -770,6 +822,7 @@ what was written before the undo.
 at once, and checks that nothing is lost when someone keeps typing, also into the next PDF field or
 cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the
 save or while a cell is open.
+`e2e/same-cell.spec.ts` has two people type in one cell at the same moment, also on a slow line.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill

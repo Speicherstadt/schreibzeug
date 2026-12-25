@@ -151,7 +151,7 @@ for (const editor of EDITORS) {
   });
 }
 
-test("an answer in a spreadsheet arrives while someone else holds the comment's lock", async ({
+test("an answer in a spreadsheet arrives while someone else holds the comment's lock, and deleting works", async ({
   page,
 }, testInfo) => {
   const spreadsheet = EDITORS.find(({ editor }) => editor === "spreadsheet") as Editor;
@@ -173,8 +173,17 @@ test("an answer in a spreadsheet arrives while someone else holds the comment's 
   await write(page, "Antwort");
   await send(page);
   await expect(texts(page)).toHaveText(["Frage", "Antwort"]);
-  // Löschen fragt weiter danach; sonst hätte der Test die Sperre gar nicht getroffen.
-  await page.getByRole("button", { name: "Kommentar löschen" }).click();
+  // Die Engine selbst fragt beim Löschen danach; sonst hätte der Test die Sperre gar nicht getroffen.
+  await frame?.evaluate(() => {
+    type Sheet = { aComments: { asc_getId(): string }[] };
+    type Api = { wb: { removeComment(id: string): void }; wbModel: { getActiveWs(): Sheet } };
+    const { editor } = (window as unknown as { Asc: { editor: Api } }).Asc;
+    for (const comment of [...editor.wbModel.getActiveWs().aComments])
+      editor.wb.removeComment(comment.asc_getId());
+  });
   await page.waitForTimeout(500);
   await expect(texts(page)).toHaveText(["Frage", "Antwort"]);
+  // Der Editor holt sie dafür nicht (#566).
+  await page.getByRole("button", { name: "Kommentar löschen" }).click();
+  await expect(texts(page)).toHaveCount(0);
 });
