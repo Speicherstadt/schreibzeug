@@ -1,7 +1,14 @@
 import { replacing } from "./cut-after-write";
 import type { CommentApi } from "./engine-types";
-import type { PdfEngineApi } from "./pdf-types";
+import type { PdfDocument, PdfEngineApi } from "./pdf-types";
 import { createStore } from "./store";
+
+/**
+ * Legt an, als wäre kein Link angeklickt. Die Engine schriebe den Text sonst in den Link statt auf die Seite, und
+ * in der gespeicherten Datei fehlte die Notiz (pdf/src/document.js AddComment, Zweig `mouseDownAnnot`).
+ */
+const withoutLink = <R>(pdf: Pick<PdfDocument, "mouseDownAnnot">, add: () => R): R =>
+  pdf.mouseDownAnnot?.IsLink() ? replacing(pdf, "mouseDownAnnot", null, add) : add();
 
 /**
  * Die Seite, zu der eine neue Notiz gehört. Die Engine nimmt die, die beim Anlegen am letzten Punkt des Zeigers
@@ -31,7 +38,7 @@ export const createNotePage = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
           viewer(),
           "getPageByCoords",
           () => ({ index, x: 0, y: 0 }),
-          () => comments.asc_addComment(data),
+          () => withoutLink(api.getPDFDoc(), () => comments.asc_addComment(data)),
         );
       },
     }),

@@ -203,6 +203,7 @@ export interface PdfDocument {
   mouseDownAnnot: {
     IsTextMarkup(): boolean;
     IsFreeText(): boolean;
+    IsLink(): boolean;
     IsInTextBox?(): boolean;
     GetContents(): string | undefined;
   } | null;
