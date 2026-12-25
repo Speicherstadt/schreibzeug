@@ -20,7 +20,7 @@ import {
 import type { ReactNode } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
-import { popoverPanel, usePopover } from "../ui/use-popover";
+import { keepInWindow, popoverPanel, usePopover } from "../ui/use-popover";
 import { Choice } from "./choice";
 import { ColorPicker } from "./color-picker";
 import { UndoRedo } from "./undo-redo";
@@ -70,7 +70,12 @@ const LayoutPicker = ({
         {children}
       </Button>
       {open && (
-        <div role="menu" aria-label={label} className={`${popoverPanel} grid grid-cols-2 gap-2`}>
+        <div
+          ref={keepInWindow}
+          role="menu"
+          aria-label={label}
+          className={`${popoverPanel} grid grid-cols-2 gap-2`}
+        >
           {layouts.map((layout) => (
             <button
               key={layout.index}
@@ -80,7 +85,7 @@ const LayoutPicker = ({
                 onPick(layout.index);
                 close();
               }}
-              className="flex w-36 flex-col items-center gap-1 rounded-md p-1.5 text-xs hover:bg-[var(--muted)]"
+              className="flex w-36 max-w-full flex-col items-center gap-1 rounded-md p-1.5 text-xs hover:bg-[var(--muted)]"
             >
               <img
                 src={layout.image}

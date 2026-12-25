@@ -772,6 +772,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   asc_getWorksheetName(index: number): string;
   asc_isWorksheetHidden(index: number): boolean;
   asc_getActiveWorksheetIndex(): number;
+  /** common/apiBase.js: nicht im Ansichtsmodus, auch nicht, nachdem das Relay endgültig getrennt hat. */
+  canEdit(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
   asc_renameWorksheet(name: string): boolean;
@@ -794,9 +796,18 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
     cellEditor: { isOpened: boolean; isTopLineActive: boolean };
-    getWorksheet(): { model: unknown };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
+    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive, so weit cell-lock.ts es braucht. */
+    getWorksheet(index?: number): {
+      model: { getId(): string; getRange2(range: string): { bbox: object } };
+      /** cell/model/CollaborativeEditing.js */
+      collaborativeEditing: {
+        getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
+        getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
+      };
+      _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
+    };
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
