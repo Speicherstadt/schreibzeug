@@ -207,8 +207,10 @@ describe("what an engine heard of the log", () => {
     const anna = await server.join(file, ANNA);
     save(server, anna.id, 0, change([texts[0]]));
     save(server, anna.id, 1, { ...change([texts[1]]), deleteIndex: 1 });
-    await server.join(file, BEN);
-    server.hub.message(anna.id, { type: "unLockDocument", isSave: false, deleteIndex: 1 });
+    // Ben wartet, bis Anna umgestellt hat (joining.ts); `join` ließe sie das sofort tun, ohne Kürzung.
+    const ben = await server.open(file, BEN);
+    server.hub.message(ben.id, { type: "auth", user: { id: BEN.id } });
+    server.hub.message(anna.id, { type: "unLockDocument", isSave: false, unlock: true, deleteIndex: 1 });
     // Was die Engine danach als Länge nennt (docscoapi.js: jede Antwort mit syncChangesIndex außer -1).
     const lengths = anna.messages
       .map((m) => m.syncChangesIndex)
