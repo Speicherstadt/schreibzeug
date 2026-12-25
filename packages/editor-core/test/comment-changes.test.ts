@@ -249,6 +249,7 @@ describe("mergeCellCommentChanges", () => {
     const answers: boolean[] = [];
     const api = {
       asc_changeComment: () => prototype.isLockedComment({}, (isGranted: boolean) => answers.push(isGranted)),
+      asc_addComment: () => prototype.isLockedComment({}, (isGranted: boolean) => answers.push(isGranted)),
     };
     mergeCellCommentChanges(
       {
@@ -264,6 +265,14 @@ describe("mergeCellCommentChanges", () => {
     };
     return { prototype, applied, asked, answers, api, workbook, record };
   };
+
+  it("adds a comment without waiting for the lock on its own new ID", () => {
+    const { prototype, asked, answers, api } = setupCell([]);
+    api.asc_addComment();
+    expect(answers).toEqual([true]);
+    expect(asked).not.toHaveBeenCalled();
+    expect(prototype.isLockedComment).toBe(asked);
+  });
 
   it("takes back and adds only the answer of the change", () => {
     const { prototype, applied } = setupCell(["a", "b"]);
