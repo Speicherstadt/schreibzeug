@@ -249,7 +249,7 @@ const cellBinding: EditorBinding<
       if (request) contextMenu.emit(request);
     });
     return {
-      view: createCellViewCommands(api),
+      view: createCellViewCommands(api, win),
       search: createCellSearchCommands(api, win, () =>
         dispatch({ type: "searchCurrent", current: -1, total: 0 }),
       ),

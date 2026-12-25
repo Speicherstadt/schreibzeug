@@ -202,8 +202,7 @@ export const WordView = ({
       )}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.word_view_context_menu()}
           groups={wordContextMenu(context)}
           onClose={chrome.closeMenu}
