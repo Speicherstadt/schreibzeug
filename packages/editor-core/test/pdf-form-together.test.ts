@@ -213,6 +213,15 @@ describe("keepRelayOrder", () => {
     expect(added).toEqual([]);
   });
 
+  it("keeps the own choice of a combo box someone is typing into, not only its value", () => {
+    const { field, record, typeInto, receive } = engine();
+    field.committed = "2";
+    record(new Property(field, "2", COMMITTED_CHOICE));
+    typeInto("Ulmer");
+    receive("1");
+    expect(field.committed).toBe("2");
+  });
+
   it("leaves everything but form fields to the engine", () => {
     const { field, fill, receive } = engine({ isForm: false });
     fill("Anna");
