@@ -1,0 +1,105 @@
+import { writeFile } from "node:fs/promises";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
+import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+
+/**
+ * Vielecke und Linienzüge ohne Punkte aus anderen Programmen (#512). `Vertices` ist Pflicht (ISO 32000-1,
+ * Tabelle 178); fehlt es, öffnete das ganze PDF nicht.
+ */
+
+type Fields = Record<string, unknown>;
+
+const note = (text: string, y: number): Fields => ({
+  Subtype: "Text",
+  Rect: [400, y, 420, y + 20],
+  Contents: PDFString.of(text),
+});
+
+/** Ein PDF mit einer Seite, darauf eine Notiz, die Form und noch eine Notiz. */
+const pdfWithShape = async (shape: Fields) => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595, 842]);
+  const form = { Rect: [72, 700, 240, 760], Contents: PDFString.of("Form"), ...shape };
+  const refs = [note("Davor", 760), form, note("Danach", 600)].map((fields) =>
+    pdf.context.register(pdf.context.obj({ Type: "Annot", F: 4, ...fields } as never)),
+  );
+  page.node.set(PDFName.of("Annots"), pdf.context.obj(refs));
+  return pdf.save();
+};
+
+const comments = (page: Page) => page.getByRole("complementary");
+const listed = (page: Page) => comments(page).getByRole("article").locator("p");
+
+const openPdf = async (page: Page, testInfo: TestInfo, pdf: Uint8Array) => {
+  const path = testInfo.outputPath("fremd.pdf");
+  await writeFile(path, pdf);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "fremd.pdf");
+  await openDocument(page, "fremd.pdf", errors);
+  await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+  return () => errors.filter((line) => line.includes("[engine]"));
+};
+
+/** Die Anmerkungen jeder Seite der gespeicherten Datei, mit ihren Punkten, wie sie dort stehen. */
+const stored = async (page: Page) => {
+  const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+  return pdf.getPages().map(({ node }) =>
+    (node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.asArray() ?? [])
+      .map((ref) => pdf.context.lookup(ref, PDFDict))
+      .filter((dict) => dict.lookup(PDFName.of("Subtype")) !== PDFName.of("Popup"))
+      .map((dict) => {
+        const text = (dict.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText();
+        return [text, dict.lookup(PDFName.of("Vertices"))?.toString()];
+      }),
+  );
+};
+
+for (const { name, shape, points } of [
+  { name: "a polygon without points", shape: { Subtype: "Polygon" }, points: undefined },
+  {
+    name: "a polyline with an empty list of points",
+    shape: { Subtype: "PolyLine", Vertices: [] },
+    points: "[ ]",
+  },
+  { name: "a polygon with half a point", shape: { Subtype: "Polygon", Vertices: [80] }, points: "[ 80 ]" },
+])
+  test(`opens a PDF with ${name}, lists all comments and keeps them in the file`, async ({
+    page,
+  }, testInfo) => {
+    const engineErrors = await openPdf(page, testInfo, await pdfWithShape(shape));
+    await expect(listed(page)).toHaveText(["Davor", "Form", "Danach"]);
+
+    await page
+      .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+      .getByRole("button", { name: "Notiz", exact: true })
+      .click();
+    await page.getByLabel("Notiz zur Seite").fill("Neu");
+    await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+    await save(page);
+    const [annotations] = await stored(page);
+    expect(annotations).toEqual([
+      ["Davor", undefined],
+      ["Form", points],
+      ["Danach", undefined],
+      ["Neu", undefined],
+    ]);
+    expect(engineErrors()).toEqual([]);
+  });
+
+test("appends a PDF with a polygon without points, with all its comments", async ({ page }, testInfo) => {
+  const blank = await PDFDocument.create();
+  blank.addPage([595, 842]);
+  const engineErrors = await openPdf(page, testInfo, await blank.save());
+  const path = testInfo.outputPath("anhang.pdf");
+  await writeFile(path, await pdfWithShape({ Subtype: "Polygon" }));
+  await page.getByTestId("append-pdf-input").setInputFiles(path);
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 2$/);
+  await expect(listed(page)).toHaveText(["Davor", "Form", "Danach"]);
+
+  await save(page);
+  const [, annotations] = await stored(page);
+  expect(annotations?.map(([text]) => text)).toEqual(["Davor", "Form", "Danach"]);
+  expect(engineErrors()).toEqual([]);
+});
