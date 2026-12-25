@@ -243,7 +243,12 @@ export type PdfShortcut =
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
+  AscCommon: EngineWindow["AscCommon"] & {
+    CreateGUID(): string;
+    /** common/Drawings/WorkEvents.js: der letzte Druck oder das letzte Loslassen einer Taste. */
+    global_mouseEvent: { Button: number };
+    g_mouse_button_right: number;
+  };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;

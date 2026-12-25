@@ -54,9 +54,13 @@ export const resetKnownFields = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void =>
 
 /**
  * Ob die Engine wegen eines Klicks nach der Adresse fragt. Ein PDF kann sie auch öffnen wollen, wenn die Maus
- * über einen Knopf fährt oder ein Feld den Fokus bekommt (ISO 32000-1, 12.6.3).
+ * über einen Knopf fährt oder ein Feld den Fokus bekommt (ISO 32000-1, 12.6.3). Die rechte Taste öffnet das
+ * Kontextmenü; an Links lässt die Engine sie selbst aus (pdf/src/annotations/link.js onMouseUp), an Knöpfen nicht
+ * (pdf/src/forms/pushbutton.js onMouseUp).
  */
 const isClick = (win: PdfWindow, api: PdfEngineApi): boolean => {
+  const { global_mouseEvent: mouse, g_mouse_button_right: right } = win.AscCommon;
+  if (mouse.Button === right) return false;
   const { MouseUp, MouseDown } = win.AscPDF.PDF_TRIGGERS_TYPES;
   const queue = api.getPDFDoc().GetActionsQueue();
   const trigger = queue.IsInProgress() ? queue.curAction?.GetTriggerType() : MouseUp;
@@ -66,13 +70,14 @@ const isClick = (win: PdfWindow, api: PdfEngineApi): boolean => {
 /**
  * Meldet die Adresse, wenn jemand auf einen Link oder Knopf im PDF klickt. Die Engine fragt, ob sie ihn öffnen
  * soll, und wartet auf eine der beiden Antworten (pdf/src/forms/formActions.js CActionURI). Die ist immer „nicht
- * öffnen“: Sie selbst öffnete jede Adresse, die in der Datei steht, ohne sie zu prüfen.
+ * öffnen“: Sie selbst öffnete jede Adresse, die in der Datei steht, ohne sie zu prüfen. Eine ungültige wie
+ * „https://“ wird nicht gemeldet: Der Browser wirft darauf einen Fehler, und die Engine gälte als ausgefallen.
  */
 export const pdfLinkOpens = (win: PdfWindow, api: PdfEngineApi) => {
   const opens = createListeners<string>();
   api.asc_registerCallback("asc_onOpenLinkPdfForm", (url, _open, decline) => {
     try {
-      if (isClick(win, api)) opens.emit(url);
+      if (isClick(win, api) && URL.canParse(url)) opens.emit(url);
     } finally {
       decline();
     }
