@@ -152,3 +152,15 @@ it("keeps a consent when an allowed job is taken back before its turn", async ()
   expect(isAsking()).toBe(false);
   expect(done).toEqual(["Zwei"]);
 });
+
+// Ein großes PDF braucht auch ohne Fehler länger als die 50 s der anderen Aufträge (#424).
+it("answers a PDF that takes 90 seconds with its result, not as still open", async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  running = promise;
+  await send("PDF", { type: "exportPdf" });
+  await allow();
+  await act(async () => void (await vi.advanceTimersByTimeAsync(90_000)));
+  expect(replies).toEqual([]);
+  await act(async () => resolve());
+  expect(replies).toMatchObject([{ id: "PDF", ok: true, text: "fertig" }]);
+});

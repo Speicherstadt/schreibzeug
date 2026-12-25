@@ -5,6 +5,7 @@ import { m } from "../paraglide/messages";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
+import { useListStatus } from "./page-status";
 
 const DETAIL = {
   edit: m.shared_page_detail_edit,
@@ -16,6 +17,7 @@ const DETAIL = {
 export const SharedPage = () => {
   const { queries } = useFiles();
   const shared = useQuery(queries.shared());
+  useListStatus(shared, { loading: m.shared_page_loading(), empty: m.shared_page_empty() });
   return (
     <section className="flex flex-col gap-4" aria-label={m.shared_page_title()}>
       <PageHeader title={m.shared_page_title()} />

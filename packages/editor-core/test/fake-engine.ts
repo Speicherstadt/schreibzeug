@@ -31,6 +31,11 @@ export type FakeApi = WordEngineApi & {
   modified: boolean;
   /** Whether the engine has changes it has not sent (common/apiBase.js _haveChanges). */
   unsent: boolean;
+  /** Whether it has changes from others it has not applied (common/apiBase.js _haveOtherChanges). */
+  others: boolean;
+  canSave: boolean;
+  /** Whether it can send now, or something is in the way (common/apiBase.js _saveCheck). */
+  sends: boolean;
   /** The numbering format at the cursor (c_oAscNumberingFormat), or null outside a list. */
   numbering: number | null;
 };
@@ -370,8 +375,18 @@ export const createFakeEngine = (): FakeEngine => {
         asc_EditSelectAll: record(calls, "asc_EditSelectAll"),
         getFocusElement: () => input,
         setSpeechEnabled: record(calls, "setSpeechEnabled"),
-        isDocumentModified: () => api.modified,
+        isDocumentModified: () => api.modified || !api.canSave, // word/api.js isDocumentModified
         _haveChanges: () => api.unsent,
+        others: false,
+        _haveOtherChanges: () => api.others,
+        canSave: true,
+        sends: false,
+        asc_Save: (isAutoSave) => {
+          calls.push(["asc_Save", isAutoSave]);
+          if (!api.canSave || !api.sends) return false;
+          api.canSave = false;
+          return true;
+        },
         asc_setSpellCheck: record(calls, "asc_setSpellCheck"),
         asc_replaceMisspelledWord: record(calls, "asc_replaceMisspelledWord"),
         asc_ignoreMisspelledWord: record(calls, "asc_ignoreMisspelledWord"),

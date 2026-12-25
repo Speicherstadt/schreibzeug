@@ -224,12 +224,20 @@ export type CommentEventArgs = {
 
 /** The comment calls, the same in word/api.js and slide/api.js, but there asc_selectComment does nothing. */
 export interface CommentApi {
-  /** Returns the new comment's id (the spreadsheet engine reports it only with asc_onAddComment). */
+  /**
+   * Die ID des neuen Kommentars. Lehnt die Engine ab, etwa weil der Absatz oder das ganze Dokument gesperrt
+   * ist, gibt das Textdokument null zurück, Präsentation und PDF undefined.
+   */
   asc_addComment(data: EngineCommentData): string | null | undefined;
   asc_changeComment(id: string, data: EngineCommentData): void;
   asc_removeComment(id: string): void;
   asc_selectComment(id: string): void;
 }
+
+/** cell/api.js: dieselben Aufrufe, ein neuer Kommentar meldet seine ID aber nur mit asc_onAddComment. */
+export type CellCommentApi = Omit<CommentApi, "asc_addComment"> & {
+  asc_addComment(data: EngineCommentData): undefined | false;
+};
 
 export type WordEventName = keyof WordEventArgs;
 
@@ -292,6 +300,15 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   isDocumentModified(): boolean;
   /** common/apiBase.js, pdf/api.js: whether the engine has changes the relay did not get yet. */
   _haveChanges(): boolean;
+  /** common/apiBase.js: false while the engine sends its changes, until the relay's `unSaveLock`. */
+  readonly canSave: boolean;
+  /**
+   * common/apiBase.js: sends the changes to the relay, as the engine's own autosave does; false when
+   * it cannot right now (it is sending already; `_saveCheck`, say during a slide show).
+   */
+  asc_Save(isAutoSave: boolean): boolean;
+  /** common/apiBase.js: whether changes from others have arrived that the engine has yet to apply. */
+  _haveOtherChanges(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */
@@ -318,8 +335,6 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
   sync_StartAction(type: number, id: number): void;
   sync_EndAction(type: number, id: number): void;
-  /** common/apiBase.js: `false`, solange ein Speichern beim Relay unbeantwortet ist. */
-  canSave?: boolean;
   asc_CloseFile?(): void;
 }
 
@@ -468,6 +483,13 @@ export interface FontLoader {
   fontFiles: Array<{ Id: string; Status: number }>;
 }
 
+/** common/text_input2.js: das Eingabefeld der Engine (pdf-keyboard.ts). */
+export interface InputContext {
+  /** Übernimmt das Wort, das die Tastatur noch nicht bestätigt hat, sonst ohne Wirkung. */
+  apiCompositeEnd(): void;
+  setReadOnlyWrapper(readOnly: boolean): void;
+}
+
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
 export interface EngineWindow extends Window {
   /** The socket.io client sdkjs connects with, if set (common/editorscommon.js getSocketIO). */
@@ -496,7 +518,6 @@ export interface EngineWindow extends Window {
      * whether the engine waits for an answer about locks (pasting.ts; the spreadsheet always says no).
      */
     CollaborativeEditing?: ForeignCursors & GlobalLock;
-    g_inputContext?: TextInput | null;
     align_Right: number;
     align_Left: number;
     align_Center: number;
@@ -529,6 +550,8 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** Erst da, wenn die Engine ihr Eingabefeld angelegt hat. */
+    g_inputContext?: (TextInput & InputContext) | null;
   };
 }
 
@@ -734,6 +757,10 @@ export type CellEventArgs = CommonEventArgs & {
   /** The reference of the selection, e.g. "A1" or "B2:C4" (a string, or an object with asc_getName). */
   asc_onSelectionNameChanged: [name: string | { asc_getName(): string }];
   asc_onSheetsChanged: [];
+  /** common/apiBase.js asc_setRestriction, asc_addRestriction, asc_removeRestriction: what is not allowed now. */
+  asc_onChangeRestrictions: [restrictions: number];
+  /** cell/view/CellEditorView.js _setEditorState: an edit started, moved or ended (c_oAscCellEditorState). */
+  asc_onEditCell: [state: number];
   asc_onActiveSheetChanged: [index: number];
   asc_onCanUndoChanged: [canUndo: boolean];
   asc_onCanRedoChanged: [canRedo: boolean];
@@ -771,15 +798,19 @@ export type EngineBuilderApi = {
 };
 
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi, CutApi {
+export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
+  /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
+  asc_getProtectedSheet(): { asc_getSheet(): boolean; asc_getObjects(): boolean } | null | undefined;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */
   asc_getWorksheetId(index: number): string;
   asc_setFontRenderingMode(mode: number): void;
   /** cell/api.js: the regional format (LCID), e.g. 0x0407 for German: decimal comma, ";" between arguments. */
   asc_setLocale(lcid: number): void;
   asc_Resize(): void;
+  /** common/apiBase.js: ob die Engine auf Ansehen steht; eine unterbrochene Verbindung zählt nicht dazu. */
+  getViewMode(): boolean;
   asc_Undo(): void;
   asc_Redo(): void;
   asc_getCellInfo(): EngineCellInfo;
@@ -847,6 +878,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
+  /** cell/api.js: whether someone is typing into a cell or the formula bar. */
+  asc_getCellEditMode(): boolean;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
   asc_sortCellsRangeExpand(): number;
   /** Sorts the selection, or a filtered column by its button's cell id and table name. */
