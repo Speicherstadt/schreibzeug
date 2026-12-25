@@ -1,7 +1,7 @@
 import { apiError } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
 import { rememberLost } from "../api/lost";
-import { isGone, rowFailure } from "./table-notice";
+import { isGone, rowFailure, shortName } from "./table-notice";
 
 const failure = (code: Parameters<typeof apiError>[1]) =>
   Object.assign(new Error(code), { status: 404, error: apiError("not_found", code) });
@@ -32,5 +32,19 @@ describe("a failure of a row", () => {
     expect(told(true)).toEqual({ look: "error", text: "Brief.docx?", about: "7" });
     // Ohne Netz ging nichts hinaus.
     expect(told(false)).toMatchObject({ stays: "7" });
+  });
+});
+
+describe("a name in a failure", () => {
+  it("keeps its beginning and end when it is long", () => {
+    expect(shortName("Brief.docx")).toBe("Brief.docx");
+    const long = shortName(`${"Protokoll ".repeat(20)}2026.docx`);
+    expect(long).toMatch(/^Protokoll .*…/);
+    expect(long).toMatch(/2026\.docx$/);
+    expect(long.length).toBeLessThanOrEqual(41);
+  });
+
+  it("does not cut a character in half", () => {
+    expect(shortName("👩‍👩‍👧".repeat(60))).toMatch(/^(👩‍👩‍👧)+…(👩‍👩‍👧)+$/u);
   });
 });

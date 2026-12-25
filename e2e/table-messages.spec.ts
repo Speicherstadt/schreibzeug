@@ -729,3 +729,35 @@ test.describe("an action that worked, but whose answer was lost", () => {
     await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
   });
 });
+
+test("a failure comes into view on a phone with text twice as large", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  const held: Route[] = [];
+  await page.route("**/api/folders", (route) => {
+    held.push(route);
+  });
+  // Die Seite steht oben, die Liste beginnt unter dem Fensterrand.
+  await page.getByRole("button", { name: "Neuer Ordner" }).click();
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await held[0]?.abort("connectionreset");
+  await expect(page.getByRole("alert")).toBeInViewport({ ratio: 0.95 });
+});
+
+test("a very long name leaves the reason in view on a phone", async ({ page }, testInfo) => {
+  const name = `${"Protokoll der Mitgliederversammlung ".repeat(6)}2026`;
+  await openFolder(page, testInfo, [name]);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.route("**/api/nodes/*/trash", (route) =>
+    route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+  );
+  await rowAction(page, name, "In den Papierkorb");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("nicht in den Papierkorb gelegt: Gestört.");
+  await expect(alert).toContainText("„Protokoll der");
+  await expect(alert).toContainText("2026“");
+  expect(await alert.evaluate((bar) => bar.scrollHeight - bar.clientHeight)).toBeLessThanOrEqual(0);
+});

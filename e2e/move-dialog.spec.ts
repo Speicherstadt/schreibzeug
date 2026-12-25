@@ -537,11 +537,35 @@ test("a file from an own template does not take away a failure that came while t
   // Erst jetzt scheitert der Ordner: nach dem Absenden der Vorlage, aber bevor deren Datei hinausgeht.
   await folders[0]?.abort("connectionrefused");
   const alert = page.getByRole("alert");
-  await expect(alert).toHaveText(/^„Belege“ nicht angelegt/);
+  await expect(alert).toContainText("„Belege“ ist vielleicht schon angelegt.");
   await contents[0]?.continue();
   await expect(row(page, "Entwurf.docx")).toBeVisible();
   // Weg wäre sie mit der Antwort, also vor der neuen Zeile.
-  await expect(alert).toHaveText(/^„Belege“ nicht angelegt/, { timeout: 2_000 });
+  await expect(alert).toContainText("„Belege“ ist vielleicht schon angelegt.", { timeout: 2_000 });
+});
+
+test("a file from an own template that could not even be loaded is not called perhaps created", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await createFolder(page, "Vorlagen");
+  await page.getByRole("link", { name: "Vorlagen", exact: true }).click();
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: "Meine Dateien" }).click();
+  const contents: Route[] = [];
+  await page.route("**/api/files/*/content*", (route) => {
+    contents.push(route);
+  });
+  await press(page, "Neu");
+  await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+  await page.getByRole("radio", { name: /^hello/ }).check({ force: true });
+  await page.getByLabel("Name der neuen Datei").fill("Entwurf");
+  await press(page, "Anlegen und öffnen");
+  await expect.poll(() => contents.length).toBe(1);
+  await press(page, "Abbrechen");
+  await contents[0]?.abort("connectionreset");
+  await expect(page.getByRole("alert")).toContainText(`„Entwurf.docx“ nicht angelegt: ${UNREACHABLE}`);
 });
 
 test("a new folder closes its dialog at once, even if the list cannot be loaded again", async ({
