@@ -528,7 +528,8 @@ they have typed. Of a group of options only the last one chosen stays checked. I
 numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list, and the
 others would mostly see no option checked; `editor-core` compares the values first.
 
-In a text box on the page, unlike in a form field, every key still fetches the lock.
+In a text box on the page, unlike in a form field, every key still fetches the lock, and keys that come before
+the answer are lost.
 
 ## Tests { #tests }
 
