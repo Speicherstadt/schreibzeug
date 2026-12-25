@@ -333,8 +333,8 @@ everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
 on a later query or mutation of TanStack Query does the same, and the sign-in leads back to the page
 that was open (`src/main.tsx`). It comes at once, without waiting for a query's retries; only the editor
 waits for them, because leaving it drops unsaved changes and signing in in another tab lets a retry succeed.
-A save in an editor calls the API directly and only shows the error. The editor opens documents as the
-signed-in user; the navigation shows the name and the way out. On a phone, where the side menu is a bar, they sit
+A late `401` to a session that has since been replaced changes nothing. A save in an editor calls the API
+directly and only shows the error. The editor opens documents as the signed-in user; the navigation shows the name and the way out. On a phone, where the side menu is a bar, they sit
 behind a button with the person's initials at the right end of the top row (`AccountMenu` in `src/shell.tsx`); it is
 not there in Kontext's frame or when working on this computer, where nobody signs in.
 
