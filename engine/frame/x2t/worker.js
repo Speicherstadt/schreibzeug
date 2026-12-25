@@ -54,15 +54,16 @@ const NO_HEIF = {
   },
   _heif_context_free: () => {},
 };
-const withoutHeif = (functions) =>
-  Object.fromEntries(Object.entries(functions).map(([key, run]) => [key, NO_HEIF[run.name] ?? run]));
+const mapValues = (object, change) =>
+  Object.fromEntries(Object.entries(object).map(([key, value]) => [key, change(value)]));
+const withoutHeif = (imports) =>
+  mapValues(imports, (functions) => mapValues(functions, (run) => NO_HEIF[run.name] ?? run));
 
 const loadX2t = () => {
   x2tReady ??= new Promise((resolve, reject) => {
     self.Module = {
       instantiateWasm: (imports, receiveInstance) => {
-        const { a, ...rest } = imports;
-        instantiateX2t({ a: withoutHeif(a), ...rest }).then(
+        instantiateX2t(withoutHeif(imports)).then(
           ({ instance, module }) => receiveInstance(instance, module),
           reject,
         );
