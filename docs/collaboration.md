@@ -225,9 +225,8 @@ the channel tells the engine that the reconnection failed. In both cases, and wh
 sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away. If
 that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
-the save with 409 if it knows the copy to be old ([Saving](#saving)): mostly because it lacks a change of the others, or because someone has gone on in
-a new session at a different version. Once nothing is left to
-save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
+the save with 409 if it knows the copy to be old ([Saving](#saving)): mostly because it lacks a change of the
+others, or because someone has gone on in a new session at a different version. Once nothing is left to save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
 viewer: the connection) has ended; until then, or if the save fails, it shows the
 unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
 `close` and may leave its socket open; the relay sends it no more changes, because its editor would
@@ -342,7 +341,8 @@ says how often the log had been cut ([Undo after a save](#undo-after-a-save)). T
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
   the newest version it would lose changes:
     - one from a session at another version than the file's currently open one, or from a session that
-      ended with its log saved, or one that is older than a version from a later session;
+      ended with its log saved, or, if the relay knows who stored the newest version, one whose session
+      started before another session stored that version;
     - one from a session with its log saved that still waits for its editors
       [after a restart](#restarting-the-server); if its log was saved at the restart already, also
       later, from any editor that has not joined since;
@@ -357,10 +357,12 @@ says how often the log had been cut ([Undo after a save](#undo-after-a-save)). T
   (`src/collab/last-saver.ts`). If the connection breaks before the engine has sent the last keys, the
   session ends with its log saved, and only the copy in the tab holds the rest. As it follows
   the person's own version, it takes nothing away from anyone. It is still refused
-    - while someone else who may edit has the file open or is just opening it: their next save would replace it;
+    - while someone else who may edit has the file open or is just opening it, the person edits it in another
+      tab, or a later session holds unsaved changes: the next save there would replace it;
     - after a server restart and in the desktop app, which do not know who stored the newest version.
 
-  Whoever only views the version before, or is opening it in another tab of the same person, has to open the file again.
+  Whoever is only viewing the version before has to open the file again; if it is still loading, the app
+  opens the new one by itself (`use-session-file.ts`).
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
@@ -543,7 +545,7 @@ at once, and checks that nothing is lost when someone keeps typing, also into th
 cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the
 save or while a cell is open.
 `e2e/save-lost-connection.spec.ts` breaks the connection right after typing, in every editor, without and
-with Ctrl+S, and with a second person who stored the newest version.
+with Ctrl+S, and with a second person who has stored a version, still has the one before or is just opening the file.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
