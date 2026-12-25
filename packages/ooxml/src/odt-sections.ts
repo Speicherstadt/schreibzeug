@@ -37,6 +37,9 @@ const layoutOf = (masterPage: string) => / style:page-layout-name="([^"]*)"/.exe
 
 /** `styles.xml`, in der jede Seitenvorlage ein eigenes Seitenformat hat, eine Kopie des gemeinsamen. */
 const separateLayouts = (styles: string): string => {
+  // Steht ein Kommentar in der Kopfzeile mehrerer Abschnitte, stürzt die Engine beim Tippen ab (sdkjs,
+  // word/Editor/Comments.js, ParaComment.SaveRecalculateObject). Ohne eigenes Format bleibt es ein Abschnitt.
+  if (styles.includes("<office:annotation")) return styles;
   const layouts = new Map([...styles.matchAll(LAYOUT)].map(([xml]) => [nameOf(xml), xml]));
   const longest = Math.max(0, ...[...layouts.values()].map((xml) => xml.length));
   // Die Datei kann von Fremden kommen: Tausende Vorlagen mit einem riesigen Format sind keine echte.
