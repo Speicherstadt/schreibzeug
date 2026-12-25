@@ -1,3 +1,4 @@
+import { bmpToPng, isBmp } from "./bmp";
 import type { CommonEventArgs, EngineApiBase, EngineWindow, PastedImage } from "./engine-types";
 import { addImage, type ImageStore } from "./media";
 import { callEngine, type Pasting, refuseDropsWhileBusy, refuseUndoWhilePasting } from "./pasting";
@@ -83,28 +84,15 @@ const readImage = async (win: EngineWindow, url: string): Promise<Uint8Array> =>
   return new Uint8Array(await reply.arrayBuffer());
 };
 
-/** Die ersten Bytes eines BMP: „BM“ (BITMAPFILEHEADER). */
-const isBmp = ([first, second]: Uint8Array): boolean => first === 0x42 && second === 0x4d;
-
-const toPng = async ({ document }: EngineWindow, bitmap: ImageBitmap): Promise<Uint8Array | null> => {
-  const { width, height } = bitmap;
-  const canvas = Object.assign(document.createElement("canvas"), { width, height });
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
-  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  return png && new Uint8Array(await png.arrayBuffer());
-};
-
 /**
  * Das Bild, wie es ins Dokument darf; null, wenn der Browser es nicht lesen kann. Der Server sieht nur die
  * ersten Bytes an, und an einem Bild, das x2t nicht erkennt, bricht das Speichern der ganzen Datei ab.
- * An einem BMP bricht es immer ab (#486), deshalb wird daraus ein PNG.
  */
 const readable = async (win: EngineWindow, bytes: Uint8Array): Promise<Uint8Array | null> => {
+  if (isBmp(bytes)) return bmpToPng(bytes, win).catch(() => null);
   const bitmap = await win.createImageBitmap(new win.Blob([bytes as BlobPart])).catch(() => null);
-  if (!bitmap) return null;
-  const image = isBmp(bytes) ? await toPng(win, bitmap) : bytes;
-  bitmap.close();
-  return image;
+  bitmap?.close();
+  return bitmap && bytes;
 };
 
 const readFile = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());

@@ -1,6 +1,8 @@
 import { createEngineColor } from "./colors";
 import { type CharacterCommands, createCharacterCommands } from "./commands";
+import { mergeCommentChanges } from "./comment-changes";
 import { commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -118,7 +120,10 @@ const slideBinding: EditorBinding<
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
     api.SetDrawingFreeze(true);
     api.SetThemesPath("../../../../sdkjs/slide/themes/");
-    return beforeOpening(api, () => skipFontsForMeasuring(win));
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+    });
   },
   initialState: initialSlideState,
   reduce: reduceSlideState,
@@ -203,6 +208,7 @@ const slideBinding: EditorBinding<
             content.MoveCursorRight(false, false);
             presentation.Document_UpdateSelectionState();
           },
+          waitForUnlock(() => win.AscCommon.CollaborativeEditing),
         ),
         // asc_selectComment tut hier nichts (slide/Editor/Format/Presentation.js SelectComment).
         select: (id) => api.asc_showComment(id),
@@ -249,10 +255,9 @@ const slideBinding: EditorBinding<
     api.Resize();
     api.zoomFitToPage();
   },
-  resize: (api) => {
-    api.Resize();
-    api.zoomFitToPage();
-  },
+  // Eine eingepasste Folie passt die Engine dabei selbst wieder ein (slide/Drawing/HtmlPage.js OnResize,
+  // m_nZoomType 2); einen selbst gewählten Zoom behält sie.
+  resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   // As slide/api.js `_downloadAs` for a PDF: every slide, not only the selected ones.
   printCommands: (api) => api.WordControl.m_oDrawingDocument.ToRendererPart(true, false),
