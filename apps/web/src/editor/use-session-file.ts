@@ -34,21 +34,17 @@ const watchedSocket =
   (changed: () => void): CreateSocket =>
   (url) => {
     const socket = new WebSocket(url);
-    const watched: ReturnType<CreateSocket> = {
-      send: (data) => socket.send(data),
-      close: () => socket.close(),
-      onopen: null,
-      onmessage: null,
-      onclose: null,
-    };
+    // Erst nach der Rückgabe setzt `joinSession` seine Handler; das Ereignis geht unverändert an sie weiter.
     // Nicht mit addEventListener: Der WebSocket der Demo (demo/page-socket.ts) kennt es nicht.
-    socket.onopen = changed;
-    socket.onmessage = (event) => watched.onmessage?.(event);
-    socket.onclose = () => {
-      changed();
-      watched.onclose?.();
-    };
-    return watched;
+    queueMicrotask(() => {
+      const { onclose } = socket;
+      socket.onopen = changed;
+      socket.onclose = (event) => {
+        changed();
+        onclose?.call(socket, event);
+      };
+    });
+    return socket as unknown as ReturnType<CreateSocket>;
   };
 
 /** Unser Server kennt die Datei für diese Person nicht; ein 404 eines Proxys davor zählt nicht. */
