@@ -10,7 +10,8 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
-import type { FittingZoom, ResizeApi } from "./pdf-zoom";
+import type { PdfRenderer } from "./pdf-renderer-types";
+import type { ResizeApi } from "./pdf-zoom";
 
 /**
  * The part of the PDF editor's API that Schreibzeug uses, typed by hand like engine-types.ts. The
@@ -242,20 +243,6 @@ export interface PdfDocument {
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
   GetPagesBinary(pages: number[], base64: false): Uint8Array;
-}
-
-/** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
-export interface PdfRenderer extends FittingZoom {
-  /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
-  Save(): Uint8Array | null;
-  /** Dasselbe für Seiten, die ein eigenes PDF werden (pdf/src/document.js GetPagesBinary). */
-  SaveForSplit(): Uint8Array;
-  /** `nativeFile` ist drawingfile.wasm; die Datei samt allem, was seit dem Öffnen angehängt wurde. */
-  file: { nativeFile: { getAnnotationsInfo(): PdfAnnotationInfo[] } };
-  /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */
-  fullTextMessageCallback: (() => void) | null;
-  /** The selected match, marked on its page (drawCurrentSearchHighlight). */
-  CurrentSearchNavi: object | null;
 }
 
 /** Worin die Engine das Kopierte sammelt, je Format (common/clipboard_base.js `pushData`). */
