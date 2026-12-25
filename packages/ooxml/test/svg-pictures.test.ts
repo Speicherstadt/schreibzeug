@@ -223,17 +223,20 @@ describe("withSvgStandIns", () => {
     expect(parts["word/media/image2.png"]).toEqual([...earlier]);
   });
 
-  it("saves nothing when the converter left out a picture of a chart", () => {
-    const parts = (standIns: Record<string, Uint8Array>) => ({
-      "ppt/charts/_rels/chart1.xml.rels": relationships(relationship("rId1", "../media/image9.png")),
-      "ppt/media/image1.svg": at(standIns, "image1.svg"),
-      "ppt/media/media1.svg": at(standIns, "image1.svg"),
-    });
-    expect(() => saved({ "image1.svg": svg }, parts)).toThrow("left out ppt/media/image9.png");
-    expect(() =>
-      saved({ "image1.svg": svg }, (standIns) => ({ ...parts(standIns), "ppt/media/image9.png": png(1) })),
-    ).not.toThrow();
-  });
+  it.each(["charts/_rels/chart1.xml.rels", "diagrams/_rels/data1.xml.rels", "slides/_rels/slide1.xml.rels"])(
+    "saves nothing when the converter left out a picture that %s names",
+    (relations) => {
+      const parts = (standIns: Record<string, Uint8Array>) => ({
+        [`ppt/${relations}`]: relationships(relationship("rId1", "../media/image9.png")),
+        "ppt/media/image1.svg": at(standIns, "image1.svg"),
+        "ppt/media/media1.svg": at(standIns, "image1.svg"),
+      });
+      expect(() => saved({ "image1.svg": svg }, parts)).toThrow("left out ppt/media/image9.png");
+      expect(() =>
+        saved({ "image1.svg": svg }, (standIns) => ({ ...parts(standIns), "ppt/media/image9.png": png(1) })),
+      ).not.toThrow();
+    },
+  );
 
   it("packs an SVG that replaces a PNG, which did not pack", () => {
     const long = strToU8(`<svg>${"<path/>".repeat(20_000)}</svg>`);
@@ -321,6 +324,23 @@ describe("svgFallbacks", () => {
     const start = performance.now();
     svgFallbacks(file(relations, `<a:blip r:embed="rId4">${tag.repeat(200_000)}</a:blip>`));
     expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it.each([
+    ["relationships", "ppt/slides", 1_500_000, 0],
+    ["relationships of a part with a long name", "a".repeat(60_000), 20_000, 0],
+    ["pictures", "ppt/slides", 1, 2_000_000],
+  ])("does not hold up a file with too many %s", (_case, folder, relations, pictures) => {
+    const packed = pack({
+      [`${folder}/_rels/slide1.xml.rels`]: relationships(
+        '<Relationship Id="a" Target="a.svg"/>'.repeat(relations),
+      ),
+      [`${folder}/slide1.xml`]: '<a:blip r:embed="a"><svgBlip r:embed="a"/></a:blip>'.repeat(pictures),
+      [`${folder}/a.svg`]: svg,
+    });
+    const start = performance.now();
+    svgFallbacks(packed);
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 
   it("finds the pictures of many alike SVG in linear time", () => {
