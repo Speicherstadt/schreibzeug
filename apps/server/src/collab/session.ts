@@ -18,6 +18,7 @@ import {
   waitsFor,
 } from "./joining";
 import { dropMessage, ENGINE_CLOSE, MAX_URL_LENGTH, withinLimits } from "./limits";
+import { shiftLocks } from "./lock-shift";
 import { EDITOR_TYPE, type Locks, locksForAuth, refusal, restoreLocks, tryLocks } from "./locks";
 import { mediaAnswers } from "./media-rpc";
 import {
@@ -523,7 +524,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
   return {
-    session: { ...next, locks },
+    session: { ...next, locks: shiftLocks(locks, participant.id, data.excelAdditionalInfo) },
     out: [
       ...cut,
       others({

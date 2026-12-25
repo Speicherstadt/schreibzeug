@@ -12,10 +12,10 @@ export type Locks = Record<string, Lock>;
 export const EDITOR_TYPE = { document: 0, spreadsheet: 1, presentation: 2 } as const;
 
 /** DocsCoServer c_oAscLockTypeElem: what a spreadsheet lock covers. */
-const SHEET_LOCK = { Range: 1, Object: 2, Sheet: 3 } as const;
+export const SHEET_LOCK = { Range: 1, Object: 2, Sheet: 3 } as const;
 
 /** DocsCoServer c_oAscLockTypeElemSubType. */
-const SHEET_SUBTYPE = {
+export const SHEET_SUBTYPE = {
   DeleteColumns: 1,
   InsertColumns: 2,
   DeleteRows: 3,
@@ -29,7 +29,7 @@ const SLIDE_LOCK = { Object: 1, Slide: 2, Presentation: 3 } as const;
 type Range = { c1: number; c2: number; r1: number; r2: number };
 
 /** A spreadsheet block: `{ sheetId, type, subType, rangeOrObjectId, guid }`. */
-type SheetBlock = {
+export type SheetBlock = {
   sheetId?: unknown;
   type?: number;
   subType?: number | null;
@@ -48,7 +48,7 @@ export const lockKey = (block: unknown): string =>
 const intersects = (a: Range, b: Range): boolean =>
   !(b.c1 > a.c2 || b.c2 < a.c1 || b.r1 > a.r2 || b.r2 < a.r1);
 
-const isRange = (value: unknown): value is Range =>
+export const isRange = (value: unknown): value is Range =>
   typeof value === "object" && value !== null && ["c1", "c2", "r1", "r2"].every((key) => key in value);
 
 /** DocsCoServer compareExcelBlock: whether a new block collides with someone else's. */
