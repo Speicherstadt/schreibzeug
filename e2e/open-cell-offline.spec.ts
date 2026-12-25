@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { expectEditorReady, openDocument, openFileId, openOwnFolder, upload } from "./app";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { expectEditorReady, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
 import { cuttableConnection } from "./connection";
 import { secondPerson, shareWith } from "./share";
 import { formulaBar, goTo, nameBox } from "./sheet";
@@ -207,6 +209,46 @@ test("a connection lost while the font still loads does not lose the text", asyn
   await expect(nameBox(page)).toHaveValue("A2");
   await goTo(page, "A1");
   await expect(formulaBar(page)).toHaveValue("Artikel漢字");
+});
+
+/** preise.xlsx, in dem „-Scanner“ in A2 fett ist (ISO/IEC 29500-1, 18.4.4 `r` und 18.8.2 `b`). */
+const preiseWithBoldRun = (): Uint8Array => {
+  const files = unzipSync(readFileSync(preise));
+  const sheet = "xl/worksheets/sheet1.xml";
+  const xml = strFromU8(files[sheet] as Uint8Array);
+  const bold = xml.replace(
+    '<t xml:space="preserve">Barcode-Scanner</t>',
+    "<r><t>Barcode</t></r><r><rPr><b/></rPr><t>-Scanner</t></r>",
+  );
+  expect(bold).not.toBe(xml);
+  return zipSync({ ...files, [sheet]: strToU8(bold) });
+};
+
+test("a cell only looked at in the formula bar while a font loads keeps its bold part", async ({
+  page,
+}, testInfo) => {
+  const path = testInfo.outputPath("fett.xlsx");
+  await writeFile(path, preiseWithBoldRun());
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "fett.xlsx");
+  await openDocument(page, "fett.xlsx", []);
+  const fileId = openFileId(page);
+  await goTo(page, "A1");
+  await places["the formula bar"](page);
+  const fonts = await holdFonts(page);
+  await page.keyboard.type("漢字");
+  await fonts.asked;
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("A2");
+  await places["the formula bar"](page);
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("A3");
+  fonts.release();
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikel漢字");
+  await save(page);
+  const strings = strFromU8(unzipSync(await storedDocx(page, fileId))["xl/sharedStrings.xml"] as Uint8Array);
+  expect(strings).toMatch(/<rPr><b\/>.*?<t[^>]*>-Scanner<\/t>/);
 });
 
 test("a click on another sheet leaves the cell once the connection is back", async ({ page }, testInfo) => {
