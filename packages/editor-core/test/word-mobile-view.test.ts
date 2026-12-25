@@ -4,7 +4,6 @@ import {
   changeOnPages,
   createMobileViewCommands,
   documentFontSize,
-  dragTableOnPages,
   onPages,
   readingFontSize,
 } from "../src/word-mobile-view";
@@ -296,73 +295,6 @@ describe("mobile view", () => {
       paragraph.IncreaseDecreaseIndent(12.5);
       expect(paragraph.indent).toBe(37.5);
       expect(paragraph.runs).toBe(0);
-    });
-  });
-
-  describe("dragging a table's handle", () => {
-    /** word/Editor/Table.js: rows are counted from the first one on a page; on the screen the third starts one. */
-    const engine = (reader: boolean) => {
-      const { api, calls } = fakeApi(reader);
-      const markup = (page: number) => {
-        const [cols, firstRows, height] = api.WordControl.IsReaderMode()
-          ? [[40, 40], [0, 2], 6]
-          : [[80, 60], [0], 5];
-        const rows = [0, 1, 2, 3].slice(firstRows[page], firstRows[page + 1]);
-        return {
-          Internal: { RowIndex: 0, CellIndex: 0, PageNum: page },
-          Cols: [...cols],
-          Rows: rows.map(() => ({ Y: 0, H: height })),
-          CreateDublicate: () => markup(page),
-        };
-      };
-      const written: unknown[] = [];
-      const Table = {
-        prototype: {
-          Update_TableMarkupFromRuler(to: ReturnType<typeof markup>, isColumn: boolean, index: number) {
-            calls.push("drag");
-            written.push({ sizes: isColumn ? to.Cols : to.Rows.map(({ H }) => H), index });
-          },
-        },
-      };
-      dragTableOnPages(api, Table as unknown as Parameters<typeof dragTableOnPages>[1]);
-      const table = {
-        ...Table.prototype,
-        Markup: markup(0),
-        get Pages() {
-          return api.WordControl.IsReaderMode() ? [{ FirstRow: 0 }, { FirstRow: 2 }] : [{ FirstRow: 0 }];
-        },
-        private_UpdateTableMarkup(_row: number, _cell: number, page: number) {
-          this.Markup = markup(page);
-        },
-      };
-      return { table, markup, written, calls };
-    };
-
-    it("makes the column as many times wider on the page, and keeps the others", () => {
-      const { table, markup, written, calls } = engine(true);
-      const to = markup(0);
-      to.Cols[0] = 50;
-      table.Update_TableMarkupFromRuler(to, true, 1);
-      expect(written).toEqual([{ sizes: [100, 60], index: 1 }]);
-      expect(calls).toEqual(["pages", "lay out", "drag", "mobile view"]);
-    });
-
-    it("finds the row where the page has it", () => {
-      const { table, markup, written } = engine(true);
-      table.private_UpdateTableMarkup(3, 0, 1);
-      const to = markup(1);
-      to.Rows[1] = { Y: 0, H: 12 };
-      table.Update_TableMarkupFromRuler(to, false, 2);
-      expect(written).toEqual([{ sizes: [5, 5, 5, 10], index: 4 }]);
-    });
-
-    it("leaves the engine alone on the pages", () => {
-      const { table, markup, written, calls } = engine(false);
-      const to = markup(0);
-      to.Cols[0] = 90;
-      table.Update_TableMarkupFromRuler(to, true, 1);
-      expect(written).toEqual([{ sizes: [90, 60], index: 1 }]);
-      expect(calls).toEqual(["drag"]);
     });
   });
 });

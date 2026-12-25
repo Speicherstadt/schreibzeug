@@ -15,7 +15,8 @@ import type {
 import type { SlideShowApi } from "./slide-show";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
-import type { LaidOutDocument, ParagraphClass, RunClass, TableClass } from "./word-mobile-view";
+import type { TableClass } from "./word-mobile-table";
+import type { LaidOutDocument, ParagraphClass, RunClass } from "./word-mobile-view";
 import type { PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every

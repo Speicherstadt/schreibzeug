@@ -49,12 +49,12 @@ import {
 } from "./view";
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
+import { dragTableOnPages } from "./word-mobile-table";
 import {
   changeDocumentSizes,
   changeOnPages,
   createMobileViewCommands,
   documentFontSize,
-  dragTableOnPages,
   type MobileViewCommands,
   onPages,
 } from "./word-mobile-view";
@@ -342,7 +342,7 @@ const wordBinding: EditorBinding<
       keepCursorLabels(win.AscCommon);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
-    dragTableOnPages(api, win.AscWord.Table);
+    dragTableOnPages(win.AscWord.Table);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,
