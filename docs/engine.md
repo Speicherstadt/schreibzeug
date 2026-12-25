@@ -435,9 +435,9 @@ use, like web-apps. The engine itself drops a refused write and deletes what was
 has the content. This covers the menu entries, not Ctrl+X.
 
 When the browser refuses to paste, `Button_Paste` inserts what was last copied in the engine itself (`LastCopyBinary`)
-and still answers with `false`. By then the clipboard may hold something else, and whoever follows the hint would
-have the content twice. `src/view.ts` therefore hides that copy while the menu entry runs, so nothing changes in
-the document until Ctrl+V.
+and still answers with `false`. If the clipboard holds something else by then, that is the wrong content; if not,
+whoever follows the hint has it twice (in a spreadsheet, Ctrl+V only overwrites the same cell). `src/view.ts`
+therefore hides that copy while the menu entry runs, so nothing changes in the document until Ctrl+V.
 
 Firefox and Safari can write this way too, but reject the engine's question for the `clipboard-write` permission
 (`Check_Copy_New`), and the engine then falls back to `execCommand`. In Firefox that copied the whole cell instead of
