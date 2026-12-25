@@ -16,7 +16,7 @@ export const TEXT_AUTOSAVE_DELAY = { normal: 2_000, fallback: 15_000 } as const;
 export type TextSave = DocumentSave & {
   /**
    * Someone saved the file after this text was made from it: it no longer saves on its own, until
-   * the person loads the new version or keeps theirs as a copy (conflict-dialog.tsx).
+   * the person loads the new version or their copy opens (conflict-dialog.tsx).
    */
   conflict: boolean;
   /** The question what to do is open; closing it keeps the text and the conflict. */

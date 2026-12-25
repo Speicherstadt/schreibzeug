@@ -234,11 +234,14 @@ export const EditorHeader = ({
       <Failure>{file.failure}</Failure>
       <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
       <PastingNotice pasting={document.pasting} leaving={leaving} />
-      {notice && (
-        <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
-          {notice}
-        </p>
-      )}
+      {/* Schon vor dem Text da, sonst sagte ein Screenreader ihn oft nicht an (WCAG 4.1.3). */}
+      <div role="status" data-testid="editor-notices" className="empty:sr-only">
+        {notice && (
+          <p data-testid="editor-notice" className="m-0 text-xs break-words text-[var(--muted-foreground)]">
+            {notice}
+          </p>
+        )}
+      </div>
       {document.failed ? (
         <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
       ) : (
