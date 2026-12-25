@@ -395,6 +395,9 @@ deletes a placeholder with everything around it as soon as someone types. Date, 
 checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
 mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
 that the empty control ends.
+From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around
+a comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
+`prepareOdtComments` ends the run after each mark and gives a comment without marked text the end it lacks.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
 and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
 the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
@@ -1291,6 +1294,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/comment-libreoffice.spec.ts` | the comments of an .odt from LibreOffice, in the text and the header |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
