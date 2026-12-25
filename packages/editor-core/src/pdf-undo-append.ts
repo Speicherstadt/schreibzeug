@@ -1,4 +1,4 @@
-import { askForMergeLock } from "./pdf-append";
+import { askForMergeLock, NOT_LOCKED } from "./pdf-append";
 import type { PdfDocument } from "./pdf-types";
 
 /** Die Arten der Änderungen, aus denen ein angehängtes PDF besteht (common/HistoryCommon.js). */
@@ -26,9 +26,19 @@ export type SentHistory = {
   GetReverseOwnChanges(): Change[];
 };
 
-/** common/commonDefines.js `c_oAscLockTypes`: kLockTypeNone, kLockTypeMine */
-const NOT_LOCKED = 1;
+/** common/commonDefines.js `c_oAscLockTypes`: kLockTypeMine */
 const LOCKED_BY_ME = 2;
+
+/**
+ * Ob `names` die zuletzt angehängten Dateien sind. Die Engine vergibt einen Namen doppelt, wenn sie einen davor
+ * ausgelassen hat, weil ein Feld schon so heißt (pdf/src/document.js private_GetNextMergeName); dann ist es nicht
+ * sicher.
+ */
+const areLast = (names: (string | undefined)[], files: { mergeName: string }[]): boolean => {
+  const all = files.map(({ mergeName }) => mergeName);
+  const start = all.length - names.length;
+  return names.every((name, index) => name !== undefined && all.indexOf(name) === start + index);
+};
 
 const lastOwnStep = ({ Changes, OwnRanges }: SentHistory): Change[] => {
   const range = OwnRanges.at(-1);
@@ -77,9 +87,7 @@ export const undoOwnAppend = (types: MergeChangeTypes, doc: PdfDocument): void =
     const names = appended(step).map(({ MergeName }) => MergeName);
     const reversed = reverse.call(sent);
     if (names.length === 0) return reversed;
-    const isLast = doc.mergedPagesData
-      .slice(-names.length)
-      .every(({ mergeName }, index) => mergeName === names[index]);
+    const isLast = areLast(names, doc.mergedPagesData);
     // Hat jemand anderes eine der Seiten gelöscht, kann diese Person sie noch zurückholen.
     const areAllHere = countPages(step) === countPages(reversed);
     return takeLock() && isLast && areAllHere ? reversed : reversed.filter(({ Type }) => !files.has(Type));

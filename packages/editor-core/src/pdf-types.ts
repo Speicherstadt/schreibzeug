@@ -15,7 +15,7 @@ import type {
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
-import type { LockCheck, MergeLock } from "./pdf-append";
+import type { KnownLocks, LockCheck, MergeLock } from "./pdf-append";
 import type { PdfOpenForm } from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PageLockChanges } from "./pdf-page-locks";
@@ -174,6 +174,7 @@ export interface PdfDocument {
   SetLocalHistory(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
+  Api: KnownLocks;
   /** Die Sperre für Seiten aus einem anderen PDF (pdf/src/document.js IsMergeLock). */
   locks: { merge: MergeLock };
   mergedPagesData: { mergeName: string }[];

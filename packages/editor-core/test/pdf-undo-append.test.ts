@@ -34,6 +34,7 @@ const engine = (
     },
   };
   const doc = {
+    Api: { CoAuthoringApi: {} },
     History: { Can_Undo: () => hasOwnSteps },
     LocalHistory: { Can_Undo: () => false },
     mergedPagesData: files.map((mergeName) => ({ mergeName })),
@@ -82,6 +83,11 @@ describe("undoOwnAppend", () => {
 
   it("takes out only the pages when someone has appended after it", () => {
     const { undo } = engine(appendOf("Merged_0"), ["Merged_0", "Merged_1"]);
+    expect(undo()).toEqual([PAGES]);
+  });
+
+  it("takes out only the pages when the engine gave a later file the same name", () => {
+    const { undo } = engine(appendOf("Merged_1"), ["Merged_1", "Merged_1"]);
     expect(undo()).toEqual([PAGES]);
   });
 
