@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
 
-/** Kommentare, deren Marken in der .docx zwischen Absätzen stehen statt darin (#557). */
+/** Kommentare, deren Marken in der .docx zwischen Absätzen stehen oder fehlen (#557). */
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const RELATION = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -14,7 +14,7 @@ const TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 const commented = (id: number, text: string) =>
   `<w:commentRangeStart w:id="${id}"/><w:p><w:r><w:t>${text}</w:t></w:r></w:p><w:commentRangeEnd w:id="${id}"/><w:p><w:r><w:commentReference w:id="${id}"/></w:r></w:p>`;
 
-/** hello.docx mit je einem solchen Kommentar im Text, in einer Tabellenzelle, der Kopfzeile und einer Fußnote. */
+/** hello.docx mit je einem solchen Kommentar im Text, in einer Tabellenzelle, der Kopfzeile und einer Fußnote, und einem nur mit Verweis. */
 const withCommentsBetween = (): Uint8Array => {
   const files = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/hello.docx")));
   const insert = (name: string, before: string, xml: string) => {
@@ -33,7 +33,7 @@ const withCommentsBetween = (): Uint8Array => {
       `${separator("separator", -1)}${separator("continuationSeparator", 0)}<w:footnote w:id="1">${commented(3, "Anmerkung")}</w:footnote>`,
       "footnotes",
     ],
-    comments: ["comments", [0, 1, 2, 3].map(comment).join(""), "comments"],
+    comments: ["comments", [0, 1, 2, 3, 4].map(comment).join(""), "comments"],
   } as const;
   for (const [name, [type, xml, root]] of Object.entries(parts)) {
     files[`word/${name}.xml`] = strToU8(`<w:${root} xmlns:w="${W}">${xml}</w:${root}>`);
@@ -44,13 +44,15 @@ const withCommentsBetween = (): Uint8Array => {
   }
   const cell = `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${commented(1, "Zelle")}</w:tc></w:tr></w:tbl>`;
   const note = '<w:p><w:r><w:t>Text</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>';
+  // So schreibt LibreOffice einen Kommentar ohne markierten Text.
+  const point = '<w:p><w:r><w:t>Stelle</w:t></w:r><w:r><w:commentReference w:id="4"/></w:r></w:p>';
   const header = `<w:headerReference xmlns:r="${RELATION}" w:type="default" r:id="rId-header1"/>`;
-  insert("word/document.xml", "<w:sectPr", `${commented(0, "Absatz")}${cell}${note}`);
+  insert("word/document.xml", "<w:sectPr", `${commented(0, "Absatz")}${cell}${note}${point}`);
   insert("word/document.xml", "<w:pgSz", header);
   return zipSync(files);
 };
 
-test("comments that start and end between paragraphs keep their text and their place", async ({
+test("comments with marks between paragraphs or without any keep their text and are saved", async ({
   page,
 }, testInfo) => {
   const path = testInfo.outputPath("dazwischen.docx");
@@ -68,6 +70,7 @@ test("comments that start and end between paragraphs keep their text and their p
     ["Frage 3", "Anmerkung"],
   ] as const)
     await expect(card(question)).toContainText(quote);
+  await expect(card("Frage 4")).toHaveCount(1);
 
   await card("Frage 0").getByRole("textbox", { name: "Antworten" }).fill("Ja, stimmt");
   await card("Frage 0").getByRole("button", { name: "Antworten", exact: true }).click();
@@ -75,7 +78,7 @@ test("comments that start and end between paragraphs keep their text and their p
   await save(page);
   const stored = unzipSync(await storedDocx(page, openFileId(page)));
   const comments = strFromU8(stored["word/comments.xml"] ?? new Uint8Array());
-  for (const text of ["Frage 0", "Frage 1", "Frage 2", "Frage 3", "Ja, stimmt"])
+  for (const text of ["Frage 0", "Frage 1", "Frage 2", "Frage 3", "Frage 4", "Ja, stimmt"])
     expect(comments).toContain(text);
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
