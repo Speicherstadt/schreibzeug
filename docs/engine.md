@@ -402,10 +402,13 @@ web app adds the position of the frame in the window and shows its own menu ther
 
 Shift+F10 and the menu key open it too. In text and presentations the engine does that itself, at the cursor or
 the selected object. In the spreadsheet it knows only the menu key and passes no point, in a PDF neither key;
-there `onContextMenuKey` (`src/view.ts`) takes them: below the active cell or at the selected object
-(`cellContextMenuAt`), and in a PDF below the field or annotation, at the end of the marked text or on the
-selected thumbnail (`src/pdf-context-menu.ts`); in the middle of the view if that is out of sight. The name box
-and the formula bar keep both keys.
+there `onContextMenuKey` (`src/view.ts`) takes them:
+
+- **Spreadsheet** (`cellContextMenuAt`): below the active cell or at the selected object, in the middle of the
+  grid if that is out of sight. The name box and the formula bar keep both keys.
+- **PDF** (`src/pdf-context-menu.ts`): on the selected thumbnail if the last click was on the thumbnails.
+  Otherwise below the field or annotation or at the end of the marked text; in the middle of the view if there
+  is none of these or it is out of sight.
 
 The PDF engine remembers a click on a thumbnail (`thumbnails.isInFocus`) until the next click on a page; Delete
 then removes the selected page. A new text box and Tab into a form field don't clear that by themselves, so
