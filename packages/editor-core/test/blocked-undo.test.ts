@@ -4,7 +4,15 @@ import { type CollaborativeUndo, retryBlockedUndo } from "../src/blocked-undo";
 /** Die Engine, soweit es das Zurücknehmen angeht (sdkjs common/CollaborativeEditingBase.js). */
 const start = ({ isSheet = false } = {}) => {
   const calls: string[] = [];
-  const state = { locks: 0, isAlone: false, isRecording: true, isEditingCell: false, hasUnsent: false };
+  const state = {
+    locks: 0,
+    isAlone: false,
+    isRecording: true,
+    isEditingCell: false,
+    hasUnsent: false,
+    isFailing: false,
+  };
+  const document = { isInCells: false };
   const editing: CollaborativeUndo = {
     Get_GlobalLock: () => state.locks > 0,
     Set_GlobalLock: (isLocked) => {
@@ -13,6 +21,8 @@ const start = ({ isSheet = false } = {}) => {
     },
     Undo: () => {
       if (editing.Get_GlobalLock()) return;
+      // word/Editor/Table.js SetContentSelection wirft, wenn es ausgewählte Zellen nicht mehr gibt.
+      if (state.isFailing || document.isInCells) throw new Error("Get_CellsCount");
       calls.push(state.isRecording ? "zurückgenommen" : "nur hier zurückgenommen");
     },
     Is_SingleUser: () => state.isAlone,
@@ -24,6 +34,15 @@ const start = ({ isSheet = false } = {}) => {
     /** Läuft alle 40 ms; zu zweit löst es die Vormerkung ein, allein nicht (word/api.js, cell/api.js). */
     _autoSaveInner: () => {
       calls.push("Takt");
+    },
+    WordControl: {
+      m_oLogicDocument: {
+        IsTableCellSelection: () => document.isInCells,
+        RemoveSelection: () => {
+          calls.push("Auswahl aufgehoben");
+          document.isInCells = false;
+        },
+      },
     },
     asc_getCellEditMode: () => state.isEditingCell,
     ...(isSheet ? { wbModel: { aCollaborativeActions: [] as unknown[] } } : {}),
@@ -44,7 +63,7 @@ const start = ({ isSheet = false } = {}) => {
     editing.Undo();
     api.forceSaveUndoRequest = false;
   };
-  return { calls, state, editing, api, requestUndo, saveNow };
+  return { calls, state, document, editing, api, requestUndo, saveNow };
 };
 
 describe("retryBlockedUndo", () => {
@@ -152,5 +171,21 @@ describe("retryBlockedUndo", () => {
     engine.state.hasUnsent = true;
     engine.saveNow();
     expect(engine.calls).toEqual(["zurückgenommen"]);
+  });
+
+  it("hebt ausgewählte Zellen vorher auf: Nach dem Zurücknehmen gibt es sie vielleicht nicht mehr (#579)", () => {
+    const engine = start();
+    engine.document.isInCells = true;
+    engine.requestUndo();
+    engine.saveNow();
+    expect(engine.calls).toEqual(["Auswahl aufgehoben", "zurückgenommen"]);
+  });
+
+  it("nimmt nach einem Fehler beim Zurücknehmen nicht noch etwas zurück (#579)", () => {
+    const engine = start();
+    engine.requestUndo();
+    engine.state.isFailing = true;
+    expect(() => engine.saveNow()).toThrow();
+    expect(engine.api.forceSaveUndoRequest).toBe(false);
   });
 });
