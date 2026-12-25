@@ -158,7 +158,7 @@ export const TableMessages = ({
           key={failure.id}
           ref={bar}
           role="alert"
-          className="sticky top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
+          className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:23rem)]:sticky"
         >
           <span className="min-w-0 grow [overflow-wrap:anywhere]">{failure.text}</span>
           <Button
