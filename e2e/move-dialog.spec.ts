@@ -452,6 +452,14 @@ for (const { what, open, field, confirm, url } of CREATING)
         await page.getByLabel(field).fill("Entwurf");
         await press(page, confirm);
       };
+      if (outcome === "works") {
+        // Eine ältere Meldung, die danach nicht mehr gilt.
+        await send();
+        await expect.poll(() => held.length).toBe(1);
+        await press(page, "Abbrechen");
+        await held.pop()?.abort("connectionrefused");
+        await expect(page.getByRole("alert")).toBeVisible();
+      }
       await send();
       await expect.poll(() => held.length).toBe(1);
       await press(page, "Abbrechen");
@@ -500,6 +508,17 @@ test("a new document opens at once, even if the list cannot be loaded again", as
   await press(page, "Neu");
   await page.getByRole("menuitem", { name: "Notiz (Markdown)" }).click();
   await page.getByLabel("Name der Notiz").fill("Merkzettel");
+  await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
+  await press(page, "Anlegen und öffnen");
+  await expect(page).toHaveURL(/\/edit\//, { timeout: 4_000 });
+});
+
+test("a file from a template opens at once, even if the list cannot be loaded again", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await CREATING[2]?.open(page);
+  await page.getByLabel("Name der neuen Datei").fill("Entwurf");
   await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
   await press(page, "Anlegen und öffnen");
   await expect(page).toHaveURL(/\/edit\//, { timeout: 4_000 });
