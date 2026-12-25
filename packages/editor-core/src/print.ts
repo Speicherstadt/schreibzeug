@@ -53,18 +53,33 @@ export const fontsForPdf = async (
  * stehen dort nicht: Im PDF blieb die Fläche schwarz. `drawImage`, das Bilder als Aufzählungszeichen
  * zeichnet, lässt für sie außerdem den Code des Befehls weg. Hier bekommen beide gleich den Namen;
  * `drawImage` schreibt ihn, wie er ist, wenn das letzte Argument `true` ist.
+ *
+ * Ein Bild ohne Namen bleibt eine schwarze Fläche; als Aufzählungszeichen fehlt es, weil x2t nach einem
+ * Befehl ohne Code nichts mehr liest. Das gilt immer für ein SVG: x2t stürzt beim Zeichnen daran ab.
+ *
+ * `draw` zeichnet die Seiten; danach ist die Engine wieder, wie sie war.
  */
-export const namePicturesInCommands = (
+export const namePicturesInCommands = <T>(
   { prototype: page }: { prototype: PrintPage },
   urls: Pick<DocumentUrls, "getLocal">,
-): void => {
+  draw: () => T,
+): T => {
   const { put_brushTexture, drawImage } = page;
-  const nameOf = (url: string) => (url.startsWith("blob:") ? (urls.getLocal(url) ?? url) : url);
+  const nameOf = (url: string) => {
+    const name = url.startsWith("blob:") ? urls.getLocal(url) : undefined;
+    return name?.endsWith(".svg") ? url : (name ?? url);
+  };
   page.put_brushTexture = function (url, mode) {
     put_brushTexture.call(this, nameOf(url), mode);
   };
   page.drawImage = function (url, x, y, width, height, asIs) {
     const name = nameOf(url);
+    if (name.startsWith("blob:")) return;
     drawImage.call(this, name, x, y, width, height, name === url ? asIs : true);
   };
+  try {
+    return draw();
+  } finally {
+    Object.assign(page, { put_brushTexture, drawImage });
+  }
 };

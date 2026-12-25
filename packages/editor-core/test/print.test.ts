@@ -44,7 +44,10 @@ describe("fonts for a PDF", () => {
 });
 
 describe("pictures in the print commands", () => {
-  const urls: Record<string, string> = { "blob:https://app/1": "media/image1.png" };
+  const urls: Record<string, string> = {
+    "blob:https://app/1": "media/image1.png",
+    "blob:https://app/2": "media/image2.svg",
+  };
 
   const commandsOf = (draw: (page: PrintPage) => void) => {
     const calls: unknown[][] = [];
@@ -56,9 +59,17 @@ describe("pictures in the print commands", () => {
         calls.push(["image", ...values]);
       }
     }
-    namePicturesInCommands(Page, { getLocal: (url) => urls[url] });
-    draw(new Page());
-    return calls;
+    const page = new Page();
+    namePicturesInCommands(Page, { getLocal: (url) => urls[url] }, () => draw(page));
+    const named = calls.splice(0);
+    // Danach ist die Engine wieder, wie sie war.
+    page.put_brushTexture("blob:https://app/1", 0);
+    page.drawImage("blob:https://app/1", 1, 2, 3, 4);
+    expect(calls).toEqual([
+      ["texture", "blob:https://app/1", 0],
+      ["image", "blob:https://app/1", 1, 2, 3, 4],
+    ]);
+    return named;
   };
 
   it("names a picture of the opened file as the file does", () => {
@@ -83,5 +94,14 @@ describe("pictures in the print commands", () => {
       ["texture", "blob:https://app/unknown", 0],
       ["image", "https://app/api/images/2.png", 1, 2, 3, 4, false],
     ]);
+  });
+
+  it("does not name an SVG, and draws no bullet without a name", () => {
+    const calls = commandsOf((page) => {
+      page.put_brushTexture("blob:https://app/2", 0);
+      page.drawImage("blob:https://app/2", 1, 2, 3, 4);
+      page.drawImage("blob:https://app/unknown", 1, 2, 3, 4);
+    });
+    expect(calls).toEqual([["texture", "blob:https://app/2", 0]]);
   });
 });

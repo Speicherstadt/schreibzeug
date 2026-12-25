@@ -395,6 +395,40 @@ describe("openWordDocument", () => {
     expect(engine.api().calls).toContainEqual(["ToRendererPart", true, true]);
   });
 
+  it.each([
+    ["the second try works", 1, "PDF"],
+    ["both tries fail", 2, "attempt 1"],
+  ])("draws a PDF once more when x2t stops: %s", async (_case, failures, ends) => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          if (attempts.length <= failures) throw new Error(`attempt ${attempts.length}`);
+          return new TextEncoder().encode("PDF");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    const end = await editor.exportPdf?.().then(
+      (bytes) => new TextDecoder().decode(bytes),
+      (error: Error) => error.message,
+    );
+    expect(end).toBe(ends);
+    expect(attempts).toEqual([
+      [1, 2, 3],
+      [1, 2, 3],
+    ]);
+  });
+
   it("has no PDF without a converter for it", async () => {
     const { editor } = await openReady();
     expect(editor.exportPdf).toBeNull();

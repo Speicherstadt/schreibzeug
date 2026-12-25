@@ -36,8 +36,14 @@ export const addImage = (urls: DocumentUrls, name: string, url: string): void =>
 /** Throws what an answer that is not ok says: The app knows the server's errors and their words. */
 export type ExpectReply = (reply: Response) => Promise<void>;
 
-/** Runs a conversion with the document's images. */
-export type WithMedia = <T>(convert: (media: MediaFiles) => Promise<T>) => Promise<T>;
+/**
+ * Runs a conversion with the document's images. If it fails although every image loaded, `again` gets a try;
+ * if that fails too, the first error counts.
+ */
+export type WithMedia = <T>(
+  convert: (media: MediaFiles) => Promise<T>,
+  again?: (media: MediaFiles) => Promise<T>,
+) => Promise<T>;
 
 /** Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
 const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
@@ -57,7 +63,7 @@ const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectRe
  */
 export const withMediaOf =
   (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>
-  async (convert) => {
+  async (convert, again) => {
     const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
     const refusals: unknown[] = [];
     const files = await Promise.all(
@@ -69,9 +75,14 @@ export const withMediaOf =
         return [path.slice(MEDIA_PREFIX.length), bytes] as const;
       }),
     );
+    const media = Object.fromEntries(files);
     try {
-      return await convert(Object.fromEntries(files));
+      return await convert(media);
     } catch (error) {
-      throw refusals.length > 0 ? refusals[0] : error;
+      if (refusals.length > 0) throw refusals[0];
+      if (!again) throw error;
+      return await again(media).catch(() => {
+        throw error;
+      });
     }
   };
