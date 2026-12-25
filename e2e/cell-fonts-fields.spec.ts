@@ -96,3 +96,20 @@ test("a click into the formula bar that is loading leaves its entry alone", asyn
   await expect(nameBox(page)).toHaveValue("B4");
   await expectCells(page, { B2: "abc 野 neu", B3: "unten" });
 });
+
+test("text without a key of its own after Enter in the formula bar gets into the next cell", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type("Ort 野");
+  await page.keyboard.press("Enter");
+  // So schreiben Eingabemethoden, Emoji-Auswahl und Bildschirmtastaturen: Text ohne `keydown`.
+  await page.keyboard.insertText("ع");
+  await page.keyboard.type(" b");
+  await page.keyboard.press("Enter");
+  release();
+  await expect(nameBox(page)).toHaveValue("B4");
+  await expectCells(page, { B2: "Ort 野", B3: "ع b" });
+});
