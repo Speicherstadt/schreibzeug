@@ -13,6 +13,7 @@ import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { fillFormsWithoutWaiting, keepOneOptionChecked, keepRelayOrder } from "./pdf-form-together";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
@@ -287,6 +288,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       silencePdfScripts(win);
       readForeignReplies(win);
       reportOpenNotes(win);
+      keepOneOptionChecked(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,
@@ -340,6 +342,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
+    fillFormsWithoutWaiting(win, api.getPDFDoc());
+    keepRelayOrder(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

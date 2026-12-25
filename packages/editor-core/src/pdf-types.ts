@@ -124,8 +124,28 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
+/** Eine Änderung im Verlauf (common/HistoryCommon.js `CChangesBase`); `Redo` setzt sie noch einmal. */
+export interface PdfChange {
+  /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js). */
+  Class?: { IsForm?(): boolean } | null;
+  Redo(): void;
+}
+
+/** Ein Kästchen oder eine Option einer Auswahl. */
+export interface PdfCheckBox {
+  IsChecked(): boolean;
+  /** Setzt es, wenn die Engine eine Änderung einspielt, zurücknimmt oder wiederholt. */
+  private_SetValue(value: unknown): void;
+  /** Gleicht die anderen derselben Auswahl an dieses an, wie nach einem Klick darauf. */
+  Commit2(): void;
+}
+
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
+  /** Was im Dokument steht, sind die Schritte bis `Index`; bis `SavedIndex` sind sie gesendet. */
+  Points: Array<{ Items: Array<{ Data: PdfChange }> }>;
+  Index: number;
+  SavedIndex: number | null;
   Can_Undo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
@@ -163,7 +183,21 @@ export interface PdfDocument {
     Is_SingleUser(): boolean;
     /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
     Apply_Changes(done?: () => void): void;
+    /** Was andere geändert haben und hier noch nicht eingespielt ist, in der Reihenfolge des Relays. */
+    m_aChanges: Array<{ Apply_Data(): void }>;
+    /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
+    Apply_OtherChanges(): void;
+    /** common/collaborativeHistory.js: bekommt die eigenen Änderungen, wenn sie ans Relay gehen. */
+    CoHistory: { AddOwnChanges(changes: PdfChange[], deleteIndex: number | null): void };
   };
+  /**
+   * Ob die Aktion `type` (changestype_…, historydescription_…) gerade nicht geht, weil jemand anderes die
+   * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` im
+   * schnellen Modus nicht.
+   */
+  IsSelectionLocked(type: number, data?: unknown, dontWait?: boolean, ignoreCanEdit?: boolean): boolean;
+  /** Dasselbe am Ende einer Aktion für alles, was sie geändert hat; `true` nimmt die Aktion zurück. */
+  EndSelectionLockCheck(dontWait?: boolean): boolean;
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
   /** Nimmt den letzten Schritt zurück, den das Relay abgelehnt hat. */
@@ -218,6 +252,8 @@ export interface PdfRenderer extends FittingZoom {
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
   WordControl: ResizeApi["WordControl"];
+  /** common/docscoapi.js: Das Relay hat die gesendeten Änderungen ans Protokoll gehängt (`unSaveLock`). */
+  CoAuthoringApi: EngineApiBase<PdfEventArgs>["CoAuthoringApi"] & { callback_OnUnSaveLock(): void };
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
@@ -296,6 +332,9 @@ export interface PdfWindow extends EngineWindow {
     CreateGUID(): string;
     /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
     History: PdfHistory;
+    /** common/commonDefines.js: Arten von Änderungen, für die die Engine nach der Sperre fragt. */
+    changestype_Drawing_Props: number;
+    changestype_Delete: number;
   };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
@@ -316,6 +355,13 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_AddPage: number;
     historydescription_Pdf_AddAnnot: number;
     historydescription_Pdf_RemoveComment: number;
+    /** Der Inhalt eines Felds gilt, etwa beim Verlassen. */
+    historydescription_Pdf_FieldCommit: number;
+    /** Auch ein Optionsfeld. */
+    historydescription_Pdf_ClickCheckbox: number;
+    historydescription_Document_PasteHotKey: number;
+    /** Eine Änderung, die einen Wert durch einen anderen ersetzt. */
+    CChangesBaseProperty: abstract new () => PdfChange;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
@@ -329,6 +375,8 @@ export interface PdfWindow extends EngineWindow {
     BORDER_TYPES: { solid: number };
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
+    /** pdf/src/forms/base/basecheckbox.js: Kästchen und Optionsfeld, je eines auf der Seite. */
+    CBaseCheckBoxField: { prototype: PdfCheckBox };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
     /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
     ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;

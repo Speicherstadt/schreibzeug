@@ -499,12 +499,20 @@ its changes through the relay and plays in those of the others (pdf/src/Collabor
 and every save writes everyone's changes into the PDF the session started with. Notes,
 markups, form values and page operations of one person appear for the others.
 
-Typing into a form field fetches the field's lock from the relay for every key: the PDF editor
-checks the lock without the fast-mode exception the text editor uses
-(`CPDFDoc.Document_Is_SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
-request is under way get lost (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock` holds the
-global lock until the answer). A key is lost whenever the answer takes longer than the gap to the
-next key: over a slow connection, and on a busy computer even with the server next door.
+Filling in a form does not wait for the relay (`src/pdf-form-together.ts`). The PDF editor would fetch the
+field's lock for every key, when a field is left and for every click on a box, and drop keys and clicks until
+the answer (`pdf/src/document.js` `IsSelectionLocked`, `private_CheckActionLock`). It does not use the exception
+the engine has for fast mode (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), so `editor-core` passes it
+on. Nothing typed is shared before the field is left. A field someone else holds, for example because they are
+removing its page, still refuses input.
+
+When two people fill in the same field at the same moment, everyone ends up with the value that reached the
+relay last. The engine alone would show each of them the other's value for good: it applies what arrives over
+the own value that is still on its way. `editor-core` sets the own value again after changes that arrived
+before the relay confirmed it (`unSaveLock`); they come before it in the relay's log. Of a group of options
+only the last one chosen stays checked.
+
+In a text box on the page, unlike in a form field, every key still fetches the lock.
 
 ## Tests { #tests }
 
@@ -580,7 +588,9 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+open. `e2e/pdf-form-together.spec.ts` delays the relay by up to 400 ms while two people fill in a form: every
+key and click counts, also taps on a phone, and after filling in the same field at once both and the
+file have the same value. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with

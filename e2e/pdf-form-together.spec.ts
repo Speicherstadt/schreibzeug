@@ -1,0 +1,260 @@
+import { writeFile } from "node:fs/promises";
+import { type Browser, devices, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
+import {
+  collectErrors,
+  expectEditorReady,
+  openAs,
+  openFileId,
+  openOwnFolder,
+  storedDocx,
+  upload,
+} from "./app";
+
+/**
+ * Ein Formular zu zweit ausfüllen, während das Relay langsam antwortet (#335, #499): ohne nach einer Taste
+ * oder einem Klick auf die Sperre des Felds zu warten (packages/editor-core/src/pdf-form-together.ts).
+ */
+
+const { defaultBrowserType: _, ...ANDROID } = devices["Pixel 7"] as (typeof devices)[string];
+
+type Widget = { GetFullName(): string; GetValue(): string | undefined; IsChecked?(): boolean };
+type Pdf = {
+  widgets: Widget[];
+  Viewer: {
+    canInteract(): boolean;
+    getPageByCoords(x: number, y: number): { x: number; y: number; index: number } | null;
+    getPageFieldByCoords(x: number, y: number, page: number): Widget | null;
+  };
+  CollaborativeEditing: { Get_GlobalLock(): boolean; Is_SingleUser(): boolean };
+};
+type EngineWindow = { Asc: { editor: { getPDFDoc(): Pdf } } };
+
+const engineFrame = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame;
+};
+
+/** Der Wert jedes Felds; bei Kästchen und Optionen, welche an sind. */
+const valuesOf = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    const { widgets } = (window as unknown as EngineWindow).Asc.editor.getPDFDoc();
+    const texts = widgets.filter((widget) => !widget.IsChecked);
+    return {
+      ...Object.fromEntries(texts.map((widget) => [widget.GetFullName(), widget.GetValue() ?? ""])),
+      an: widgets
+        .filter((widget) => widget.IsChecked?.())
+        .map((widget) => `${widget.GetFullName()}=${widget.GetValue()}`),
+    } as Record<string, string | string[]>;
+  });
+
+/** Wo das wievielte Feld dieses Namens im Fenster ist; die Engine sagt, was an einer Stelle liegt. */
+const pointOf = async (page: Page, name: string, which = 0) => {
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const inFrame = await (await engineFrame(page)).evaluate(
+    ([target, index]) => {
+      const { Viewer, widgets } = (window as unknown as EngineWindow).Asc.editor.getPDFDoc();
+      const field = widgets.filter((widget) => widget.GetFullName() === target)[index];
+      const hits: Array<{ x: number; y: number }> = [];
+      for (let y = 0; y < window.innerHeight; y += 3)
+        for (let x = 0; x < window.innerWidth; x += 3) {
+          const at = Viewer.getPageByCoords(x, y);
+          if (at && Viewer.getPageFieldByCoords(at.x, at.y, at.index) === field) hits.push({ x, y });
+        }
+      return hits[Math.floor(hits.length / 2)];
+    },
+    [name, which] as const,
+  );
+  if (!inFrame) throw new Error(`${name} is not in view.`);
+  return { x: box.x + inFrame.x, y: box.y + inFrame.y };
+};
+
+/** Bis die Engine gezeichnet hat; auf die Sperre wartet es nicht, sonst fiele hier nicht auf, was sie kostet. */
+const drawn = async (page: Page) =>
+  (await engineFrame(page)).evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const { Viewer, CollaborativeEditing } = (window as unknown as EngineWindow).Asc.editor.getPDFDoc();
+        const look = () =>
+          Viewer.canInteract() || CollaborativeEditing.Get_GlobalLock()
+            ? resolve()
+            : requestAnimationFrame(look);
+        look();
+      }),
+  );
+
+/** Klickt wie eine Person: Zwischen Drücken und Loslassen liegen 80 ms. */
+const click = async (page: Page, name: string, which = 0) => {
+  const { x, y } = await pointOf(page, name, which);
+  await drawn(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await drawn(page);
+  await page.mouse.up();
+};
+
+const tap = async (page: Page, name: string) => {
+  const at = await pointOf(page, name);
+  await drawn(page);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  await page.waitForTimeout(80);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+};
+
+type Line = { delay: number; lastMessage: number };
+
+/** Jede Nachricht zum Relay und zurück braucht zusammen `delay` ms länger, sobald `delay` gesetzt ist. */
+const slowRelay = async (page: Page, line: Line) =>
+  page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    const later = (send: () => void) => {
+      line.lastMessage = Date.now();
+      setTimeout(send, line.delay / 2);
+    };
+    server.onMessage((message) => later(() => socket.send(message)));
+    socket.onMessage((message) => later(() => server.send(message)));
+  });
+
+/**
+ * Bis alles gesendet und bestätigt ist. Nach jeder Antwort zeichnet die Engine, und einen Klick oder ein
+ * Einfügen genau dann kann sie auch allein verlieren (#291).
+ */
+const quiet = (line: Line) =>
+  expect.poll(() => Date.now() - line.lastMessage, { timeout: 20_000 }).toBeGreaterThan(line.delay + 300);
+
+const form = async () => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const fields = pdf.getForm();
+  fields.createTextField("name").addToPage(sheet, { x: 60, y: 760, width: 420, height: 26 });
+  fields.createTextField("ort").addToPage(sheet, { x: 60, y: 710, width: 420, height: 26 });
+  const zip = fields.createTextField("plz");
+  zip.setMaxLength(5);
+  zip.addToPage(sheet, { x: 60, y: 660, width: 200, height: 26 });
+  fields.createCheckBox("ja").addToPage(sheet, { x: 60, y: 600, width: 30, height: 30 });
+  fields.createCheckBox("auch").addToPage(sheet, { x: 160, y: 600, width: 30, height: 30 });
+  const choice = fields.createRadioGroup("wahl");
+  choice.addOptionToPage("eins", sheet, { x: 260, y: 600, width: 30, height: 30 });
+  choice.addOptionToPage("zwei", sheet, { x: 360, y: 600, width: 30, height: 30 });
+  return pdf.save();
+};
+
+/** Anna und Ben haben das Formular offen; danach antwortet das Relay Anna erst nach `delay` ms. */
+const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, delay: number) => {
+  const line: Line = { delay: 0, lastMessage: 0 };
+  await slowRelay(page, line);
+  const path = testInfo.outputPath("formular.pdf");
+  await writeFile(path, await form());
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  const frame = await engineFrame(page);
+  await expect
+    .poll(() =>
+      frame.evaluate(() =>
+        (window as unknown as EngineWindow).Asc.editor.getPDFDoc().CollaborativeEditing.Is_SingleUser(),
+      ),
+    )
+    .toBe(false);
+  line.delay = delay;
+  return {
+    ben: ben.page,
+    line,
+    errors: () => [...errors, ...ben.errors].filter((it) => it.includes("[engine]")),
+  };
+};
+
+const NAME = "Anna-Lena Berger aus Hamburg 1234567890";
+
+for (const [pause, delay] of [
+  [40, 200],
+  [120, 200],
+  [40, 400],
+] as const)
+  test(`every key and click counts, one key every ${pause} ms and the relay ${delay} ms away`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, line, errors } = await openTogether(page, browser, testInfo, delay);
+    await click(page, "name");
+    await page.keyboard.type(`${NAME}xy`, { delay: pause });
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("Kiel", { delay: pause });
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("2410312", { delay: pause });
+    for (const box of ["ja", "auch"]) {
+      await quiet(line);
+      await click(page, box);
+    }
+    const filled = { name: NAME, ort: "Kiel", plz: "24103", an: ["ja=Yes", "auch=Yes"] };
+    for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject(filled);
+    expect(errors()).toEqual([]);
+  });
+
+test("a pasted value reaches the others although its field is left right away", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { ben, errors } = await openTogether(page, browser, testInfo, 1_000);
+  await page.evaluate(() => navigator.clipboard.writeText("DE02 1203 0000 0000 2020 51"));
+  // Solange ein übernommenes Feld nicht gesendet ist, fragte die Engine beim Einfügen nach dessen Sperre.
+  await click(page, "name");
+  await page.keyboard.type("Anna");
+  await page.keyboard.press("Tab");
+  await drawn(page);
+  await page.keyboard.press("ControlOrMeta+v");
+  const filled = { name: "Anna", ort: "DE02 1203 0000 0000 2020 51" };
+  await expect.poll(() => valuesOf(page), { intervals: [10] }).toMatchObject(filled);
+  await page.keyboard.press("Tab");
+  await expect.poll(() => valuesOf(ben)).toMatchObject(filled);
+  expect(errors()).toEqual([]);
+});
+
+test("when two people fill in the same field at once, both and the file have the same value", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, line, errors } = await openTogether(page, browser, testInfo, 200);
+  await Promise.all([click(page, "name"), click(ben, "name")]);
+  await Promise.all([page.keyboard.type("Anna"), ben.keyboard.type("Berta")]);
+  await Promise.all([page.keyboard.press("Tab"), ben.keyboard.press("Tab")]);
+  await quiet(line);
+  await Promise.all([click(page, "wahl", 0), click(ben, "wahl", 1)]);
+  // Annas Leitung ist langsamer: Ihre Werte kommen zuletzt an und gelten.
+  for (const who of [page, ben])
+    await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Anna", an: ["wahl=eins"] });
+  await expect
+    .poll(
+      async () => {
+        const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+        const fields = pdf.getForm();
+        return [fields.getTextField("name").getText(), fields.getRadioGroup("wahl").getSelected()];
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual(["Anna", "eins"]);
+  expect(errors()).toEqual([]);
+});
+
+test.describe("on a phone", () => {
+  test.use(ANDROID);
+
+  test("every tap on a box counts, the relay a second away", async ({ page, browser }, testInfo) => {
+    const { ben, errors } = await openTogether(page, browser, testInfo, 1_000);
+    for (const name of ["ja", "auch"]) await tap(page, name);
+    for (const who of [page, ben])
+      await expect.poll(() => valuesOf(who)).toMatchObject({ an: ["ja=Yes", "auch=Yes"] });
+    expect(errors()).toEqual([]);
+  });
+});
