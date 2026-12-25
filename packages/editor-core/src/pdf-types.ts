@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { PdfContentsChange } from "./pdf-contents";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
@@ -46,17 +47,6 @@ export type PdfEventArgs = CommonEventArgs &
     asc_onStartAddShapeChanged: [on: boolean];
     asc_onContextMenu: [data: PdfContextMenuArgs];
   };
-
-/** pdf/src/history/annotsChanges.js `CChangesPDFAnnotContents` */
-export interface PdfContentsChange {
-  Class: {
-    /** Der Text selbst; `GetContents` liest bei einer Linie mit Beschriftung stattdessen diese. */
-    _contents: string | undefined;
-    /** Ob der Text ein Kommentar ist; nicht beim Textfeld und bei einer Linie mit Beschriftung. */
-    IsUseContentAsComment(): boolean;
-  };
-  private_SetValue(value: string | undefined): void;
-}
 
 /** common/apiCommon.js `asc_CStroke`: the pen of a shape or ink annotation. */
 export interface EngineStroke {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeContents } from "../src/pdf-comments";
+import { completeContents } from "../src/pdf-contents";
 
 type Annotation = {
   _contents: string | undefined;

@@ -348,9 +348,10 @@ keeps the text and the focus in its field and says so. Two cases need a look of 
 - A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
   changed. For an annotation with an empty text the engine does not report the change
   (`pdf/src/annotations/base.js` `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported,
-  and `completeContents` does so on redo and for the others. There it also puts the text of a text box or of a
-  line with a caption into the annotation; the engine loses it (`pdf/src/history/annotsChanges.js`
-  `CChangesPDFAnnotContents`), and it would be missing from the file once someone else saves.
+  and `completeContents` in `src/pdf-contents.ts` does so on redo and for the others. There it also puts the text
+  of a text box or of a line with a caption into the annotation; the engine loses it
+  (`pdf/src/history/annotsChanges.js` `CChangesPDFAnnotContents`), and it would be missing from the file once
+  someone else saves.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
