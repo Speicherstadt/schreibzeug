@@ -93,7 +93,8 @@ describe("separateOdtSections", () => {
             "<style:master-page\n",
           ),
         ),
-        "content.xml": strToU8(both + inTurn.repeat(2_000)),
+        // So wenige, dass erst die lange Kopfzeile über die Grenze führt.
+        "content.xml": strToU8(both + inTurn.repeat(500)),
       });
       expect(separateOdtSections(odt)).toBe(odt);
     });
