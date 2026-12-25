@@ -11,6 +11,7 @@ import {
   signUp,
   upload,
 } from "./app";
+import { expectFailed, failEngine } from "./engine-failure";
 
 /** Was Ben sieht, wenn Anna seine Rechte an einer Datei ändert, die er gerade offen hat (#420). */
 
@@ -120,10 +121,45 @@ test("who may not open the file any more reads that, and keeps the document on t
   await ben.goto(`/edit/${fileId}`);
   await expectEditorReady(ben, collectErrors(ben));
   await mayNothing();
-  await expect(hint(ben, "Du hast keinen Zugriff mehr auf diese Datei.")).toBeVisible();
-  await expect(statusOf(ben)).toHaveText("Kein Zugriff mehr");
+  await expect(hint(ben, "Diese Datei gibt es nicht mehr, oder du hast keinen Zugriff mehr.")).toBeVisible();
+  await expect(statusOf(ben)).toHaveText("Kein Zugriff");
   await expectNoEditing(ben);
+  await ben.getByTestId("engine-frame").click({ button: "right", position: { x: 500, y: 200 } });
+  await expect(ben.getByRole("menuitem", { name: "Einfügen", exact: true })).toHaveCount(0);
   expect(await documentText(ben)).toContain("Hallo Schreibzeug");
   // Die Engine füllt auch den Platz, den die Werkzeugleiste frei macht.
   await expect.poll(() => heightBelowDocument(ben)).toBeLessThan(5);
+});
+
+test("a failed editor keeps its copy to download when one may only look any more", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, fileId, mayOnlyView } = await openTogether(page, browser, testInfo, "hello.docx");
+  await ben.goto(`/edit/${fileId}`);
+  await expectEditorReady(ben, collectErrors(ben));
+  await failEngine(ben);
+  await expectFailed(ben);
+  const asked = ben.waitForResponse((response) => response.url().endsWith(`/api/nodes/${fileId}`));
+  await mayOnlyView();
+  await asked;
+  await ben.waitForTimeout(1_000);
+  await expectFailed(ben);
+  await ben.getByRole("button", { name: "Neu laden" }).click();
+  await expectOnlyViewing(ben);
+});
+
+test("signing out elsewhere leaves the open document where it is", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  const url = page.url();
+  const asked = page.waitForResponse((response) => response.status() === 401);
+  const { origin } = new URL(url);
+  const out = await page.request.post("/api/auth/sign-out", { data: {}, headers: { origin } });
+  expect(out.ok(), await out.text()).toBe(true);
+  await asked;
+  await page.waitForTimeout(1_000);
+  expect(page.url()).toBe(url);
+  expect(await documentText(page)).toContain("Hallo Schreibzeug");
 });

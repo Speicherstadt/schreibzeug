@@ -88,12 +88,13 @@ export const PdfView = ({
   onReplace,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure, readOnly } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
     file,
     "pdf",
     openPdfDocument,
     initialPdfState,
+    fileActions.noAccess,
   );
   const saving = useDocumentSave(editor, state, onSave, readOnly, editor?.typing);
   const archive = useArchive({
@@ -105,7 +106,7 @@ export const PdfView = ({
     save: saving.save,
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
+  const comments = useCommentsPanel(editor, state, file.readOnly, locked, "page");
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);

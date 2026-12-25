@@ -23,8 +23,10 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   editor: E | null;
   state: S;
   failure: string | null;
-  /** Nur ansehen: so geöffnet, oder weil die Engine ausgefallen ist (editor-core `failed`). */
+  /** Nur ansehen: so geöffnet, oder weil hier nichts mehr zu ändern ist (`locked`). */
   readOnly: boolean;
+  /** Die Engine ist ausgefallen (editor-core `failed`), oder die Person hat keinen Zugriff mehr. */
+  locked: boolean;
 };
 
 /**
@@ -38,6 +40,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   kind: EditorKind,
   open: (win: EngineWindow, options: OpenOptions) => Promise<E>,
   initialState: S,
+  noAccess = false,
 ): EngineEditorHandle<E, S> => {
   // Who edits: the engine shows the name at the cursor and on comments; the relay checks the id.
   const { id: userId, name: userName } = useUser();
@@ -107,13 +110,17 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     };
   }, [container, file, kind, open, userId, userName]);
 
-  // Der Platz ändert sich auch ohne das Fenster, etwa wenn die Werkzeugleiste wegfällt.
   useEffect(() => {
-    if (!editor || !container.current) return;
-    const observer = new ResizeObserver(() => editor.resize());
-    observer.observe(container.current);
-    return () => observer.disconnect();
-  }, [editor, container]);
+    if (!editor) return;
+    const onResize = () => editor.resize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [editor]);
+
+  // Ohne Zugriff fällt die Werkzeugleiste weg; die Engine misst ihren Platz nur, wenn man es ihr sagt.
+  useEffect(() => {
+    if (noAccess) editor?.resize();
+  }, [editor, noAccess]);
 
   // Switched in the menu or with Strg+Alt+Z in the document: kept for the next document.
   useEffect(() => {
@@ -133,5 +140,6 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   );
   const store = editor?.store ?? idle;
   const state = useSyncExternalStore(store.subscribe, store.get);
-  return { editor, state, failure, readOnly: file.readOnly || state.document.failed };
+  const locked = state.document.failed || noAccess;
+  return { editor, state, failure, readOnly: file.readOnly || locked, locked };
 };

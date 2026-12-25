@@ -107,9 +107,15 @@ The web app does not rely on the engine for this: whenever the socket closes or 
 the file anew (`apps/web/src/editor/use-session-file.ts`). Someone who may now only view it gets it opened
 again as a viewer, with a short message why. Changes the relay already had are in it; what was typed in
 the last moment, or a cell not yet confirmed, may be missing, and the message says so. Someone who may no
-longer open it reads “No access any more” in the status line; the document stays on the screen, because
-what was not saved exists only there. It also shows when the right changed while the network was
-gone: the relay then lets an editor back in as a viewer without telling the engine.
+longer open it reads “No access” in the status line and why below it; the document stays on the screen
+without anything to edit it with, because what was not saved exists only there. For the same reason a
+document whose [engine has failed](#when-an-engine-fails) is only opened again with “Reload”.
+
+A right that changed while the network was gone shows once the channel is connected again, for the relay then
+lets an editor back in as a viewer without telling the engine. The channel gives up after about four seconds
+though ([#448](https://github.com/Speicherstadt/schreibzeug/issues/448)); after that the change shows
+only on reloading the page. Any other answer, such as a `401` after signing out elsewhere or a proxy's own
+`404` while the server restarts, leaves the document as it is.
 
 The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 

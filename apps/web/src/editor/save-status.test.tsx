@@ -80,7 +80,7 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
 
   it("nennt ohne Zugriff nur noch diesen, auch am Handy als Text", async () => {
     await show(ended, "Nicht gespeichert: existiert nicht", { noAccess: true });
-    expect(host.textContent).toBe("Kein Zugriff mehr");
+    expect(host.textContent).toBe("Kein Zugriff");
     expect(host.querySelector(".sr-only")).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe("SaveNotice", () => {
   it("sagt ohne Zugriff, ob etwas nicht gespeichert ist, statt „existiert nicht“", async () => {
     const lost = { saveFailure: "Nicht gespeichert: existiert nicht", noAccess: true };
     await show({ ended: true, connected: false }, lost);
-    expect(line()?.textContent).toBe("Du hast keinen Zugriff mehr auf diese Datei.");
+    expect(line()?.textContent).toBe("Diese Datei gibt es nicht mehr, oder du hast keinen Zugriff mehr.");
     await show({ ended: true, modified: true }, lost);
     expect(line()?.textContent).toContain("Nicht alles ist gespeichert");
   });

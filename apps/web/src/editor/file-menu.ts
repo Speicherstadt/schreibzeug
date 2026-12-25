@@ -20,6 +20,8 @@ export type FileActions = {
   failure?: string | null;
   /** Die Person darf die Datei nicht mehr öffnen; die Kopfzeile sagt es. */
   noAccess?: boolean;
+  /** Gesetzt, sobald die Person die offene Datei nur noch ansehen darf: öffnet sie so neu. */
+  onOnlyViewing?: (() => void) | undefined;
   onShare?: (() => void) | undefined;
   onShowVersions?: (() => void) | undefined;
   /** Opens the file again in place, after the engine failed; not in the menu. */

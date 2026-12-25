@@ -155,17 +155,22 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
-  const { noAccess = false } = file;
+  const { noAccess = false, onOnlyViewing } = file;
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
+  // Ist die Engine ausgefallen, steht ungespeicherter Text nur noch hier: Dann öffnet erst „Neu laden“ neu.
+  const { failed } = document;
+  useEffect(() => {
+    if (!failed) onOnlyViewing?.();
+  }, [failed, onOnlyViewing]);
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
       menus={[
         fileMenu(file, onDownload, pdf, ready, downloads, archive?.item ?? null),
-        ...(noAccess ? [] : menus),
+        ...menus,
         helpMenu(setDialog, screenReader),
       ]}
     />

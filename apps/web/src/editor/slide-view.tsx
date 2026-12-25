@@ -34,12 +34,13 @@ export const SlideView = ({
   onCreateFile,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure, readOnly } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
     file,
     "slide",
     openPresentation,
     initialSlideState,
+    fileActions.noAccess,
   );
   const saving = useDocumentSave(editor, state, onSave, readOnly);
   const archive = useArchive({
@@ -62,7 +63,7 @@ export const SlideView = ({
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
   const present = useSlideShow(editor, container, state.show.running, state.document.pages > 0);
-  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "slide");
+  const comments = useCommentsPanel(editor, state, file.readOnly, locked, "slide");
 
   const download = async () => {
     const format = savedFormatOf(file.name, "pptx");
