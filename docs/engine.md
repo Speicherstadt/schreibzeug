@@ -788,9 +788,9 @@ such picture beside the SVG, or if the pictures or the parts naming them are too
 browser draws none, because a prepared SVG of 2 KB would freeze the tab.
 
 Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG beside it (with one, x2t keeps only the
-PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x2t leaves out when opening, and files
-with an EMF or WMF, which x2t turns into an SVG when opening. Whether it survives that depends on the file, so a saved
-copy might never open again.
+PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x2t leaves out when opening, or with a
+linked sound or film whose icon is an SVG, because x2t loses the link, and files with an EMF or WMF, which x2t turns
+into an SVG when opening. Whether it survives that depends on the file, so a saved copy might never open again.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
