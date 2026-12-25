@@ -194,6 +194,21 @@ describe("in between", () => {
     expect(alerts()).toEqual(NONE);
   });
 
+  it("while asked again, the latest reason stays, not the first one", async () => {
+    onlineManager.setOnline(false);
+    reply = json(500, {});
+    const client = await show();
+    expect(alerts()).toEqual(all(UNREACHABLE));
+    await act(async () => onlineManager.setOnline(true));
+    await settled();
+    expect(alerts()).toEqual(all(http(500), FAILED));
+    reply = () => new Promise<Response>(() => {});
+    await act(async () => void client.invalidateQueries());
+    await settled();
+    expect(client.isFetching()).toBe(4);
+    expect(alerts()).toEqual(all(http(500), FAILED));
+  });
+
   it("an answer that is slow is no failure", async () => {
     reply = () => new Promise<Response>(() => {});
     await show();
