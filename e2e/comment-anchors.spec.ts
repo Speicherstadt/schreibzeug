@@ -268,6 +268,22 @@ test("someone else's comment in an empty paragraph keeps its place when answered
   expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
 });
 
+test("a comment on a text box keeps the comments in it", async ({ page }, testInfo) => {
+  const fileId = await openEmpty(page, testInfo);
+  await pick(page, "Einfügen", "Textfeld");
+  await clickDrawing(page);
+  await page.keyboard.type("Kasten");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await comment(page, "Auf dem Wort");
+  // In den leeren Absatz darunter.
+  await clickDrawing(page);
+  await page.keyboard.press("ArrowDown");
+  await comment(page, "Auf dem Textfeld");
+  await save(page);
+  expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
+});
+
 test("a comment on a picture in a text box does not land elsewhere in the text", async ({
   page,
 }, testInfo) => {
@@ -284,4 +300,78 @@ test("a comment on a picture in a text box does not land elsewhere in the text",
   const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
   const commented = xml.match(/<w:commentRangeStart [\s\S]*<w:commentRangeEnd /)?.[0] ?? "keine Marken";
   expect(commented).toContain("<w:drawing>");
+});
+
+test("someone writing in a text box goes on in it when it gets a comment", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.slow();
+  const fileId = await openEmpty(page, testInfo);
+  await pick(page, "Einfügen", "Textfeld");
+  await clickDrawing(page);
+  await page.keyboard.type("Kasten");
+  await page.keyboard.press("Enter");
+  await save(page);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await ben.page.getByRole("button", { name: "Kommentare", exact: true }).click();
+  await clickDrawing(ben.page);
+  await ben.page.keyboard.press("ArrowUp");
+  await ben.page.keyboard.press("End");
+  await ben.page.keyboard.type(" eins");
+  await page.bringToFront();
+  // Annas Cursor steht im leeren Absatz darunter.
+  await comment(page, "Zum Textfeld");
+  await expect(cards(ben.page)).toHaveCount(1);
+  await ben.page.bringToFront();
+  // Während die Engine Annas Änderung übernimmt, verwirft sie Tasten (common/CollaborativeEditingBase.js).
+  await ben.page.waitForTimeout(1500);
+  await ben.page.keyboard.type(" zwei");
+  await expect(ben.page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  await save(ben.page);
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  expect(xml.match(/<w:txbxContent>[\s\S]*?<\/w:txbxContent>/)?.[0]).toMatch(
+    /Kasten(<[^>]*>)* eins(<[^>]*>)* zwei/,
+  );
+});
+
+test("two people commenting on the same picture at once do not double it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.slow();
+  const fileId = await openEmpty(page, testInfo);
+  await insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30]));
+  await save(page);
+  const ben = await openAs(browser, page.url(), testInfo);
+  for (const [window, text] of [
+    [ben.page, "Von Ben"],
+    [page, "Von Anna"],
+  ] as const) {
+    await clickDrawing(window);
+    await pick(window, "Einfügen", "Kommentar");
+    await window.getByRole("textbox", { name: "Kommentar zur Auswahl" }).fill(text);
+  }
+  await Promise.all(
+    [page, ben.page].map((window) =>
+      window.getByRole("button", { name: "Kommentieren", exact: true }).click(),
+    ),
+  );
+  for (const window of [page, ben.page]) await expect(cards(window)).toHaveCount(2, { timeout: 30_000 });
+  await save(page);
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
+});
+
+/** Ein Textfeld in einer Tabellenzelle, dessen Lage nicht von der Zelle abhängt (ECMA-376 20.4.2.3 layoutInCell). */
+const BOX_IN_CELL =
+  '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="5000" w:type="dxa"/></w:tcPr><w:p><w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="2" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>2000000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>200000</wp:posOffset></wp:positionV><wp:extent cx="1800000" cy="900000"/><wp:wrapNone/><wp:docPr id="8" name="Textfeld"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:tc></w:tr></w:tbl>';
+
+test("a comment on a text box leaves how it is placed in a table", async ({ page }, testInfo) => {
+  const fileId = await openFiles(page, testInfo, helloWith(BOX_IN_CELL));
+  await clickDrawing(page);
+  await comment(page, "Hier");
+  await save(page);
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  expect(xml.match(/layoutInCell="\d"/)?.[0]).toBe('layoutInCell="0"');
 });
