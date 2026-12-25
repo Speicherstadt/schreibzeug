@@ -10,10 +10,17 @@ import {
   readingFontSize,
   updateFieldsOnPages,
 } from "../src/word-mobile-view";
+import { fakeCommentPlace } from "./fake-engine";
 
 /** word/Drawing/HtmlPage.js ReaderFontSizes */
 const SIZES = [12, 14, 16, 18, 22, 28, 36, 48, 72];
 const PHONE = { width: 393, pixelRatio: 2 };
+
+/** What the cursor is in, with these fields. */
+const at = (fields: unknown[]) => ({
+  ...fakeCommentPlace.GetSelectedElementsInfo(),
+  GetComplexFields: () => fields,
+});
 
 /** The engine's switch between pages and the mobile view, with what was called in order. */
 const fakeApi = (reader = false) => {
@@ -42,17 +49,17 @@ const fakeApi = (reader = false) => {
         m_oScrollHorApi: { scrollToX: (x: number) => calls.push(`scroll right to ${x}`) },
         m_oScrollVerApi: { scrollToY: (y: number) => calls.push(`scroll to ${y}`) },
         m_oLogicDocument: {
+          ...fakeCommentPlace,
           RecalculateAllAtOnce: () => calls.push("lay out"),
           Layout: { IsReadMode: () => false },
           Layouts: { Print: { IsReadMode: () => false } },
           GetCalculatedTextPr: () => null,
-          GetDocPosType: () => 0,
           Controller: { GetCalculatedTextPr: () => null },
           GetAllParagraphs: () => [],
           GetAllTables: () => [],
           UpdateFields: () => calls.push("update fields"),
           GetAllFields: (): unknown[] => [],
-          GetSelectedElementsInfo: () => ({ GetComplexFields: (): unknown[] => [] }),
+          GetSelectedElementsInfo: () => at([]),
           UpdateAfterUndoRedo: () => calls.push("lay out what was undone"),
           IsTextSelectionUse: () => false,
           MoveCursorRight: () => {},
@@ -151,10 +158,10 @@ describe("mobile view", () => {
     // Ohne Feld ändert sich nichts, also wird auch nichts gesetzt.
     expect(calls.splice(0)).toEqual(["update fields"]);
     const onPagesFirst = ["pages", "lay out", "update fields", "mobile view"];
-    document.GetSelectedElementsInfo = () => ({ GetComplexFields: () => ["at the cursor"] });
+    document.GetSelectedElementsInfo = () => at(["at the cursor"]);
     document.UpdateFields();
     expect(calls.splice(0).slice(0, 4)).toEqual(onPagesFirst);
-    document.GetSelectedElementsInfo = () => ({ GetComplexFields: () => [] });
+    document.GetSelectedElementsInfo = () => at([]);
     document.GetAllFields = () => ["selected"];
     document.UpdateFields();
     expect(calls.slice(0, 4)).toEqual(onPagesFirst);

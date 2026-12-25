@@ -12,12 +12,13 @@ import {
   readSheetData,
   toFilterRequest,
 } from "./cell-data";
-import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
+import { FORMULA_INPUT_ID, lockFormulaBarWhileViewing, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
+import { keepWholeCharacters } from "./cell-text";
 import {
   cellPrintCommands,
   createCellSearchCommands,
@@ -27,7 +28,7 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { cellCommentEvents, commentEvents } from "./comment-state";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -217,6 +218,7 @@ const cellBinding: EditorBinding<
   setup: ({ win, api, store, dispatch, options }) => {
     const showReference = connectNameBox(win, api);
     returnFocusToSheet(win, api, options.phone === true);
+    lockFormulaBarWhileViewing(win, api);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
@@ -251,6 +253,10 @@ const cellBinding: EditorBinding<
       const request = toCellContextMenuRequest(event);
       if (request) contextMenu.emit(request);
     });
+    const isProtected = () => {
+      const protection = api.asc_getProtectedSheet();
+      return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+    };
     return {
       view: createCellViewCommands(api, win),
       search: createCellSearchCommands(api, win, () =>
@@ -272,26 +278,31 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: selectingResolved(
-        api,
-        () => store.get().comments,
-        createCommentCommands(
+      comments: {
+        ...selectingResolved(
           api,
           () => store.get().comments,
-          options.user,
-          () => {
-            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-            const data = new win.Asc.asc_CCommentData();
-            data.asc_putDocumentFlag(false);
-            return data;
-          },
+          createCommentCommands(
+            cellCommentApi(api, isProtected),
+            () => store.get().comments,
+            options.user,
+            () => {
+              // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+              const data = new win.Asc.asc_CCommentData();
+              data.asc_putDocumentFlag(false);
+              return data;
+            },
+          ),
         ),
-      ),
+        // Auf einem geschützten Blatt kann man ihm nicht antworten.
+        existing: () => (isProtected() ? null : commentOfCell(api)),
+      },
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
   contentReady: (api, win) => {
     restCellShortcuts(api, win.Asc);
+    keepWholeCharacters(api.wb.cellEditor);
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);

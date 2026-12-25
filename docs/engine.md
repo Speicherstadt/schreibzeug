@@ -318,6 +318,18 @@ in milliseconds and writes both.
 | go to | `asc_selectComment(id)`; in a presentation `asc_showComment(id)` | – (in a presentation `asc_onShowComment`) |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
+In a text document a comment with a quote has a place in the text, one without belongs to the whole
+document (`word/Editor/Comments.js` `IsGlobalComment`) and goes to `word/commentsDocument.xml`, which only
+this engine reads. A place without text has an empty quote, so `readComment` keeps `""` and `null` apart. The
+engine itself puts a new comment on the whole document where no text is beside the cursor, or on a selected
+picture or text box; `src/comment-place.ts` lets it set the place there. The engine splits a run at the cursor or
+the drawing and replaces what follows by a copy (`word/Editor/Run.js` `Split2`): two people at once double it, and
+a text box loses the comments in it. So where something follows, the marks go around the whole element of the
+paragraph, usually the run with all its text. Empty headers, footers and notes keep the whole document, because
+Word ignores the marks there (see below). The same goes for a content control without text at the cursor,
+around paragraphs or within a line: LibreOffice 24.2 does not open a file with comment marks in a control
+around paragraphs when no text comes before their end.
+
 The engine leaves the commented text selected; in a text document without a selection it selects the word at
 the cursor itself (`word/Editor/Document.js` `AddComment`). Typing on would replace it, in a text document
 together with the comment. So where text is selected, `MoveCursorRight(false, false)` ends the selection: of
@@ -336,6 +348,20 @@ comment on a text box from an appended PDF reaches the others, and comes back wi
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
 
+The engine refuses a new comment while the connection is lost, in a text document also while someone else is
+writing in that paragraph or where a content control locks its content, and in a presentation while someone else
+has locked the slide. `asc_addComment` then returns `null` in a text document, `false` in a spreadsheet and
+`undefined` in a presentation or a PDF. `add` in `src/comments.ts` returns `null` for all of them, and the sidebar
+keeps the text and the focus in its field and says so. Two cases need a look of their own:
+
+- On a sheet whose objects are protected, the spreadsheet engine drops the comment without `false`
+  (`cell/model/CellComment.js` `addComment`), so `cellCommentApi` asks `asc_getProtectedSheet()` first. It also
+  drops one on a cell that already has a comment, so `commentOfCell` looks for that first, the way the engine does.
+  `existing` names it, and the sidebar shows it right below the field.
+- A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
+  changed. For an annotation with an empty text the engine does not report the change
+  (`pdf/src/annotations/base.js` `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported.
+
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
 (`common/Drawings/Metafile.js` `WriteBool`): a reply, or undoing a change to the note, could mark it as
@@ -346,16 +372,32 @@ exported as `Asc.asc_CCommentData`), but its `asc_selectComment` does nothing; `
 comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready
 shows the comment markers on the slides.
 
+To move a slide, the engine takes it out and puts the same one back in (`moveSlides`, and `shiftSlides` for
+dragging). Taking it out removes its comments as changes of their own (`removeSlideByObject`), so they would be
+gone for everyone and in the file. `src/slide-move.ts` leaves out that step while a slide moves; deleting a slide
+still takes its comments with it.
+
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its
 document flag is not false; so the editor sets it to false, and the comment goes to the
-active cell, whose reference the comment reports as its quote. `asc_addComment` returns nothing there;
+active cell, whose reference the comment reports as its quote. A new comment has no ID from `asc_addComment` there;
 the ID comes with `asc_onAddComment`. Besides the single events it reports lists: the comments of a
 sheet on opening and when it is shown (`asc_onAddComments`), moved ones (`asc_onChangeComments`)
 and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>_` for its sheet
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells. The engine does not go to a
 resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
+
+A .docx may have the marks of a comment between paragraphs instead of in one (ISO/IEC 29500-1,
+`EG_RangeMarkupElements`). x2t still reads them there, but the engine reads them only inside a paragraph
+(`word/Editor/Serialize2.js`): the comment is in the sidebar without the text it marks and gone after the next
+save. So before a .docx is converted, `prepareComments` (`packages/ooxml`) moves a start into the next paragraph
+and an end into the one before. The same happens to a comment without a start or an end, the way LibreOffice
+writes one on a place without marked text; `prepareComments` adds what is missing. If a comment is there more
+than once, as after a template with a loop, it adds or moves marks only for the first, and not even those when
+another paragraph already has them: with two starts of one comment in paragraphs, the engine crashes while typing.
+A part with XML comments, CDATA or a document type, or with a prefix other than `w:`, stays
+as it is, and such a comment is still lost.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
@@ -706,7 +748,7 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
   reads this file under this name (`X2tConverter/src/lib/pdf_image.h` `doct_bin2pdf`, CryptPad's
   patch);
 - the fonts the document was drawn with, in `m_sFontDir`: the font files the
-  engine loaded (`AscCommon.g_font_loader`, status 0 or 1), fetched again from its font folder
+  engine loaded (`AscCommon.g_font_loader`, status 0), fetched again from its font folder
   (the browser has them in its cache) and with the obfuscation of their first 32 bytes undone,
   the way the engine does when loading (`common/Drawings/Externals.js`, `guidOdttf`); `src/print.ts`.
 
@@ -857,10 +899,16 @@ opened: on the menu's title the next space bar would open the menu again, and th
 its first entry. Only Escape goes back to the title, and a choice while no document is open or on a touch
 screen.
 
+Enter or Escape in the file's name (`useLeaveToDocument`, same file) and the balloon of a tracked change, once
+it is gone with the last change at the cursor, lead into the document with the keyboard as well. In the comments
+the focus stays in the column: after deleting it goes to the next card, else the one before, else to the button
+that closes the comments; after an answer to its field, on a touch screen to the card
+(`apps/web/src/comments/comment-focus.ts`).
+
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
-header with its toolbar, on the sheet tabs, the comments and the mail merge bar) gives the focus
-to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
-the focus there. Without that a new sheet would get another one with every space, and letters would pick
+header with its toolbar, on the sheet tabs, the comments, the mail merge bar and the balloon of a tracked
+change) gives the focus to the document after a click with the mouse; one that opens a dialog or the field
+for a comment leaves the focus there. Without that a new sheet would get another one with every space, and letters would pick
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 
@@ -923,6 +971,13 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
   after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
   the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
+  While the engine allows no change (`canEdit`: only viewed, failed, sent away by the relay for good, or the
+  connection is down), the field is `readonly` (`src/cell-focus.ts`): the engine starts no edit then, but typed text
+  would stay in the field as if it had been taken over. If the focus is already in it when it is free again,
+  an edit begins with the first input, not before, because it locks the cell for others. An entry open in the bar goes
+  on while the connection is down, and the engine gets its text once the connection is back; ended before that, the
+  engine drops the whole entry (`cell/view/CellEditorView.js` `close`), as it does in view mode, where the field is
+  locked at once.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
@@ -932,6 +987,9 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   on-screen keyboard closes, and likewise when the focus is on the app's page, where it stays. While a cell is
   edited in the bar, focus on the engine's input (after a menu, or a cell tapped into a formula on a phone) goes back
   to the bar, because that input takes no characters then (`cell/api.js` `asc_IsFocus`).
+- **Emojis and rare characters.** The engine turns what is typed into a cell into text one character at a time with
+  `String.fromCharCode` (`cell/view/CellEditorView.js` `EnterText`), which cuts off everything above U+FFFF: 😀 became
+  an unreadable character, 𠮷 a Tamil one. `src/cell-text.ts` hands the whole character to `_addChars` instead.
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
@@ -1260,12 +1318,17 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
-| `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
+| `e2e/comments.spec.ts`, `e2e/comment-anchors.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting, their place where no text is; tracked changes |
+| `e2e/comment-refused.spec.ts`, `e2e/comment-refused-reason.spec.ts`, `e2e/comment-protected-sheet.spec.ts` | a comment the engine refuses: in a locked paragraph or content control, while the engine is held or the connection is lost, on a protected sheet |
+| `e2e/comment-occupied.spec.ts` | a second comment on a cell that has one |
+| `e2e/pdf-empty-comment.spec.ts` | a comment on a PDF annotation with an empty text |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
+| `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
