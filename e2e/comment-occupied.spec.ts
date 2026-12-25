@@ -1,6 +1,8 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
 import { violations } from "./axe";
 import { goTo } from "./sheet";
 
@@ -68,5 +70,29 @@ test("a comment is not lost either while a chart is selected on a cell that has 
   await page.getByRole("menuitem", { name: "Diagramm: Säulen" }).click();
   await compose(page, "Zweiter");
   await expect(page.getByRole("alert")).toContainText("B4 hat schon einen Kommentar");
+  await expect(field(page)).toHaveValue("Zweiter");
+});
+
+// Dort kann man auch dem vorhandenen nicht antworten.
+test("on a protected sheet nobody is sent to the comment that is there", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", errors);
+  await comment(page, "B4", "Erster");
+  await expect(cards(page)).toHaveCount(1);
+  await save(page);
+  const files = unzipSync(await storedDocx(page, openFileId(page)));
+  const sheet = "xl/worksheets/sheet1.xml";
+  const xml = strFromU8(files[sheet] as Uint8Array);
+  const isProtected = xml.replace("</sheetData>", '</sheetData><sheetProtection sheet="1" objects="1"/>');
+  const path = testInfo.outputPath("geschuetzt.xlsx");
+  writeFileSync(path, zipSync({ ...files, [sheet]: strToU8(isProtected) }));
+
+  await page.goBack();
+  await upload(page, path, "geschuetzt.xlsx");
+  await openDocument(page, "geschuetzt.xlsx", errors);
+  await comment(page, "B4", "Zweiter");
+  await expect(page.getByRole("alert")).toContainText("nicht angelegt");
   await expect(field(page)).toHaveValue("Zweiter");
 });
