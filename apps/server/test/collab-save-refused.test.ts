@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { SAVE_LOCK_MS } from "../src/collab/save-lock";
 import { RESTORE_CODE } from "../src/collab/session";
-import { ANNA, BEN, change, type Journaled, last, startJournaled } from "./journal-harness";
+import { ANNA, BEN, CARLA, change, type Journaled, last, startJournaled } from "./journal-harness";
 
 const ASK = { type: "isSaveLock" };
 
@@ -126,6 +126,119 @@ it("ignores a save sent again after a minute without an answer: the first one ar
     expect(texts(server, file)).toEqual(["anna"]);
   }));
 
+describe("a refused engine that has not heard of it", () => {
+  it("is told again when it comes back, and its save stays refused", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      const ben = await server.join(file, BEN);
+      server.hub.message(anna.id, ASK);
+      const back = await benSavesFirst(server, file, anna.id, ben.id);
+      server.hub.message(back.id, { ...change(["anna"]), reSave: 2 });
+      // Die Verbindung reißt ab, bevor die Ablehnung ankommt: Die Engine will weiter senden.
+      server.hub.close(back.id);
+      const again = await server.comeBack(file, ANNA, back.id);
+      expect(last(again.messages, "error")?.code).toBe(RESTORE_CODE);
+      server.hub.message(again.id, ASK);
+      server.hub.message(again.id, { ...change(["anna"]), reSave: 2 });
+      expect(texts(server, file)).toEqual(["ben"]);
+    }));
+});
+
+it("lets an engine sent away for a full disk store its rest after a restart", () =>
+  inSession(async (server, file) => {
+    const anna = await server.join(file, ANNA);
+    server.hub.message(anna.id, change(["a1"]));
+    const save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+    server.hub.begin(file, save);
+    server.hub.stored(file, 6, save);
+    server.setAccess(() => ({ version: 6, role: "edit" }));
+    const sql = server.db.$client;
+    sql.exec(
+      "create trigger voll before insert on collab_changes begin select raise(abort, 'disk full'); end",
+    );
+    server.hub.message(anna.id, change(["a2"]));
+    expect(last(anna.messages, "drop")).toBeDefined();
+    server.hub.message(anna.id, { type: "close" });
+    sql.exec("drop trigger voll");
+    server.restart();
+    // Ihr Text steht nur noch in diesem Tab; ihr Editor speichert ihn von Hand.
+    const back = await server.comeBack(file, ANNA, anna.id, {
+      lastOtherSaveTime: -1,
+      isCloseCoAuthoring: true,
+    });
+    expect(
+      server.hub.begin(file, { ...save, member: last(back.messages, "auth")?.sessionId as string }),
+    ).toBe(true);
+  }));
+
+describe("what the relay remembers of a refused copy", () => {
+  /** Anna hat `a1` in Version 6 gespeichert; ihr nächstes Speichern wird abgelehnt, weil Ben schneller war. */
+  const refusedAfterOne = async (server: Journaled, file: string) => {
+    const anna = await server.join(file, ANNA);
+    const ben = await server.join(file, BEN);
+    server.hub.message(anna.id, ASK);
+    server.hub.message(anna.id, change(["a1"]));
+    const save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+    server.hub.begin(file, save);
+    server.hub.stored(file, 6, save);
+    const back = await benSavesFirst(server, file, anna.id, ben.id);
+    server.hub.message(back.id, { ...change(["a2"]), reSave: 2 });
+    expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+    server.hub.message(back.id, { type: "close" });
+    return { ben, rest: { ...save, index: 2, member: back.id } };
+  };
+
+  it("is what the copy holds, not less", () =>
+    inSession(async (server, file) => {
+      const { ben, rest } = await refusedAfterOne(server, file);
+      server.hub.close(ben.id);
+      expect(server.hub.begin(file, rest)).toBe(true);
+      server.hub.stored(file, 7, rest);
+      expect(server.hub.session(file)?.savedIndex).toBe(1);
+    }));
+
+  it("is not more than a save begun earlier says", () =>
+    inSession(async (server, file) => {
+      const { rest } = await refusedAfterOne(server, file);
+      server.hub.stored(file, 7, { ...rest, index: 0 });
+      expect(server.hub.session(file)?.savedIndex).toBe(0);
+    }));
+
+  it("stays while the others go on, and when someone else is refused too", () =>
+    inSession(async (server, file) => {
+      const { ben, rest } = await refusedAfterOne(server, file);
+      server.hub.message(ben.id, ASK);
+      server.hub.message(ben.id, { type: "unSaveLock" });
+      const carla = await server.join(file, CARLA);
+      server.hub.message(carla.id, ASK);
+      server.hub.close(carla.id);
+      const back = await server.comeBack(file, CARLA, carla.id);
+      server.hub.message(ben.id, ASK);
+      server.hub.message(ben.id, change(["ben2"]));
+      server.hub.message(back.id, { ...change(["carla"]), reSave: 2 });
+      expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+      expect(server.hub.begin(file, rest)).toBe(false);
+    }));
+});
+
+it("does not replace a version someone else stored whole before they left", () =>
+  inSession(async (server, file) => {
+    const anna = await server.join(file, ANNA);
+    const ben = await server.join(file, BEN);
+    server.hub.message(anna.id, ASK);
+    server.advance(SAVE_LOCK_MS);
+    server.hub.message(ben.id, ASK);
+    server.hub.message(ben.id, change(["ben"]));
+    const save = { baseVersion: 5, index: 1, key: ben.key, cuts: 0, member: ben.id };
+    server.hub.begin(file, save);
+    server.hub.stored(file, 6, save);
+    server.hub.close(ben.id);
+    server.hub.message(anna.id, change(["anna"]));
+    expect(last(anna.messages, "error")?.code).toBe(RESTORE_CODE);
+    server.hub.message(anna.id, { type: "close" });
+    expect(server.hub.begin(file, { ...save, member: anna.id })).toBe(false);
+  }));
+
 describe("someone who signs in again on the same connection", () => {
   it("gives the lock back when they leave", () =>
     inSession(async (server, file) => {
@@ -146,7 +259,8 @@ describe("someone who signs in again on the same connection", () => {
         server.hub.message(anna.id, { type: "auth", sessionId: anna.id });
       }
       expect(Object.keys(server.hub.session(file)?.saveLock.behind ?? {})).toHaveLength(1);
+      await server.join(file, BEN);
       server.hub.close(anna.id);
-      expect(server.hub.session(file)?.saveLock.behind ?? {}).toEqual({});
+      expect(server.hub.session(file)?.saveLock.behind).toEqual({});
     }));
 });
