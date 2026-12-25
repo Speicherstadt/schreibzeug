@@ -84,4 +84,16 @@ describe("useTextSave: der Speicherfehler", () => {
     await type("ab");
     expect(saving.failure).toBe("Nicht gespeichert: Die Datei wurde inzwischen geändert.");
   });
+
+  it("vergisst einen Fehler, der erst kommt, wenn nach „Rückgängig“ nichts mehr offen ist", async () => {
+    const answer = Promise.withResolvers<void>();
+    store.mockReturnValueOnce(answer.promise);
+    await type("a");
+    await wait(2_000);
+    expect(store).toHaveBeenCalledTimes(1);
+    await type("");
+    await act(async () => answer.reject(new TypeError("Failed to fetch")));
+    await wait(60_000);
+    expect(saving.failure).toBeNull();
+  });
 });
