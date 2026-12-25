@@ -877,6 +877,28 @@ describe("holdInput", () => {
       engine.press("c", "c");
       expect(engine.log.slice(4)).toEqual(["c"]);
     });
+
+    it("refuses what needs a lock in a freed paragraph without asking the relay, until the engine knows it is free", () => {
+      const asked: unknown[] = [];
+      engine = engineOf(undefined, (ids) => asked.push(ids));
+      const { api } = engine;
+      const text = api.WordControl.m_oLogicDocument;
+      const { Lock: lock } = text.GetCurrentParagraph()[0] as { Lock: { Check?: (id: string) => void } };
+      engine.setTaken(true);
+      engine.press("a", "a");
+      vi.advanceTimersByTime(10_100);
+      lock.Check?.("663");
+      const answers: unknown[] = [];
+      api.CoAuthoringApi.askLock(["663"], (answer) => answers.push(answer));
+      expect(answers).toEqual([]);
+      vi.advanceTimersByTime(100);
+      expect(answers).toEqual([{ error: "freed-lock" }]);
+      expect(asked).toEqual([]);
+      api.CoAuthoringApi.askLock(["700"]);
+      text.GetCurrentParagraph()[0]?.Lock.Set_Type(1);
+      api.CoAuthoringApi.askLock(["663"]);
+      expect(asked).toEqual([["700"], ["663"]]);
+    });
   });
 
   describe("when the relay refuses a lock", () => {

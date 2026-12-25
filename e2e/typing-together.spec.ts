@@ -883,6 +883,35 @@ test("a lock that stays does not keep the text for ever, and both copies end up 
   await expectText(page, ben, ["Anna hier und da Hallo Schreibzeug"]);
 });
 
+test("Enter after the wait does not split a paragraph the other person has split already (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  // Annas Leitung hängt beim Speichern: So lange übernimmt ihre Engine nichts von Ben.
+  relay.hold("isSaveLock");
+  await page.keyboard.type("A");
+  await expect.poll(() => relay.waiting("isSaveLock"), { timeout: 10_000 }).toBeGreaterThan(0);
+  const saved = relay.seen("saveChanges");
+  await ben.keyboard.press("Control+Home");
+  for (let step = 0; step < 5; step += 1) await ben.keyboard.press("ArrowRight");
+  await ben.keyboard.press("Enter");
+  await expect.poll(async () => (await paragraphs(ben)).slice(0, 2)).toEqual(["Hallo", " Schreibzeug"]);
+  // Bens Teilung ist gespeichert und die Sperre zurück, nur steht beides noch nicht in Annas Kopie.
+  await expect.poll(() => relay.seen("saveChanges"), { timeout: 10_000 }).toBeGreaterThan(saved);
+  await page.keyboard.type("nna ");
+  await expect
+    .poll(async () => (await paragraphs(page))[0], { timeout: 20_000 })
+    .toBe("Anna Hallo Schreibzeug");
+  await page.keyboard.press("Enter");
+  relay.release("isSaveLock");
+  await expect.poll(async () => (await paragraphs(ben)).join("|"), { timeout: 20_000 }).toContain("Anna");
+  await expect.poll(() => paragraphs(ben), { timeout: 20_000 }).toEqual(await paragraphs(page));
+  const text = (await paragraphs(page)).join("|");
+  expect(text.match(/Schreibzeug/g), text).toHaveLength(1);
+});
+
 test("at the end of a paragraph the other person formats, Enter goes through and Shift+Enter waits (#610)", async ({
   page,
   browser,
