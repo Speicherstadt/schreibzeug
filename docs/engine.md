@@ -99,6 +99,11 @@ this does not happen on every open and does not hold up the first open:
   x2t.js `createWasm`), not as bytes (`wasmBinary`): it is compiled as it arrives, and Chromium
   keeps the compiled code in the cache next to the file, so the next open does not compile 35 MB
   again.
+- **No fonts just for measuring.** For every space the engine also works out the width it has beside East Asian
+  text. It measures two characters for that (`word/Editor/Paragraph/TextShaper.js` `getEastAsiaEnWidth`) and, if
+  the font lacks them, notes two Korean fonts to load, 18 MB. They came with the next missing font, in a PDF form
+  with the first space. In all four editors `skipFontsForMeasuring` (`src/fallback-fonts.ts`) measures without
+  noting a font, unless it is loaded already; Korean text still gets its own.
 
 Measured with a phone viewport, 20 Mbit/s and 4x CPU throttling (a short text document,
 the production build): the first open after a few seconds in the file list takes 2.7 s instead of
@@ -148,8 +153,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
-them in one worker no document could be saved any more.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after some ten to
+thirty of them in one worker, depending on the document, saving fails.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -225,6 +230,78 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
+  x2t loses the headers and footers of an .odt with several sections in four places, so
+  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`, before opening with the comments
+  in one step, `prepareOdt`). A page break is enough: x2t makes
+  a section of what comes before it, even with a single page style.
+    - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
+      `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
+      `withSeparateSections` gives each a layout of its own.
+    - LibreOffice notes where a page ended (`text:soft-page-break`). When the text of a title page runs on, x2t starts
+      the page style behind it (`style:next-style-name`) at that note, but counts the section up to there as the new
+      style already (`text_elements.cpp`, `soft_page_break::docx_convert`), and the title page's header is gone.
+      `withTitlePages` (`packages/ooxml/src/odt-title-pages.ts`) removes the notes and makes the title page the
+      different first page of the page style behind it, once for each title page. Ending the section at the note
+      instead puts a fixed break into the text: The editor breaks lines differently from LibreOffice, and the title
+      page got a second, almost empty page.
+    - A page style without a header has no reference in the .docx, which there means the previous section's. If another
+      page style has one, `withOwnAreas` (`packages/ooxml/src/odt-page-areas.ts`) gives it an empty one, the same for
+      footers. LibreOffice leaves out the next page style when it is the same one, and x2t then goes to “Standard” at a
+      page break, whose header may be the empty one. So `withOwnAreas` also writes down the next page style, and
+      `withoutPageMarks` removes the notes on such pages, or x2t would end a section at each. When the .odt is written, `withoutAreas` takes it out again with its room, if it is still empty and
+      the text began where the header does; an empty header with room of its own stays.
+    - When writing, it leaves out the headers and footers of every section but the last if the section has both,
+      unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
+      a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
+      `w:titlePg` in between and removes the empty first-page headers and footers x2t makes of it. x2t also writes a
+      continuous section with other columns than the one before as an area in the text, without a page style; if it
+      has a header or footer of its own, it becomes a section on a new page.
+
+    If one of the two steps fails, the file is saved the direct way, without these headers and footers, and only the
+    console says so. A continuous section with a header or footer of its own starts a new page in the .odt, because
+    OpenDocument has them only per page style ([ODF 1.3,
+    16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
+    The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
+    style, because the engine crashes while typing when several sections share the comment, and title pages and page
+    styles without a header stay as they are with any comment there; when the .odt is written
+    in a way no word processor does, with XML comments, CDATA, processing instructions, another encoding than UTF-8
+    or entities and line breaks in the names of styles; and
+    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong:
+    a title page whose text runs on takes the paper size and margins of the pages behind it, and if only one of the two
+    has a header, x2t keeps the room for it on both; left and right page styles that follow each other still come
+    in as sections with the wrong headers; a section that ends with a list or a table can lose its header, as the
+    section does not end there; and if every page style has a header and footer, x2t goes back to the page style
+    “Standard” after a page break within another one.
+  x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
+  `form:value`, where LibreOffice writes the text a form is reset to, but reads that attribute as a number
+  (`OdfFile/Reader/Format/office_forms.cpp`, `form_combobox`) and crashes on any text, so the file did not open again
+  after it was saved. Before opening, `withReadableLists` (`packages/ooxml/src/odt-list-fields.ts`, also in
+  `prepareOdt`) removes it; the chosen text is in `form:current-value`, and where that is missing, it takes over the
+  value. This also opens files saved before and forms from LibreOffice. The value the form is reset to is lost with the
+  next save, and x2t leaves out fields in headers and footers when it opens the file, so they are missing in the editor
+  and after the next save. An .ods or .odp with such a field still does not open.
+  x2t loses the comments on the slides of an .odp (`packages/ooxml/src/odp-comments.ts`,
+  [#593](https://github.com/Speicherstadt/schreibzeug/issues/593)): it reads only `officeooo:annotation`, as LibreOffice
+  writes them, but writes `office:annotation` (`OdfFile/Reader/Format/office_annotation.cpp`). When reading, it also
+  puts their text unescaped into the XML of the .pptx in between, so after an `&` or `<` the rest and the slide's
+  other comments are gone, joins paragraphs without a break, cuts characters beyond U+FFFF, and moves a comment on
+  the notes page to the next slide, where LibreOffice does not show it at all. Before opening, `prepareOdp` writes the
+  comments so that x2t reads them whole and on their slide. When writing, x2t divides their place by ten where it was
+  multiplied by eight (`OdfFile/Writer/Converter/PptxConverter.cpp`); `repairOdpComments` puts them back and writes
+  them as LibreOffice does. That also tells apart files saved before: `prepareOdp` corrects the place only of a comment
+  exactly as x2t writes it, not of one another program saved again. A break that is lost in such a file stays lost,
+  a reply becomes a comment of its own, and “Resolved” is not saved. A file with XML comments, CDATA or a document type
+  stays as it is.
+  x2t breaks characters beyond U+FFFF, such as emoji and rare Chinese characters, when it reads an .odt, .ods or .odp
+  (`packages/ooxml/src/odf-characters.ts`): it writes the text into the Office file in between with `utf8::utf16to8`,
+  which expects UTF-16 and takes only the lower 16 bits of each character (`OdfFile/Reader/Converter/oox_package.cpp`).
+  So U+1F600 became U+F600, for good after the next save, and a file with a character such as U+2D800, whose lower
+  16 bits are half a surrogate pair, did not open. Before opening, each such character is written as two whose lower
+  16 bits are its UTF-16 halves (U+1D83D and U+1DE00), and x2t puts them together. This relies on that fault: once x2t
+  writes them itself, `odf-characters.ts` has to go, and `e2e/odf-characters.spec.ts` fails until it does. As before,
+  they break in the letters of a drop cap, in a cell's list of more than 255 characters, in a link to a file beside the
+  document (`Folder/😀.odt`), in a file with CDATA and in one of more than 128 MB unpacked, and what an earlier version
+  has saved broken stays broken.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -318,6 +395,18 @@ in milliseconds and writes both.
 | go to | `asc_selectComment(id)`; in a presentation `asc_showComment(id)` | – (in a presentation `asc_onShowComment`) |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
+In a text document a comment with a quote has a place in the text, one without belongs to the whole
+document (`word/Editor/Comments.js` `IsGlobalComment`) and goes to `word/commentsDocument.xml`, which only
+this engine reads. A place without text has an empty quote, so `readComment` keeps `""` and `null` apart. The
+engine itself puts a new comment on the whole document where no text is beside the cursor, or on a selected
+picture or text box; `src/comment-place.ts` lets it set the place there. The engine splits a run at the cursor or
+the drawing and replaces what follows by a copy (`word/Editor/Run.js` `Split2`): two people at once double it, and
+a text box loses the comments in it. So where something follows, the marks go around the whole element of the
+paragraph, usually the run with all its text. Empty headers, footers and notes keep the whole document, because
+Word ignores the marks there (see below). The same goes for a content control without text at the cursor,
+around paragraphs or within a line: LibreOffice 24.2 does not open a file with comment marks in a control
+around paragraphs when no text comes before their end.
+
 The engine leaves the commented text selected; in a text document without a selection it selects the word at
 the cursor itself (`word/Editor/Document.js` `AddComment`). Typing on would replace it, in a text document
 together with the comment. So where text is selected, `MoveCursorRight(false, false)` ends the selection: of
@@ -336,6 +425,20 @@ comment on a text box from an appended PDF reaches the others, and comes back wi
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
 
+The engine refuses a new comment while the connection is lost, in a text document also while someone else is
+writing in that paragraph or where a content control locks its content, and in a presentation while someone else
+has locked the slide. `asc_addComment` then returns `null` in a text document, `false` in a spreadsheet and
+`undefined` in a presentation or a PDF. `add` in `src/comments.ts` returns `null` for all of them, and the sidebar
+keeps the text and the focus in its field and says so. Two cases need a look of their own:
+
+- On a sheet whose objects are protected, the spreadsheet engine drops the comment without `false`
+  (`cell/model/CellComment.js` `addComment`), so `cellCommentApi` asks `asc_getProtectedSheet()` first. It also
+  drops one on a cell that already has a comment, so `commentOfCell` looks for that first, the way the engine does.
+  `existing` names it, and the sidebar shows it right below the field.
+- A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
+  changed. For an annotation with an empty text the engine does not report the change
+  (`pdf/src/annotations/base.js` `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported.
+
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
 (`common/Drawings/Metafile.js` `WriteBool`): a reply, or undoing a change to the note, could mark it as
@@ -346,16 +449,32 @@ exported as `Asc.asc_CCommentData`), but its `asc_selectComment` does nothing; `
 comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready
 shows the comment markers on the slides.
 
+To move a slide, the engine takes it out and puts the same one back in (`moveSlides`, and `shiftSlides` for
+dragging). Taking it out removes its comments as changes of their own (`removeSlideByObject`), so they would be
+gone for everyone and in the file. `src/slide-move.ts` leaves out that step while a slide moves; deleting a slide
+still takes its comments with it.
+
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its
 document flag is not false; so the editor sets it to false, and the comment goes to the
-active cell, whose reference the comment reports as its quote. `asc_addComment` returns nothing there;
+active cell, whose reference the comment reports as its quote. A new comment has no ID from `asc_addComment` there;
 the ID comes with `asc_onAddComment`. Besides the single events it reports lists: the comments of a
 sheet on opening and when it is shown (`asc_onAddComments`), moved ones (`asc_onChangeComments`)
 and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>_` for its sheet
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells. The engine does not go to a
 resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
+
+A .docx may have the marks of a comment between paragraphs instead of in one (ISO/IEC 29500-1,
+`EG_RangeMarkupElements`). x2t still reads them there, but the engine reads them only inside a paragraph
+(`word/Editor/Serialize2.js`): the comment is in the sidebar without the text it marks and gone after the next
+save. So before a .docx is converted, `prepareComments` (`packages/ooxml`) moves a start into the next paragraph
+and an end into the one before. The same happens to a comment without a start or an end, the way LibreOffice
+writes one on a place without marked text; `prepareComments` adds what is missing. If a comment is there more
+than once, as after a template with a loop, it adds or moves marks only for the first, and not even those when
+another paragraph already has them: with two starts of one comment in paragraphs, the engine crashes while typing.
+A part with XML comments, CDATA or a document type, or with a prefix other than `w:`, stays
+as it is, and such a comment is still lost.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
@@ -371,16 +490,29 @@ deletes a placeholder with everything around it as soon as someone types. Date, 
 checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
 mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
 that the empty control ends.
+From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around a
+comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
+`withOdtMarks` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
+gives a comment without marked text the end it lacks. It leaves some comments as they are, and they still get lost:
+those in text boxes and shapes, and all in headers and footers when the text may come back to a page style, such as
+portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
+engine crashes when someone types, because it has the text around the marks more than once. Headers and footers get
+their marks when the text has one page style, or a first page and then one other. A part with XML comments, CDATA, a
+document type or processing instructions stays as it is as well, and so does one over 32 MB or with more than 50,000
+marks. x2t writes neither replies nor “resolved” into an .odt: a reply becomes a comment of its own, and a resolved
+comment is open again.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
 and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
 the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
 the loose ends away. It compares each header and footer on its own; where they differ before the comment, it starts
 right before its end and marks no text. A comment without an end moves only to a header or footer with the same
-content. It also loses its name, the way LibreOffice writes it; with one, x2t waits for the end and loses the
-comment's place the next time. A file in which x2t left a comment empty or put one inside another stays as it is.
+content. It also loses its name, the way LibreOffice writes it: x2t alone would wait for the end of a named one
+and lose its place. A file in which x2t left a comment empty or put one inside another stays as it is.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
-the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
+the sidebar (`apps/web/src/editor/use-comments-panel.tsx`). `src/comment-changes.ts` replaces how the engine applies,
+undoes and redoes a change to a comment, and `src/comment-wait.ts` lets commands on comments wait while the engine
+takes no edits; see [Collaboration](collaboration.md#comments).
 
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
 without one); like web-apps (`documenteditor/mobile` `Main.jsx`), `editor-core` reads
@@ -419,6 +551,19 @@ slide list below the slide (`thumbnails-position: bottom`) and its notes hidden 
 “View → Notes”, the way the mobile presentation editor of web-apps has it
 (`presentationeditor/mobile` `Main.jsx`).
 
+The mobile view scales text and indents, and the engine takes these values for the document's own.
+`editor-core` corrects that in `word-mobile-view.ts`: It has the engine work out the font size once more
+for the page (`documentFontSize`), so the toolbar shows and changes the document's size. Where the engine
+reckons the next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, Backspace at
+the start of a paragraph, and lists), `changeDocumentSizes` has it reckon for the page meanwhile, and
+`changeTableIndent` does the same for a table whose cells are selected.
+Commands that read widths or page numbers off the laid out document (a new table, adding and removing
+columns, the table of contents, F9 on a field) run with the pages laid out, as a PDF does
+(`changeOnPages`). Then the mobile view is laid out again as a whole, or a long document would show its
+start meanwhile. Text such a command took out keeps the sizes of the page, so Undo has it worked out again
+(`forgetSizesOnUndo`). Dragging a column border still takes the width on the screen, and
+a new text box is placed by its edges.
+
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
 (`word/api.js` `sync_ContextMenuCallback`): the point relative to its view element and whether it was in a
 header or footer. `editor-core` adds the position of the view element in the frame
@@ -426,20 +571,43 @@ header or footer. `editor-core` adds the position of the view element in the fra
 web app adds the position of the frame in the window and shows its own menu there, the way web-apps does
 (`DocumentHolder.js` `showPopupMenu`). If you may only view, you get no context menu.
 
+Shift+F10 and the menu key open it too. In text and presentations the engine does that itself, at the cursor or
+the selected object. In the spreadsheet it knows only the menu key and passes no point, in a PDF neither key;
+there `onContextMenuKey` (`src/view.ts`) takes them:
+
+- **Spreadsheet** (`cellContextMenuAt`): below the active cell or at the selected object, in the middle of the
+  grid if that is out of sight. The name box and the formula bar keep both keys.
+- **PDF** (`src/pdf-context-menu.ts`): on the selected thumbnail if the last click was on the thumbnails.
+  Otherwise below the field or annotation or at the end of the marked text; in the middle of the view if there
+  is none of these or it is out of sight.
+
+The PDF engine remembers a click on a thumbnail (`thumbnails.isInFocus`) until the next click on a page; Delete
+then removes the selected page. A new text box, Tab into a form field and a jump from the comments don't clear
+that by themselves, so `leaveThumbnails` does.
+
 “Help” contains the editor's keyboard shortcuts, the switch for the engine's screen reader support
 ([Accessibility](accessibility.md)) and “About Schreibzeug” with the license and the link to the
 running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).
 
 Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js`
-`Button_Copy`, `Button_Cut`, `Button_Paste`), which uses the asynchronous Clipboard API; the frame allows
-this (`allow="clipboard-read; clipboard-write"`). The frame gets the focus first (`src/view.ts`): after a
-click in a menu it is on the page, and a browser lets only the document with the focus write. No element in the
-frame has the focus then, which `useReturnFocus` counts as lost and gives it back when the menu closes.
+`Button_Copy`, `Button_Cut`, `Button_Paste`). It copies and cuts with the asynchronous Clipboard API, which the frame
+allows (`allow="clipboard-read; clipboard-write"`), and pastes with `execCommand` (`isUseNewPaste`). The frame gets
+the focus first (`src/view.ts`): after a click in a menu it is on the page, and a browser lets only the document with
+the focus write. No element in the frame has the focus then, which `useReturnFocus` counts as lost and gives it back
+when the menu closes.
 
 If the browser refuses, as with paste, the entry answers with `false`, and the app tells you which keys you can
 use, like web-apps. The engine itself drops a refused write and deletes what was cut all the same (`Copy_New`,
 `Button_Cut`). `src/cut-after-write.ts` therefore holds back its deletion (`asc_SelectionCut`) until the browser
 has the content. This covers the menu entries, not Ctrl+X.
+
+When the browser refuses to paste, `Button_Paste` inserts what was last copied in the engine itself (`LastCopyBinary`)
+and still answers with `false`. If the clipboard holds something else by then, that is the wrong content; if not,
+whoever follows the hint has it twice (in a spreadsheet, Ctrl+V only overwrites the same cell). `src/view.ts`
+therefore hides that copy while the menu entry runs, so nothing changes in the document until Ctrl+V.
+A touchscreen is the exception (`ownCopy`): without a keyboard the menu is the only way to paste, so the engine's own
+last copy goes in, even if the clipboard holds something else by then. The hint appears when there is none, or when a
+PDF has no open field for the text. A protected sheet refuses without a word.
 
 Firefox and Safari can write this way too, but reject the engine's question for the `clipboard-write` permission
 (`Check_Copy_New`), and the engine then falls back to `execCommand`. In Firefox that copied the whole cell instead of
@@ -574,10 +742,12 @@ text, a new link goes in with `add_Hyperlink`; otherwise the cursor is in a link
 `Asc.CHyperlinkProperty` from `getSelectedElements()` is changed or removed with `change_Hyperlink` and
 `remove_Hyperlink` (`src/links.ts`). An address without a scheme gets `http://` (an
 email address `mailto:`), and unchanged text is passed as null so that the linked text
-keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`
-([Keyboard shortcuts](#keyboard-shortcuts)).
+keeps its formatting. The dialog refuses an address no browser can open, such as `https://`;
+the one a link already has stays as it is.
+Ctrl+K reaches the app as `asc_onDialogAddHyperlink` ([Keyboard shortcuts](#keyboard-shortcuts)).
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses
-in a new tab.
+in a new tab. It leaves out invalid ones: `window.open` would throw, and the
+[engine would count as failed](#when-the-engine-fails).
 
 ## Highlight and format painter { #highlight-and-format-painter }
 
@@ -691,9 +861,15 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
 - every page as drawing commands, as `pdf.bin` next to it: `WordControl.m_oDrawingDocument
   .ToRendererPart(true, true)`, what `word/api.js` `_downloadAs` sends for a PDF for printing; x2t
   reads this file under this name (`X2tConverter/src/lib/pdf_image.h` `doct_bin2pdf`, CryptPad's
-  patch);
+  patch). They name a picture as the document does (`media/image1.png`), and x2t finds it there. For a blob
+  URL, which every picture of an opened file has ([Images](#images)) and in the
+  [demo](development.md#the-demo) an inserted one too, the engine would write the URL itself: the picture
+  became a black area, and at one used as a bullet the PDF broke off. So `namePicturesInCommands`
+  (`src/print.ts`) gives it the name first. Not an SVG, which crashes x2t: it stays black, and as a bullet it is
+  left out. If x2t still stops although every picture loaded, at a damaged one for instance, the pages are
+  drawn once more without these names, so the PDF comes with black areas; if that fails too, the first error is told;
 - the fonts the document was drawn with, in `m_sFontDir`: the font files the
-  engine loaded (`AscCommon.g_font_loader`, status 0 or 1), fetched again from its font folder
+  engine loaded (`AscCommon.g_font_loader`, status 0), fetched again from its font folder
   (the browser has them in its cache) and with the obfuscation of their first 32 bytes undone,
   the way the engine does when loading (`common/Drawings/Externals.js`, `guidOdttf`); `src/print.ts`.
 
@@ -717,8 +893,8 @@ two ways (`apps/web/src/editor/print-pages.ts`):
   PDF made of images there; “Download as PDF” returns the real one.
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
-Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
+Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save`
+only sends the changes and stores no file; see [Saving](collaboration.md#saving)) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 
@@ -730,10 +906,42 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 `src/media.ts` fills it with blob URLs (`createMediaUrls`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
 (`withMediaOf`), including images added while editing. The map also keeps images that were removed
-again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
-if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+again, and only x2t knows which ones the document still needs. So a PNG, JPG, GIF or BMP that does not load goes to
+x2t empty: if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
-x2t skips a missing image.
+x2t skips a missing image. `media/` also holds the file's embedded objects, videos and sounds, which x2t writes empty
+without an error. If one of those, or a picture in another format (SVG, EMF, WMF, WebP), cannot be read, nothing is
+saved.
+
+x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
+opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
+`OOXML/Binary/Presentation/imagemanager.cpp` `SaveImage` and `c_nMaxImageSize`; for a text document `imagemanager.h`
+`Clear` sets 1200). A PNG it copies as it is, also under the name of the BMP, because it recognises images by their
+content. Bitmaps inside an old .doc or .ppt it reads itself, without that check. So the browser turns every other BMP
+into a PNG before x2t sees it (`apps/web/src/editor/bitmaps.ts` around the converter, `bmpToPng` in `src/bmp.ts`): in
+the archive of a file that is opened, beside a document that is saved, printed or exported, and before “Insert →
+Image…” or pasting stores it. In an archive only the BMPs are unpacked; the PNGs go behind the other parts, which stay
+packed as they are (`packages/ooxml/src/replace.ts`), so a large document does not block the page, and between two
+BMPs the page can answer. The file on the server changes only when it is saved. A BMP that is incomplete or too large
+for a canvas is not inserted, and a document that holds one is refused with that reason. `bmpToPng` checks this
+itself: of a BMP without all its pixels, WebKitGTK makes an empty picture and Firefox, with run-length encoding, a
+partly black one, and a canvas that is too large can stay empty without an error.
+
+An **SVG** in a .docx, .xlsx or .pptx crashes x2t when saving: it draws a PNG of it for programs that read none (core
+v9.3.2, `OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp`, `GenerateImageExec`), although such a file usually has a
+picture beside the SVG for them, a PNG or a JPEG. x2t loses that one when opening, so the app keeps it (`packages/ooxml`
+`svgFallbacks`, called in `apps/web/src/editor/engine.ts`). x2t looks at the content, not the name: when saving it gets
+a tiny empty PNG in the SVG's place and only copies it (`withSvgStandIns`). Then the SVG and the picture beside it go
+back into the file, with the reference to the SVG where x2t leaves it out: when the picture is there again, as a fill,
+as a background, as a bullet or in a chart (`e2e/svg-save.spec.ts`, `packages/ooxml/test/svg-pictures.test.ts`). If the
+same SVG has different pictures beside it in one file, only one of them is kept. The empty PNG stays if there was no
+such picture beside the SVG, or if the pictures or the parts naming them are too large to read (128 MB of pictures). The
+browser draws none, because a prepared SVG of 2 KB would freeze the tab.
+
+Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG beside it (with one, x2t keeps only the
+PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x2t leaves out when opening, or with a
+linked sound or film whose icon is an SVG, because x2t loses the link, and files with an EMF or WMF, which x2t turns
+into an SVG when opening. Whether it survives that depends on the file, so a saved copy might never open again.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
@@ -745,10 +953,14 @@ in a session get it is described under [Collaboration](collaboration.md#saving).
 
 In the text editor the engine leaves the new picture selected, as after a click on one. Typing then only
 took the selection away and dropped the letter, in a text box all of them (`common/Drawings/CommonController.js`
-`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter and
-line, page and column breaks go on there; a section break does nothing while a picture is selected
-(`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
-picture, where the engine puts them.
+`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter,
+line, page and column breaks, text from an input method and what is pasted go on there; a section break does
+nothing while a picture is selected (`word/Editor/Document.js` `AddSectionBreak`). A paragraph pasted behind a
+picture joins the one it is in, and the engine then selected that picture as if it had been pasted
+(`common/wordcopypaste.js` `_selectShapesBeforeInsert`); it does so now only for
+pictures that are all new. In a paragraph someone else has locked none of this is written, except for Enter: with
+a picture selected the engine checks only the picture's own lock (`word/Editor/GraphicObjects/GraphicObjects.js`
+`documentIsSelectionLocked`).
 
 ### Pasted and dropped images { #pasted-images }
 
@@ -760,8 +972,7 @@ reads each image and stores it the way “Insert → Image…” does:
 
 - **Embedded images** (`data:`), such as a screenshot, and dropped files are stored. The server takes PNG,
   JPEG, GIF and BMP; an SVG is refused, as from the menu. An image the browser cannot decode is not stored:
-  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one. It also
-  gives up on a BMP, so a BMP is stored as a PNG.
+  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one.
 - **Images of another Schreibzeug document** are read from this server or from the blob URL of the document
   they came from. That URL still works after the document was closed, as long as the tab stays open and until
   the next document with images closes or the session ends (`forgetCopiedImages`). If such an image cannot be
@@ -784,7 +995,8 @@ longer. Meanwhile:
 
 - After a moment the header says that images are being inserted and typing has to wait
   (`apps/web/src/editor/pasting-notice.tsx`). In a shared text document, what is typed anyway is kept and
-  follows the pasted content (`src/held-input.ts`); elsewhere it does not arrive.
+  follows the pasted content (`src/held-input.ts`). In a spreadsheet it is kept too and then goes into the active
+  cell, replacing what was pasted there. In a presentation it does not arrive.
 - Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
   paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
 - Undo and redo do nothing. A paste opens its history step with Ctrl+V; without that step, the engine would put the
@@ -824,7 +1036,7 @@ engine; a `focus` on an element still does.
 The way back out is F6: in the document, Tab belongs to the engine (a tab, the next cell, the
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
-to the toolbar or back into the document (`focus()`, again the engine's input, or the formula bar while a
+to the toolbar, to a spreadsheet's tabs or back into the document (`focus()`, again the engine's input, or the formula bar while a
 cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`), in a narrow window to the *Tools*
 button while menus and toolbar are folded away.
 
@@ -835,7 +1047,8 @@ with the keyboard, otherwise into the document through the same `focus()`. A but
 does not get it back: the space bar would press it again instead of typing. web-apps, too, returns to the
 document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`). The browser does none of this
 for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
-(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open; the
+(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open (the menu
+bar's clicked button lets go of the focus while it still loads, too, see below); the
 editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
 search bar was open also ends up there.
 
@@ -844,20 +1057,34 @@ opened: on the menu's title the next space bar would open the menu again, and th
 its first entry. Only Escape goes back to the title, and a choice while no document is open or on a touch
 screen.
 
+Enter or Escape in the file's name (`useLeaveToDocument`, same file) and the balloon of a tracked change, once
+it is gone with the last change at the cursor, lead into the document with the keyboard as well. In the comments
+the focus stays in the column: after deleting it goes to the next card, else the one before, else to the button
+that closes the comments; after an answer to its field, on a touch screen to the card
+(`apps/web/src/comments/comment-focus.ts`).
+
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
-header with its toolbar, on the sheet tabs, the comments and the mail merge bar) gives the focus
-to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
-the focus there. Without that a new sheet would get another one with every space, and letters would pick
+header with its toolbar, on the sheet tabs, the comments, the mail merge bar and the balloon of a tracked
+change) gives the focus to the document after a click with the mouse; one that opens a dialog or the field
+for a comment leaves the focus there. Without that a new sheet would get another one with every space, and letters would pick
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 
 The engine also takes the focus on its own: at the end of loading (`common/text_input2.js`,
 `InitBrowserInputContext`) and whenever it wants keys again (`setInterfaceEnableKeyEvents`). A modal
 `<dialog>` makes the page behind it inert, but not the document in the frame, which would get what is typed
-unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
-dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
-the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
-screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
+unseen. So `leaveFocusInUse` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
+dialog is open over it; once that closes, the focus goes back as after any dialog.
+
+While the document loads, `focus()` also does nothing when something else is in use: a field such as the file
+name (which would be saved half typed), an open menu, or Kontext's page around the frame. `loaded()` of the frame
+ends this once the document is open, because from then on menus and the toolbar give the focus to the document on
+purpose. If the dialog closes, the field is left or a menu opened with the mouse closes while the document still
+loads, `useDocumentFocus` gives the document the focus once it is there, unless something else in the app has it by
+then (such as the button that opened the dialog) or on a touch screen: for a PDF the engine takes it only before the
+pages are there, when something may still have been in use. In Kontext's frame, another browser tab in front looks
+the same as Kontext's page in use; if the document finishes loading then, it gets the focus when the person comes back
+to the frame and nothing else there has it.
 
 In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
@@ -910,6 +1137,27 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
   after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
   the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
+  While the engine allows no change (`canEdit`: only viewed, failed, sent away by the relay for good, or the
+  connection is down), the field is `readonly` (`src/cell-focus.ts`): the engine starts no edit then, but typed text
+  would stay in the field as if it had been taken over. If the focus is already in it when it is free again,
+  an edit begins with the first input, not before, because it locks the cell for others. An entry open in the bar goes
+  on while the connection is down, and the engine gets its text once the connection is back. In view mode the field is
+  locked at once.
+- **Leaving a cell without a connection.** While no change is allowed, the engine drops what an open cell holds as soon
+  as Enter, Tab or a click leaves it (`cell/view/CellEditorView.js` `close`), and says nothing. `src/cell-entry.ts` wraps
+  that `close`: if the text was changed, the cell stays open instead, as after a formula the engine does not accept
+  (`callback(false)`), and the selection stays with it; a search only marks its matches meanwhile and scrolls to them.
+  Nothing gets into the document without the relay's lock that way. Escape still drops the entry.
+- **An open cell once the connection is back.** Enter and Tab are made up for, with their step to the next cell:
+  without it, the next entry would overwrite the text. This waits until the font for text typed meanwhile has loaded,
+  because the engine reads the bar only then. After a click, or if a key was pressed since (also one that opens the context
+  menu), the cell stays open;
+  scrolling does not count.
+- **An open cell when the session cannot go on**
+  ([Losing the connection](collaboration.md#losing-the-connection)). If the relay refuses the engine, a text left with
+  Enter or Tab goes into this copy only, which counts as unsaved; after that, in view mode, an open cell closes as the
+  engine does it and drops its text. If the channel has given up reconnecting, there is no view mode: the cell stays
+  open until Escape drops its text, and reloading the page loses it too.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
@@ -919,6 +1167,9 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   on-screen keyboard closes, and likewise when the focus is on the app's page, where it stays. While a cell is
   edited in the bar, focus on the engine's input (after a menu, or a cell tapped into a formula on a phone) goes back
   to the bar, because that input takes no characters then (`cell/api.js` `asc_IsFocus`).
+- **Emojis and rare characters.** The engine turns what is typed into a cell into text one character at a time with
+  `String.fromCharCode` (`cell/view/CellEditorView.js` `EnterText`), which cuts off everything above U+FFFF: 😀 became
+  an unreadable character, 𠮷 a Tamil one. `src/cell-text.ts` hands the whole character to `_addChars` instead.
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
@@ -1243,16 +1494,31 @@ E2E specs run the real engine in Chromium:
 
 | Spec | What it covers |
 |---|---|
-| `e2e/word-picture.spec.ts` | typing next to a selected picture |
+| `e2e/word-picture.spec.ts`, `e2e/word-picture-input.spec.ts` | typing next to a selected picture, input methods and pasting there |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
+| `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a format x2t does not know is refused |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
-| `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
+| `e2e/fallback-fonts.spec.ts` | that a space makes no editor ask for Korean fonts (in a spreadsheet: in a text box), that Korean text gets its own, and that a space beside it keeps its width |
+| `e2e/comments.spec.ts`, `e2e/comment-anchors.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting, their place where no text is; tracked changes |
+| `e2e/comment-refused.spec.ts`, `e2e/comment-refused-reason.spec.ts`, `e2e/comment-protected-sheet.spec.ts` | a comment the engine refuses: in a locked paragraph or content control, while the engine is held or the connection is lost, on a protected sheet |
+| `e2e/comment-occupied.spec.ts` | a second comment on a cell that has one |
+| `e2e/pdf-empty-comment.spec.ts` | a comment on a PDF annotation with an empty text |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
+| `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/odt-list-fields.spec.ts` | an .odt with a dropdown list or a combo box, opened again after two saves |
+| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt, of a title page whose text runs on, and none where a page style has none |
+| `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
+| `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
+| `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, and answering, resolving and deleting while the engine takes no edits, in all four editors |
+| `e2e/comments-undone.spec.ts` | an answer undone before it is sent, or written while an undo waits for the relay |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/odf-characters.spec.ts` | emoji and rare characters in the text of an .odt, .ods and .odp through two saves |
+| `e2e/odp-comments.spec.ts` | the comments on slides of an .odp from LibreOffice and from an earlier version through two saves, and on slides that are moved or deleted |
+| `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

@@ -221,8 +221,9 @@ jobs:
         with:
           lockfile: bun.lock
 
-  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in three shards at once:
-  # every test opens the engine anew, so one runner takes about seven minutes for all of them.
+  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in eight shards at once:
+  # every test opens the engine anew, so one runner would take over an hour for all of them. When a
+  # shard nears the time limit, add one.
   e2e:
     needs: [engine, playwright-image]
     runs-on: ubuntu-latest
@@ -230,7 +231,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     container:
       image: ${{ needs.playwright-image.outputs.image }}
       options: --ipc=host
@@ -245,7 +246,7 @@ jobs:
       # (as firsttris/workflows screenshots.yml does).
       - run: npm install --global "bun@$BUN_VERSION"
       - run: bun install --frozen-lockfile
-      - run: bun run test:e2e --shard=${{ matrix.shard }}/3
+      - run: bun run test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           HOME: /root
       # The ZUGFeRD invoice e2e/e-invoice.spec.ts makes, for the einvoice job to check.
@@ -297,14 +298,20 @@ jobs:
           b1e6b4acc5ff0ea9458d3c57f21291f2614560a10e9ac9bb47df826b5b7641b0  mustang.jar
           EOF
       - name: KoSIT validator
+        env:
+          # the release tags, the same versions as in Haben; Renovate updates both (.github/renovate.json5)
+          KOSIT_VALIDATOR: v1.6.3
+          KOSIT_XRECHNUNG: v2026-08-31
+        # The SHA-256 values belong to the two versions above; each GitHub release shows them next to its
+        # files. Update both in the same pull request whenever Renovate raises a version. The configuration's
+        # file name also holds the XRechnung version (3.0.2), which the tag does not: change it by hand.
         run: |
-          curl -fsSL --retry 5 -o validator.zip https://github.com/itplr-kosit/validator/releases/download/v1.5.0/validator-1.5.0-distribution.zip
-          curl -fsSL --retry 5 -o configuration.zip https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/release-2025-07-10/validator-configuration-xrechnung_3.0.2_2025-07-10.zip
+          curl -fsSL --retry 5 -o validator.jar "https://github.com/itplr-kosit/validator/releases/download/$KOSIT_VALIDATOR/validator-${KOSIT_VALIDATOR#v}-standalone.jar"
+          curl -fsSL --retry 5 -o configuration.zip "https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/$KOSIT_XRECHNUNG/xrechnung-3.0.2-validator-configuration-${KOSIT_XRECHNUNG#v}.zip"
           sha256sum -c <<'EOF'
-          ac78fb3e89d6daa81770049b004bd1408cad81100b885dd1d8da2cd169bd679f  validator.zip
-          9dd3dc77919eaae5a7265f475179ae5dec889c221585def0b918e716426bc396  configuration.zip
+          799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9  validator.jar
+          2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8  configuration.zip
           EOF
-          unzip -q validator.zip -d validator
           unzip -q configuration.zip -d configuration
       - name: Validate
         run: |
@@ -315,12 +322,11 @@ jobs:
             grep -q '<summary status="valid"/>' result.xml
             java -jar mustang.jar --action extract --source "$file" --out "${file%.pdf}.xml"
           done
-          # The exit code is the number of invoices KoSIT does not accept (validator v1.5.0,
-          # cmd/Validator.java: ReturnValue.createFailed with the count of failed checks). No --print:
-          # in 1.5.0 it fails on every report (Printer.writeOut reads the report's CSS braces as
-          # MessageFormat arguments, exit code 254); the table of results is printed without it.
+          # The exit code is the number of invoices KoSIT does not accept (cmd/Validator.java:
+          # ReturnValue.createFailed with the count of those). The table of results is printed without
+          # --print; the full reports are kept as an artifact when the job fails.
           mkdir -p kosit
-          java -jar validator/validationtool-1.5.0-standalone.jar -s configuration/scenarios.xml -r configuration \
+          java -jar validator.jar -s configuration/scenarios.xml -r configuration \
             -o kosit $(find einvoices -name '*.zugferd.xml')
       - if: failure()
         uses: actions/upload-artifact@v7

@@ -23,8 +23,8 @@ type LockCallback = (isGranted: boolean) => void;
 export type EditedWorkbook = {
   cellEditor: {
     readonly isOpened: boolean;
-    /** Schließt die Zelle; mit `isSaved` kommt der Wert vorher ins Blatt (cell/view/CellEditorView.js). */
-    close(isSaved?: boolean, ...rest: unknown[]): unknown;
+    /** Schließt die Zelle; mit `saveValue` kommt der Wert vorher ins Blatt (cell/view/CellEditorView.js). */
+    close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
   };
   /** Öffnet die aktive Zelle zum Schreiben. */
   _onEditCell(...args: unknown[]): void;

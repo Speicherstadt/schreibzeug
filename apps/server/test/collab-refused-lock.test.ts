@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createSession, type Incoming, receive, type Session } from "../src/collab/session";
+import { switchAll } from "./switching";
 
 const NOW = 1_800_000_000_000;
-const send = (session: Session, who: string, data: Incoming) => receive(session, who, data, NOW);
+const send = (session: Session, who: string, data: Incoming) =>
+  switchAll(receive(session, who, data, NOW), NOW);
 const auth = (id: string): Incoming => ({ type: "auth", user: { id, username: id }, editorType: 1 });
 const cell = (guid: string, column = 0) => ({
   guid,

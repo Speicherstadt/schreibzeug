@@ -69,7 +69,7 @@ const leaveField = (page: Page) =>
     expect((await fieldState(page)).open).toBeNull();
   }).toPass();
 
-/** Tippt in „name“; jede Taste wartet auf die Sperre vom Relay (pdf-together.spec.ts typeIntoField). */
+/** Tippt in „name“; jede Taste wartet, bis die letzte im Feld steht (pdf-page.ts typeIntoField). */
 const typeIntoName = async (page: Page, before: string, text: string) => {
   for (const [index, key] of [...text].entries()) {
     await page.keyboard.type(key);
@@ -299,8 +299,9 @@ test("a refused deletion leaves what was typed into the open field", async ({ pa
   expect(await fieldState(page)).toMatchObject({ open: "name", name: "Ann", waiting: false });
 });
 
-// Was die andere Person ins offene Feld schreibt, bleibt: ein anderer Text und einer, der so lang ist
-// wie das Getippte, sodass nach dem „Rückgängig“ nichts Auffälliges im Feld steht.
+// Was die andere Person ins offene Feld schreibt, gilt, sobald das Getippte zurückgenommen ist: ein anderer
+// Text und einer, der so lang ist wie das Getippte, sodass nach dem „Rückgängig“ nichts Auffälliges im Feld
+// steht.
 for (const [anna, bens] of [
   ["An", "Ben"],
   ["a", "B"],
@@ -319,7 +320,9 @@ for (const [anna, bens] of [
     await openNameField(ben);
     await typeIntoName(ben, "", bens);
     await leaveField(ben);
-    await expect.poll(async () => (await fieldState(page)).name).toBe(bens);
+    // Bens Text ist da, Anna sieht aber noch, was sie tippt (packages/editor-core/src/pdf-typed.ts).
+    await save(ben);
+    expect((await fieldState(page)).name).toBe(anna);
     await page.bringToFront();
     // Zurück: das Getippte, dann die Notiz. Nach jedem Schritt antwortet erst das Relay.
     for (let step = 0; step < 4 && (await card(page).count()) > 0; step++) {
@@ -353,5 +356,41 @@ test("undoing what was typed into the open field leaves the reply someone else w
   await expect(card(page)).toContainText("Ja, stimmt");
   await save(page);
   expect(await storedNotes(page, fileId)).toContain("Ja, stimmt");
+  expect(engineErrors()).toEqual([]);
+});
+
+test("a note refused while a field is open stays in its text field, and what was typed into the PDF too", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, engineErrors } = await openTogether(page, browser, testInfo);
+  await openNameField(page);
+  await typeIntoName(page, "", "Erika");
+  // Wie bei unterbrochener Verbindung (common/CollaborativeEditingBase.js).
+  const hold = (isHeld: boolean) =>
+    page
+      .getByTestId("engine-frame")
+      .contentFrame()
+      .locator("body")
+      .evaluate((_, on) => {
+        const { AscCommon } = window as unknown as {
+          AscCommon: { CollaborativeEditing: { Set_GlobalLock(on: boolean): void } };
+        };
+        AscCommon.CollaborativeEditing.Set_GlobalLock(on);
+      }, isHeld);
+
+  await hold(true);
+  await addNote(page, "Stimmt das?");
+  await expect(page.getByRole("alert")).toContainText("nicht angelegt");
+  await expect(page.getByLabel("Notiz zur Seite")).toHaveValue("Stimmt das?");
+  await expect(card(page)).toHaveCount(0);
+
+  await hold(false);
+  await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(card(page)).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(card(ben)).toHaveCount(1);
+  await expect(card(ben)).toContainText("Stimmt das?");
+  expect((await fieldState(page)).name).toBe("Erika");
   expect(engineErrors()).toEqual([]);
 });

@@ -52,11 +52,11 @@ export const leaveSaveLock = (lock: SaveLock, user: string): SaveLock => {
 /**
  * Das Speichern von `user` wird abgelehnt. Was andere seit `behind` geschrieben haben, kam bei der
  * Engine an, und ihr Editor zählt es mit, übernommen hat sie es aber nicht und tut es nie mehr (sdkjs
- * common/docscoapi.js `_onDrop`): Ihre Kopie hat nur, was bis dahin im Protokoll stand.
+ * common/docscoapi.js `_onDrop`): Ihre Kopie hat nur, was bis dahin im Protokoll stand, oder `held`.
  */
-export const refuseSave = (lock: SaveLock, user: string): SaveLock => ({
+export const refuseSave = (lock: SaveLock, user: string, held = lock.behind[user] ?? 0): SaveLock => ({
   ...freeSaveLock(lock, user),
-  refused: { ...lock.refused, [user]: lock.behind[user] ?? 0 },
+  refused: { ...lock.refused, [user]: held },
 });
 
 /** Nach einem Teil eines Speicherns: Mit dem letzten ist die Sperre frei, sonst läuft die Zeit neu. */
