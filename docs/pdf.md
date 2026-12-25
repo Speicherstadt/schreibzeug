@@ -68,6 +68,12 @@ an answer for one that is already there; so a new entry comes with a GUID, which
 answers. The engine doesn't read those back and stores nothing for “reopened”; `src/pdf-notes.ts` makes up for
 both.
 
+Other programs keep the state in separate text annotations that refer to the note or to the state before
+(ISO 32000-1, 12.5.6.3). The engine skips these and leaves them in the file; `src/pdf-states.ts` shows the latest
+one, whoever set it. Resolving or reopening the note here goes before it: the note then keeps the time of that state
+in its `OMetadata`, and only a later one counts again. Schreibzeug writes no such annotations, so other
+programs may not see what was resolved here.
+
 While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
 its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
 changes and removes comments in the document's history, and “undo” goes on there once nothing typed into

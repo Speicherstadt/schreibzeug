@@ -37,6 +37,7 @@ import {
   SHAPE_TOOLS,
   type ShapeTool,
 } from "./pdf-state";
+import { readForeignStates } from "./pdf-states";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
@@ -297,6 +298,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   createApi: (win, options) =>
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
+      readForeignStates(win);
       readForeignReplies(win);
       reportOpenNotes(win);
       reportResolvedAnswers(win);

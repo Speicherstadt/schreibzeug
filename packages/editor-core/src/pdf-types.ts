@@ -75,6 +75,11 @@ export interface PdfAnnotationInfo {
   RefTo?: number | undefined;
   /** `TEXT_ANNOT_STATE_MODEL` */
   StateModel?: number;
+  /** `TEXT_ANNOT_STATE` */
+  State?: number | undefined;
+  /** Datumsangaben, wie sie in der Datei stehen („D:2026…“). */
+  CreationDate?: string;
+  LastModified?: string;
   /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
   meta?: string | undefined;
 }
@@ -98,6 +103,11 @@ export interface PdfAnswer extends PdfNote {
   /** `TEXT_ANNOT_STATE`, undefined ohne Stand. */
   GetState(): number | undefined;
   SetState(state: number): void;
+  /** Die Nummer der Anmerkung in der Datei (`AP.i`), undefined bei einer neuen. */
+  GetApIdx(): number | undefined;
+  /** Was mit ihr in der Datei steht (`OMetadata`). */
+  GetMeta(): object | undefined;
+  SetMeta(meta: object): void;
 }
 
 /** word/Editor/Comments.js `CCommentData`: ein Eintrag, wie die Engine ihn überträgt; `m_sUserData` ist die Kennung. */
@@ -371,8 +381,8 @@ export interface PdfWindow extends EngineWindow {
     TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
     CPDFDoc: {
       prototype: {
-        /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
-        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+        /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein und gibt sie zurück. */
+        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): PdfAnswer[];
       };
     };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
