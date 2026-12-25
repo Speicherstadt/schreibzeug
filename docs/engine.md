@@ -330,6 +330,9 @@ The engine refuses a new comment while its place is locked, for example because 
 paragraph, or while the connection is lost. `asc_addComment` then returns `null` in a text document, `false` in
 a spreadsheet and `undefined` in a presentation or a PDF. `add` in `src/comments.ts` returns `null` for all of
 them, and the sidebar keeps the text in its field and says so.
+A cell takes only one comment, and the spreadsheet engine drops a second one without a word
+(`cell/model/CellComment.js` `addComment`). `add` refuses that too, `existing` names the comment that is there
+(`asc_getCellInfo().asc_getComments()`), and the sidebar shows it right below the field.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
@@ -1066,6 +1069,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
+| `e2e/comment-occupied.spec.ts` | a second comment on a cell that has one |
 | `e2e/comment-refused.spec.ts` | a comment the engine refuses, because the paragraph is locked |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
