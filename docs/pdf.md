@@ -601,6 +601,33 @@ next key: over a slow connection, and on a busy computer even with the server ne
 field reached with Tab the engine asks for no lock, because the field is active but not selected, so no key
 is lost; `editFieldAfterTab` keeps it that way.
 
+What someone undid is forgotten before the changes of the others are played in (`forgetUndoneSteps` in
+`packages/editor-core/src/pdf-history.ts`). The engine would take the undone steps for unsent ones of its own and
+leave out changes of the same kind (`common/CollaborativeEditingBase.js` `private_CollectOwnChanges`,
+`private_AddOverallChange`): a PDF someone else appended arrived without its content, and the next save dropped its
+pages. Redo loses nothing by it: right after playing the changes in, the engine clears its history anyway
+(`Send_Changes`).
+
+Two people who append a PDF at the same moment still lose each other's pages. So do two who append one after the
+other when the first then undoes: the engine takes back the last append, no matter whose it was, and the next save
+writes no change at all into the file, without saying so.
+
+Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
+engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
+the text was damaged, or the editor failed. When the person leaves the field, what they typed counts for everyone;
+nothing tells them that it replaces the other value. Escape and undoing everything typed show the other value instead.
+In a field that is open but holds nothing typed, the other value shows up at once, but only after the engine has
+put the cursor back: a cursor behind the end of a shorter value would make the editor fail too. The same goes for an
+option someone else chooses. If the combo box takes a choice over at once, the engine would also close the field
+being typed into here, even another one, and the others would never get what was typed; `editor-core` keeps it open.
+It does the same when someone removes a page. If the field is on that page, what was typed is dropped, so that
+everyone has the same value when the page comes back.
+When someone appends a PDF, the engine sets every empty field to its value again, for the others too; that does not
+replace what is being typed either.
+A word the input method has not confirmed yet counts as typed. When everything in the field is selected, it stays
+so, and the next key replaces the other value too. A list box holds nothing typed and shows the other choice at once.
+A text box on the page is not covered yet (#606).
+
 ## Tests { #tests }
 
 `e2e/pdf-sign.spec.ts` signs through the app with a certificate created for the test (first
@@ -617,6 +644,8 @@ it as CAdES and plays the timestamp service, and swap the certificate for anothe
 `e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
 and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
 Firefox and WebKit too; `e2e/pdf-paste-lines.spec.ts` pastes several lines into fields and text boxes;
+`e2e/pdf-undone-append.spec.ts` has one person append a PDF and undo it, another append one, and checks the pages in
+the saved file and after opening it again;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
@@ -680,7 +709,11 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+open. `e2e/pdf-same-field.spec.ts` has one person type into a text field, a combo box and a field with several lines
+while the other one fills it in, takes the typing back with undo and Escape, and has a shorter value arrive in a
+field that is only open; the other person also chooses options from the list.
+It also turns and adds pages after leaving the field with Enter or Escape, has a list box open, and goes on
+typing while the other person removes a page and brings it back or appends a PDF. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
 two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
 `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows

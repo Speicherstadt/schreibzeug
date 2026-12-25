@@ -425,3 +425,18 @@ test.describe("text files", () => {
     await expect(text(other)).toHaveText("AnfangVon nebenan und mehr");
   });
 });
+
+test("a note takes a place in the note as the address of a link", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Sprungziel");
+  const content = page.getByTestId("text-editor").locator(".cm-content");
+  await content.click();
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Link/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Link einfügen" });
+  await dialog.getByLabel("Adresse").fill("#abschnitt");
+  await dialog.getByLabel("Angezeigter Text").fill("Zum Abschnitt");
+  await dialog.getByRole("button", { name: "Einfügen", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(content).toContainText("Zum Abschnitt");
+});

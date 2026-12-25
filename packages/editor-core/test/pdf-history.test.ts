@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "../src/pdf-history";
+import {
+  commentsOfDocument,
+  forgetUndoneSteps,
+  recordOnlyOwnSteps,
+  undoBehindField,
+} from "../src/pdf-history";
 import { fakeCommentData } from "./fake-engine";
 
 const DOCUMENT = { of: "document" };
@@ -164,5 +169,33 @@ describe("recordOnlyOwnSteps", () => {
     recordOnlyOwnSteps(doc as never);
     expect(() => doc.CollaborativeEditing.Apply_Changes(() => steps.push("applied"))).toThrow("engine");
     expect(steps).toEqual(["off", "applied", "on"]);
+  });
+});
+
+describe("forgetUndoneSteps", () => {
+  const applying = (others: boolean) => {
+    const steps: string[] = [];
+    const doc = {
+      History: { Clear_Redo: () => steps.push("forget redo") },
+      Document_UpdateUndoRedoState: () => steps.push("tell"),
+      CollaborativeEditing: {
+        Have_OtherChanges: () => others,
+        Apply_Changes: (done: () => void) => {
+          steps.push("apply");
+          done();
+        },
+      },
+    };
+    forgetUndoneSteps(doc as never);
+    doc.CollaborativeEditing.Apply_Changes(() => steps.push("done"));
+    return steps;
+  };
+
+  it("forgets what was undone before it applies the changes of others", () => {
+    expect(applying(true)).toEqual(["forget redo", "tell", "apply", "done"]);
+  });
+
+  it("keeps it for redo as long as nothing comes from others", () => {
+    expect(applying(false)).toEqual(["apply", "done"]);
   });
 });

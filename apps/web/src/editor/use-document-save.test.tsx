@@ -79,6 +79,18 @@ describe("useDocumentSave after the engine failed", () => {
   });
 });
 
+describe("useDocumentSave with a cell open for typing", () => {
+  it("leaves the cell alone when it saves on its own, and takes its text in when asked", async () => {
+    const { editor } = editorOf();
+    const store = vi.fn(async () => {});
+    await act(async () => root.render(<Probe editor={editor} state={stateWith(false)} store={store} />));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(editor.save).toHaveBeenLastCalledWith({ auto: true });
+    await act(() => save());
+    expect(editor.save).toHaveBeenLastCalledWith({ auto: false });
+  });
+});
+
 describe("replaceUnlessFailed", () => {
   it("replaces the file until the engine fails, then refuses", async () => {
     const { editor, fail } = editorOf();

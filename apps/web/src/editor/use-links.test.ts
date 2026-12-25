@@ -14,7 +14,12 @@ const opened = (url: string) => {
 };
 
 it("opens web and mail addresses in a new tab that knows nothing of Schreibzeug", () => {
-  for (const url of ["https://example.org/", "HTTP://example.org", "mailto:info@example.org"])
+  for (const url of [
+    "https://example.org/",
+    "HTTP://localhost:8080",
+    "https://example.org/ä b",
+    "mailto:info@example.org",
+  ])
     expect(opened(url)).toEqual([[url, "_blank", "noopener,noreferrer"]]);
 });
 
@@ -30,5 +35,11 @@ it("opens nothing else a document may carry", () => {
     "//example.org",
     "example.org",
   ])
+    expect(opened(url)).toEqual([]);
+});
+
+it("opens no address the browser would refuse with an error", () => {
+  // Darauf wirft `window.open` in Chromium einen SyntaxError (nachgemessen).
+  for (const url of ["https://", "http://%zz", "https://[", "https://example.org:99999"])
     expect(opened(url)).toEqual([]);
 });

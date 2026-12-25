@@ -9,8 +9,11 @@ import {
 import {
   isPictureLost,
   prepareComments,
+  prepareOdp,
+  prepareOds,
   prepareOdt,
   repairComments,
+  repairOdpComments,
   repairOdtComments,
   type SvgFallbacks,
   svgFallbacks,
@@ -30,12 +33,15 @@ export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
 /** Womit eine Datei vor dem Konverter mit allem im Editor ankommt. */
 const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: prepareComments,
+  odp: prepareOdp,
+  ods: prepareOds,
   odt: prepareOdt,
 };
 
-/** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
+/** Womit eine Datei aus dem Konverter samt ihren Kommentaren auch in LibreOffice stimmt. */
 const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: repairComments,
+  odp: repairOdpComments,
   odt: repairOdtComments,
 };
 
@@ -58,9 +64,11 @@ const restored = (restore: (file: Uint8Array) => Uint8Array, bytes: Uint8Array):
 const convertToOdt =
   (convert: Convert): Convert =>
   async (bytes, from, to, media) => {
-    const { docx, firstPages } = withSectionHeaders((await convert(bytes, from, "docx", media)).bytes);
+    const { docx, firstPages, withoutRoom } = withSectionHeaders(
+      (await convert(bytes, from, "docx", media)).bytes,
+    );
     const converted = await convert(docx, "docx", to);
-    return { ...converted, bytes: withoutEmptyFirstPages(converted.bytes, firstPages) };
+    return { ...converted, bytes: withoutEmptyFirstPages(converted.bytes, firstPages, withoutRoom) };
   };
 
 /** A converter (x2t in a worker) from the engine the app was built with, for one document. */
