@@ -50,14 +50,25 @@ const writeDocxWithBmp = async (path: string) => {
   await writeFile(path, zipSync(files));
 };
 
-/** Format und Maße eines PNG (Signatur, dann Breite und Höhe im ersten Block, dem IHDR). */
-const PNG_30_20 = { format: "PNG", width: 30, height: 20 };
-/** x2t schreibt ein BMP als PNG in die Datei. */
+/**
+ * Maße und Farbe der Bilder in der gespeicherten Datei, wie der Browser sie liest. x2t schreibt ein BMP als
+ * PNG oder JPEG hinein; ein JPEG trifft die Farbe nur ungefähr.
+ */
 const storedPictures = async (page: Page) =>
-  (await storedMedia(page, openFileId(page))).map((bytes) => {
-    const view = new DataView(bytes.slice().buffer);
-    return { format: strFromU8(bytes.slice(1, 4)), width: view.getUint32(16), height: view.getUint32(20) };
-  });
+  page.evaluate(
+    (pictures) =>
+      Promise.all(
+        pictures.map(async (bytes) => {
+          const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+          const { width, height } = bitmap;
+          const context = new OffscreenCanvas(width, height).getContext("2d");
+          context?.drawImage(bitmap, 0, 0);
+          const [r = 0, g = 0, b = 0] = context?.getImageData(5, 5, 1, 1).data ?? [];
+          return { width, height, blue: r < 20 && g < 20 && Math.abs(b - 200) < 20 };
+        }),
+      ),
+    (await storedMedia(page, openFileId(page))).map((bytes) => [...bytes]),
+  );
 
 const storedText = async (page: Page) =>
   strFromU8(unzipSync(await storedDocx(page, openFileId(page)))["word/document.xml"] as Uint8Array);
@@ -71,7 +82,7 @@ for (const kind of ["Dokument", "Tabelle", "Präsentation"] as const) {
     await expectEditorReady(page, collectErrors(page));
     await insertImageFromMenu(page, bmp);
     await save(page);
-    expect(await storedPictures(page)).toEqual([PNG_30_20]);
+    expect(await storedPictures(page)).toEqual([{ width: 30, height: 20, blue: true }]);
 
     await page.reload();
     await expectEditorReady(page, collectErrors(page));
@@ -89,5 +100,5 @@ test("a .docx that holds a BMP opens, and can be saved", async ({ page }, testIn
   await page.keyboard.type("Neu");
   await save(page);
   expect(await storedText(page)).toContain("Neu");
-  expect(await storedPictures(page)).toEqual([PNG_30_20]);
+  expect(await storedPictures(page)).toEqual([{ width: 30, height: 20, blue: true }]);
 });
