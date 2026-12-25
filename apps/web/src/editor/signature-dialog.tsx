@@ -1,5 +1,5 @@
 import type { Stroke } from "@schreibzeug/editor-core";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -93,19 +93,25 @@ export type SignatureDialogProps = {
  * A signature to put on a PDF: drawn with the mouse, a pen or a finger, or the last one used in
  * this browser. It goes on the page as ink, sharp at any size; it is no digital signature.
  */
-export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps) => (
-  <Dialog
-    open={open}
-    title={m.signature_dialog_title()}
-    wide
-    locked={Boolean(pad.pending && !pad.overdue)}
-    onClose={onClose}
-  >
-    {open && <SignaturePad onClose={onClose} {...pad} />}
-  </Dialog>
-);
+export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps) => {
+  const introId = useId();
+  return (
+    <Dialog
+      open={open}
+      title={m.signature_dialog_title()}
+      // Nur ein eigener Text nennt Folgen (über einen Link: danach ist das PDF abgeschlossen).
+      describedBy={pad.intro && introId}
+      wide
+      locked={Boolean(pad.pending && !pad.overdue)}
+      onClose={onClose}
+    >
+      {open && <SignaturePad introId={introId} onClose={onClose} {...pad} />}
+    </Dialog>
+  );
+};
 
 const SignaturePad = ({
+  introId,
   onClose,
   onInsert,
   intro = m.signature_dialog_intro(),
@@ -114,7 +120,7 @@ const SignaturePad = ({
   pending,
   overdue = false,
   failure: refused = null,
-}: Omit<SignatureDialogProps, "open">) => {
+}: Omit<SignatureDialogProps, "open"> & { introId: string }) => {
   const waits = pending !== undefined;
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
@@ -181,7 +187,9 @@ const SignaturePad = ({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{intro}</p>
+      <p id={introId} className="m-0 text-sm text-[var(--muted-foreground)]">
+        {intro}
+      </p>
       <canvas
         ref={canvas}
         aria-label={m.signature_dialog_pad()}

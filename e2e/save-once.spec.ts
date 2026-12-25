@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -17,6 +17,7 @@ import { paragraphTexts, partXml } from "./docx";
 import { callTool, writeToken } from "./mcp";
 import { isInField } from "./pdf-page";
 import { goTo } from "./sheet";
+import { test } from "./test";
 
 /*
  * Speichern gleich nach einer Änderung (#414): Die Engine sendet sie von selbst erst nach ein bis zwei
