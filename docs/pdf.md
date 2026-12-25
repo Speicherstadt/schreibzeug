@@ -608,9 +608,24 @@ leave out changes of the same kind (`common/CollaborativeEditingBase.js` `privat
 pages. Redo loses nothing by it: right after playing the changes in, the engine clears its history anyway
 (`Send_Changes`).
 
-Two people who append a PDF at the same moment still lose each other's pages. So do two who append one after the
-other when the first then undoes: the engine takes back the last append, no matter whose it was, and the next save
-writes no change at all into the file, without saying so.
+The same would happen to unsent steps when two people append a PDF at the same moment, so they take turns
+(`packages/editor-core/src/pdf-append.ts`). The engine has a lock for it (`locks.merge` in pdf/src/document.js), but asks for it
+only when pages are pasted, and only afterwards: if the relay refuses, it takes the pages back without a word. Schreibzeug
+asks first, and while someone else holds the lock or their pages are not played in yet, it asks again every 40 ms. On a fast
+connection that takes well under a second; after two seconds a notice says that the PDF still waits. If the relay does not
+answer within ten seconds, the engine would refuse the lock itself from then on (`common/docscoapi.js` `askLock`), so
+Schreibzeug clears that question before it asks again (`askForMergeLock`). The engine gives the lock
+back with its next save, the relay when the connection of its holder breaks. Without a connection the PDF waits until it is
+back; if the engine is not let back in ([Losing the connection](collaboration.md#losing-the-connection)), a notice
+says that it was not appended. If the connection breaks between the answer and the save, both can still hold unsent pages, and
+then a save again has only the pages of whoever saves.
+
+Undoing an appended PDF while others edit takes out its pages, and the PDF behind them only if it is the last one
+appended (`packages/editor-core/src/pdf-undo-append.ts`). The engine always takes out the last one, whoever appended it
+(pdf/src/history/documentChanges.js, `Undo` of `CChangesPDFDocumentEndMergePages`): the other person's page stayed on
+the screen, but was missing in the saved file. So undo asks for the same lock first. If it is refused, if someone appended a PDF
+later, if the engine gave two files the same name (`private_GetNextMergeName`), or if someone else deleted one of the pages, only the pages go. Their content then stays in the saved
+file, unseen, as after deleting a page.
 
 Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
 engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
@@ -645,7 +660,8 @@ it as CAdES and plays the timestamp service, and swap the certificate for anothe
 and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
 Firefox and WebKit too; `e2e/pdf-paste-lines.spec.ts` pastes several lines into fields and text boxes;
 `e2e/pdf-undone-append.spec.ts` has one person append a PDF and undo it, another append one, and checks the pages in
-the saved file and after opening it again;
+the saved file and after opening it again; `e2e/pdf-append-together.spec.ts` has two people append at once, and one
+append without a connection; `e2e/pdf-append-undo.spec.ts` undoes one of several appended PDFs;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone

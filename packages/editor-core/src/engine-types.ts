@@ -1,4 +1,5 @@
 import type { CollaborativeUndo, SendingHistory } from "./blocked-undo";
+import type { CellEditorView, CellFormula, CellFragment, CellSheet } from "./cell-engine-types";
 import type { FontLoadingApi } from "./cell-fonts";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { CommentWindow } from "./comment-changes";
@@ -990,23 +991,9 @@ export interface CellEngineApi
     /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
     wsActive: number;
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: BarCursorEditor &
-      CellTextEditor & {
-        isOpened: boolean;
-        isTopLineActive: boolean;
-        /** The steps of the open entry that can be undone; empty before anything is typed. */
-        undoList: unknown[];
-        /** true while the font for the formula bar's new text loads; the text is read after that. */
-        loadFonts: boolean;
-        input: HTMLTextAreaElement;
-        getText(): string;
-        textRender: { getEndOfText(): number };
-        replaceText(pos: number, len: number, text: string): number;
-        /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
-        move(): void;
-        /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
-        close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
-      };
+    cellEditor: BarCursorEditor & CellTextEditor & CellEditorView;
+    /** cell/view/WorkbookView.js: the sheet with the open cell, also while another is shown for a formula. */
+    getActiveWS(): CellSheet;
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
@@ -1032,6 +1019,12 @@ export interface CellEngineApi
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
+  /** cell/model/Workbook.js: calculates what depends on a changed cell. */
+  wbModel: {
+    dependencyFormulas: { addToChangedCell2(sheetId: string, row: number, column: number): void };
+    sortDependency(): void;
+    getAllFormulas(): CellFormula[];
+  };
   /** cell/api.js: whether someone is typing into a cell or the formula bar. */
   asc_getCellEditMode(): boolean;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
@@ -1083,11 +1076,13 @@ export interface CellEngineApi
 export interface CellWindow extends EngineWindow {
   AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
   AscCommon: EngineWindow["AscCommon"] & {
-    History: SheetHistory;
     /** common/Drawings/WorkEvents.js: copies the event into the one the engine reads its keys from. */
     check_KeyboardEvent(event: KeyboardEvent): void;
+    /** cell/model/History.js: the points up to `Index` are in the document. */
+    History: SheetHistory & { TurnOff(): void; TurnOn(): void };
   };
   AscCommonExcel: {
+    getFragmentsText(fragments: CellFragment[]): string;
     /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
     getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
   };

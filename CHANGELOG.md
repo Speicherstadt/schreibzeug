@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **PDFs, appending pages together**: when two people append a PDF at the same moment, all pages are in the
+  saved file, and undo takes back only your own appended PDF. Before, pages of the other person could be
+  missing in the file although both saw "Gespeichert".
 - **Delete an account**: admins delete an account in the settings under “Accounts” and choose what
   happens to its files: transfer them to another account, with versions, shares, links and signature
   requests, or delete them for good at once. The dialog says beforehand how many files and signature
@@ -37,6 +40,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Light and dark theme**: checkboxes, radio buttons, date fields, lists and scrollbars follow it,
   and inside Kontext so does the formula bar of a sheet (not in Safari, where it still follows the
   device); errors have one red that stays readable in both.
+- **Saving a sheet with an open cell**: "Speichern", Ctrl+S and downloading take along what is typed in a
+  cell not left yet, and typing goes on in it. If the cell cannot take the text yet, such as a formula just
+  begun, it counts as unsaved and the browser asks before the tab closes. An open cell no longer makes a new
+  version every few seconds.
 - **Fixes**: "Ersetzen", "Alle ersetzen", Enter and the arrows of the search bar no longer collide
   with the search that waits for your typing to pause; autosave also waits while you type in a text
   box on a PDF page.
