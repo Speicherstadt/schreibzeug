@@ -54,7 +54,11 @@ const intersects = (a: Range, b: Range): boolean =>
 export const isRange = (value: unknown): value is Range =>
   typeof value === "object" &&
   value !== null &&
-  ["c1", "c2", "r1", "r2"].every((key) => typeof (value as Record<string, unknown>)[key] === "number");
+  // Ausgeschrieben: Ein `every` über die Namen kostete bei jedem Vergleich mehr als alles andere.
+  typeof (value as Range).c1 === "number" &&
+  typeof (value as Range).c2 === "number" &&
+  typeof (value as Range).r1 === "number" &&
+  typeof (value as Range).r2 === "number";
 
 /** DocsCoServer compareExcelBlock: whether a new block collides with someone else's. */
 const sheetBlocksCollide = (next: SheetBlock, old: SheetBlock): boolean => {
@@ -151,14 +155,39 @@ const checkFor = (editorType: number): Check => {
 const locksOfOthers = (locks: Locks, user: string): Lock[] =>
   Object.values(locks).filter((lock) => lock.user !== user);
 
+/** Wie groß Sperren als JSON sind; `grant` zählt mit, statt bei jeder Anfrage alle neu zu schreiben. */
+const sizes = new WeakMap<Locks, number>();
+const sizeOf = (locks: Locks): number => {
+  const size = sizes.get(locks) ?? JSON.stringify(locks).length;
+  sizes.set(locks, size);
+  return size;
+};
+
 /** Null, wenn die Sitzung damit zu viel hielte (limits.ts MAX_LOCK_BYTES). */
 const grant = (locks: Locks, blocks: unknown[], user: string, now: number): Locks | null => {
-  const granted = {
-    ...Object.fromEntries(blocks.map((block) => [lockKey(block), { time: now, user, block }])),
-    ...locks,
-  };
-  return JSON.stringify(granted).length <= MAX_LOCK_BYTES ? granted : null;
+  const added = blocks.filter((block) => !Object.hasOwn(locks, lockKey(block)));
+  if (added.length === 0) return locks;
+  const fresh: Locks = Object.fromEntries(added.map((block) => [lockKey(block), { time: now, user, block }]));
+  const size = sizeOf(locks) + JSON.stringify(fresh).length;
+  if (size > MAX_LOCK_BYTES) return null;
+  const granted = { ...fresh, ...locks };
+  sizes.set(granted, size);
+  return granted;
 };
+
+/**
+ * Die Sperren, um die es in einer Anfrage ging, mit ihren Haltern: Nur sie gehen an alle. DocsCoServer
+ * schickt jedes Mal alle; die Engine fügt aber nur hinzu, was sie hört, und streicht nichts, was fehlt
+ * (sdkjs common/docscoapi.js `_onGetLock`). Alle auf einmal bekommt, wer dazukommt (`locksForAuth`).
+ */
+export const locksOn = (locks: Locks, blocks: unknown[]): Locks =>
+  Object.fromEntries(
+    blocks.flatMap((block) => {
+      const key = lockKey(block);
+      const lock = Object.hasOwn(locks, key) ? locks[key] : undefined;
+      return lock ? [[key, lock]] : [];
+    }),
+  );
 
 /**
  * Wie getLock von DocsCoServer: Die Regel des Editors entscheidet, ob es alle Blöcke gibt oder keinen

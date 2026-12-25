@@ -19,7 +19,7 @@ import {
 } from "./joining";
 import { dropMessage, ENGINE_CLOSE, MAX_URL_LENGTH, withinLimits } from "./limits";
 import { shiftLocks } from "./lock-shift";
-import { EDITOR_TYPE, type Locks, locksForAuth, refusal, restoreLocks, tryLocks } from "./locks";
+import { EDITOR_TYPE, type Locks, locksForAuth, locksOn, refusal, restoreLocks, tryLocks } from "./locks";
 import { mediaAnswers } from "./media-rpc";
 import {
   afterSave,
@@ -316,7 +316,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
       }),
       ...(switches ? [self(connectState(next, now, true))] : []),
       others(connectState(next, now)),
-      ...(blocks.length ? [others({ type: "getLock", locks: next.locks })] : []),
+      ...(blocks.length ? [others({ type: "getLock", locks: locksOn(next.locks, blocks) })] : []),
       self(savedMessage(next)),
     ],
   };
@@ -430,7 +430,7 @@ export const getLock = (session: Session, connectionId: string, data: Incoming, 
   const refused = granted ? [] : refusal(locks, blocks, participant.id, now, session.editorType);
   return {
     session: { ...session, locks },
-    out: [{ to: "all", message: { type: "getLock", locks } }, ...refused.map(self)],
+    out: [{ to: "all", message: { type: "getLock", locks: locksOn(locks, blocks) } }, ...refused.map(self)],
   };
 };
 
