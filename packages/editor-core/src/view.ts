@@ -1,4 +1,4 @@
-import { cutAfterWrite } from "./cut-after-write";
+import { cutAfterWrite, replacing } from "./cut-after-write";
 import type { ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
 import { createStore } from "./store";
 
@@ -43,17 +43,21 @@ const withAsyncCopy = (win: ClipboardWindow) => {
     .catch(() => isUnknown.set(() => "ClipboardItem" in win));
   return <T>(action: () => T): T => {
     const engine = win.AscCommon.g_clipboardBase;
-    if (!isUnknown.get() || !engine) return action();
-    const before = engine.canUseNewCopy;
-    engine.canUseNewCopy = true;
-    try {
-      return action();
-    } finally {
-      // Strg+C bekommt vom Browser selbst ein Ereignis und braucht den Umweg nicht.
-      engine.canUseNewCopy = before;
-    }
+    // Danach wieder wie vorher: Strg+C bekommt vom Browser selbst ein Ereignis und braucht den Umweg nicht.
+    return isUnknown.get() && engine ? replacing(engine, "canUseNewCopy", true, action) : action();
   };
 };
+
+/**
+ * Lehnt der Browser das Einfügen ab, nimmt die Engine ihre eigene letzte Kopie und antwortet trotzdem mit false
+ * (common/clipboard_base.js Button_Paste). Inzwischen kann in der Zwischenablage etwas anderes stehen, und wer dem
+ * Hinweis auf Strg+V folgt, hätte den Inhalt doppelt. Deshalb sieht sie diese Kopie hier nicht.
+ */
+const pasteFromBrowserOnly =
+  (win: ClipboardWindow, paste: () => boolean | undefined) => (): boolean | undefined => {
+    const engine = win.AscCommon.g_clipboardBase;
+    return engine ? replacing(engine, "LastCopyBinary", null, paste) : paste();
+  };
 
 /**
  * Führt eine Aktion der Zwischenablage aus, wie die Engine sie im jeweiligen Editor nennt. Paste may read the
@@ -68,9 +72,10 @@ export const clipboardOf = (
   api: CutApi,
 ): ViewCommands["clipboard"] => {
   const run = withAsyncCopy(win);
+  const commands = { ...actions, paste: pasteFromBrowserOnly(win, actions.paste) };
   return (action) => {
     win.focus();
-    return cutAfterWrite(win, api, () => run(actions[action]));
+    return cutAfterWrite(win, api, () => run(commands[action]));
   };
 };
 

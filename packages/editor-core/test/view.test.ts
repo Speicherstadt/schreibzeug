@@ -70,6 +70,25 @@ describe("view commands", () => {
     },
   );
 
+  it("hides the engine's own last copy from paste, and only from it", () => {
+    const copied = [{ type: 4, data: "älter" }];
+    const g_clipboardBase = { canUseNewCopy: false, LastCopyBinary: copied as unknown };
+    const seen: unknown[] = [];
+    const look = () => {
+      seen.push(g_clipboardBase.LastCopyBinary);
+      return false;
+    };
+    const clipboard = clipboardOf(
+      { focus: () => {}, navigator: {}, AscCommon: { g_clipboardBase } },
+      { copy: look, cut: look, paste: look },
+      { asc_SelectionCut: () => {} },
+    );
+    expect(clipboard("paste")).toBe(false);
+    clipboard("copy");
+    expect(seen).toEqual([null, copied]);
+    expect(g_clipboardBase.LastCopyBinary).toBe(copied);
+  });
+
   it("zooms within the range the menus offer", () => {
     const { commands, calls } = setup();
     commands.setZoom(1000);
