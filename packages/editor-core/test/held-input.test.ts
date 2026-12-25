@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hasUnsavedChanges, initialCoreState, reduceCore } from "../src/core-state";
 import { afterHeldInput, hasHeldInput } from "../src/held-commands";
 import { holdInput, type TextInput } from "../src/held-input";
 import { followRelayLock, type GlobalLock, type RelayApi } from "../src/relay-lock";
@@ -135,9 +136,12 @@ const engineOf = (
     AscCommon: { g_inputContext: input, CollaborativeEditing: lock, History: history },
     AscFonts: { FontPickerByCharacter: fonts },
   });
-  holdInput(window as unknown as Parameters<typeof holdInput>[0], api, bar);
+  /** Was der Editor erfährt: ob Getipptes wartet. */
+  const told: boolean[] = [];
+  holdInput(window as unknown as Parameters<typeof holdInput>[0], api, bar, (isHeld) => told.push(isHeld));
   return {
     log,
+    told,
     /** Der Absatz gehört jemand anderem, oder nicht mehr. */
     setTaken: (isTaken: boolean) => {
       flags.taken = isTaken;
@@ -777,6 +781,26 @@ describe("holdInput", () => {
       expect(engine.log).toEqual(["a", "Text a", "Enter"]);
       await engine.answer();
       expect(engine.log.slice(3)).toEqual(["b", "Text b"]);
+    });
+
+    it("counts as unsaved until it is in the document", () => {
+      engine.setTaken(true);
+      engine.press("a", "a");
+      engine.press("b", "b");
+      expect(engine.told).toEqual([true]);
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+      expect(engine.told).toEqual([true, false]);
+      expect(hasUnsavedChanges(reduceCore(initialCoreState, { type: "held", value: true }))).toBe(true);
+    });
+
+    it("no longer counts as unsaved once it is dropped with the connection", async () => {
+      engine.setTaken(true);
+      engine.press("a", "a");
+      engine.flags.offline = true;
+      await engine.setBusy(true);
+      expect(engine.told).toEqual([true, false]);
     });
 
     it("lets the person move, copy, save and undo there", () => {

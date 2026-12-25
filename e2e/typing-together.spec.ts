@@ -864,6 +864,10 @@ test("a lock that stays does not keep the text for ever, and both copies end up 
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.type("Anna ");
   expect((await paragraphs(page))[0]).toBe("Hallo Schreibzeug");
+  // Was wartet, steht noch nicht im Dokument: Bis dahin heißt es nicht „Gespeichert“, und Schließen fragt nach.
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true", {
+    timeout: 1_000,
+  });
   await expect
     .poll(async () => (await paragraphs(page))[0], { timeout: 20_000 })
     .toBe("Anna Hallo Schreibzeug");
