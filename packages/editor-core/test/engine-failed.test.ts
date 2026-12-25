@@ -5,7 +5,7 @@ import type { CommonEventArgs, EngineWindow } from "../src/engine-types";
 import { createFakeEngine, type FakeApi } from "./fake-engine";
 
 /** Ein Editor auf der nachgebauten Engine, dessen offene Eingabe `endInput` abschließt. */
-const openWith = async (endInput: () => void) => {
+const openWith = async (endInput: () => void, leavesInputWhenLost = false) => {
   const engine = createFakeEngine();
   const binding: EditorBinding<
     EngineWindow,
@@ -25,6 +25,7 @@ const openWith = async (endInput: () => void) => {
     resize: () => {},
     markUnchanged: () => {},
     endInput,
+    leavesInputWhenLost,
   };
   const opening = openDocument(
     engine.window,
@@ -61,5 +62,28 @@ describe("a document whose engine fails while someone types", () => {
     expect(editor.store.get().document.failed).toBe(true);
     expect(report).toHaveBeenCalledTimes(1);
     report.mockRestore();
+  });
+});
+
+// sdkjs common/apiBase.js: `Disconnect` heißt getrennt, asc_onCoAuthoringDisconnect getrennt für immer.
+describe("a document that loses its connection while someone types", () => {
+  it.each([
+    ["takes over what is being typed at once, if the engine leaves the field then", true, 1],
+    ["leaves what is being typed open, if the engine does", false, 0],
+  ])("%s", async (_name, leavesInputWhenLost, taken) => {
+    const endInput = vi.fn();
+    const { engine } = await openWith(endInput, leavesInputWhenLost);
+    const { Disconnect, LoadImage } = engine.window.Asc.c_oAscAsyncAction;
+    engine.api().emit("asc_onStartAction", 0, LoadImage);
+    expect(endInput).not.toHaveBeenCalled();
+    engine.api().emit("asc_onStartAction", 0, Disconnect);
+    expect(endInput).toHaveBeenCalledTimes(taken);
+  });
+
+  it("takes over what is being typed once the connection is gone for good", async () => {
+    const endInput = vi.fn();
+    const { engine } = await openWith(endInput);
+    engine.api().emit("asc_onCoAuthoringDisconnect", true);
+    expect(endInput).toHaveBeenCalledTimes(1);
   });
 });
