@@ -114,6 +114,56 @@ test("Delete and Backspace work in a form field reached with Tab", async ({ page
   expect(engineErrors()).toEqual([]);
 });
 
+test("a field that takes no typing leaves Ctrl+End and Ctrl+Home to the pages", async ({
+  page,
+}, testInfo) => {
+  const engineErrors = await openForm(page, testInfo);
+  const scrolled = () =>
+    page.getByTestId("engine-frame").evaluate((element: HTMLIFrameElement) => {
+      const { Asc } = element.contentWindow as unknown as {
+        Asc: { editor: { getPDFDoc(): { Viewer: { scrollY: number } } } };
+      };
+      return Asc.editor.getPDFDoc().Viewer.scrollY;
+    });
+  const third = await pagePoint(page, 110, 613);
+  await page.mouse.click(third.x, third.y);
+  // Enter beendet das Feld, es bleibt aber das aktive.
+  for (const [key, name] of [
+    ["Enter", "farbe"],
+    ["Tab", "anrede"],
+    ["Tab", "einverstanden"],
+    ["Tab", "nummer"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect.poll(() => field(page).then((at) => at?.[0])).toBe(name);
+    await page.keyboard.press("Control+End");
+    await expect.poll(scrolled, name).toBeGreaterThan(0);
+    await page.keyboard.press("Control+Home");
+    await expect.poll(scrolled, name).toBe(0);
+  }
+  expect(engineErrors()).toEqual([]);
+});
+
+test("they take a whole word with Ctrl, and everything marked", async ({ page }, testInfo) => {
+  const engineErrors = await openForm(page, testInfo);
+  const first = await pagePoint(page, 110, 713);
+  await page.mouse.click(first.x, first.y);
+  await page.keyboard.press("Tab");
+  await expect.poll(() => field(page)).toEqual(["ort", ""]);
+  await page.keyboard.type("Bad Homburg Nord", { delay: 30 });
+  await expect.poll(() => field(page)).toEqual(["ort", "Bad Homburg Nord"]);
+  await page.keyboard.press("Control+Backspace");
+  await expect.poll(() => field(page)).toEqual(["ort", "Bad Homburg "]);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Control+Delete");
+  await expect.poll(() => field(page)).toEqual(["ort", "Homburg "]);
+  await page.keyboard.press("End");
+  for (const _ of "burg ") await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => field(page)).toEqual(["ort", "Hom"]);
+  expect(engineErrors()).toEqual([]);
+});
+
 test("they work with Shift+Tab as well, and Undo brings the text back", async ({ page }, testInfo) => {
   const engineErrors = await openForm(page, testInfo);
   const second = await pagePoint(page, 110, 663);
