@@ -265,7 +265,10 @@ export const Shell = () => {
           {!embedded && <AccountBox />}
         </div>
       </aside>
-      <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+      {/* Der Platz, nach dem sich die Dateilisten richten (files/node-table-head.tsx). Hier, wo gescrollt wird, nicht um
+          die Liste: Vor Safari 18.4 grenzt `@container` auch das Layout ein, und die Menüs der Zeilen lägen unter der
+          Fehlermeldung und ließen sich nicht zu Ende scrollen. */}
+      <main className="@container min-h-0 min-w-0 flex-1 overflow-auto">
         <div className="mx-auto flex min-h-full max-w-5xl flex-col gap-4 p-4 md:p-8">
           {/* The local server has no search (apps/local); there the field is left out. */}
           {!local && <SearchField />}

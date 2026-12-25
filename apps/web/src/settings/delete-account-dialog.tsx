@@ -2,7 +2,7 @@ import type { AccountContents, DeleteAccount, ManagedAccount } from "@schreibzeu
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import { accountKeys } from "../api/accounts";
-import { isApiFailure, messageOf } from "../api/client";
+import { isLost, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
@@ -150,9 +150,9 @@ const DELETE_KEY = ["admin", "account-delete"];
 
 /** Ohne Antwort kann es doch geschehen sein: Die Meldung lässt das offen und sagt, woran man es sieht. */
 const failureOf = (error: Error, entry: ManagedAccount): string =>
-  isApiFailure(error)
-    ? messageOf(error)
-    : m.delete_account_dialog_no_answer({ name: entry.name, email: entry.email });
+  isLost(error)
+    ? m.delete_account_dialog_no_answer({ name: entry.name, email: entry.email })
+    : messageOf(error);
 
 /**
  * Löscht ein Konto. Der Aufruf gehört der Seite, nicht dem Dialog: Wer ihn vor der Antwort schließt,

@@ -37,9 +37,13 @@ const embed = createEmbed(info.mode === "server" ? info.embedOrigin : undefined)
 const oidc = info.mode === "server" && Boolean(info.oidc);
 if (belongsInstalled({ info, embedded: embed.embedded, desktop: inDesktopApp() })) makeInstallable(document);
 
-/** A request the server refused for want of a session: the session ended, so sign in again. */
+/**
+ * A request the server refused for want of a session: the session ended, so sign in again. A page asks
+ * for several things at once: once the first answer opened the sign-in, the others change nothing, or
+ * the sign-in itself would be where it leads back to (#355).
+ */
 const onRequestError = (error: unknown) => {
-  if (!isApiFailure(error) || error.status !== 401) return;
+  if (!isApiFailure(error) || error.status !== 401 || router.state.location.pathname === "/login") return;
   queryClient.setQueryData(account.session.queryKey, null);
   void router.navigate({ to: "/login", search: { redirect: router.state.location.href } });
 };
@@ -56,6 +60,14 @@ const queryClient = new QueryClient({
   },
   queryCache: new QueryCache({ onError: onRequestError }),
   mutationCache: new MutationCache({ onError: onRequestError }),
+});
+// `onError` of a query comes only after its last retry, seven seconds later: the first refusal is enough.
+// The retries stay as they are: a default `retry` would also repeat what `fetchQuery` asks for once
+// (query-core queryClient.ts fetchQuery). The editor waits for the last one: leaving it drops what is
+// not saved yet, and a sign-in in another tab lets a retry succeed.
+queryClient.getQueryCache().subscribe((event) => {
+  if (event.type !== "updated" || event.action.type !== "failed") return;
+  if (!router.state.location.pathname.startsWith("/edit/")) onRequestError(event.action.error);
 });
 const router = createAppRouter(
   { queryClient, account, embed, oidc },

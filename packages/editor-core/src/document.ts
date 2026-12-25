@@ -19,6 +19,7 @@ import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from 
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
+import { valueIfGranted } from "./lock-answer";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
@@ -89,7 +90,7 @@ export type OpenOptions = {
 export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
-  session?: { baseVersion: number; index: number; key: string; cuts: number };
+  session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
 };
@@ -220,6 +221,8 @@ export type EditorBinding<
   /** What the editor sets once the document is shown (spell check, zoom, …). */
   contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
+  /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
+  typingIn?: (api: Api, win: W) => HTMLElement | null;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
   /**
@@ -375,12 +378,14 @@ const insertImage = (
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
   channel: CollabChannel | undefined,
-  { seen, cuts }: SessionProgress,
+  { seen, cuts, member }: SessionProgress,
   hasUnsent: boolean,
 ): Omit<SavedDocument, "bytes"> => ({
   seen,
   ...(hasUnsent ? { unsentAt: { seen, cuts } } : {}),
-  ...(channel ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts } } : {}),
+  ...(channel
+    ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts, member } }
+    : {}),
 });
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
@@ -540,9 +545,9 @@ export const openDocument = <
             ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
             : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
         insertImage: insertImage(urls, base, options.images),
-        runBuilder: (script) => runBuilder(base, script),
+        runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
-        focus: () => api.getFocusElement().focus(),
+        focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
         close: () => {
           win.removeEventListener("keydown", onKey, true);
           screenReader.stop();

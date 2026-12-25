@@ -1,12 +1,4 @@
-import { isApiFailure } from "./client";
-
-/**
- * Ob niemand sagt, was aus der Anfrage wurde: Die Verbindung riss ab, oder statt des Servers antwortete ein
- * Proxy, der ihn nicht mehr erreicht oder nicht länger wartet (502 bis 504, 524). Was der Server selbst
- * ablehnt, trägt einen `code`.
- */
-export const isLost = (error: Error): boolean =>
-  !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
+import { isLost } from "./client";
 
 /** Als `onMutate`: ob beim Senden Netz da war, die Anfrage also hinausgegangen sein kann. */
 export const sentOnline = (): boolean => navigator.onLine;

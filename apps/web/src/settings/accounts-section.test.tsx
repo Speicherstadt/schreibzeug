@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider, UserProvider } from "../account/context";
 import type { Account } from "../api/account";
 import { accountKeys } from "../api/accounts";
+import { expectOk } from "../api/client";
 import { type Files, FilesProvider } from "../api/context";
 import { AccountsSection } from "./accounts-section";
 
@@ -229,5 +230,30 @@ describe("an action on an account that fails", () => {
     await show(files);
     expect(alerts()).toEqual(["Der Server ist nicht erreichbar."]);
     expect(host.textContent).not.toContain("Liste nicht aktualisiert");
+  });
+});
+
+/** docs/accounts.md: Ohne Antwort des Servers kann das Konto gelöscht sein, und die Meldung sagt das. */
+describe("deleting an account when something other than the server answers", () => {
+  const failWith = async (reply: () => Response) => {
+    const { files, remove } = serverWith({ accounts: [ADA, entry("Ben")], refusal: "account_not_found" });
+    remove.mockImplementation(() => expectOk(Promise.resolve(reply())) as Promise<never>);
+    await show(files);
+    await askToDelete("ben@example.org");
+    await choose("Ada");
+    await click(byText("button", "Übertragen und löschen"));
+    return document.querySelector('dialog [role="alert"]')?.textContent;
+  };
+
+  for (const status of [502, 503, 504])
+    it(`leaves open whether the account is deleted after a proxy's ${status}`, async () => {
+      expect(await failWith(() => new Response("<h1>Proxy</h1>", { status }))).toBe(
+        "Keine Antwort vom Server. Ob das Konto von Ben (ben@example.org) gelöscht ist, zeigt sich nach dem Neuladen der Seite.",
+      );
+    });
+
+  it("keeps the server's own words for its own error", async () => {
+    const reply = () => Response.json({ error: { kind: "internal", message: "kaputt" } }, { status: 500 });
+    expect(await failWith(reply)).toBe("kaputt");
   });
 });
