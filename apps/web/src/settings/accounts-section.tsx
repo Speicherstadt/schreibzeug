@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
 import { Failure } from "../ui/failure";
+import { NotLoaded } from "../ui/not-loaded";
 import { StaleList } from "../ui/stale-list";
 import { type AccountAction, AccountRow } from "./account-row";
 import { DeleteAccountDialog, type DeletePlan, planFor, useDeleteAccount } from "./delete-account-dialog";
@@ -231,16 +232,12 @@ export const AccountsSection = () => {
         </Failure>
       )}
       {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, die Seite soll dafür nicht springen. */}
-      {list.isError && !list.data && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(list.error)}
-        </p>
-      )}
+      {!list.data && <NotLoaded query={list} />}
       <StaleList query={list} />
       {/* Solange der Dialog offen ist, steht der Fehler darin. */}
       {!deleting && remove.failure && <Failure>{remove.failure}</Failure>}
       {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}
-      {list.isPending && (
+      {list.isLoading && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
       )}
       {list.data && (
