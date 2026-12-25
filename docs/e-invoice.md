@@ -24,14 +24,26 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    table with a description and a price column the line items (without their total rows),
    “Umsatzsteuer 19 %” the rate (and “§ 19 UStG” a small business without VAT),
    “Steuernummer”, “USt-IdNr.”, “IBAN” and “BIC” in the footer the seller's. A template's
-   placeholders (“[Nr.]”) count as empty. Nothing is guessed: what isn't found stays empty for
-   the dialog.
+   placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
+   (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”, “10 %”), stays empty for the dialog, with these exceptions:
+    - A unit price that is missing or can't be read is calculated from the line's total, if that and the
+      quantity can be read.
+    - No quantity and a flat rate count as one.
+    - Where no VAT rate is recognized (“Umsatzsteuer 7 %” is, “Umsatzsteuer: 7 %” is not), the dialog starts
+      from 19 %. For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
+    - The country isn't read: it starts as Germany, the seller's as remembered.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
    of the line items, it says so: the e-invoice contains the line items as they are in the dialog,
    and a recipient's software checks the XML, not the page. `draftProblems` names
-   what an invoice needs under EN 16931 and what is missing, before anything is created. The
-   seller's details can be remembered in the browser for the next invoice (localStorage).
+   what an invoice needs under EN 16931 and what is missing, before anything is created, and which
+   fields it is about: after “Create e-invoice” those are marked, the messages are below their part of
+   the form, and the focus goes to the first, with its message in view where both fit. What belongs to
+   no field (such as an invoice without line items) is at the bottom. A quantity, a unit price or,
+   with regular VAT, a VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”) is marked too: it never
+   counts as 0, and until it is corrected the dialog shows “–” instead of the sums and doesn't compare them
+   with the document's total. An entered 0 is accepted as a price or a rate, but not as a quantity.
+   The seller's details can be remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
    it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
    (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
@@ -84,4 +96,7 @@ numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
 text, field codes, non-breaking hyphens and the minus of the font Symbol, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
 filled-in invoice template), checks what the dialog read, completes it, downloads the invoice
 and reads it back; a second test opens a document that isn't an invoice and
-checks what the dialog says is missing.
+checks what the dialog says is missing. Others make fields wrong and check that these are marked (in
+forced colours, too), described by their message and reached by the focus, that no sum is shown while a
+number can't be read, that the focus stays at the line items when one is removed, and that dates are whole on
+a phone.

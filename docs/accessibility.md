@@ -18,6 +18,9 @@ limits that are described below.
 - Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
   screen readers, and messages like an error are read out
   (`role="status"`, `role="alert"`). The page is marked up in the language of its texts.
+- **The tab** is named after the page (“Trash – Schreibzeug”), in an editor after the file, so tabs can be told
+  apart and a screen reader says where one is when a page loads, on switching tabs or when asked
+  (`src/ui/document-title.ts`).
 - **Saving:** a screen reader hears why a file was not saved or did not open, that the connection
   was lost, and that the page has to be reloaded. The line for it is there from the start, also
   empty (`SaveNotice` in `src/editor/save-status.tsx`). “Saved” is not read out: the editor saves

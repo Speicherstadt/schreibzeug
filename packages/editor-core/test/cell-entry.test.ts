@@ -13,7 +13,15 @@ const engine = () => {
     return true;
   });
   const input = document.querySelector("textarea");
-  const cellEditor = { undoList: [] as unknown[], loadFonts: false, input, close };
+  const cellEditor = {
+    undoList: [] as unknown[],
+    loadFonts: false,
+    input,
+    close,
+    getText: () => "eins zwei",
+    textRender: { getEndOfText: () => 9 },
+    replaceText: vi.fn(),
+  };
   const api = {
     wb: { cellEditor },
     canEdit: () => now.isConnected,
@@ -143,5 +151,30 @@ describe("keepEntryWhileDisconnected", () => {
     document.querySelector("textarea")?.dispatchEvent(new Event("input"));
     expect(cell.cellEditor.close(true)).toBe(false);
     expect(cell.close).not.toHaveBeenCalled();
+  });
+
+  it("takes text from the formula bar that still waits for its font, before the cell closes", () => {
+    const { cellEditor, close } = cell;
+    cellEditor.loadFonts = true;
+    document.querySelector("textarea")?.setRangeText("eins zwei 漢字");
+    cellEditor.close(true);
+    expect(cellEditor.replaceText).toHaveBeenCalledExactlyOnceWith(0, 9, "eins zwei 漢字");
+    expect(cellEditor.replaceText).toHaveBeenCalledBefore(close);
+  });
+
+  it("does not replace a text that is the same in the bar: single characters would lose their formatting", () => {
+    // Die Schrift kann noch für die Zelle davor laden; in der Leiste ist hier nichts getippt.
+    cell.cellEditor.loadFonts = true;
+    document.querySelector("textarea")?.setRangeText("eins zwei");
+    cell.cellEditor.close(true);
+    expect(cell.cellEditor.replaceText).not.toHaveBeenCalled();
+    expect(cell.close).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the text to the engine when no font is loading", () => {
+    document.querySelector("textarea")?.setRangeText("anders");
+    cell.cellEditor.close(true);
+    expect(cell.cellEditor.replaceText).not.toHaveBeenCalled();
+    expect(cell.close).toHaveBeenCalledOnce();
   });
 });
