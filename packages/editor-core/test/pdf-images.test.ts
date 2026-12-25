@@ -1,75 +1,79 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MediaFiles } from "../src/converter";
-import type { EngineWindow } from "../src/engine-types";
-import { openPdfDocument, type PdfEditor } from "../src/pdf";
-import { createFakeEngine } from "./fake-engine";
+import { type CoreEvent, type CoreState, initialCoreState } from "../src/core-state";
+import { type EditorBinding, type OpenedDocument, openDocument } from "../src/document";
+import type { CommonEventArgs, EngineWindow } from "../src/engine-types";
+import { savePdf } from "../src/pdf";
+import { createFakeEngine, type FakeApi } from "./fake-engine";
 
 const original = new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]);
 const changes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9]);
 const written = new Uint8Array([0x25, 0x50, 0x44, 0x46, 7]);
 const image = new Uint8Array([137, 80, 78, 71]);
 
-/** Was die API des PDF-Editors über die der anderen hinaus hat (pdf/api.js), soweit Öffnen und Speichern es brauchen. */
-const pdfApi = {
-  getPDFDoc: () => ({
-    checkFonts: () => {},
-    CollaborativeEditing: { Apply_Changes: () => {} },
-    GetController: () => ({ selectedObjects: [], getSelectedObjectsBounds: () => null }),
-  }),
-  getDocumentRenderer: () => ({ Save: () => changes }),
-  asc_setRestriction: () => {},
-  asc_removeShortcuts: () => {},
-  Resize: () => {},
-  zoomFitToWidth: () => {},
-};
-
-/** Ein offenes PDF mit Änderungen und einem Bild auf dem Server; `answer` ist dessen Antwort darauf. */
+/**
+ * Eine offene PDF-Datei mit Änderungen und einem Bild auf dem Server; `answer` ist dessen Antwort darauf. Der Editor
+ * ist nur so weit nachgebaut, wie Speichern und Export ihn brauchen: Was der echte beim Öffnen einrichtet, spielt
+ * hier keine Rolle.
+ */
 const openWithImage = async (answer: () => Response, needsImages = false) => {
   const engine = createFakeEngine();
-  const { Asc, AscCommon } = engine.window;
-  Object.assign(Asc, {
-    PDFEditorApi: function FakePdfApi(config: ConstructorParameters<typeof Asc.asc_docs_api>[0]) {
-      return Object.assign(new Asc.asc_docs_api(config), pdfApi);
-    },
-    c_oAscRestrictionType: { View: 1 },
-    c_oAscPdfContextMenuTypes: { Thumbnails: 1 },
-    c_oAscDocumentShortcutType: {},
-  });
   Object.assign(engine.window, {
-    AscPDF: { CAnnotationText: { prototype: {} } },
-    AscFonts: { FontPickerByCharacter: { getFontsByString: () => {} } },
     location: { href: "https://office.example.org/engine/index.html" },
     fetch: async (url: string) => (url === "/image1" ? answer() : new Response(new Uint8Array(40))),
   });
-  AscCommon.g_oDocumentUrls.addUrls({ "media/image1.png": "/image1" });
+  engine.window.AscCommon.g_oDocumentUrls.addUrls({ "media/image1.png": "/image1" });
   const given: unknown[] = [];
-  const convert = async (media?: MediaFiles) => {
+  const write = async (media?: MediaFiles) => {
     given.push(media);
     if (needsImages) throw new Error("x2t aborted");
     return written;
   };
-  const opening = openPdfDocument(engine.window as EngineWindow, {
-    bytes: original,
-    title: "Anhang.pdf",
-    user: { id: "u1", name: "Tristan" },
-    convert: async () => {
-      throw new Error("A PDF is not converted.");
+  const binding: EditorBinding<
+    EngineWindow,
+    CommonEventArgs,
+    FakeApi,
+    CoreState,
+    CoreEvent,
+    Record<string, never>
+  > = {
+    format: "pdf",
+    createApi: () => new engine.window.Asc.asc_docs_api({}) as unknown as FakeApi,
+    initialState: initialCoreState,
+    reduce: (state) => state,
+    events: () => ({}),
+    setup: () => ({}),
+    contentReady: () => {},
+    resize: () => {},
+    markUnchanged: () => {},
+    saveFile: (_api, options, withMedia) =>
+      savePdf({ getDocumentRenderer: () => ({ Save: () => changes }) } as never, options, withMedia),
+    pdfA: async (_api, _options, _fonts, media) => write(media),
+  };
+  const opening = openDocument(
+    engine.window,
+    {
+      bytes: original,
+      title: "Anhang.pdf",
+      user: { id: "u1", name: "Anna" },
+      convert: async () => {
+        throw new Error("Ein PDF wird nicht umgewandelt.");
+      },
+      applyPdfChanges: async (_original, _changes, media) => write(media),
+      expectReply: async (reply) => {
+        if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
+      },
     },
-    applyPdfChanges: async (_original, _changes, media) => convert(media),
-    writePdfA: async (_pdf, _changes, _fonts, media) => convert(media),
-    expectReply: async (reply) => {
-      if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
-    },
-  });
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  engine.api().emit("asc_onDocumentContentReady");
+    binding,
+  );
+  await vi.waitFor(() => engine.api().emit("asc_onDocumentContentReady"));
   return { editor: await opening, given };
 };
 
 const ways = [
-  ["saved", async (editor: PdfEditor) => (await editor.save()).bytes],
-  ["exported", (editor: PdfEditor) => editor.exportPdf?.()],
-  ["exported as PDF/A", (editor: PdfEditor) => editor.exportPdf?.(true)],
+  ["saved", async (editor: OpenedDocument<CoreState>) => (await editor.save()).bytes],
+  ["exported", (editor: OpenedDocument<CoreState>) => editor.exportPdf?.()],
+  ["exported as PDF/A", (editor: OpenedDocument<CoreState>) => editor.exportPdf?.(true)],
 ] as const;
 
 describe("the images of a PDF", () => {
