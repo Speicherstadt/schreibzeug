@@ -1,3 +1,4 @@
+import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
@@ -14,6 +15,7 @@ import type {
   EngineSlideTransition,
   EngineThemeInfo,
 } from "./slide-design";
+import type { SlideMoves } from "./slide-move";
 import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
@@ -49,6 +51,8 @@ export interface EngineCommentData {
   asc_getUserName(): string;
   asc_getSolved(): boolean;
   asc_getGuid(): string;
+  /** Freier Platz für das Programm, das die Datei schreibt; im PDF die Kennung der Notiz oder Antwort. */
+  asc_getUserData(): string;
   asc_getRepliesCount(): number;
   asc_getReply(index: number): EngineCommentData;
   asc_putText(text: string): void;
@@ -59,6 +63,7 @@ export interface EngineCommentData {
   asc_putUserName(name: string): void;
   asc_putSolved(solved: boolean): void;
   asc_putGuid(guid: string): void;
+  asc_putUserData(tag: string): void;
   asc_addReply(reply: EngineCommentData): void;
 }
 
@@ -224,12 +229,20 @@ export type CommentEventArgs = {
 
 /** The comment calls, the same in word/api.js and slide/api.js, but there asc_selectComment does nothing. */
 export interface CommentApi {
-  /** Returns the new comment's id (the spreadsheet engine reports it only with asc_onAddComment). */
+  /**
+   * Die ID des neuen Kommentars. Lehnt die Engine ab, etwa weil der Absatz oder das ganze Dokument gesperrt
+   * ist, gibt das Textdokument null zurück, Präsentation und PDF undefined.
+   */
   asc_addComment(data: EngineCommentData): string | null | undefined;
   asc_changeComment(id: string, data: EngineCommentData): void;
   asc_removeComment(id: string): void;
   asc_selectComment(id: string): void;
 }
+
+/** cell/api.js: dieselben Aufrufe, ein neuer Kommentar meldet seine ID aber nur mit asc_onAddComment. */
+export type CellCommentApi = Omit<CommentApi, "asc_addComment"> & {
+  asc_addComment(data: EngineCommentData): undefined | false;
+};
 
 export type WordEventName = keyof WordEventArgs;
 
@@ -374,8 +387,12 @@ export interface WordEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
-    /** word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view and pictures need it. */
+    /**
+     * word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view, comments and pictures
+     * need it.
+     */
     m_oLogicDocument: MailMergeDocument &
+      CommentDocument &
       PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
@@ -568,7 +585,10 @@ export interface WordWindow extends EngineWindow, HeldInputFonts {
   /** word/Editor/Paragraph/ComplexFields/types.js */
   AscWord: { fieldtype_MERGEFIELD: number };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
-  AscCommon: EngineWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
+  AscCommon: EngineWindow["AscCommon"] & {
+    CMobileDelegateEditor?: MobileScrollDelegate;
+    ParaComment: CommentMarkConstructor;
+  };
 }
 
 /** A field of the document (word/Editor/Field.js `ParaField`). */
@@ -740,6 +760,10 @@ export type CellEventArgs = CommonEventArgs & {
   /** The reference of the selection, e.g. "A1" or "B2:C4" (a string, or an object with asc_getName). */
   asc_onSelectionNameChanged: [name: string | { asc_getName(): string }];
   asc_onSheetsChanged: [];
+  /** common/apiBase.js asc_setRestriction, asc_addRestriction, asc_removeRestriction: what is not allowed now. */
+  asc_onChangeRestrictions: [restrictions: number];
+  /** cell/view/CellEditorView.js _setEditorState: an edit started, moved or ended (c_oAscCellEditorState). */
+  asc_onEditCell: [state: number];
   asc_onActiveSheetChanged: [index: number];
   asc_onCanUndoChanged: [canUndo: boolean];
   asc_onCanRedoChanged: [canRedo: boolean];
@@ -777,15 +801,19 @@ export type EngineBuilderApi = {
 };
 
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi, CutApi {
+export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
+  /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
+  asc_getProtectedSheet(): { asc_getSheet(): boolean; asc_getObjects(): boolean } | null | undefined;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */
   asc_getWorksheetId(index: number): string;
   asc_setFontRenderingMode(mode: number): void;
   /** cell/api.js: the regional format (LCID), e.g. 0x0407 for German: decimal comma, ";" between arguments. */
   asc_setLocale(lcid: number): void;
   asc_Resize(): void;
+  /** common/apiBase.js: ob die Engine auf Ansehen steht; eine unterbrochene Verbindung zählt nicht dazu. */
+  getViewMode(): boolean;
   asc_Undo(): void;
   asc_Redo(): void;
   asc_getCellInfo(): EngineCellInfo;
@@ -1010,8 +1038,8 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
-    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
-    m_oLogicDocument: {
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, its cursor and moving slides. */
+    m_oLogicDocument: SlideMoves & {
       GetCurrentController(): {
         /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
         getTargetDocContent(

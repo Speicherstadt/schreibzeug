@@ -20,8 +20,14 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
   const textId = useId();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const close = () => {
+    // Eine gelesene Meldung stünde beim nächsten Öffnen sonst noch da; scheitert die Kopie erst nach dem
+    // Schließen, hat sie noch niemand gelesen, und sie bleibt.
+    setFailure(null);
+    onClose();
+  };
   return (
-    <Dialog open={open} title={m.conflict_dialog_title()} describedBy={textId} onClose={onClose}>
+    <Dialog open={open} title={m.conflict_dialog_title()} describedBy={textId} onClose={close}>
       <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
         {m.conflict_dialog_text()}
       </p>

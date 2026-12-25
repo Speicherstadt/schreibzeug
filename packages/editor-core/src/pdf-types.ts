@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
@@ -64,39 +65,6 @@ export interface PdfAnnotation {
   SetBorderColor(rgb: number[]): void;
   /** Ink only: the strokes as flat [x, y, x, y, …] in page points from the top left. */
   SetInkPoints(paths: number[][]): void;
-}
-
-/** Eine Anmerkung, wie sie in der Datei steht (drawingfile.wasm `getAnnotationsInfo`; pdf-replies.ts). */
-export interface PdfAnnotationInfo {
-  /** `ANNOTATIONS_TYPES` */
-  type: number;
-  /** `i` ist die Nummer der Anmerkung in der Datei. */
-  AP: { i: number };
-  /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
-  RefTo?: number | undefined;
-  /** `TEXT_ANNOT_STATE_MODEL` */
-  StateModel?: number;
-  /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
-  meta?: string | undefined;
-}
-
-/** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
-export type PdfNoteTime = string | number | undefined;
-
-/** pdf/src/annotations/text.js, base.js: die Datumsangaben einer Notiz oder Antwort. */
-export interface PdfNote {
-  SetCreationDate(time: PdfNoteTime): void;
-  SetModDate(time: PdfNoteTime): void;
-  /** Mit `true` so, wie es in die Datei kommt. */
-  GetModDate(forFile?: boolean): string | undefined;
-}
-
-/** pdf/src/annotations/base.js: eine Anmerkung, auf die geantwortet wurde (pdf-replies.ts). */
-export interface PdfAnswered {
-  GetContents(): string | null | undefined;
-  SetContents(text: string): void;
-  /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie steht er auf der Seite. */
-  IsUseContentAsComment(): boolean;
 }
 
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
@@ -211,7 +179,14 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsTextMarkup(): boolean; IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: {
+    IsTextMarkup(): boolean;
+    IsFreeText(): boolean;
+    IsInTextBox?(): boolean;
+    GetContents(): string | undefined;
+  } | null;
+  /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
+  CheckComment(annotation: object): void;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
   GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -356,7 +331,7 @@ export interface PdfWindow extends EngineWindow {
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
-  AscPDF: {
+  AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
       "Text" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
       number
@@ -371,7 +346,9 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
     TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
     /** pdf/src/annotations/text.js: Notiz und Antwort; ohne Text meldet sie nichts. */
-    CAnnotationText: { prototype: PdfNote & { GetAscCommentData(): EngineCommentData | undefined } };
+    CAnnotationText: { prototype: PdfAnswer };
+    /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
+    TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
     CPDFDoc: {
       prototype: {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
@@ -379,7 +356,15 @@ export interface PdfWindow extends EngineWindow {
       };
     };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(answered: PdfAnswered, reply: { Contents?: string; StateModel?: number }): void;
+    ReadAnnotReplyJSON(
+      answered: PdfAnswered,
+      reply: {
+        Contents?: string;
+        State?: number;
+        StateModel?: number;
+        rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
+      },
+    ): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

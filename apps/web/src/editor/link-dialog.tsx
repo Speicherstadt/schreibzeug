@@ -37,7 +37,6 @@ const LinkForm = ({ draft, onClose }: { draft: LinkDraft; onClose: () => void })
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.link_dialog_address()}</span>
         <Input
-          // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this address
           autoFocus
           required
           value={url}
