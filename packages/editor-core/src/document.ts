@@ -266,24 +266,13 @@ export type KindContext<W, Api, S, E> = {
   options: OpenOptions;
 };
 
-/** How long a builder script may take before the job counts as failed. */
-const BUILDER_TIMEOUT_MS = 30_000;
-
 /**
  * The engine's plugin command with a promise around it. Its callback comes once the action is
- * finished (plugins.js shiftCommand), also when the script threw, then with undefined.
+ * finished (plugins.js shiftCommand), also when the script threw, then with undefined. However long
+ * that takes: the engine cannot stop a script, so its change still comes.
  */
 const runBuilder = (api: EngineApiBase<CommonEventArgs>, script: string): Promise<unknown> =>
-  new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("Die Engine hat nicht rechtzeitig geantwortet.")),
-      BUILDER_TIMEOUT_MS,
-    );
-    api.callCommand(script, true, (value) => {
-      clearTimeout(timer);
-      resolve(value);
-    });
-  });
+  new Promise((resolve) => api.callCommand(script, true, resolve));
 
 const subscribe = <Events extends CommonEventArgs, Out>(
   api: EngineApiBase<Events>,
