@@ -371,6 +371,11 @@ exported as `Asc.asc_CCommentData`), but its `asc_selectComment` does nothing; `
 comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready
 shows the comment markers on the slides.
 
+To move a slide, the engine takes it out and puts the same one back in (`moveSlides`, and `shiftSlides` for
+dragging). Taking it out removes its comments as changes of their own (`removeSlideByObject`), so they would be
+gone for everyone and in the file. `src/slide-move.ts` leaves out that step while a slide moves; deleting a slide
+still takes its comments with it.
+
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its
 document flag is not false; so the editor sets it to false, and the comment goes to the
@@ -1306,5 +1311,6 @@ E2E specs run the real engine in Chromium:
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
