@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import {
   collectErrors,
@@ -11,6 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { test } from "./test";
 
 /** Verschobene Folien behalten ihre Kommentare (#569); vortrag.pptx hat drei Folien. */
 
