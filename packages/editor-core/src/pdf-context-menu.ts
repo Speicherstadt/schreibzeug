@@ -1,4 +1,5 @@
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
+import { onContextMenuKey } from "./view";
 
 /** Ein Punkt im Fenster des Frames. */
 type Point = { x: number; y: number };
@@ -86,4 +87,10 @@ export const openPdfContextMenu = (win: PdfWindow, api: PdfEngineApi): void => {
   const seen = at !== null && at.x >= 0 && at.y >= 0 && at.x <= view.width && at.y <= view.height;
   const { x, y } = seen ? at : { x: view.width / 2, y: view.height / 2 };
   api.sync_ContextMenuCallback({ Type: Common, X_abs: x, Y_abs: y });
+};
+
+/** Die Tasten, die der PDF-Engine fehlen: das Kontextmenü, und Tab aus der Vorschau in ein Feld. */
+export const listenForPdfKeys = (win: PdfWindow, api: PdfEngineApi): void => {
+  onContextMenuKey(win, () => openPdfContextMenu(win, api));
+  leaveThumbnailsWithTab(win, api);
 };
