@@ -52,6 +52,8 @@ export interface PdfOpenForm extends PdfPlaced {
   IsInForm(): boolean;
   /** Ob es auf einer Seite des Dokuments steht; nicht, wenn sie entfernt ist. */
   IsUseInDocument(): boolean;
+  /** Seine Seite, auch wenn sie entfernt ist (pdf/src/viewer.js CPageInfo). */
+  GetParentPage(): { fields: ReadonlyArray<{ GetFullName(): string }> } | null | undefined;
   GetType(): number;
   /** Nur bei Textfeldern (pdf/src/forms/text.js). */
   IsPassword?(): boolean;
@@ -100,6 +102,18 @@ export interface PdfOpenForm extends PdfPlaced {
   };
 }
 
+/** Was das Dokument von seinen Formularfeldern weiß (pdf/src/document.js `CPDFDoc`). */
+export interface PdfFormDocument {
+  /** Alle Formularfelder, durch die Tab führt. */
+  widgets: readonly unknown[];
+  /** Die Felder dieses Namens auf den Seiten des Dokuments, ohne Namen alle. */
+  GetAllWidgets(name?: string): unknown[];
+  /** Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js). */
+  activeForm: PdfOpenForm | null;
+  /** Übernimmt, was im Feld steht, als eigenen Schritt (pdf/src/document.js). */
+  CommitField(field: PdfOpenForm): void;
+}
+
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory extends SendingHistory {
   /** Hält eine Änderung fest; `Type` ist ihre Art (common/HistoryCommon.js historyitem_…). */
@@ -136,6 +150,10 @@ export interface PdfCollaborativeEditing extends LockCheck {
   Apply_Changes(done?: () => void): void;
   /** Was andere geändert haben und hier noch nicht eingespielt ist, in der Reihenfolge des Relays. */
   m_aChanges: Array<{ Apply_Data(): void }>;
+  /** Läuft, sobald auch die Bilder dazu geladen sind (pdf/src/CollaborativeEditing.js OnEnd_Load_Objects). */
+  m_aEndLoadCallbacks: Array<() => void>;
+  /** Gibt frei, was andere gesperrt hatten und mit ihren eingespielten Änderungen freigaben. */
+  Release_Locks(): void;
   /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
   Apply_OtherChanges(): void;
 }

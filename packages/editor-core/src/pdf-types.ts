@@ -19,8 +19,8 @@ import type {
   PdfChange,
   PdfCheckBox,
   PdfCollaborativeEditing,
+  PdfFormDocument,
   PdfHistory,
-  PdfOpenForm,
   PdfTextField,
 } from "./pdf-form-types";
 import type { NoteChangeTypes, PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
@@ -141,10 +141,8 @@ export interface PdfSelection {
 export type MousePosition = { X: number; Y: number };
 
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
-export interface PdfDocument {
+export interface PdfDocument extends PdfFormDocument {
   Viewer: PdfViewer;
-  /** Alle Formularfelder, durch die Tab führt. */
-  widgets: readonly unknown[];
   GetActionsQueue(): PdfActionQueue;
   /** Das Formularfeld mit diesem Namen, falls es eines gibt. */
   GetField(name: string): object | null | undefined;
@@ -188,8 +186,6 @@ export interface PdfDocument {
   /** Ein Klick im Fenster des Frames; `mouse` ist die Maus der Engine, die weiterläuft (pdf/src/viewer.js). */
   OnMouseDown(x: number, y: number, mouse: MousePosition): void;
   OnMouseUp(x: number, y: number, mouse: MousePosition): void;
-  /** Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js). */
-  activeForm: PdfOpenForm | null;
   /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
   Remove(direction: number, isWord: boolean): void;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
@@ -214,7 +210,7 @@ export interface PdfDocument {
   StartAction(description: number): void;
   FinalizeAction(checkEmpty: true): void;
   /** One step of the history: the action, its description (AscDFH), `this` for it. */
-  DoAction(action: () => void, description: number, self: unknown): void;
+  DoAction(action: () => void, description: number, self: unknown, ...lock: unknown[]): void;
   /** Puts the pages of another PDF in at this position, from 0 (pages pasted in the thumbnails). */
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
@@ -353,6 +349,9 @@ export interface PdfWindow extends EngineWindow {
     PageLockTypes &
     NoteChangeTypes & {
       historydescription_Pdf_AddPage: number;
+      historydescription_Pdf_RemovePage: number;
+      historydescription_Pdf_MovePage: number;
+      historydescription_Pdf_RotatePage: number;
       historydescription_Pdf_AddAnnot: number;
       historydescription_Pdf_RemoveComment: number;
       historydescription_Document_PasteHotKey: number;

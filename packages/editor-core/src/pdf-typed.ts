@@ -1,6 +1,48 @@
 import type { PdfOpenForm } from "./pdf-form-types";
 import type { PdfDocument } from "./pdf-types";
 
+/** Setzt den Wert des Felds in seinen Text und den Cursor dorthin, wo weitergeschrieben wird. */
+const showValue = (doc: PdfDocument, field: PdfOpenForm): void => {
+  const { History, LocalHistory } = doc;
+  const isAllSelected = field.GetDocContent().IsSelectedAll();
+  // Nach Enter oder Escape ist es der Verlauf des Dokuments. In den des Felds darf dann nichts mehr: Die
+  // anderen bekämen es nicht.
+  const isInFieldHistory = doc.GetHistory() === LocalHistory;
+  // Leert den Verlauf des Felds: „Wiederholen“ passte nicht zum neuen Text.
+  doc.SetGlobalHistory();
+  History.TurnOff();
+  field.UndoNotAppliedChanges();
+  // Die Engine ließe den Cursor am Anfang. War alles markiert, ersetzt die nächste Taste auch den neuen Text.
+  if (isAllSelected) field.GetDocContent().SelectAll();
+  else field.GetDocContent().MoveCursorToEndPos(false);
+  History.TurnOn();
+  if (isInFieldHistory) doc.SetLocalHistory();
+};
+
+/** Ob im Feld etwas Getipptes steht, das nicht wieder ganz zurückgenommen ist. */
+const hasTyped = ({ LocalHistory }: PdfDocument, field: PdfOpenForm): boolean =>
+  // Ein Wort, das die Eingabemethode noch nicht bestätigt hat, steht erst nur im Verlauf.
+  LocalHistory.Can_Undo() || (field.IsNeedCommit() && !LocalHistory.Can_Redo());
+
+/**
+ * Übernimmt, was im Feld einer entfernten Seite steht. Die Engine setzt den Text dabei nur in Feldern auf Seiten
+ * des Dokuments (pdf/src/forms/text.js Commit, GetAllWidgets): Die anderen bekämen den Wert für die Datei, das
+ * Feld bliebe bei ihnen leer.
+ */
+const commitRemoved = (doc: PdfDocument, field: PdfOpenForm): void => {
+  const removed = field.GetParentPage()?.fields ?? [];
+  const inDocument = doc.GetAllWidgets;
+  doc.GetAllWidgets = (name) => {
+    const sameName = removed.filter((widget) => widget.GetFullName() === name);
+    return [...new Set([...inDocument.call(doc, name), ...sameName])];
+  };
+  try {
+    doc.CommitField(field);
+  } finally {
+    doc.GetAllWidgets = inDocument;
+  }
+};
+
 /**
  * Lässt stehen, was jemand gerade in ein Formularfeld tippt, wenn jemand anderes dessen Wert ändert (#514).
  * Die Engine ersetzte sonst den ganzen Text, Cursor und Verlauf des Felds bezogen sich aber weiter auf den
@@ -11,37 +53,18 @@ import type { PdfDocument } from "./pdf-types";
  * kommt zuletzt beim Relay an.
  */
 export const keepTyped = (doc: PdfDocument): void => {
-  const { CollaborativeEditing: together, History, LocalHistory } = doc;
+  const { CollaborativeEditing: together } = doc;
   /** Das Feld, in dem noch etwas anderes steht als sein Wert. */
   const state: { overtaken: PdfDocument["activeForm"] } = { overtaken: null };
-
-  /** Setzt den Wert des Felds in seinen Text und den Cursor dorthin, wo weitergeschrieben wird. */
-  const showValue = (field: PdfOpenForm) => {
-    const isAllSelected = field.GetDocContent().IsSelectedAll();
-    // Nach Enter oder Escape ist es der Verlauf des Dokuments. In den des Felds darf dann nichts mehr: Die
-    // anderen bekämen es nicht.
-    const isInFieldHistory = doc.GetHistory() === LocalHistory;
-    // Leert den Verlauf des Felds: „Wiederholen“ passte nicht zum neuen Text.
-    doc.SetGlobalHistory();
-    History.TurnOff();
-    field.UndoNotAppliedChanges();
-    // Die Engine ließe den Cursor am Anfang. War alles markiert, ersetzt die nächste Taste auch den neuen Text.
-    if (isAllSelected) field.GetDocContent().SelectAll();
-    else field.GetDocContent().MoveCursorToEndPos(false);
-    History.TurnOn();
-    if (isInFieldHistory) doc.SetLocalHistory();
-  };
 
   /** Zeigt den fremden Wert, sobald nichts Getipptes im Feld steht. */
   const showValueIfNothingTyped = () => {
     const field = doc.activeForm;
     if (!field || field !== state.overtaken) return;
-    // Ein Wort, das die Eingabemethode noch nicht bestätigt hat, steht erst nur im Verlauf.
-    const hasTyped = field.IsNeedCommit() || LocalHistory.Can_Undo();
-    if (hasTyped && (LocalHistory.Can_Undo() || !LocalHistory.Can_Redo())) return;
+    if (hasTyped(doc, field)) return;
     state.overtaken = null;
     // Kam nur derselbe Wert noch einmal, bleibt der Cursor, wo er ist.
-    if (hasTyped || field.GetValue() !== field.GetParentValue()) showValue(field);
+    if (field.IsNeedCommit() || field.GetValue() !== field.GetParentValue()) showValue(doc, field);
   };
 
   // Damit ersetzt die Engine den Text; im Kombifeld ruft SetCurIdxs auch `SelectOption` auf
@@ -77,10 +100,18 @@ export const keepTyped = (doc: PdfDocument): void => {
     }
   };
 
-  /** Ist die Seite des offenen Felds weg, gilt darin für alle der Wert, auch wenn sie zurückkommt. */
-  const leaveIfRemoved = (field: PdfOpenForm | null) => {
+  /**
+   * Hat jemand anderes die Seite des offenen Felds entfernt, gilt das Getippte wie nach dem Verlassen: Kommt sie
+   * zurück, steht es bei allen im Feld. Die Engine ließe es hier weg (pdf/src/document.js BlurActiveObject).
+   */
+  const leaveIfRemoved = (field: PdfOpenForm | null, isTyped: boolean) => {
     if (!field?.UpdateDisplayValue || field.IsUseInDocument()) return;
-    showValue(field);
+    if (isTyped) {
+      // Das Entfernen ist eingespielt, das Feld aber noch gesperrt: Die Engine gibt es sonst erst mit dem nächsten
+      // Senden frei (pdf/src/CollaborativeEditing.js Send_Changes) und nähme das Übernehmen zurück.
+      together.Release_Locks();
+      commitRemoved(doc, field);
+    } else showValue(doc, field);
     doc.BlurActiveObject();
   };
 
@@ -90,8 +121,14 @@ export const keepTyped = (doc: PdfDocument): void => {
   const applyChanges = together.Apply_Changes;
   together.Apply_Changes = (done) => {
     const field = doc.activeForm;
+    // Vorher: Ist die Seite weg, leert die Engine dabei den Verlauf des Felds (pdf/src/document.js
+    // Load_DocumentStateAfterLoadChanges), und ein unbestätigtes Wort steht nur dort.
+    const isTyped = field !== null && hasTyped(doc, field);
     applyChanges.call(together, done);
-    leaveIfRemoved(field);
+    const leave = () => leaveIfRemoved(field, isTyped);
+    // Lädt noch ein Bild von den anderen, nimmt die Engine erst danach wieder etwas an.
+    if (together.Get_GlobalLock()) together.m_aEndLoadCallbacks.push(leave);
+    else leave();
     showValueIfNothingTyped();
   };
 

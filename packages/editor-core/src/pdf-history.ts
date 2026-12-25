@@ -134,10 +134,36 @@ export const joinInDocumentHistory = (
     inDocumentHistory(win, api.getPDFDoc(), () => unlock.call(api, isWaiting));
 };
 
+/**
+ * Hält auch bei offenem Feld im Verlauf des Dokuments fest, was mit Seiten geschieht. Die Engine legt den Schritt
+ * sonst in dem des Felds an (pdf/src/document.js StartAction), den niemand bekommt: Die anderen und die Datei
+ * behielten die alten Seiten (#640). Beim Löschen, Einfügen und Verschieben verlässt sie das Feld ohnehin, aber erst
+ * mitten darin oder danach (RemovePage; pdf/src/viewer.js navigateToPage, _paint). Hier verlässt sie es vorher; das
+ * Getippte ist dann ein eigener Schritt. Beim Drehen bleibt das Feld offen.
+ */
+export const recordPageSteps = (win: PdfWindow, doc: PdfDocument): void => {
+  const { AscDFH } = win;
+  const leaving = [
+    AscDFH.historydescription_Pdf_AddPage,
+    AscDFH.historydescription_Pdf_RemovePage,
+    AscDFH.historydescription_Pdf_MovePage,
+  ];
+  const act = doc.DoAction;
+  doc.DoAction = (action, description, ...rest) => {
+    // Solange die Engine auf das Relay wartet, lehnt sie beides ab: Das Getippte ginge beim Verlassen verloren.
+    const isWaiting = doc.CollaborativeEditing.Get_GlobalLock();
+    if (leaving.includes(description) && !isWaiting) doc.BlurActiveObject();
+    const run = () => act.call(doc, action, description, ...rest);
+    if (description === AscDFH.historydescription_Pdf_RotatePage) inDocumentHistory(win, doc, run);
+    else return run();
+  };
+};
+
 /** Alles hier, in der Reihenfolge, in der es sich um die Engine legt. */
 export const keepPdfHistory = (win: PdfWindow, api: PdfEngineApi): void => {
   undoBehindField(win, api.getPDFDoc());
   recordOnlyOwnSteps(api.getPDFDoc());
   forgetUndoneSteps(api.getPDFDoc());
   joinInDocumentHistory(win, api);
+  recordPageSteps(win, api.getPDFDoc());
 };

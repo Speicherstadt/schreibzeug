@@ -34,6 +34,8 @@ const typingInto = ({
     isUsed = true;
     IsInForm = () => this.isOpen;
     IsUseInDocument = () => this.isUsed;
+    GetFullName = () => "name";
+    GetParentPage = () => ({ fields: [this, { GetFullName: () => "ort" }] });
     GetValue = () => this.text;
     GetParentValue = () => this.value;
     IsNeedCommit = () => this.needCommit;
@@ -77,12 +79,27 @@ const typingInto = ({
     },
     BlurActiveObject: switches("blur"),
     EnterDownActiveField: switches("close"),
+    /** Wie die Engine: nur Felder auf Seiten des Dokuments (pdf/src/document.js). */
+    GetAllWidgets: (_name: string): unknown[] => (field.isUsed ? [field] : []),
+    CommitField: (left: Field) => {
+      steps.push("commit");
+      if (doc.GetAllWidgets("name").includes(left)) left.value = left.text;
+      left.needCommit = false;
+    },
     CollaborativeEditing: {
+      isLoading: false,
+      m_aEndLoadCallbacks: [] as (() => void)[],
+      Get_GlobalLock(): boolean {
+        return this.isLoading;
+      },
+      Release_Locks: switches("release"),
       received: "Ben",
       /** Der Cursor kommt danach wieder an seine alte Stelle; dahinter steht dann vielleicht kein Text mehr. */
       Apply_Changes() {
         const cursor = field.text.length;
         this.Apply_OtherChanges();
+        // Ist die Seite des Felds weg, verlässt die Engine es dabei und leert seinen Verlauf.
+        if (!field.isUsed) typed.steps = 0;
         if (cursor > field.text.length) throw new Error("cursor behind the text");
       },
       /** Wie bei einer gewählten Option, die den Text auf beiden Wegen setzt. */
@@ -128,12 +145,39 @@ describe("keepTyped", () => {
     expect(steps).toEqual(["close"]);
   });
 
-  it("drops what was typed if the field has been removed, and writes into the document again", () => {
-    const { field, steps, receive } = typingInto();
+  it("takes over what was typed if the field has been removed, and writes into the document again", () => {
+    const { doc, field, steps, receive } = typingInto();
     field.isUsed = false;
     receive();
-    expect(field).toMatchObject({ text: "Ben", needCommit: false });
-    expect(steps.slice(-2)).toEqual(["blur", "document"]);
+    expect(field).toMatchObject({ text: "Anna", value: "Anna", needCommit: false });
+    // Vorher freigegeben: Sonst nähme die Engine das Übernehmen zurück.
+    expect(steps).toEqual(["release", "commit", "blur", "document"]);
+    expect(doc.GetAllWidgets("name")).toEqual([]);
+  });
+
+  it("takes over a word the input method has not confirmed if the field has been removed", () => {
+    const { field, receive } = typingInto({ needsCommit: false, hasSteps: true });
+    field.isUsed = false;
+    receive();
+    expect(field.value).toBe("Anna");
+  });
+
+  it("shows the value of a removed field in which nothing was typed", () => {
+    const { field, steps, receive } = typingInto({ needsCommit: false, hasSteps: false });
+    field.isUsed = false;
+    receive();
+    expect(field).toMatchObject({ text: "Ben", value: "Ben" });
+    expect(steps).not.toContain("commit");
+  });
+
+  it("waits for the others' pictures before it takes over what was typed on a removed page", () => {
+    const { doc, field, steps, receive } = typingInto();
+    field.isUsed = false;
+    doc.CollaborativeEditing.isLoading = true;
+    receive();
+    expect(steps).not.toContain("commit");
+    for (const loaded of doc.CollaborativeEditing.m_aEndLoadCallbacks) loaded();
+    expect(field.value).toBe("Anna");
   });
 
   it("goes on after an error while applying", () => {

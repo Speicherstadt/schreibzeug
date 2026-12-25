@@ -297,8 +297,8 @@ const removePage = async (page: Page, index: number) => {
 };
 
 for (const { which, index, end } of [
-  // Das Feld ist weg: Kommt es zurück, gilt für alle, was darin stand.
-  { which: "its page", index: 0, end: "Ben" },
+  // Das Feld ist weg: Kommt es zurück, gilt für alle, was darin getippt war (#640).
+  { which: "its page", index: 0, end: "Anna" },
   { which: "another page", index: 1, end: "Anna Berger" },
 ])
   test(`everyone has the same after ${which} was removed while someone types, and brought back`, async ({

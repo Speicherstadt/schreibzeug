@@ -35,6 +35,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Linked pictures**: documents, sheets and presentations with a picture that is only linked from the web
   open. The editor shows a grey box in its place and never contacts the other server; the link stays in the
   file when you save.
+- **PDFs, pages and open form fields**: a page that is deleted, added, turned or moved while you fill in a
+  form field changes for everyone and in the file. If someone deletes the page you are typing on, your
+  text is kept and is back for everyone when they undo it.
 
 ## 0.1.40 – 2026-12-25
 

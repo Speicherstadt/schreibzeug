@@ -4,6 +4,7 @@ import {
   forgetUndoneSteps,
   joinInDocumentHistory,
   recordOnlyOwnSteps,
+  recordPageSteps,
   undoBehindField,
 } from "../src/pdf-history";
 import { fakeCommentData } from "./fake-engine";
@@ -213,5 +214,52 @@ describe("joinInDocumentHistory", () => {
     api._unlockDocument(true);
     expect(calls).toEqual([[true, DOCUMENT]]);
     expect(win.AscCommon.History).toBe(FIELD);
+  });
+});
+
+describe("recordPageSteps", () => {
+  const PAGES = { AddPage: 1, RemovePage: 2, MovePage: 3, RotatePage: 4 };
+  /** Führt eine Aktion bei offenem Feld aus; `steps` hält fest, was die Engine tut und in welchem Verlauf. */
+  const acting = (description: number, isWaiting = false) => {
+    const win = {
+      AscCommon: { History: FIELD as object },
+      AscDFH: Object.fromEntries(
+        Object.entries(PAGES).map(([name, value]) => [`historydescription_Pdf_${name}`, value]),
+      ),
+    };
+    const steps: unknown[] = [];
+    const doc = {
+      History: DOCUMENT,
+      CollaborativeEditing: { Get_GlobalLock: () => isWaiting },
+      BlurActiveObject: () => {
+        steps.push("leave");
+        win.AscCommon.History = DOCUMENT;
+      },
+      DoAction: (_action: () => void, _description: number, _self: unknown, lock?: number[]) => {
+        steps.push([win.AscCommon.History, lock]);
+      },
+    };
+    recordPageSteps(win as never, doc as never);
+    doc.DoAction(() => {}, description, null, [0]);
+    return { steps, history: win.AscCommon.History };
+  };
+
+  it.each([PAGES.AddPage, PAGES.RemovePage, PAGES.MovePage])(
+    "leaves the field before pages come, go or move (%i)",
+    (description) => {
+      expect(acting(description).steps).toEqual(["leave", [DOCUMENT, [0]]]);
+    },
+  );
+
+  it("turns pages in the document's history and leaves the field open", () => {
+    expect(acting(PAGES.RotatePage)).toEqual({ steps: [[DOCUMENT, [0]]], history: FIELD });
+  });
+
+  it("does not leave the field while the engine refuses everything", () => {
+    expect(acting(PAGES.RemovePage, true).steps).toEqual([[FIELD, [0]]]);
+  });
+
+  it("leaves every other action alone", () => {
+    expect(acting(5)).toEqual({ steps: [[FIELD, [0]]], history: FIELD });
   });
 });

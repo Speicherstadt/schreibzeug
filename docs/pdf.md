@@ -649,6 +649,14 @@ the screen, but was missing in the saved file. So undo asks for the same lock fi
 later, if the engine gave two files the same name (`private_GetNextMergeName`), or if someone else deleted one of the pages, only the pages go. Their content then stays in the saved
 file, unseen, as after deleting a page.
 
+Pages can also be removed, added, moved, turned and appended while a form field or text box is open
+(`recordPageSteps` in `packages/editor-core/src/pdf-history.ts`). The engine puts the step into the history of the
+open field, which nobody else gets (`pdf/src/document.js` `StartAction`): the others and the file kept the old
+pages. Now the field is left first, and what was typed is a step of its own. With other people in the PDF, steps
+sent together are undone together, so undo right after it takes back both. Turning a page leaves the field open and
+goes into the history of the document. Whoever types on a page someone else moves keeps the text, but the engine
+leaves the field once the page is out of view.
+
 A page keeps its locks when the step that added it is undone while others edit (`keepPageLocks` in
 `packages/editor-core/src/pdf-page-locks.ts`). The engine sets them to null then (pdf/src/history/documentChanges.js
 `CChangesPDFDocumentPageLocks`), and if someone else had removed the page and brought it back, or moved it, drawing
@@ -664,8 +672,11 @@ In a field that is open but holds nothing typed, the other value shows up at onc
 put the cursor back: a cursor behind the end of a shorter value would make the editor fail too. The same goes for an
 option someone else chooses. If the combo box takes a choice over at once, the engine would also close the field
 being typed into here, even another one, and the others would never get what was typed; `editor-core` keeps it open.
-It does the same when someone removes a page. If the field is on that page, what was typed is dropped, so that
-everyone has the same value when the page comes back.
+It does the same when someone removes a page. If the field is on that page, what was typed is taken over as when
+the field is left: when the page comes back, everyone and the file have it. Right after the removal is played in,
+`editor-core` first releases the locks that came free with it, or the engine would take the value back, and it
+sets the text in the fields of the removed page too, which the engine skips (`pdf/src/document.js`
+`GetAllWidgets`).
 When someone appends a PDF, the engine sets every empty field to its value again, for the others too; that does not
 replace what is being typed either.
 A word the input method has not confirmed yet counts as typed. When everything in the field is selected, it stays
@@ -771,6 +782,9 @@ while the other one fills it in, takes the typing back with undo and Escape, and
 field that is only open; the other person also chooses options from the list.
 It also turns and adds pages after leaving the field with Enter or Escape, has a list box open, and goes on
 typing while the other person removes a page and brings it back or appends a PDF.
+`e2e/pdf-pages-open-field.spec.ts` removes, adds, turns, moves and appends pages while a field is open, has someone
+type on a page the other person removes and brings back, also a word that is not confirmed yet, and moves it; both
+people and the file have the same afterwards.
 `e2e/pdf-form-together.spec.ts` delays the relay while two people fill in a form: every
 key and click counts, also taps on a phone, a pasted value whose field is left right away and what is typed
 while the other one clicks; after filling in the same field at once or clearing an option both and the file have
