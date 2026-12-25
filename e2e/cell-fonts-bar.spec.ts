@@ -215,3 +215,51 @@ test("typing before the end of the formula bar goes on there behind an emoji", a
   await goTo(page, "B2");
   await expect(formulaBar(page)).toHaveValue("😀axyb");
 });
+
+test("behind an emoji the formula bar keeps what is typed and corrected while a font loads", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  const contents = { B3: "😀alt", C3: "😀125" };
+  for (const [cell, text] of Object.entries(contents)) {
+    await goTo(page, cell);
+    await page.keyboard.insertText(text);
+    await page.keyboard.press("Enter");
+  }
+  await goTo(page, "B2");
+  const release = await holdFonts(page);
+  await page.keyboard.type("野");
+  await page.keyboard.press("Enter");
+  await formulaBar(page).click();
+  await page.keyboard.type(" neu");
+  await page.keyboard.press("Tab");
+  await formulaBar(page).click();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  release();
+  await expect(nameBox(page)).toHaveValue("C3");
+  await expect(formulaBar(page)).toHaveValue("😀15");
+  // Ab hier schreibt der Browser, an der Stelle, die ihm die Engine gesetzt hat.
+  await page.keyboard.type("3");
+  await page.keyboard.press("Enter");
+  await goTo(page, "C3");
+  await expect(formulaBar(page)).toHaveValue("😀135");
+  await goTo(page, "B3");
+  await expect(formulaBar(page)).toHaveValue("😀alt neu");
+});
+
+test("a click on a cell puts its reference behind an emoji in the formula", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  await clickSheet(page);
+  const reference = await nameBox(page).inputValue();
+  await goTo(page, "B2");
+  await formulaBar(page).click();
+  await page.keyboard.insertText('="😀"&');
+  await clickSheet(page);
+  await expect(formulaBar(page)).toHaveValue(`="😀"&${reference}`);
+  await page.keyboard.type('&"z"');
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("B3");
+  await goTo(page, "B2");
+  await expect(formulaBar(page)).toHaveValue(`="😀"&${reference}&"z"`);
+});
