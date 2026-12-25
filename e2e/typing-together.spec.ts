@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, devices, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, devices, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -11,6 +11,7 @@ import {
   storedXml,
   upload,
 } from "./app";
+import { test } from "./test";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
@@ -20,12 +21,6 @@ const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
  * geladen sind (docs/collaboration.md, „Typing while the engine is busy“). Die Tests halten diese
  * Schriftdateien an und geben sie selbst frei: Was dazwischen getippt wird, fällt sicher hinein.
  */
-
-// Der Browser bleibt für die ganze Datei offen. Ohne das sammelten sich die Editoren der zweiten Person, und
-// jeder Test wäre langsamer als der vorige, bis einer nicht mehr rechtzeitig fertig wird.
-test.afterEach(async ({ browser }) => {
-  for (const context of browser.contexts()) await context.close();
-});
 
 const engineFrame = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -179,7 +174,7 @@ test("nothing waits in a view that takes no text", async ({ page, browser }, tes
   const { ben } = await openTogether(page, browser, testInfo);
   const display = async (name: RegExp) => {
     await page.getByRole("menuitem", { name: "Überprüfen", exact: true }).click();
-    await page.getByRole("menu", { name: "Überprüfen" }).getByRole("menuitemcheckbox", { name }).click();
+    await page.getByRole("menu", { name: "Überprüfen" }).getByRole("menuitemradio", { name }).click();
     await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
   };
   await display(/Endgültig$/);
