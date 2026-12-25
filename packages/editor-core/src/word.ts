@@ -107,26 +107,6 @@ const withPainterState = (commands: MarkingCommands, report: (on: boolean) => vo
   },
 });
 
-/** Ein neuer Kommentar behält seine Stelle auch dort, wo kein Text steht (comment-place.ts). */
-const commentsFor = (
-  win: WordWindow,
-  api: WordEngineApi,
-  getComments: () => Comment[],
-  author: CommentAuthor,
-): CommentCommands => {
-  const commands = createCommentCommands(
-    api,
-    getComments,
-    author,
-    () => new win.Asc.asc_CCommentDataWord(null),
-  );
-  return {
-    ...commands,
-    add: (text) =>
-      addAtPlace(api.WordControl.m_oLogicDocument, win.AscCommon.ParaComment, () => commands.add(text)),
-  };
-};
-
 /** The spell checker of a text or presentation editor, on as the options say (document.ts). */
 export const spellingFor = (
   win: { Asc: { c_oAscTypeSelectElement: { SpellCheck: number } } },
@@ -137,6 +117,36 @@ export const spellingFor = (
 ): SpellingCommands => {
   dispatch({ type: "spellCheck", value: options.spellCheck !== false && options.mode !== "view" });
   return connectSpelling(api, onFocusObject, win.Asc.c_oAscTypeSelectElement.SpellCheck, dispatch);
+};
+
+/**
+ * Kommentare wie überall, nur setzt ein neuer den Cursor ans Ende der kommentierten Stelle: Die Engine
+ * lässt sie markiert und markiert ohne Auswahl selbst das Wort am Cursor (word/Editor/Document.js
+ * AddComment → SelectCurrentWord). Wer weitertippt, ersetzte sie samt Kommentar (#306).
+ * api.asc_RemoveSelection verließe dabei ein Textfeld (word/Editor/DrawingsController.js).
+ */
+const createWordComments = (
+  win: WordWindow,
+  api: WordEngineApi,
+  getComments: () => Comment[],
+  user: CommentAuthor,
+): CommentCommands => {
+  const document = () => api.WordControl.m_oLogicDocument;
+  const commands = createCommentCommands(
+    api,
+    getComments,
+    user,
+    () => new win.Asc.asc_CCommentDataWord(null),
+    Date.now,
+    () => {
+      if (document().IsTextSelectionUse()) document().MoveCursorRight(false, false);
+    },
+  );
+  return {
+    ...commands,
+    // Auch dort, wo kein Text steht, behält er seine Stelle (comment-place.ts).
+    add: (text) => addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+  };
 };
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
@@ -283,7 +293,7 @@ const wordBinding: EditorBinding<
         createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
         refreshList,
       ),
-      comments: commentsFor(win, api, () => store.get().comments, options.user),
+      comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
   contentReady: (api, win, { shared, spellCheck }) => {

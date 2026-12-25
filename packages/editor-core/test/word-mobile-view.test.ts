@@ -26,6 +26,8 @@ const fakeApi = (reader = false) => {
         m_oLogicDocument: {
           ...fakeCommentPlace,
           RecalculateAllAtOnce: () => calls.push("lay out"),
+          IsTextSelectionUse: () => false,
+          MoveCursorRight: () => {},
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
           SearchEngine: { Replace: () => true },

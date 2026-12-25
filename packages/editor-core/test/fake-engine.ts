@@ -299,6 +299,9 @@ export const createFakeEngine = (): FakeEngine => {
             CollaborativeEditing: { Get_GlobalLock: () => false },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            // Like word/Editor/Document.js: a comment leaves its text selected.
+            IsTextSelectionUse: () => true,
+            MoveCursorRight: record(calls, "MoveCursorRight"),
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],

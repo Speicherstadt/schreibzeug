@@ -361,6 +361,9 @@ export interface WordEngineApi
       CommentDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
+        IsTextSelectionUse(): boolean;
+        /** Without `addToSelect` a selection ends and the cursor goes to its end. */
+        MoveCursorRight(addToSelect: boolean, word: boolean): void;
         SearchEngine: { Replace(...args: unknown[]): boolean };
         CollaborativeEditing: { Get_GlobalLock(): boolean };
         /** word/Editor/History.js: die Punkte bis `Index` gelten. */
@@ -765,6 +768,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
+    /** cell/view/CellEditorView.js: true while a cell is edited in the formula bar. */
+    cellEditor: { isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
   };
@@ -918,6 +923,22 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
+    m_oLogicDocument: {
+      GetCurrentController(): {
+        /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
+        getTargetDocContent(
+          updateHistory?: boolean,
+          orTable?: boolean,
+        ): {
+          IsTextSelectionUse(): boolean;
+          /** Without `addToSelect` a selection ends; false at the end of the content. */
+          MoveCursorRight(addToSelect: boolean, word: boolean): boolean;
+        } | null;
+      } | null;
+      /** Draws the cursor and the selection as they are now. */
+      Document_UpdateSelectionState(): void;
+    };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
     /** slide/Drawing/HtmlPage.js: allows the notes pane, which the mobile mode switches off (slide.ts). */
