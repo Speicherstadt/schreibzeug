@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "../src/pdf-keyboard";
+import {
+  finishWordBeforeSave,
+  finishWordOnTouch,
+  openKeyboardInFields,
+  takeInputOutOfCanvas,
+} from "../src/pdf-keyboard";
 
 type Point = [x: number, y: number];
 
@@ -108,6 +113,22 @@ describe("finishWordOnTouch", () => {
     finishWordOnTouch(win as never);
     touch("touchstart", [[100, 100]], [[100, 100]]);
     expect(calls).toEqual(["apiCompositeEnd"]);
+  });
+});
+
+describe("finishWordBeforeSave", () => {
+  it("takes over an unconfirmed word before the engine leaves the field and saves", () => {
+    const { calls, win } = phone(true);
+    const changes = new Uint8Array([1]);
+    const renderer = {
+      Save() {
+        calls.push(this === renderer ? "Save" : "Save without its renderer");
+        return changes;
+      },
+    };
+    finishWordBeforeSave(win as never, renderer);
+    expect(renderer.Save()).toBe(changes);
+    expect(calls).toEqual(["apiCompositeEnd", "Save"]);
   });
 });
 

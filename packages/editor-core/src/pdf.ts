@@ -15,7 +15,12 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
-import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import {
+  finishWordBeforeSave,
+  finishWordOnTouch,
+  openKeyboardInFields,
+  takeInputOutOfCanvas,
+} from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
@@ -340,6 +345,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
+    finishWordBeforeSave(win, api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
