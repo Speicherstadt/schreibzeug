@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   createFile,
@@ -10,6 +10,7 @@ import {
   storedDocx,
 } from "./app";
 import { partXml } from "./docx";
+import { test } from "./test";
 
 /** Was geschieht, sobald die Engine einer Seite nach einer Sperre fragt. */
 const onLockAsked = new WeakMap<Page, () => void>();
