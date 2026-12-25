@@ -21,6 +21,12 @@ const start = ({ isSheet = false } = {}) => {
       calls.push("Auswahl aufgehoben");
       table.Selection.Use = false;
     },
+    GetStartMergedCell: () => null,
+  };
+  const content = {
+    Selection: { Use: false, StartPos: 0, EndPos: 0 },
+    Content: [table],
+    RemoveSelection: table.RemoveSelection,
   };
   const editing: CollaborativeUndo = {
     Get_GlobalLock: () => state.locks > 0,
@@ -46,7 +52,7 @@ const start = ({ isSheet = false } = {}) => {
     },
     WordControl: {
       m_oLogicDocument: {
-        Controller: { GetCurrentTopDocContent: () => table },
+        Controller: { GetCurrentTopDocContent: () => content },
         GetCurrentTable: () => table,
       },
     },
@@ -211,6 +217,47 @@ describe("retryBlockedUndo", () => {
 
     const { TableGrid: _grid, ...textBox } = engine.table;
     shown.target = { ...textBox, Selection: { Use: true } };
+    engine.requestUndo();
+    engine.saveNow();
+    expect(engine.calls.slice(3)).toEqual(["zurückgenommen"]);
+  });
+
+  it("hebt sie auch auf, wenn die Auswahl vor oder nach der Tabelle beginnt (#579)", () => {
+    for (const [StartPos, EndPos] of [
+      [1, 0],
+      [0, 1],
+    ]) {
+      const engine = start();
+      const { table } = engine;
+      // Reicht sie über mehrere Absätze oder Tabellen, nennt die Engine keine aktuelle Tabelle.
+      const content = { Selection: { Use: true, StartPos, EndPos }, Content: [table, {}] };
+      const text = { ...content, RemoveSelection: table.RemoveSelection };
+      Object.assign(engine.api.WordControl.m_oLogicDocument, {
+        Controller: { GetCurrentTopDocContent: () => text },
+        GetCurrentTable: () => null,
+      });
+      table.Selection.Use = true;
+      engine.requestUndo();
+      engine.saveNow();
+      expect(engine.calls).toEqual(["Auswahl aufgehoben", "Zelle aufgehoben", "zurückgenommen"]);
+    }
+  });
+
+  it("setzt den Cursor danach aus einer Zelle, die eine verbundene verdeckt, in die sichtbare (#579)", () => {
+    const engine = start();
+    const covered = { Index: 1, Row: { Index: 2 }, GetVMerge: () => 2 };
+    const visible = {
+      MoveCursorToEndPos: () => engine.calls.push("ans Ende"),
+      SetThisElementCurrent: () => engine.calls.push("Cursor gesetzt"),
+    };
+    const GetStartMergedCell = (cell: number, row: number) =>
+      cell === 1 && row === 2 ? { Content: visible } : null;
+    Object.assign(engine.table, { CurCell: covered, GetStartMergedCell });
+    engine.requestUndo();
+    engine.saveNow();
+    expect(engine.calls).toEqual(["zurückgenommen", "ans Ende", "Cursor gesetzt"]);
+
+    Object.assign(engine.table, { CurCell: { ...covered, GetVMerge: () => 1 } });
     engine.requestUndo();
     engine.saveNow();
     expect(engine.calls.slice(3)).toEqual(["zurückgenommen"]);

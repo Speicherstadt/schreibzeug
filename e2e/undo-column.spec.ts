@@ -18,11 +18,13 @@ type Cell = {
   MoveCursorToEndPos(isAdding: boolean): void;
   SetThisElementCurrent(isUpdating: boolean): void;
 };
+/** `GetVMerge` 2: Eine senkrecht verbundene Zelle darüber verdeckt diese (word/Editor/Table.js). */
+type TableCell = { Content: Cell; GetVMerge(): number };
 type Table = {
   TableGrid: unknown[];
   /** Die Spalten, wie sie gezeichnet werden (word/Editor/Table.js private_RecalculateGrid). */
   TableGridCalc: unknown[];
-  Content: { Content: { Content: Cell }[] }[];
+  Content: { Content: TableCell[] }[];
 };
 type EngineWindow = {
   AscCommon: { History: { Index: number } };
@@ -37,6 +39,8 @@ type EngineWindow = {
     put_Table(columns: number, rows: number): void;
     addColumnRight(count: number): void;
     addRowAbove(count: number): void;
+    selectColumn(): void;
+    MergeCells(): void;
   };
 };
 
@@ -112,14 +116,16 @@ const tableOf = async (page: Page) =>
     const table =
       Content?.find(({ TableGrid }) => TableGrid) ??
       Slides?.[0]?.cSld.spTree.map(({ graphicObject }) => graphicObject).find(Boolean);
-    const cells = table?.Content?.flatMap((row) =>
-      row.Content.map((cell) => cell.Content.GetText({}).trim()),
-    );
+    // Klein: Die Autokorrektur schreibt den ersten Buchstaben einer Zelle irgendwann groß.
+    const textOf = (cell: TableCell) => cell.Content.GetText({}).trim().toLowerCase();
+    const cells = table?.Content?.flatMap((row) => row.Content) ?? [];
+    const covered = cells.filter((cell) => cell.GetVMerge() === 2);
     return {
       columns: table?.TableGrid?.length,
       drawn: table?.TableGridCalc?.length,
-      cells: cells?.map((text) => text.toLowerCase()),
-      text: cells?.join(""),
+      cells: cells.map(textOf),
+      text: cells.map(textOf).join(""),
+      hidden: covered.map(textOf).join(""),
     };
   });
 
@@ -260,5 +266,59 @@ for (const { kind, author } of [
       await expect.poll(async () => (await tableOf(who)).text).toContain("danach");
       expect((await tableOf(who)).text).toContain("wichtig");
     }
+    expect(errors).toEqual([]);
+  });
+
+test("undoing a new column selected from the paragraph below shows the right columns (#579)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, engine, errors } = await withTable({ page, browser }, testInfo, "Dokument", FILLED);
+  // Rechtsbündig steht der Cursor darunter auf der Höhe der letzten Spalte.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("ControlOrMeta+r");
+  await page.keyboard.type("unten", { delay: 30 });
+  await sent(page);
+  await page.keyboard.press("ArrowUp");
+  await engine.evaluate(() => (window as unknown as EngineWindow).editor.addColumnRight(1));
+  await expect.poll(() => tableOf(ben)).toMatchObject({ columns: 3 });
+  await sent(page);
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("ControlOrMeta+z");
+  for (const who of [page, ben])
+    await expect.poll(() => tableOf(who)).toMatchObject({ columns: 2, drawn: 2, cells: FILLED });
+  expect(errors).toEqual([]);
+});
+
+for (const kind of ["Dokument", "Präsentation"] as const)
+  test(`text typed after undoing a column next to merged cells is visible (${kind}, #579)`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, engine, errors } = await withTable({ page, browser }, testInfo, kind, [
+      "eins",
+      "zwei",
+      "",
+      "",
+    ]);
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await engine.evaluate(() => {
+      const { editor } = window as unknown as EngineWindow;
+      editor.selectColumn();
+      editor.MergeCells();
+    });
+    await sent(page);
+    await engine.evaluate(() => (window as unknown as EngineWindow).editor.addColumnRight(1));
+    await expect.poll(() => tableOf(ben)).toMatchObject({ columns: 3 });
+    await sent(page);
+    await page.keyboard.press("ControlOrMeta+z");
+    for (const who of [page, ben]) await expect.poll(() => tableOf(who)).toMatchObject({ columns: 2 });
+    await sent(page);
+    await page.keyboard.type("sichtbar", { delay: 30 });
+    for (const who of [page, ben])
+      await expect.poll(async () => (await tableOf(who)).text).toContain("sichtbar");
+    expect((await tableOf(ben)).hidden).toBe("");
     expect(errors).toEqual([]);
   });
