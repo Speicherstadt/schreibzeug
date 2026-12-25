@@ -21,7 +21,7 @@ export type NodeTableProps<N extends FileNode> = {
   empty: ReactNode;
   /** Which list it is: each remembers its own order in the browser (sort.ts). */
   list: SortList;
-  /** Damit meldet eine Seite über der Tabelle, was die ganze Liste betrifft („Papierkorb leeren“). */
+  /** Damit meldet eine Seite über der Tabelle, was die ganze Liste betrifft („Papierkorb leeren“, Anlegen). */
   messages?: Ref<TableContext>;
 };
 
