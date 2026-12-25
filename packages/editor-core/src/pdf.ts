@@ -14,7 +14,9 @@ import { mobileConfig } from "./paint-loop";
 import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { reportOpenNotes } from "./pdf-notes";
+import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -210,8 +212,8 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
           doc,
         );
       } finally {
-        // Bricht das Einlesen der Anmerkungen ab (#344), bliebe das stehen, und die Engine meldete keine
-        // neuen Kommentare mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
+        // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
         doc.Viewer.IsOpenAnnotsInProgress = false;
       }
     },
@@ -293,6 +295,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     const api = new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) });
     return beforeOpening(api, () => {
       silencePdfScripts(win);
+      readForeignReplies(win);
       reportOpenNotes(win);
       finishFailedActions(win, api);
       resetKnownFields(win);
@@ -329,7 +332,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
-      api,
+      commentsOfDocument(win, api),
       () => store.get().comments,
       options.user,
       () => new win.Asc.asc_CCommentDataWord(null),
@@ -348,6 +351,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
+    undoBehindField(win, api.getPDFDoc());
+    recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

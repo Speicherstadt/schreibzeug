@@ -1,6 +1,7 @@
 import forge from "node-forge";
 import { PDFHexString, PDFString } from "pdf-lib";
 import { type ByteRange, latin1, signedBytes, toBinary } from "./bytes";
+import { namesOtherCertificate, readSignedData } from "./cms";
 
 /** What a signature in a PDF says, and whether it holds. */
 export type SignatureCheck = {
@@ -35,6 +36,23 @@ const dictionaryString = (dictionary: string, key: string): string | null => {
   return null;
 };
 
+/** /M, wo PAdES die behauptete Zeit verlangt (ETSI EN 319 142-1, 6.3 g); null, wenn es kein Datum ist (7.9.4). */
+const dictionaryDate = (dictionary: string): Date | null => {
+  const text = dictionaryString(dictionary, "M");
+  try {
+    const date = text === null ? null : PDFString.of(text).decodeDate();
+    // pdf-lib gibt für einen 13. Monat ein ungültiges Date; beim Formatieren würfe es.
+    return date && !Number.isNaN(date.getTime()) ? date : null;
+  } catch {
+    return null;
+  }
+};
+
+/** What the CMS signature itself says; the rest stands in the signature dictionary. */
+type Checked = Pick<SignatureCheck, "intact" | "problem" | "signedAt"> & {
+  certificate: forge.pki.Certificate | undefined;
+};
+
 const DIGESTS: Record<string, () => forge.md.MessageDigest> = {
   [forge.pki.oids.sha256 as string]: () => forge.md.sha256.create(),
   [forge.pki.oids.sha384 as string]: () => forge.md.sha384.create(),
@@ -42,45 +60,27 @@ const DIGESTS: Record<string, () => forge.md.MessageDigest> = {
   [forge.pki.oids.sha1 as string]: () => forge.md.sha1.create(),
 };
 
-type Attribute = { type: string; value: forge.asn1.Asn1 };
+const NOT_CERTIFICATES = "Die Signatur passt nicht zum Zertifikat.";
 
-/** The children of a constructed ASN.1 node; a missing one is a signature this code cannot read. */
-const children = (node: forge.asn1.Asn1 | undefined): forge.asn1.Asn1[] => {
-  if (!node || !Array.isArray(node.value)) throw new Error("Unexpected ASN.1 structure.");
-  return node.value;
+/** Ob der RSA-Schlüssel des Zertifikats die signierten Attribute unterschrieben hat. */
+const verifies = (certificate: forge.pki.Certificate, digest: string, signature: string): boolean => {
+  try {
+    return (certificate.publicKey as forge.pki.rsa.PublicKey).verify(digest, signature);
+  } catch {
+    return false;
+  }
 };
-const child = (node: forge.asn1.Asn1 | undefined, index: number): forge.asn1.Asn1 => {
-  const found = children(node).at(index);
-  if (!found) throw new Error("Unexpected ASN.1 structure.");
-  return found;
-};
-
-const attributesOf = (set: forge.asn1.Asn1): Attribute[] =>
-  children(set).map((attribute) => ({
-    type: forge.asn1.derToOid(child(attribute, 0).value as string),
-    value: child(child(attribute, 1), 0),
-  }));
 
 /**
- * Checks one PKCS#7 signature (RFC 2315, as signPdf writes it and readers accept): the digest of the
- * signed bytes against the messageDigest attribute, and the signer's RSA signature over the
- * attributes, with the certificate the signature carries.
+ * Checks one CMS signature (RFC 5652; PKCS#7 in RFC 2315 reads the same): the digest of the signed
+ * bytes against the messageDigest attribute, and the signer's RSA signature over the attributes, with
+ * the certificate the signature carries, which has to be the one a signed attribute names, if any does.
  */
-const checkPkcs7 = (der: string, data: Uint8Array) => {
-  const content = forge.asn1.fromDer(der);
-  const message = forge.pkcs7.messageFromAsn1(content) as forge.pkcs7.PkcsSignedData;
-  // ContentInfo → [0] SignedData → signerInfos (its last field) → the first SignerInfo.
-  const signedData = child(child(content, 1), 0);
-  const signerInfo = child(child(signedData, -1), 0);
-  const fields = children(signerInfo);
-  const digestOid = forge.asn1.derToOid(child(child(signerInfo, 2), 0).value as string);
-  const attributesNode = fields.find(
-    (field) => field.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && field.type === 0,
-  );
-  const signature = fields.at(-1)?.type === forge.asn1.Type.OCTETSTRING ? fields.at(-1) : fields.at(-2);
-  const certificate = message.certificates[0];
-  const digest = DIGESTS[digestOid];
-  if (!attributesNode || !signature || !certificate || !digest) {
+const checkCms = (der: string, data: Uint8Array): Checked => {
+  const { signer } = readSignedData(forge.asn1.fromDer(der));
+  const digest = DIGESTS[signer.digest];
+  const certificate = signer.certificate && forge.pki.certificateFromAsn1(signer.certificate);
+  if (!signer.attributes || !certificate || !digest) {
     return {
       certificate,
       intact: false,
@@ -88,36 +88,16 @@ const checkPkcs7 = (der: string, data: Uint8Array) => {
       signedAt: null,
     };
   }
-  const attributes = attributesOf(attributesNode);
-  const messageDigest = attributes.find((a) => a.type === forge.pki.oids.messageDigest)?.value.value;
-  const signingTime = attributes.find((a) => a.type === forge.pki.oids.signingTime)?.value;
+  const messageDigest = signer.attributes.get(forge.pki.oids.messageDigest as string)?.value;
+  const signingTime = signer.attributes.get(forge.pki.oids.signingTime as string);
   const signedAt = signingTime ? forge.asn1.utcTimeToDate(signingTime.value as string) : null;
 
-  const dataDigest = digest().update(toBinary(data)).digest().getBytes();
-  if (messageDigest !== dataDigest) {
+  if (messageDigest !== digest().update(toBinary(data)).digest().getBytes()) {
     return { certificate, intact: false, problem: "Das PDF wurde nach dem Signieren verändert.", signedAt };
   }
-  // The attributes are signed as a SET, not with the [0] tag they carry in the SignerInfo.
-  const set = forge.asn1.create(
-    forge.asn1.Class.UNIVERSAL,
-    forge.asn1.Type.SET,
-    true,
-    children(attributesNode),
-  );
-  const attributesDigest = digest().update(forge.asn1.toDer(set).getBytes()).digest().getBytes();
-  const publicKey = certificate.publicKey as forge.pki.rsa.PublicKey;
-  let verified = false;
-  try {
-    verified = publicKey.verify(attributesDigest, signature.value as string);
-  } catch {
-    verified = false;
-  }
-  return {
-    certificate,
-    intact: verified,
-    problem: verified ? null : "Die Signatur passt nicht zum Zertifikat.",
-    signedAt,
-  };
+  const attributesDigest = digest().update(signer.signedAttributes).digest().getBytes();
+  const intact = verifies(certificate, attributesDigest, signer.signature) && !namesOtherCertificate(signer);
+  return { certificate, intact, problem: intact ? null : NOT_CERTIFICATES, signedAt };
 };
 
 /**
@@ -145,7 +125,6 @@ const MAX_CONTENTS_BYTES = 128 * 1024;
 const UNREADABLE = "Die Signatur lässt sich nicht lesen.";
 const UNSIGNED_DATA = "Neben der Signatur stehen ungeprüfte Daten.";
 
-type Checked = ReturnType<typeof checkPkcs7>;
 const refused = (problem: string): Checked => ({
   certificate: undefined,
   intact: false,
@@ -192,7 +171,7 @@ const checkOne = (pdf: Uint8Array, text: string, matchIndex: number, range: Byte
   const inGap = sane ? signatureInGap(text.slice(range[1], range[2])) : { problem: UNREADABLE };
   let checked: Checked;
   try {
-    checked = "der" in inGap ? checkPkcs7(inGap.der, signedBytes(pdf, range)) : refused(inGap.problem);
+    checked = "der" in inGap ? checkCms(inGap.der, signedBytes(pdf, range)) : refused(inGap.problem);
   } catch {
     checked = refused(UNREADABLE);
   }
@@ -200,7 +179,7 @@ const checkOne = (pdf: Uint8Array, text: string, matchIndex: number, range: Byte
   const dictionary = sane ? signedDictionary(text, matchIndex, range) : "";
   return {
     signer: certificate ? name(certificate.subject) : "Unbekannt",
-    signedAt: checked.signedAt,
+    signedAt: checked.signedAt ?? dictionaryDate(dictionary),
     reason: dictionaryString(dictionary, "Reason"),
     location: dictionaryString(dictionary, "Location"),
     issuer: certificate ? name(certificate.issuer) : "Unbekannt",
