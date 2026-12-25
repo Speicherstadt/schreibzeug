@@ -630,6 +630,7 @@
   "comments_panel_title": "Comments",
   "comments_panel_close": "Close comments",
   "comments_panel_submit": "Comment",
+  "comments_panel_refused": "The comment was not added. Your text stays here. Try again in a moment or in another place.",
   "comments_panel_empty": "No comments yet. Select text and choose “Add comment”.",
   "comments_panel_empty_read_only": "No comments yet.",
   "comments_panel_empty_sheet": "No comments on this sheet. Select a cell, then choose “Insert → Comment”.",
