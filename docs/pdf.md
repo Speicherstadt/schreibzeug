@@ -68,6 +68,13 @@ an answer for one that is already there; so a new entry comes with a GUID, which
 answers. The engine doesn't read those back and stores nothing for “reopened”; `src/pdf-notes.ts` makes up for
 both.
 
+While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
+its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
+changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
+the field is left; when several people edit, it closes a form field for that. What others change
+meanwhile stays out of the field's history, and when “undo” closes the field, it shows its value again,
+also one that someone else has written into it (`src/pdf-history.ts`).
+
 ## Signing { #signing }
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
@@ -574,7 +581,8 @@ checks the saved text layer and that a second pass has nothing to do;
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
-two people fill in and comment on the same PDF. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
+open. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with

@@ -156,6 +156,15 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
+/** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
+export interface PdfHistory {
+  Can_Undo(): boolean;
+  Clear_Redo(): void;
+  /** Dazwischen hält er nichts fest. */
+  TurnOff(): void;
+  TurnOn(): void;
+}
+
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
 export interface PdfSelection {
   /**
@@ -171,20 +180,47 @@ export interface PdfSelection {
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  /** Der Verlauf, den auch die anderen bekommen, und der des offenen Felds (pdf-history.ts). */
+  History: PdfHistory;
+  LocalHistory: PdfHistory;
+  /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
+  SetGlobalHistory(): void;
+  /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
+  BlurActiveObject(): void;
+  CollaborativeEditing: {
+    /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
+    CanUndo(): boolean;
+    /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
+    Get_GlobalLock(): boolean;
+    Is_SingleUser(): boolean;
+    /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
+    Apply_Changes(done?: () => void): void;
+  };
+  /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
+  DoUndo(): void;
+  /** Nimmt den letzten Schritt zurück, den das Relay abgelehnt hat. */
+  Document_Undo(): void;
+  /** Welche Aktion zuletzt lief (common/HistoryCommon.js historydescription_…). */
+  GetActionDescription(): number;
   GetController(): PdfSelection;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
    */
-  activeForm: { IsInForm(): boolean; GetType(): number } | null;
+  activeForm: {
+    IsInForm(): boolean;
+    GetType(): number;
+    /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
+    IsNeedCommit(): boolean;
+    /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
+    UndoNotAppliedChanges(): void;
+  } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
   mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
-  /** Verlässt das Formular- oder Textfeld und übernimmt, was darin steht. */
-  BlurActiveObject(): void;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
   GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
@@ -287,7 +323,11 @@ export type PdfShortcut =
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
+  AscCommon: EngineWindow["AscCommon"] & {
+    CreateGUID(): string;
+    /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
+    History: PdfHistory;
+  };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -303,7 +343,11 @@ export interface PdfWindow extends EngineWindow {
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: { historydescription_Pdf_AddPage: number; historydescription_Pdf_AddAnnot: number };
+  AscDFH: {
+    historydescription_Pdf_AddPage: number;
+    historydescription_Pdf_AddAnnot: number;
+    historydescription_Pdf_RemoveComment: number;
+  };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
