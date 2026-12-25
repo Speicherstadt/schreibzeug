@@ -35,6 +35,12 @@ const sameKey = (key: forge.pki.rsa.PrivateKey, certificate: forge.pki.Certifica
 /** Woran node-forge ein falsches Passwort meldet. */
 const WRONG_PASSWORD = /mac|password|decrypt/i;
 
+/**
+ * Was node-forge erst an entschlüsseltem Inhalt beanstandet. Ein falsches Passwort trifft manchmal zufällig eine
+ * gültige Auffüllung; was dann herauskommt, ist schon kein ASN.1 und scheitert mit anderen Meldungen.
+ */
+const DECRYPTED = /^(Unsupported|Cannot read) /;
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Das PFX ohne seine Prüfsumme (RFC 7292, 4: version, authSafe, macData OPTIONAL). */
@@ -45,8 +51,8 @@ const withoutMac = (pfx: Asn1): Asn1 => sequence(...children(pfx).slice(0, 2));
  * darunter OpenSSL, nehmen dort UTF-8 (RFC 8018, 3) und nur für die Prüfsumme BMPString (RFC 7292, B.1).
  * Scheitert also nicht die Prüfsumme, sondern erst das Entschlüsseln, wird es noch einmal mit UTF-8 versucht;
  * die Prüfsumme bleibt dann weg. Sie fängt Tippfehler im Passwort ab und das hat sie schon getan; vor
- * Fälschung schützt sie nicht, denn eine Datei ohne sie gilt auch. Hilft UTF-8 nicht beim Entschlüsseln, gilt
- * der erste Fehler.
+ * Fälschung schützt sie nicht, denn eine Datei ohne sie gilt auch. Der zweite Fehler gilt nur,
+ * wenn UTF-8 beim Entschlüsseln geholfen hat, sonst der erste.
  */
 const decrypt = (pfx: Asn1, password: string): forge.pkcs12.Pkcs12Pfx => {
   try {
@@ -56,7 +62,7 @@ const decrypt = (pfx: Asn1, password: string): forge.pkcs12.Pkcs12Pfx => {
     try {
       return forge.pkcs12.pkcs12FromAsn1(withoutMac(pfx), toBinary(new TextEncoder().encode(password)));
     } catch (second) {
-      throw WRONG_PASSWORD.test(messageOf(second)) ? first : second;
+      throw DECRYPTED.test(messageOf(second)) ? second : first;
     }
   }
 };
