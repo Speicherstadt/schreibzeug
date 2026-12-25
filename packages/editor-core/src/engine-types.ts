@@ -457,8 +457,11 @@ export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
   fontFilesPath: string;
   fontFiles: FontFile[];
-  /** The fonts by name: `map_font_index` says where in `fontInfos`, `indexR` where the regular style's file is. */
-  fontInfos: Array<{ indexR: number }>;
+  /**
+   * The fonts by name: `map_font_index` says where in `fontInfos`, `indexR` where the regular style's file is,
+   * `faceIndexR` which font in that file it is.
+   */
+  fontInfos: Array<{ indexR: number; faceIndexR: number }>;
   map_font_index: Record<string, number>;
 }
 

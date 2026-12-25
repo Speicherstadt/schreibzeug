@@ -37,7 +37,9 @@ const keepInput = (endInput: () => void): void => {
  * an, und schon ein kurzer Aussetzer des Netzes beim ersten „ sperrte das Dokument bis zum Neuladen. Danach
  * zeichnet sie mit einem Ersatz. Ohne ihn setzt sie manche Wörter fast ohne Breite, und die Buchstaben
  * liegen übereinander, auch im PDF. Zeichen, die auch dem Ersatz fehlen, stehen als Kästchen da; im PDF
- * können sie fehlen.
+ * können sie fehlen. Der Ersatz ist die einzige Schrift in seiner Datei: An einer anderen Stelle, wie sie
+ * etwa für SimSun gilt, fände die Engine dort keine (common/libfont/manager.js openFont). Nur normale
+ * Schnitte liegen bei uns an einer anderen als der ersten Stelle (AllFonts.js).
  * Schriften aus einem PDF selbst zählen ihre Versuche nicht, die Engine gibt sie von sich aus auf.
  */
 const giveUpFonts = ({ fontFiles, fontInfos, map_font_index }: FontLoader): void => {
@@ -47,6 +49,7 @@ const giveUpFonts = ({ fontFiles, fontInfos, map_font_index }: FontLoader): void
     file.Status = GIVEN_UP;
     file.stream_index = standIn;
   }
+  for (const info of fontInfos) if (fontFiles[info.indexR]?.Status === GIVEN_UP) info.faceIndexR = 0;
 };
 
 /**
