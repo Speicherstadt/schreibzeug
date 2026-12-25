@@ -1,4 +1,5 @@
 import forge from "node-forge";
+import { type Asn1, bits, child, isTagged, sequence } from "./asn1";
 import { fromBinary, toBinary } from "./bytes";
 import { asResult, refuse, type Signed } from "./refusal";
 
@@ -15,8 +16,8 @@ const BAG = {
 export type SigningIdentity = {
   key: forge.pki.rsa.PrivateKey;
   certificate: forge.pki.Certificate;
-  /** The other certificates of the file: the chain up to the issuer, sent along with the signature. */
-  chain: forge.pki.Certificate[];
+  /** The other certificates of the file: the chain up to the issuer, sent along with the signature as they are. */
+  chain: Asn1[];
   /** The certificate's common name, else its organisation. */
   name: string;
 };
@@ -29,6 +30,29 @@ const commonName = (certificate: forge.pki.Certificate): string =>
 const sameKey = (key: forge.pki.rsa.PrivateKey, certificate: forge.pki.Certificate) => {
   const publicKey = certificate.publicKey as forge.pki.rsa.PublicKey;
   return publicKey.n?.equals(key.n) ?? false;
+};
+
+/**
+ * Das Zertifikat, wie es ausgestellt wurde (RFC 5280, 4.1). `certificateToAsn1` von node-forge schriebe das
+ * Verfahren der Signatur neu, bei ECDSA mit einem NULL zu viel; es steht genauso im signierten Teil (4.1.1.2).
+ */
+export const certificateAsn1 = ({ tbsCertificate, signature }: forge.pki.Certificate): Asn1 => {
+  // [0] version fehlt bei v1, dann serialNumber und signature.
+  const algorithm = child(tbsCertificate, isTagged(child(tbsCertificate, 0), 0) ? 2 : 1);
+  return sequence(tbsCertificate, algorithm, bits(signature));
+};
+
+/**
+ * Ein Zertifikat der Datei. node-forge verwirft, was eine Stelle mit EC-Schlüssel signiert hat, weil es dabei
+ * den Hash dazu bilden will; ohne ihn liest es das Zertifikat. Null, wenn dessen eigener Schlüssel kein RSA ist.
+ */
+const readCertificate = ({ cert, asn1 }: forge.pkcs12.Bag): forge.pki.Certificate | null => {
+  if (cert) return cert;
+  try {
+    return forge.pki.certificateFromAsn1(asn1);
+  } catch {
+    return null;
+  }
 };
 
 const openStore = (p12: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx => {
@@ -53,17 +77,19 @@ const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
   const keys = [...bags(BAG.shroudedKey), ...bags(BAG.key)]
     .map((bag) => bag.key as forge.pki.rsa.PrivateKey | undefined)
     .filter((key): key is forge.pki.rsa.PrivateKey => Boolean(key?.n));
-  const certificates = bags(BAG.certificate)
-    .map((bag) => bag.cert)
-    .filter((cert): cert is forge.pki.Certificate => Boolean(cert));
+  const certificates = bags(BAG.certificate).map((bag) => {
+    const certificate = readCertificate(bag);
+    return { certificate, asn1: certificate ? certificateAsn1(certificate) : bag.asn1 };
+  });
   const key = keys[0];
   if (!key) refuse("Die Zertifikatsdatei enthält keinen RSA-Schlüssel.", "no_rsa_key");
-  const certificate = certificates.find((cert: forge.pki.Certificate) => sameKey(key, cert));
+  const own = certificates.find((one) => one.certificate && sameKey(key, one.certificate));
+  const certificate = own?.certificate;
   if (!certificate) refuse("Die Zertifikatsdatei enthält kein Zertifikat zum Schlüssel.", "no_certificate");
   return {
     key,
     certificate,
-    chain: certificates.filter((cert: forge.pki.Certificate) => cert !== certificate),
+    chain: certificates.filter((one) => one !== own).map(({ asn1 }) => asn1),
     name: commonName(certificate),
   };
 };

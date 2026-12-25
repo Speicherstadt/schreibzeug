@@ -3,6 +3,7 @@ import { join } from "node:path";
 import forge from "node-forge";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
+import { certificateAsn1 } from "../src/identity";
 import { makeP12 } from "./identity";
 import { openssl, tempDir } from "./openssl";
 import { formular, signatureParts } from "./pdfs";
@@ -87,7 +88,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     const others = ["Zwischenstelle", "A"].map((name) =>
       certificateFor(name, forge.pki.rsa.generateKeyPair({ bits: 1024 }).publicKey),
     );
-    const pdf = await sign({ ...anna, chain: others });
+    const pdf = await sign({ ...anna, chain: others.map(certificateAsn1) });
     verifyWithOpenssl(pdf);
     const { asn1 } = forge;
     const der = Buffer.from(signatureParts(pdf).cms).toString("latin1");

@@ -17,7 +17,7 @@ import {
   toDer,
 } from "./asn1";
 import { fromBinary, toBinary } from "./bytes";
-import type { SigningIdentity } from "./identity";
+import { certificateAsn1, type SigningIdentity } from "./identity";
 import { refuse } from "./refusal";
 
 /**
@@ -97,7 +97,7 @@ export const signCms = async (
   identity: SigningIdentity,
   timestamp?: Timestamp,
 ): Promise<Uint8Array> => {
-  const certificate = forge.pki.certificateToAsn1(identity.certificate);
+  const certificate = certificateAsn1(identity.certificate);
   // Kein signing-time: PAdES verbietet es, die Zeit steht in /M (Tabelle 1).
   const attributes = [
     attribute(OID.contentType, objectId(OID.data)),
@@ -119,7 +119,7 @@ export const signCms = async (
     integer("\x01"), // version 1: nur X.509-Zertifikate, Inhalt id-data, SignerInfo 1 (5.1)
     setOf([sha256Algorithm()]),
     sequence(objectId(OID.data)), // losgelöst: ohne eContent (5.2)
-    taggedSetOf(0, [certificate, ...identity.chain.map((entry) => forge.pki.certificateToAsn1(entry))]),
+    taggedSetOf(0, [certificate, ...identity.chain]),
     setOf([signerInfo]),
   );
   return fromBinary(toDer(sequence(objectId(OID.signedData), explicit(signedData))));
