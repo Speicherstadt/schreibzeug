@@ -14,6 +14,7 @@ import { mobileConfig } from "./paint-loop";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
@@ -342,6 +343,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
     api.asc_setViewerTargetType("select");
     scrollOnlyWhileMarking(api.getPDFDoc().Viewer);
+    guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());

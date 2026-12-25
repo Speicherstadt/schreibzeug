@@ -357,9 +357,18 @@ filters them. `asc_showComments(false)` marks commented cells.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
-all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `relateComments`
+all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `repairComments`
 (`packages/ooxml`), which adds it. The standard allows comments in these parts; Word ignores their marks
 ([MS-OI29500, 2.1.316](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/84a35ef3-9c12-4b59-ab4c-4a88f520d06c)).
+LibreOffice 24.2 does not open a .docx either in which a comment mark follows an empty content control around
+paragraphs before any other text. If such a control holds a single empty paragraph, `repairComments` puts four
+no-break spaces into it, the engine's placeholder for controls without a prompt text of their own, so it still
+counts as empty. If it holds more, such as a comment mark, a picture, a table, a section break, several empty
+paragraphs or a font format, it gets a character without width instead, in that format, because the engine
+deletes a placeholder with everything around it as soon as someone types. Date, list and picture controls,
+checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
+mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
+that the empty control ends.
 An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
 style, and LibreOffice fails on it; in notes it opens.
 
@@ -382,6 +391,7 @@ The engine takes target values, not toggles; so a toggle command first reads the
 The editor's title bar carries a menu bar like a desktop office suite (`apps/web/src/ui/menu-bar.tsx`).
 “File” and “Help” are the same in every editor (`src/editor/file-menu.ts`); the editor inserts its
 own menus in between (`src/editor/word-menus.ts`), built from the state and the commands above.
+When “Download” can't make the file, the header says why, in every editor (`src/editor/use-download.ts`).
 The entries follow the desktop editors of web-apps (`documenteditor/main` `Toolbar.js`,
 `DocumentHolder.js`); the keyboard shortcuts shown are the engine's own (`word/Editor/Shortcuts.js`).
 On a phone the document gets the space: the header is one row (back, name, the
@@ -1152,6 +1162,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
+| `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
