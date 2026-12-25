@@ -12,11 +12,13 @@ import type { PdfEngineApi, PdfWindow } from "./pdf-types";
  */
 export const editFieldAfterTab = ({ AscPDF }: Pick<PdfWindow, "AscPDF">, api: PdfEngineApi): void => {
   const doc = api.getPDFDoc();
+  const { text, combobox } = AscPDF.FIELD_TYPES;
+  const typedField = () =>
+    doc.activeForm && [text, combobox].includes(doc.activeForm.GetType()) ? doc.activeForm : null;
   const withTarget = <T>(act: () => T): T => {
-    const field = doc.activeForm;
+    const field = typedField();
     const { selection } = doc.GetController();
-    const { text, combobox } = AscPDF.FIELD_TYPES;
-    if (selection.textSelection || !field || ![text, combobox].includes(field.GetType())) return act();
+    if (selection.textSelection || !field) return act();
     selection.textSelection = field;
     try {
       return act();
@@ -25,9 +27,25 @@ export const editFieldAfterTab = ({ AscPDF }: Pick<PdfWindow, "AscPDF">, api: Pd
     }
   };
 
-  // Nicht um die ganze Taste wie unten: Am Ende ihres Schritts holte die Engine die Sperre.
+  /**
+   * Das Feld ist leer, oder vor der Schreibmarke steht nichts oder dahinter. Dort zu löschen, sperrte den
+   * Editor: Die Engine zählt in einem nie ausgefüllten Feld und am Ende eines Felds mit Eingabeprüfung, etwa
+   * für ein Datum, über den Text hinaus (pdf/src/forms/text.js DoKeystrokeAction). Eine leere Markierung, etwa
+   * nach Umschalt+Pos1 am Anfang, verdeckte die Schreibmarke.
+   */
+  const isNothingToRemove = (direction: number) => {
+    const content = typedField()?.GetDocContent();
+    if (!content) return false;
+    if (content.IsSelectionEmpty()) content.RemoveSelection();
+    const isAtEdge = direction < 0 ? content.IsCursorAtBegin() : content.IsCursorAtEnd();
+    return isAtEdge || content.getAllText() === "";
+  };
+
+  // Nicht um die ganze Taste wie unten: Ihr Schritt merkte sich das Ziel, und Rückgängig setzte es dauerhaft.
   const remove = doc.Remove;
-  doc.Remove = (direction, isWord) => withTarget(() => remove.call(doc, direction, isWord));
+  doc.Remove = (direction, isWord) => {
+    if (!isNothingToRemove(direction)) withTarget(() => remove.call(doc, direction, isWord));
+  };
 
   const onKeyDown = api.onKeyDown;
   api.onKeyDown = (event) =>

@@ -183,6 +183,14 @@ export interface PdfDocument {
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    /** Der Text im Feld mit seiner Schreibmarke; mit einer Markierung steht sie nirgends (word/Editor/DocumentContent.js). */
+    GetDocContent(): {
+      IsCursorAtBegin(): boolean;
+      IsCursorAtEnd(): boolean;
+      IsSelectionEmpty(): boolean;
+      RemoveSelection(): void;
+      getAllText(): string;
+    };
   } | null;
   /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
   Remove(direction: number, isWord: boolean): void;

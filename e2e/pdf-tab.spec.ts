@@ -15,7 +15,7 @@ import { pagePoint } from "./pdf-page";
 
 /** Ein PDF-Formular nur mit der Tastatur ausfüllen (#525, WCAG 2.2, 2.1.1). */
 
-/** Ein Formular mit je einem Feld jeder Art, untereinander; Tab geht sie in dieser Reihenfolge durch. */
+/** Ein Formular mit Feldern untereinander; Tab geht sie in dieser Reihenfolge durch. */
 const openForm = async (page: Page, testInfo: TestInfo) => {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([595, 842]);
@@ -121,6 +121,29 @@ test("they work with Shift+Tab as well, and Undo brings the text back", async ({
   expect(engineErrors()).toEqual([]);
 });
 
+test("Delete and Backspace do nothing where there is nothing to delete, after a click and after Tab", async ({
+  page,
+}, testInfo) => {
+  const engineErrors = await openForm(page, testInfo);
+  const deleteNothing = async (name: string) => {
+    await expect.poll(() => field(page)).toEqual([name, ""]);
+    for (const mark of ["End", "Shift+Home", "Control+a"])
+      for (const key of ["Control+Backspace", "Control+Delete", "Backspace", "Delete"]) {
+        await page.keyboard.press(mark);
+        await page.keyboard.press(key);
+      }
+  };
+  const first = await pagePoint(page, 110, 713);
+  await page.mouse.click(first.x, first.y);
+  for (const name of ["name", "ort", "farbe"]) {
+    await deleteNothing(name);
+    await page.keyboard.type("Rot", { delay: 30 });
+    await expect.poll(() => field(page)).toEqual([name, "Rot"]);
+    await page.keyboard.press("Tab");
+  }
+  expect(engineErrors()).toEqual([]);
+});
+
 test("a shortcut for bold text does nothing in a field reached with Tab, and typing goes on", async ({
   page,
 }, testInfo) => {
@@ -162,6 +185,12 @@ test("no key gets lost after Tab when someone else has the form open, however sl
   await expect.poll(() => field(page)).toEqual(["ort", "Hamburg-Altona Nord"]);
   await page.keyboard.press("Backspace");
   await expect.poll(() => field(page)).toEqual(["ort", "Hamburg-Altona Nor"]);
+  // Rückgängig stellt auch die Auswahl von vorher wieder her.
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => field(page)).toEqual(["ort", "Hamburg-Altona Nord"]);
+  await page.keyboard.press("End");
+  await page.keyboard.type("bahnhof", { delay: 120 });
+  await expect.poll(() => field(page)).toEqual(["ort", "Hamburg-Altona Nordbahnhof"]);
   await ben.page.context().close();
   expect(engineErrors()).toEqual([]);
 });
