@@ -5,6 +5,7 @@ import { repairOdtComments } from "../src";
 /*
  * Die Reparatur läuft bei jedem Speichern im Hauptthread der Seite, auch für Dateien von Fremden. Die Zeiten
  * stehen im Verhältnis zur kleinen Eingabe: Das Achtfache dauert linear achtmal so lang, quadratisch 64-mal.
+ * Gemessen wird Rechenzeit, sonst zählte mit, was nebenher läuft.
  */
 const pack = (styles: string) =>
   zipSync({
@@ -24,9 +25,9 @@ const each = (n: number, make: (id: number) => string) =>
 const fastest = (odt: Uint8Array): number =>
   Math.min(
     ...Array.from({ length: 3 }, () => {
-      const before = performance.now();
+      const before = process.cpuUsage().user;
       repairOdtComments(odt);
-      return performance.now() - before;
+      return (process.cpuUsage().user - before) / 1000;
     }),
   );
 /** Wievielmal so lang die achtfache Eingabe dauert. */
