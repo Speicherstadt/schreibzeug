@@ -1,4 +1,4 @@
-import type { TextEditor } from "@schreibzeug/text-editor";
+import { sha256Hex, type TextEditor } from "@schreibzeug/text-editor";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ const changedSince = () =>
 
 /** Der Text im Editor und der gespeicherte: Weichen sie ab, ist etwas offen (text-editor `modified`). */
 const texts = { now: "", stored: "" };
+const opened = { sha256: "0" };
 const editor = {
   state: () => ({ modified: texts.now !== texts.stored }),
   text: () => texts.now,
@@ -31,7 +32,7 @@ const Probe = ({ revision }: { revision: number }) => {
   saving = useTextSave({
     editor,
     form: FORM,
-    openedSha256: "0",
+    openedSha256: opened.sha256,
     modified: { value: texts.now !== texts.stored, revision },
     readOnly: false,
     store,
@@ -122,5 +123,101 @@ describe("useTextSave: der Speicherfehler", () => {
     await act(async () => void saving.save());
     expect(saving.saving).toBe(true);
     expect(saving.failure).toBeNull();
+  });
+});
+
+/** Ein Server, der wie `saveContent` nur über die neueste Version speichert, und dessen Antwort ausbleiben kann. */
+const serverWith = async (first: string) => {
+  const file = { text: first, sha256: await sha256Hex(new TextEncoder().encode(first)) };
+  const next = { arrives: true, answers: true };
+  const save = async (bytes: Uint8Array, over: string) => {
+    const { arrives, answers } = next;
+    Object.assign(next, { arrives: true, answers: true });
+    if (arrives) {
+      if (over !== file.sha256) throw changedSince();
+      Object.assign(file, { text: new TextDecoder().decode(bytes), sha256: await sha256Hex(bytes) });
+    }
+    if (!answers) throw new TypeError("Failed to fetch");
+  };
+  return { file, next, save };
+};
+
+describe("useTextSave: nach einer verlorenen Antwort", () => {
+  let root: Root;
+  let revision = 0;
+  const type = (text: string) => {
+    texts.now = text;
+    revision += 1;
+    return act(async () => root.render(<Probe revision={revision} />));
+  };
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  /** Tippt „Weg“ über „Da“; die Antwort auf das Speichern geht verloren. */
+  const loseAnswer = async (arrives: boolean) => {
+    const server = await serverWith("Da");
+    opened.sha256 = server.file.sha256;
+    store.mockImplementation(server.save);
+    await type("Da");
+    Object.assign(server.next, { arrives, answers: false });
+    await type("Weg");
+    await wait(2_000);
+    await vi.waitFor(() => expect(saving.failure).not.toBeNull());
+    return server;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.assign(texts, { now: "Da", stored: "Da" });
+    store.mockReset();
+    root = createRoot(document.createElement("div"));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("gilt nach „Rückgängig“ erst als gespeichert, wenn die Datei das Zurückgenommene nicht mehr enthält", async () => {
+    const { file } = await loseAnswer(true);
+    expect(file.text).toBe("Weg");
+    await type("Da");
+    expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await wait(15_000);
+    expect(file.text).toBe("Da");
+    expect(saving.failure).toBeNull();
+    expect(saving.asking).toBe(false);
+  });
+
+  it("speichert weiter über die eigene Kopie, ohne nach einem Konflikt zu fragen", async () => {
+    const { file } = await loseAnswer(true);
+    await type("Weg und mehr");
+    await wait(15_000);
+    expect(file.text).toBe("Weg und mehr");
+    expect(saving.conflict).toBe(false);
+    expect(saving.failure).toBeNull();
+  });
+
+  it("speichert auch, wenn schon die Anfrage nicht ankam", async () => {
+    const { file } = await loseAnswer(false);
+    await type("Weg und mehr");
+    await wait(15_000);
+    expect(file.text).toBe("Weg und mehr");
+    expect(saving.conflict).toBe(false);
+  });
+
+  it("fragt weiter nach, wenn wirklich jemand anderes gespeichert hat", async () => {
+    const { file } = await loseAnswer(true);
+    Object.assign(file, { text: "Fremd", sha256: "fremd" });
+    await type("Weg und mehr");
+    await wait(15_000);
+    expect(file.text).toBe("Fremd");
+    expect(saving.asking).toBe(true);
+    expect(saving.failure).toBe("Nicht gespeichert: Die Datei wurde inzwischen geändert.");
+  });
+
+  it("vergisst den Fehler nach „Rückgängig“ gleich, wenn ohne Netz nichts hinausging", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await loseAnswer(false);
+    await type("Da");
+    expect(saving.failure).toBeNull();
+    vi.restoreAllMocks();
   });
 });
