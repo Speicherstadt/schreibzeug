@@ -1,5 +1,5 @@
 import { type Converter, converterPath, createConverter, type WorkerLike } from "@schreibzeug/editor-core";
-import { relateComments } from "@schreibzeug/ooxml";
+import { repairComments } from "@schreibzeug/ooxml";
 
 /**
  * Where the engine is served: a folder named after the prepared engine, which browsers keep for
@@ -14,7 +14,7 @@ export const newConverter = (): Converter => {
     ...converter,
     convert: async (bytes, from, to, media, csvDelimiter) => {
       const converted = await converter.convert(bytes, from, to, media, csvDelimiter);
-      return to === "docx" ? { ...converted, bytes: relateComments(converted.bytes) } : converted;
+      return to === "docx" ? { ...converted, bytes: repairComments(converted.bytes) } : converted;
     },
   };
 };

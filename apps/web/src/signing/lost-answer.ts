@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { isLost, messageOf } from "../api/client";
+import { sentOnline } from "../api/lost";
 
 /**
  * Für das Unterschreiben und Ablehnen über einen Link: Ging die Anfrage hinaus und kam keine Antwort, kann
@@ -12,10 +13,7 @@ export const useLostAnswer = (lost: () => string) => {
   return {
     /** Gehört in die Optionen der Mutation. */
     sending: {
-      // Ohne Netz gleich scheitern: Sonst wartet die Mutation, der Dialog bleibt gesperrt, und gesendet würde
-      // von selbst, sobald das Netz wieder da ist, auch nach „Abbrechen“ (TanStack Query, Network Mode).
-      networkMode: "always" as const,
-      onMutate: () => navigator.onLine,
+      onMutate: sentOnline,
       onError: (error: Error, _sent: unknown, online: boolean | undefined) => {
         if (online && isLost(error)) setUnsure(true);
       },

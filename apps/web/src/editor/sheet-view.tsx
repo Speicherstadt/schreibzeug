@@ -149,9 +149,7 @@ export const SheetView = ({
         onDownload={download}
         pdf={chrome.pdf}
         archive={archive}
-        downloads={
-          format !== "csv" ? [{ label: m.sheet_view_download_csv(), onSelect: () => void downloadCsv() }] : []
-        }
+        downloads={format !== "csv" ? [{ label: m.sheet_view_download_csv(), onSelect: downloadCsv }] : []}
         menus={readOnly ? [] : sheetMenus(context)}
         shortcuts={SHEET_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
@@ -193,8 +191,7 @@ export const SheetView = ({
       {!readOnly && <OpenColumnFilter filter={filter} />}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.sheet_view_context_menu()}
           groups={sheetContextMenu(context)}
           onClose={chrome.closeMenu}

@@ -53,6 +53,11 @@ const fail = (error: AuthError): never => {
   throw new Error(accountMessage(error), { cause: error.code });
 };
 
+/** Better Auths Client wirft den TypeError von `fetch`, wenn keine Antwort kommt; hier in den Worten der App. */
+const unreachable = (failure: unknown): never => {
+  throw failure instanceof TypeError ? new Error(m.client_unreachable()) : failure;
+};
+
 /** `cause` eines Fehlers, bei dem das neue Passwort trotzdem schon gelten kann. */
 const UNSURE = "UNSURE";
 
@@ -127,14 +132,14 @@ export const createAccount = (baseUrl: string) => {
     session,
     hasPassword,
     signIn: async (input: { email: string; password: string }) => {
-      const { error } = await client.signIn.email(input);
+      const { error } = await client.signIn.email(input).catch(unreachable);
       if (error) fail(error);
     },
     /** `invite`: the token of a link, which lets someone in when sign-up is otherwise closed. */
     signUp: async (input: { name: string; email: string; password: string }, invite?: string) => {
       // apps/server src/auth/auth.ts INVITE_HEADER
       const headers = invite ? { "x-schreibzeug-invite": invite } : undefined;
-      const { error } = await client.signUp.email(input, headers ? { headers } : {});
+      const { error } = await client.signUp.email(input, headers ? { headers } : {}).catch(unreachable);
       if (error) fail(error);
     },
     /**
@@ -147,13 +152,15 @@ export const createAccount = (baseUrl: string) => {
       errorCallbackURL: string;
       silent?: boolean;
     }) => {
-      const { error } = await client.signIn.social({
-        // apps/server src/auth/auth.ts OIDC_PROVIDER
-        provider: "oidc",
-        callbackURL: input.callbackURL,
-        errorCallbackURL: input.errorCallbackURL,
-        ...(input.silent ? { additionalParams: { prompt: "none" } } : {}),
-      });
+      const { error } = await client.signIn
+        .social({
+          // apps/server src/auth/auth.ts OIDC_PROVIDER
+          provider: "oidc",
+          callbackURL: input.callbackURL,
+          errorCallbackURL: input.errorCallbackURL,
+          ...(input.silent ? { additionalParams: { prompt: "none" } } : {}),
+        })
+        .catch(unreachable);
       if (error) fail(error);
     },
     /**
@@ -163,12 +170,14 @@ export const createAccount = (baseUrl: string) => {
      * confirmed: the password proves the account, the provider the address.
      */
     linkProvider: async (input: { callbackURL: string; errorCallbackURL: string }) => {
-      const { error } = await client.linkSocial({
-        // apps/server src/auth/auth.ts OIDC_PROVIDER
-        provider: "oidc",
-        callbackURL: input.callbackURL,
-        errorCallbackURL: input.errorCallbackURL,
-      });
+      const { error } = await client
+        .linkSocial({
+          // apps/server src/auth/auth.ts OIDC_PROVIDER
+          provider: "oidc",
+          callbackURL: input.callbackURL,
+          errorCallbackURL: input.errorCallbackURL,
+        })
+        .catch(unreachable);
       if (error) fail(error);
     },
     /**
@@ -186,7 +195,7 @@ export const createAccount = (baseUrl: string) => {
       await setPassword(() => client.resetPassword(input), m.account_reset_unsure);
     },
     signOut: async () => {
-      const { error } = await client.signOut();
+      const { error } = await client.signOut().catch(unreachable);
       if (error) fail(error);
     },
   };

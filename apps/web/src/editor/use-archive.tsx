@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useFiles } from "../api/context";
-import { fileKeys } from "../api/files";
+import { askNow, fileKeys } from "../api/files";
 import type { MenuItem } from "../ui/menu";
 import { archiveDocument, archiveTexts } from "./archive";
 import { ArchiveDialog } from "./archive-dialog";
@@ -49,7 +49,7 @@ export const useArchive = ({
         unsaved: () => unsaved,
         save,
         newestVersion: async () => {
-          const node = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
+          const node = await askNow(queryClient, queries.node(fileId));
           return node.version ?? 1;
         },
         exportPdfA: () => exportPdf(true),
