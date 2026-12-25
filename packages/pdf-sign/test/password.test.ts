@@ -84,19 +84,21 @@ it("a file from node-forge, which leaves the password as it is, still opens", as
   expect(await readIdentity(makeP12("Anna Berger", "Schlüssel"), "Schlüssel")).toMatchObject({ ok: true });
 }, 60_000);
 
-it.each(["geheim", "Schlüssel"])(
-  "a file it cannot read is not called a wrong password: %s",
-  async (password) => {
-    // Hinter Zertifikat und Schlüssel ein Beutel mit einem fremden Geheimnis (RFC 7292, 4.2.5), ohne Prüfsumme.
-    const data = (value: Asn1) => sequence(objectId(DATA), explicit(octets(toDer(value))));
-    const file = forge.asn1.fromDer(toBinary(exported(password, [...DES, "-nomac"])));
-    const contents = forge.asn1.fromDer(content(child(child(child(file, 1), 1), 0)));
-    const secret = sequence(objectId(SECRET_BAG), explicit(octets("geheim")));
-    const changed = sequence(child(file, 0), data(sequence(...children(contents), data(sequence(secret)))));
-    expect(await readIdentity(fromBinary(toDer(changed)), password)).toMatchObject({
-      ok: false,
-      code: "certificate_unreadable",
-      detail: "Unsupported PKCS#12 SafeBag type.",
-    });
-  },
-);
+it.each([
+  ["3DES", "geheim", DES],
+  ["3DES", "Schlüssel", DES],
+  // Hier entschlüsselt erst das Passwort in UTF-8.
+  ["PBES2", "Schlüssel", []],
+])("a file it cannot read is not called a wrong password: %s, %s", async (_kind, password, options) => {
+  // Hinter Zertifikat und Schlüssel ein Beutel mit einem fremden Geheimnis (RFC 7292, 4.2.5), ohne Prüfsumme.
+  const data = (value: Asn1) => sequence(objectId(DATA), explicit(octets(toDer(value))));
+  const file = forge.asn1.fromDer(toBinary(exported(password, [...options, "-nomac"])));
+  const contents = forge.asn1.fromDer(content(child(child(child(file, 1), 1), 0)));
+  const secret = sequence(objectId(SECRET_BAG), explicit(octets("geheim")));
+  const changed = sequence(child(file, 0), data(sequence(...children(contents), data(sequence(secret)))));
+  expect(await readIdentity(fromBinary(toDer(changed)), password)).toMatchObject({
+    ok: false,
+    code: "certificate_unreadable",
+    detail: "Unsupported PKCS#12 SafeBag type.",
+  });
+});
