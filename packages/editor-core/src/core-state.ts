@@ -14,6 +14,8 @@ export type DocumentState = {
   canUndo: boolean;
   canRedo: boolean;
   modified: boolean;
+  /** Ob in einer offenen Zelle Text steht, den keine Kopie hat (cell-saving.ts); das Autosave lässt sie offen. */
+  typing: boolean;
   pages: number;
   /** The zoom in percent, once the engine has told it. */
   zoom: number | null;
@@ -64,6 +66,7 @@ export type CoreEvent =
   | { type: "canUndo"; value: boolean }
   | { type: "canRedo"; value: boolean }
   | { type: "modified"; value: boolean }
+  | { type: "typing"; value: boolean }
   | { type: "pages"; value: number }
   | { type: "zoom"; value: number }
   | { type: "searchCurrent"; current: number; total: number }
@@ -90,6 +93,7 @@ export const initialCoreState: CoreState = {
     canUndo: false,
     canRedo: false,
     modified: false,
+    typing: false,
     pages: 0,
     zoom: null,
     connected: true,
@@ -107,6 +111,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "canUndo",
   "canRedo",
   "modified",
+  "typing",
   "pages",
   "zoom",
   "searchCurrent",
@@ -141,6 +146,8 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return withDocument(state, { canRedo: event.value });
     case "modified":
       return withDocument(state, { modified: event.value });
+    case "typing":
+      return withDocument(state, { typing: event.value });
     case "pages":
       return withDocument(state, { pages: event.value });
     case "zoom":
@@ -181,6 +188,11 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
   }
 };
 
-/** Changes that are not in a stored version yet: the engine's own, the session's, or a paste under way. */
-export const hasUnsavedChanges = (state: CoreState): boolean =>
-  state.document.modified || state.document.pasting || isAhead(state.session);
+/**
+ * Changes that are not in a stored version yet: the engine's own, what is typed into an open cell, a paste
+ * under way, or the session's.
+ */
+export const hasUnsavedChanges = (state: CoreState): boolean => {
+  const { modified, typing, pasting } = state.document;
+  return modified || typing || pasting || isAhead(state.session);
+};
