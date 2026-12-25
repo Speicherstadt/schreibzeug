@@ -196,10 +196,9 @@ server makes a self-signed certificate with the name “Schreibzeug” and keeps
 expire. PDF programs call its owner unknown.
 
 With a certificate of your own, PDF programs show your name; whether they trust it depends on who
-issued it. The PKCS#12 file needs an RSA key, its certificate signed by an RSA authority (one signed
-with ECDSA stops the server as unusable), and a password in ASCII. Certificates of its chain that
-have an EC key or are signed with one are left out. Mount it read-only and readable by uid 1000, for
-example:
+issued it. The PKCS#12 file needs an RSA key and its certificate signed by an RSA authority (one signed
+with ECDSA stops the server as unusable). Certificates of its chain that have an EC key or are signed
+with one are left out. Mount it read-only and readable by uid 1000, for example:
 
 ```bash
   -v /etc/schreibzeug/company.p12:/run/secrets/company.p12:ro \
