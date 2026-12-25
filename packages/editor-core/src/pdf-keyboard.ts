@@ -46,6 +46,23 @@ export const finishWordOnTouch = (win: KeyboardWindow): void =>
   win.addEventListener("touchstart", () => win.AscCommon.g_inputContext?.apiCompositeEnd());
 
 /**
+ * Übernimmt ein unbestätigtes Wort auch vor dem Speichern (#339), hier in `Save` selbst, damit es für
+ * Strg+S, das automatische Speichern und PDF/A gilt. Die Engine verlässt darin zuerst das Feld
+ * (pdf/src/viewer.js Save → pdf/src/document.js BlurActiveObject) und übernähme das Wort erst mit dem Ende
+ * der Eingabe: Dann steht es im Feld, fehlt aber in der Datei.
+ */
+export const finishWordBeforeSave = (
+  win: Pick<KeyboardWindow, "AscCommon">,
+  renderer: { Save(): Uint8Array | null },
+): void => {
+  const save = renderer.Save;
+  renderer.Save = () => {
+    win.AscCommon.g_inputContext?.apiCompositeEnd();
+    return save.call(renderer);
+  };
+};
+
+/**
  * Am Handy: Wer mit dem Finger ein Formular- oder Textfeld eines PDFs öffnet, kann hineinschreiben.
  * Im mobilen Modus öffnet die Engine die Tastatur nach einem Tipp selbst, im PDF aber nicht
  * (word/Drawing/mobileTouchManager.js onTouchEnd): Beim ersten Tipp in ein Formularfeld meldet
