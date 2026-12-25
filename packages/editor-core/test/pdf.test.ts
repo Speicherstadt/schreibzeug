@@ -278,6 +278,21 @@ describe("pages between files", () => {
     ]);
   });
 
+  it("goes on reporting comments when the engine stops while appending", () => {
+    const Viewer = { IsOpenAnnotsInProgress: false };
+    const doc = {
+      Viewer,
+      DoAction: (action: () => void) => action(),
+      MergePagesBinary: () => {
+        Viewer.IsOpenAnnotsInProgress = true;
+        throw new Error("engine");
+      },
+    };
+    const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
+    expect(() => createPageCommands(fakeWindow(), api).append(new Uint8Array(), "end")).toThrow("engine");
+    expect(Viewer.IsOpenAnnotsInProgress).toBe(false);
+  });
+
   it("makes a PDF of the selected pages", () => {
     const extracted = new Uint8Array([9]);
     const asked: unknown[] = [];

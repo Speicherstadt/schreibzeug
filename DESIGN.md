@@ -92,14 +92,16 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
   Er hängt am `body`, damit er offen und bedienbar bleibt, wenn sich die Zeile dahinter verschiebt; solange er offen
   ist, nimmt die Dateiliste keine abgelegten Dateien an.
+  Lange Dateinamen ohne Leerstelle brechen darin um, in Titel und Text; Auswahllisten kürzen sie (`truncate`).
   Beim Schließen geht der Fokus ins Dokument, von einem Knopf mit der Tastatur geöffnet zurück auf ihn
   (`ui/return-focus.tsx`); das gilt auch für die Suchleiste.
   `locked` sperrt das Schließen, solange etwas unterwegs ist, das sich nicht zurückholen lässt und dessen Fehlschlag
   Eingaben kosten würde (die gezeichnete Unterschrift), höchstens 30 Sekunden; dann sagt der Dialog, woran man ist,
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
-  zu ihr. Ein Knopf, der sendet, wird dort `aria-disabled` (`aria-disabled:opacity-40`), nicht `disabled`, damit der
-  Fokus bleibt.
+  zu ihr. Ein Knopf, der sendet, wird dort und in „Verschieben“ `aria-disabled` (`aria-disabled:opacity-40`), nicht
+  `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog und „Versionen“ prüfen mit `useShown`
+  (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen anderen Dialog.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine

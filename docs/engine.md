@@ -774,9 +774,16 @@ the focus there. Without that a new sheet would get another one with every space
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 
-The document does not get the focus while another dialog is still open over it (the engine takes keys
-behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a
-touch screen (`pointer: coarse`) it only gets the focus after Escape, which takes a real keyboard; otherwise
+The engine also takes the focus on its own: at the end of loading (`common/text_input2.js`,
+`InitBrowserInputContext`) and whenever it wants keys again (`setInterfaceEnableKeyEvents`). A modal
+`<dialog>` makes the page behind it inert, but not the document in the frame, which would get what is typed
+unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
+dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
+the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
+screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
+
+In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
+touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
 the on-screen keyboard would open. A tapped button keeps the focus there.
 
 ## Keyboard shortcuts { #keyboard-shortcuts }
@@ -823,7 +830,18 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
 - **Formula bar.** The engine types into an input field it finds by ID in its own document
   (`config["id-input"]`, `document.getElementById`), so the formula bar belongs to the
   frame page (`engine/frame/editor/cell/main/index.html`), with the name box next to it. The name box shows
-  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`.
+  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
+  after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
+  the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
+- **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
+  focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
+  that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
+  bar has the focus. Left in the bar, the next entry would be lost: editing starts there only with a `focus` event.
+  The engine also remembers the bar's focus (`input.isFocused`) and forgets it only through an edit, which a locked
+  cell never starts, so a `blur` without an open edit resets it. On a phone the field just loses the focus, so that the
+  on-screen keyboard closes, and likewise when the focus is on the app's page, where it stays. While a cell is
+  edited in the bar, focus on the engine's input (after a menu, or a cell tapped into a formula on a phone) goes back
+  to the bar, because that input takes no characters then (`cell/api.js` `asc_IsFocus`).
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
