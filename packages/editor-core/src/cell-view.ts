@@ -64,26 +64,27 @@ export const createCellSearchCommands = (
     options.asc_setIsReplaceAll(all);
     api.asc_replaceText(options);
   };
+  const find: SearchCommands["find"] = (query, forward) => {
+    const { text, matchCase, wholeWords } = query;
+    if (!text) {
+      noMatches();
+      return 0;
+    }
+    if (hasHeldInput(api)) {
+      // Wie viele Treffer es gibt, meldet die Engine dann mit asc_onSetSearchCurrent.
+      afterHeldInput(api, () => find(query, forward));
+      return 0;
+    }
+    api.asc_closeCellEditor();
+    api.asc_selectSearchingResults(true);
+    const options = optionsFor(text, matchCase, wholeWords);
+    options.asc_setScanForward(forward);
+    const total = api.asc_findText(options) ?? 0;
+    if (total === 0) noMatches();
+    return total;
+  };
   return {
-    find(query, forward) {
-      const { text, matchCase, wholeWords } = query;
-      if (!text) {
-        noMatches();
-        return 0;
-      }
-      if (hasHeldInput(api)) {
-        // Wie viele Treffer es gibt, meldet die Engine dann mit asc_onSetSearchCurrent.
-        afterHeldInput(api, () => this.find(query, forward));
-        return 0;
-      }
-      api.asc_closeCellEditor();
-      api.asc_selectSearchingResults(true);
-      const options = optionsFor(text, matchCase, wholeWords);
-      options.asc_setScanForward(forward);
-      const total = api.asc_findText(options) ?? 0;
-      if (total === 0) noMatches();
-      return total;
-    },
+    find,
     replace: ({ text, matchCase, wholeWords }, replacement) => {
       if (!text) return false;
       replaceWith(text, matchCase, wholeWords, replacement, false);

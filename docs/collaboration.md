@@ -264,7 +264,7 @@ The engine repeatedly takes no input for a moment and drops what is typed then:
   the [save lock](#one-saves-at-a-time) first: usually a moment, but up to a minute if their engine hangs.
 
 In a presentation, letters and Backspace get through in the last two cases
-(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
+(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not. A spreadsheet takes input in both.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text. The browser still decides which text a key
@@ -275,8 +275,9 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
 
-In a spreadsheet the name box, the sheet tabs, a new sheet and the search wait the same way
-(`afterHeldInput`). In the formula bar the browser writes the text itself, and the engine takes all of it once
+In a spreadsheet the engine does not refuse commands while it loads a font. The name box, the sheet tabs, a new
+sheet, the search, undo and redo, and inserting or deleting rows and columns wait the same way
+(`afterHeldInput`); formatting takes effect at once. In the formula bar the browser writes the text itself, and the engine takes all of it once
 the font is there. Only the key that ends the entry waits there, with everything typed after it, which goes
 into the next cell (`held-formula-bar.ts`).
 

@@ -120,6 +120,9 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
     // ausgewählt ist. Gefragt wird nach dem Sprung, weil die Engine aus einem neuen Namen einen Bereich macht
     // (cell/view/WorksheetView.js findCell).
     if (!win.AscCommonExcel.getRangeByRef(reference, sheet, true, true).length) {
+      // Kam erst noch Getipptes an die Reihe, steht dort inzwischen wieder die Zelle.
+      field.value = reference;
+      field.focus();
       field.select();
       return;
     }

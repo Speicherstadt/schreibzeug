@@ -54,7 +54,17 @@ const engineOf = (
     IsComposition: false,
     getAreaValue: area.get,
     removeText: (length) => log.push(`Rücktaste ×${length}`),
-    onInput: ({ type }) => log.push(type),
+    onInput: ({ type }) => {
+      if (type !== "input") return log.push(type);
+      // Was im Feld dazugekommen ist, schreibt sie ins Dokument und merkt sich das Feld.
+      const { Text } = input;
+      input.Text = area.get();
+      return log.push(
+        input.Text.startsWith(Text)
+          ? `Text ${input.Text.slice(Text.length)}`
+          : `statt ${Text}: ${input.Text}`,
+      );
+    },
   };
   const api = {
     isViewMode: false,
@@ -207,19 +217,63 @@ describe("holdInput", () => {
 
   it("keeps a character whose font is missing itself, so that a click elsewhere comes after it", async () => {
     engine.flags.missingFonts = "你";
-    engine.change("你");
+    engine.input.Text = "ab";
+    engine.change("ab你");
     // Im Eingabefeld der Engine ginge es verloren, sobald der Fokus woanders ist.
-    expect(engine.area.get()).toBe("");
+    expect(engine.area.get()).toBe("ab");
     expect(engine.log).toEqual(["Schriften laden"]);
     expect(hasHeldInput(engine.api)).toBe(true);
-    afterHeldInput(engine.api, () => engine.log.push("anderes Blatt"));
+    // Was dabei selbst einen Befehl ruft, wartet nicht noch einmal.
+    afterHeldInput(engine.api, () => {
+      engine.log.push("anderes Blatt");
+      afterHeldInput(engine.api, () => engine.log.push("darin"));
+    });
     engine.press("b", "b");
     expect(engine.log).toEqual(["Schriften laden"]);
     engine.flags.missingFonts = "";
     await engine.setBusy(false);
-    expect(engine.log).toEqual(["Schriften laden", "Text 你", "anderes Blatt", "b", "Text b"]);
-    afterHeldInput(engine.api, () => engine.log.push("gleich"));
-    expect(engine.log.at(-1)).toBe("gleich");
+    expect(engine.log).toEqual(["Schriften laden", "Text 你", "anderes Blatt", "darin", "b", "Text b"]);
+    // Die Engine kennt das Zeichen in ihrem Feld; nur so kann eine Bildschirmtastatur es löschen.
+    expect(engine.input.Text).toBe("ab你");
+    expect(engine.area.get()).toBe("ab你");
+  });
+
+  it("puts such a character in place of what a keyboard replaces, unless the field was cleared since", async () => {
+    for (const [cleared, expected] of [
+      [false, "statt ni: 你"],
+      [true, "Text 你"],
+    ] as const) {
+      engine.flags.missingFonts = "你";
+      engine.input.Text = "ni";
+      engine.change("你");
+      if (cleared) {
+        engine.input.Text = "";
+        engine.area.set("");
+      }
+      engine.flags.missingFonts = "";
+      await engine.setBusy(false);
+      expect(engine.log.at(-1)).toBe(expected);
+    }
+  });
+
+  it("leaves a line break to the engine, which drops it, and a word still being composed", () => {
+    engine.flags.missingFonts = "\n你";
+    engine.change("\n");
+    expect(engine.area.get()).toBe("\n");
+    engine.compose("compositionstart", "你");
+    engine.field.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    expect(engine.area.get()).toBe("你");
+    expect(engine.log).toEqual([]);
+    engine.compose("compositionend", "");
+  });
+
+  it("copies in a spreadsheet as well", async () => {
+    Object.assign(engine.api, { Copy: undefined, asc_Copy: () => engine.log.push("Zellen kopieren") });
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    engine.press("c", "", { ctrlKey: true });
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "Text a", "Zellen kopieren"]);
   });
 
   it("writes what the browser makes of a key, such as AltGr+E", async () => {
@@ -486,6 +540,14 @@ describe("holdInput", () => {
       expect(engine.log).toEqual([]);
       await fontIsThere();
       expect(engine.log).toEqual(["Leiste Enter", "u", "Text u", "Tab"]);
+    });
+
+    it("lets commands wait for its text", async () => {
+      await loadFont();
+      afterHeldInput(engine.api, () => engine.log.push("anderes Blatt"));
+      expect(engine.log).toEqual([]);
+      await fontIsThere();
+      expect(engine.log).toEqual(["anderes Blatt"]);
     });
 
     it("goes on taking text meanwhile", async () => {

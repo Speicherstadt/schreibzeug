@@ -1,8 +1,9 @@
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   createFile,
   expectEditorReady,
+  openAs,
   openFileId,
   openOwnFolder,
   save,
@@ -10,6 +11,7 @@ import {
 } from "./app";
 import { partXml } from "./docx";
 import { formulaBar, goTo, nameBox } from "./sheet";
+import { test } from "./test";
 
 /**
  * Für das erste 野 in einer Tabelle lädt die Engine eine Schrift und nimmt so lange nichts an (#544). Was man
@@ -95,6 +97,38 @@ test("the name box and another sheet wait for what was typed before", async ({ p
   expect(await storedCells(page)).toEqual({ B2: "野ab", D5: "dort", D6: "か" });
 });
 
+test("undo comes after what was typed before, and a mistyped reference stays to be corrected", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  await page.keyboard.type("vor");
+  await page.keyboard.press("Enter");
+  await goTo(page, "D5");
+  await slowFonts(page);
+  await page.keyboard.type("野ab");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  await nameBox(page).fill("quatsch!");
+  await nameBox(page).press("Enter");
+  await expect(nameBox(page)).toBeFocused();
+  await expect(nameBox(page)).toHaveValue("quatsch!");
+  expect((await storedCells(page)).B2).toBe("vor");
+});
+
+test("a sheet clicked shows once what was typed before is there", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await goTo(page, "B2");
+  await slowFonts(page);
+  await page.keyboard.type("野ab");
+  await page.getByRole("tab").first().click();
+  await expect(page.getByRole("tab").first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab").last().click();
+  await goTo(page, "B2");
+  await expect(formulaBar(page)).toHaveValue("野ab");
+});
+
 test("the formula bar keeps what is typed while a font loads", async ({ page }, testInfo) => {
   await openNew(page, testInfo);
   await slowFonts(page);
@@ -105,4 +139,22 @@ test("the formula bar keeps what is typed while a font loads", async ({ page }, 
   await page.keyboard.press("Enter");
   await expect(nameBox(page)).toHaveValue("B4");
   expect(await storedCells(page)).toEqual({ B2: "Ort 野 neu", B3: "unten" });
+});
+
+test("a line break the engine drops does not get into a cell someone else is editing", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  const { page: ben } = await openAs(browser, page.url(), testInfo);
+  await goTo(ben, "B2");
+  await ben.keyboard.type("Ben");
+  await page.bringToFront();
+  await goTo(page, "B2");
+  await page.keyboard.type("hallo", { delay: 50 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("unten");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B3");
+  await expect(formulaBar(page)).toHaveValue("unten");
 });

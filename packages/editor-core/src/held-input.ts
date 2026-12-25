@@ -12,6 +12,8 @@
  *   word/Editor/CollaborativeEditing.js und slide/Editor/CollaborativeEditing.js). So lange gilt die
  *   globale Sperre, und der Text prüft sie (word/Editor/Document.js CanPerformAction).
  * - Sie speichert erst, bevor sie etwas zurücknimmt, das schon beim Relay ist (Document_Undo).
+ * Die letzten beiden gibt es in der Tabelle nicht: Sie nimmt Text auch an, während sie auf eine Sperre wartet, und
+ * ihr `Get_GlobalLock` ist immer false (cell/model/DrawingObjects/GlobalCounters.js).
  *
  * Hier wartet die Eingabe so lange und geht danach in derselben Reihenfolge an die Engine, auf dem Weg,
  * den der Browser nimmt: erst die Taste, dann der Text, wenn die Engine sie nicht selbst verarbeitet
@@ -84,6 +86,8 @@ type Written = { removed: number; text: string };
 export type Held =
   | { type: "key"; event: KeyboardEvent }
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
+  /** Text, der selbst auf seine Schrift wartet: was vor ihm im Eingabefeld stand und was danach. */
+  | { type: "written"; known: string; value: string }
   /** Ein Wort, das schon vor der Sperre angefangen war und in ihr fertig wurde; `value` steht dann im Feld. */
   | { type: "composed"; value: string; fontsAsked?: boolean }
   | { type: "copy" }
@@ -116,6 +120,11 @@ const changeOf = (before: string, after: string): Written => {
   return { removed: old.length - kept, text: now.slice(kept).join("") };
 };
 
+const fill = (field: HTMLElement, value: string): void => {
+  if ("value" in field) field.value = value;
+  else field.textContent = value;
+};
+
 /**
  * Nimmt aus dem Eingabefeld, was der Browser gerade hineingeschrieben hat; danach steht dort wieder,
  * was die Engine kennt. Auf dem iPhone ist es ein bearbeitbares Element und kein Textfeld
@@ -124,12 +133,8 @@ const changeOf = (before: string, after: string): Written => {
 const takeText = (input: TextInput, field: HTMLElement, known: string): Written => {
   const change = changeOf(known, input.getAreaValue());
   if (!change.removed && !change.text) return change;
-  if (field instanceof HTMLTextAreaElement || "value" in field) {
-    (field as HTMLTextAreaElement).value = known;
-    return change;
-  }
-  field.textContent = known;
-  return { ...change, text: change.text.replaceAll("\u00a0", " ") };
+  fill(field, known);
+  return "value" in field ? change : { ...change, text: change.text.replaceAll("\u00a0", " ") };
 };
 
 /**
@@ -183,6 +188,14 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
       if (held.key && !press(held.key)) return true;
       if (held.removed) input.removeText(held.removed);
       if (codes.length > 0) api.asc_enterText(codes);
+      return true;
+    }
+    case "written": {
+      // Zurück ins Eingabefeld: Die Engine muss den Text dort kennen, um ihn später zu ändern oder zu löschen,
+      // wie es Bildschirmtastaturen ohne eigene Taste tun.
+      const { known, value } = held;
+      fill(field, input.Text === known ? value : input.Text + changeOf(known, value).text);
+      input.onInput(inputEvent("input"));
       return true;
     }
     case "composed":
@@ -329,10 +342,13 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
     (event) => {
       const input = win.AscCommon.g_inputContext;
       if (!input || event.target !== api.getFocusElement() || state.composing || !queue.isOpen()) return;
-      const { text } = changeOf(input.Text, input.getAreaValue());
-      if (!asksForFonts(win, {}, codesOf(text))) return;
+      const { Text: known } = input;
+      const value = input.getAreaValue();
+      // Einen Umbruch am Ende verwirft die Engine (common/text_input2.js onInput); auch er bräuchte eine Schrift.
+      if (value.endsWith("\n") || !asksForFonts(win, {}, codesOf(changeOf(known, value).text))) return;
       event.stopImmediatePropagation();
-      queue.write(takeText(input, api.getFocusElement(), input.Text));
+      fill(api.getFocusElement(), known);
+      queue.push({ type: "written", known, value });
     },
     true,
   );

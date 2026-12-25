@@ -47,6 +47,7 @@ export const createCellCommands = (
 ): CellCommands => {
   const { aligns, Asc } = constants;
   const cell = () => getState().cell;
+  const later = (run: () => void) => () => afterHeldInput(api, run);
   return {
     toggleBold: () => api.asc_setCellBold(!cell().bold),
     toggleItalic: () => api.asc_setCellItalic(!cell().italic),
@@ -62,12 +63,13 @@ export const createCellCommands = (
     setNumberFormat: (format) => api.asc_setCellFormat(NUMBER_FORMATS[format]),
     toggleMerge: () =>
       api.asc_mergeCells(cell().merged ? Asc.c_oAscMergeOptions.None : Asc.c_oAscMergeOptions.Merge),
-    insertRows: () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows),
-    insertColumns: () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns),
-    deleteRows: () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows),
-    deleteColumns: () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns),
-    undo: () => api.asc_Undo(),
-    redo: () => api.asc_Redo(),
+    // Sie verschieben Zellen oder die Auswahl; was noch wartet, stünde sonst in einer anderen Zelle.
+    insertRows: later(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows)),
+    insertColumns: later(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns)),
+    deleteRows: later(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows)),
+    deleteColumns: later(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns)),
+    undo: later(() => api.asc_Undo()),
+    redo: later(() => api.asc_Redo()),
   };
 };
 
