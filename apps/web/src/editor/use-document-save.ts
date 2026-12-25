@@ -37,17 +37,20 @@ export type DocumentSave = {
  * ist, und dann nichts mehr: Seine Kopie bekommt keine Änderungen der anderen, und ungesendeter Text
  * bliebe für ihn immer offen. Fehlt ihr schon etwas, lehnt der Server ab (collab/restart.ts `isOld`).
  * Scheitert der Versuch, versucht er es nicht von selbst wieder (`tried`), aber von Hand geht es: Der
- * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab.
+ * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab. Ist nichts
+ * offen (`allSaved`), versucht er nichts: Ein Fehlschlag klänge nach einem Verlust, den es nicht gibt.
  */
-const useLastSave = (ended: boolean, saveOnce: () => Promise<boolean>) => {
+const useLastSave = (ended: boolean, allSaved: boolean, saveOnce: () => Promise<boolean>) => {
   const over = useRef(ended);
   over.current = ended;
+  const nothingLeft = useRef(allSaved);
+  nothingLeft.current = allSaved;
   const kept = useRef(false);
   const [tried, setTried] = useState(false);
   const [finished, setFinished] = useState(false);
   const attempt = useCallback(async (): Promise<boolean> => {
     if (!over.current) return saveOnce();
-    if (kept.current) return true;
+    if (kept.current || nothingLeft.current) return true;
     const stored = await saveOnce();
     kept.current = stored;
     setTried(true);
@@ -98,7 +101,7 @@ export const useDocumentSave = <S extends CoreState>(
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      // Endgültig getrennt steht der Rest nur in diesem Tab: Neu geladen wäre er weg.
+      // Endgültig getrennt: Was das Relay nicht mehr annahm, steht nur in diesem Tab und wäre neu geladen weg.
       const { ended } = editor.store.get().document;
       setFailure(ended ? m.use_document_save_ended({ reason }) : m.use_document_save_not_saved({ reason }));
       return false;
@@ -106,7 +109,9 @@ export const useDocumentSave = <S extends CoreState>(
   }, [editor, store]);
 
   const { connected, ended } = state.document;
-  const { attempt, tried, finished } = useLastSave(ended, saveOnce);
+  const delay = autosaveDelay(state.session, state.document.modified);
+  const allSaved = delay === null;
+  const { attempt, tried, finished } = useLastSave(ended, allSaved, saveOnce);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
   const save = useCallback(async () => {
@@ -123,16 +128,15 @@ export const useDocumentSave = <S extends CoreState>(
   }, [attempt]);
 
   const ready = !readOnly && state.status === "ready" && (ended ? !tried : connected);
-  const delay = autosaveDelay(state.session, state.document.modified);
   const wait = delay === null ? null : ended ? 0 : failure ? AUTOSAVE_DELAY.fallback : delay;
-  const allSaved = delay === null;
 
   // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr, wenn der Editor zurück ist: Was noch zu
   // speichern ist, speichert er gleich, und lehnt der Server wieder ab, steht es wieder da. Ebenso, wenn
   // er aufgibt und alles gespeichert ist: Sonst verdeckte der Fehler, dass nur neu laden hilft.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Nur der Wechsel zählt; wer weitertippt, hat nichts gespeichert
   useEffect(() => {
     if (ended ? allSaved : connected) setFailure(null);
-  }, [connected, ended, allSaved]);
+  }, [connected, ended]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {

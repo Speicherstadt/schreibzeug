@@ -27,7 +27,7 @@ export const API_MESSAGES = {
   /** A save made over a version that is no longer the newest. */
   changed_since: "Die Datei wurde inzwischen gespeichert. Lade die neue Fassung oder speichere eine Kopie.",
   /** A save from a session that is gone: its copy must not become the newest version. */
-  session_gone: "Die gemeinsame Sitzung ist vorbei. Öffne das Dokument neu.",
+  session_gone: "Die gemeinsame Sitzung ist vorbei.",
   bad_if_match: "If-Match nennt keine Version (erwartet: SHA-256 in Anführungszeichen).",
   not_an_image: "Das ist kein Bild im Format PNG, JPEG, GIF oder BMP.",
   image_not_found: "Dieses Bild gibt es nicht.",

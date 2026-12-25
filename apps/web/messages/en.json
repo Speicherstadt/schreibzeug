@@ -1324,7 +1324,7 @@
   "errors_file_too_large": "The file is too large.",
   "errors_request_too_large": "The request is too large.",
   "errors_changed_since": "The file has been saved in the meantime. Load the new version or save a copy.",
-  "errors_session_gone": "The shared session has ended. Open the document again.",
+  "errors_session_gone": "The shared session has ended.",
   "errors_bad_if_match": "If-Match names no version (expected: SHA-256 in quotes).",
   "errors_not_an_image": "This is not a PNG, JPEG, GIF or BMP image.",
   "errors_image_not_found": "This image does not exist.",

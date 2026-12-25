@@ -1324,7 +1324,7 @@
   "errors_file_too_large": "Die Datei ist zu groß.",
   "errors_request_too_large": "Die Anfrage ist zu groß.",
   "errors_changed_since": "Die Datei wurde inzwischen gespeichert. Lade die neue Fassung oder speichere eine Kopie.",
-  "errors_session_gone": "Die gemeinsame Sitzung ist vorbei. Öffne das Dokument neu.",
+  "errors_session_gone": "Die gemeinsame Sitzung ist vorbei.",
   "errors_bad_if_match": "If-Match nennt keine Version (erwartet: SHA-256 in Anführungszeichen).",
   "errors_not_an_image": "Das ist kein Bild im Format PNG, JPEG, GIF oder BMP.",
   "errors_image_not_found": "Dieses Bild gibt es nicht.",
