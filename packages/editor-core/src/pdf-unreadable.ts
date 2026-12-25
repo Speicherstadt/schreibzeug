@@ -109,7 +109,8 @@ export const readDespiteUnreadable = (win: PdfWindow): void => {
  * mit dem Dokument, um die gelöschten zu finden (pdf/src/viewer.js Save, SaveForSplit). An einem Link auf eine Seite,
  * die fehlt, kann das scheitern, obwohl es beim Öffnen ging, und dann ließe sich gar nichts mehr speichern. Es gilt
  * dann, was schon gelesen ist. Nur beim Speichern: Beim Anhängen gälten die neuen Anmerkungen sonst als gelöscht
- * (pdf/src/document.js MergePagesBinary).
+ * (pdf/src/document.js MergePagesBinary). Was jemand anderes angehängt hat, kommt hier nicht durch
+ * private_AddAnnotsByInfo; eine Löschung dort geht in diesem Fall nicht in die Datei.
  */
 export const saveDespiteUnreadable = ({ AscPDF }: PdfWindow, api: PdfEngineApi): void => {
   const renderer = api.getDocumentRenderer();

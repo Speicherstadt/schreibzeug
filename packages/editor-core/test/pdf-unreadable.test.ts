@@ -101,7 +101,12 @@ describe("saveDespiteUnreadable", () => {
     } as never;
     readDespiteUnreadable(win);
     saveDespiteUnreadable(win, { getDocumentRenderer: () => renderer } as never);
-    return { failing, renderer, nativeFile, open: () => prototype.private_AddAnnotsByInfo([NOTE]) };
+    return {
+      failing,
+      renderer,
+      nativeFile,
+      open: (infos = [NOTE]) => prototype.private_AddAnnotsByInfo(infos),
+    };
   };
 
   it("takes what was read on opening if the file cannot be read again, and only while saving", () => {
@@ -112,6 +117,15 @@ describe("saveDespiteUnreadable", () => {
     expect(renderer.Save()).toEqual([NOTE]);
     expect(renderer.SaveForSplit()).toEqual([NOTE]);
     expect(() => nativeFile.getAnnotationsInfo()).toThrow("file");
+  });
+
+  it("still knows the annotations of the file after pages were appended", () => {
+    const { failing, renderer, open } = windowWith();
+    const appended: Info = { ...NOTE, page: 1, AP: { i: 16 } };
+    open();
+    open([appended]);
+    failing.file = true;
+    expect(renderer.Save()).toEqual([NOTE, appended]);
   });
 
   it("does not take annotations that never came into the document: they would be deleted", () => {
