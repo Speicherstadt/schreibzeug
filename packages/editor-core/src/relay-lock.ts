@@ -35,14 +35,22 @@ const isRefusal = (answer: unknown) => {
   return typeof error === "string" && (error.startsWith("Already locked") || error.endsWith("-lock"));
 };
 
-/** Ob der letzte Schritt im Verlauf später nicht mehr gilt. */
-const undoneLater = (history: StepHistory | undefined) => {
-  const step = history?.Points[history.Index];
-  return () => {
-    if (!history || step === undefined) return false;
-    const at = history.Points.indexOf(step);
-    return at === -1 || at > history.Index;
-  };
+/**
+ * Der erste Schritt nach der Frage: der, für den sie war. Dahinter kann noch einer stehen, etwa die Autokorrektur
+ * nach Enter (word/Editor/Document.js controller_AddNewParagraph), und nur den nimmt die Engine dann zurück. Davor
+ * fasst sie manchmal zwei Schritte zu einem zusammen (word/Editor/History.js CheckUnionLastPoints).
+ */
+const stepAfter = (history: StepHistory | undefined) => {
+  const at = history?.Index ?? -1;
+  const last = history?.Points[at];
+  return () => (history?.Points[at] === last ? history?.Points[at + 1] : history?.Points[at]);
+};
+
+/** Ob dieser Schritt später nicht mehr gilt. */
+const undoneLater = (history: StepHistory | undefined, step: unknown) => () => {
+  if (!history || step === undefined) return false;
+  const at = history.Points.indexOf(step);
+  return at === -1 || at > history.Index;
 };
 
 /**
@@ -85,12 +93,13 @@ export const followRelayLock = (
   relay.askLock = function (ids, answer) {
     state.asking = true;
     const asked = asking();
+    const askedFor = stepAfter(history());
     queueMicrotask(() => {
       state.asking = false;
     });
     askLock.call(this, ids, (...result) => {
       state.waiting = false;
-      const isUndone = undoneLater(history());
+      const isUndone = undoneLater(history(), askedFor());
       answer?.(...result);
       if (asked && isRefusal(result[0])) onRefuse(asked, isUndone);
       queueMicrotask(onRelease);
