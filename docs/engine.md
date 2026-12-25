@@ -226,12 +226,28 @@ x2t reads more than the Office formats, and the file list opens these files too:
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
   x2t loses the headers and footers of an .odt with several sections in two places, so
-  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`). When reading, x2t takes two page
-  styles with the same page layout for one section; `separateOdtSections` gives each a layout of its own. When
-  writing, it leaves out a section that has both a header and a footer unless `w:titlePg` is there, even switched
-  off. x2t goes through a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the
-  switched off `w:titlePg` in between and removes the empty first pages x2t makes of it. A continuous section with
-  a header or footer of its own starts a new page in the .odt: OpenDocument has them only per page style.
+  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`). A page break is enough: x2t makes
+  a section of what comes before it, even with a single page style.
+    - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
+      `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
+      `separateOdtSections` gives each a layout of its own.
+    - When writing, it leaves out the headers and footers of every section but the last if the section has both,
+      unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
+      a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
+      `w:titlePg` in between and removes the empty first-page headers and footers x2t makes of it. x2t also writes a
+      continuous section with other columns than the one before as an area in the text, without a page style; if it
+      has a header or footer of its own, it becomes a section on a new page.
+
+    If one of the two steps fails, the file is saved the direct way, without these headers and footers, and only the
+    console says so. A continuous section with a header or footer of its own starts a new page in the .odt, because
+    OpenDocument has them only per page style ([ODF 1.3,
+    16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
+    The sections stay as x2t reads them when a header or footer has a comment, because the engine crashes while
+    typing when several sections share it; when `styles.xml` has XML comments, CDATA or processing instructions; and
+    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong: a
+    title page whose text runs on without a page break loses its header, a section without a header or footer takes
+    over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
+    break within a second page style x2t goes back to the page style “Standard”.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
