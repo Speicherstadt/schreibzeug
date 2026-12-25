@@ -42,6 +42,9 @@ const failure = (page: Page) => page.getByRole("alert").filter({ hasText: REASON
 const fileMenu = (page: Page) =>
   page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true });
 
+/** Nach einer Wahl in der Menüleiste geht der Fokus ins Dokument, auch wenn die Meldung kommt (DESIGN.md). */
+const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+
 const chooseWithKeys = async (page: Page, name: string) => {
   await fileMenu(page).press("ArrowDown");
   await page.getByRole("menu", { name: "Datei" }).getByRole("menuitem", { name, exact: true }).press("Enter");
@@ -68,7 +71,7 @@ for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]
     await chooseWithKeys(page, "Herunterladen");
     await expect(page.locator("[data-first]")).toHaveCount(0);
     await expect(failure(page)).toBeVisible();
-    await expect(fileMenu(page)).toBeFocused();
+    await expect(engineInput(page)).toBeFocused();
   });
 
 test("a failed CSV download says why", async ({ page }, testInfo) => {
@@ -76,7 +79,7 @@ test("a failed CSV download says why", async ({ page }, testInfo) => {
   await breakOutput(page);
   await chooseWithKeys(page, "Als CSV herunterladen");
   await expect(failure(page)).toHaveText(`Die Datei ließ sich nicht herunterladen: ${REASON}`);
-  await expect(fileMenu(page)).toBeFocused();
+  await expect(engineInput(page)).toBeFocused();
 });
 
 test("on a phone the message fits, light and dark", async ({ page }, testInfo) => {
