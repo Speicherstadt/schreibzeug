@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
 import {
   collectErrors,
+  createFile,
   credentialsFor,
   expectEditorReady,
   openDocument,
@@ -12,6 +13,7 @@ import {
 } from "./app";
 import { violations } from "./axe";
 import { engineFrame } from "./engine-failure";
+import { goTo } from "./sheet";
 
 const buffer = readFileSync(join(import.meta.dirname, "../test-files/hello.docx"));
 const LONG_NAME = "Protokoll der Besprechung vom Dezember.docx";
@@ -219,3 +221,30 @@ for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]
     await fills();
   });
 }
+
+test("a save that fails after its change was undone leaves no error behind", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Haushalt");
+  await expectEditorReady(page, errors);
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/content", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await answer.promise;
+    await route.abort();
+  });
+  const uploading = page.waitForRequest((request) => request.method() === "PUT");
+  await goTo(page, "A1");
+  await page.keyboard.type("Weg");
+  await page.keyboard.press("Enter");
+  const failed = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
+  await uploading;
+  const status = page.getByTestId("editor-status");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  await expect(status).toHaveAttribute("data-modified", "false");
+  await expect(status).toHaveText("Speichert …");
+  answer.resolve();
+  await failed;
+  await expect(status).toHaveText("Gespeichert");
+  await expect(page.getByTestId("save-notice")).toHaveText("");
+});

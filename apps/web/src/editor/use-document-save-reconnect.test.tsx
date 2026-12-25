@@ -8,7 +8,7 @@ import { useDocumentSave } from "./use-document-save";
 
 const store = vi.fn();
 const exportDocument = vi.fn(async () => ({ bytes: new Uint8Array(), seen: 0 }));
-const engine = { failed: false };
+const engine = { failed: false, modified: false };
 const editor = {
   store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
   save: () => exportDocument(),
@@ -62,6 +62,23 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     });
     expect(saving.failure).toBe("Nicht gespeichert: voll");
     await act(async () => root.render(<Probe connected modified={false} />));
+    expect(saving.failure).toBeNull();
+  });
+
+  it("vergisst einen Fehler, der erst kommt, wenn nichts mehr offen ist, statt ihn stehen zu lassen", async () => {
+    const answer = Promise.withResolvers<void>();
+    store.mockReturnValueOnce(answer.promise);
+    engine.modified = true;
+    await act(async () => root.render(<Probe connected modified />));
+    let attempt: Promise<unknown> | undefined;
+    await act(async () => {
+      attempt = saving.save();
+    });
+    // Während des Versuchs: „Rückgängig“, oder jemand anderes hat gespeichert.
+    engine.modified = false;
+    await act(async () => root.render(<Probe connected modified={false} />));
+    await act(async () => answer.reject(new Error("voll")));
+    expect(await attempt).toBe(false);
     expect(saving.failure).toBeNull();
   });
 
