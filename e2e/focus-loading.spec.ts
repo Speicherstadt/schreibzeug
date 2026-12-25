@@ -233,6 +233,33 @@ test.describe("a document that finishes loading while the page is in use", () =>
     });
   }
 
+  for (const { how, close } of [
+    { how: "Escape", close: (page: Page) => page.keyboard.press("Escape") },
+    {
+      how: "a second click",
+      close: (page: Page) =>
+        page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true }).click(),
+    },
+  ]) {
+    test(`the PDF gets the focus when a clicked menu is closed with ${how} before the pages are there`, async ({
+      page,
+    }, testInfo) => {
+      const showPages = await hold(page, "**/sdkjs/pdf/src/engine/drawingfile.wasm*");
+      const finish = await openSlowly(page, testInfo, "formular.pdf");
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true }).click();
+      const finished = finish();
+      await expect(page.getByTestId("engine-frame")).toHaveCount(1);
+      // Jetzt hat die Engine den Fokus einmal holen wollen; ein zweites Mal versucht sie es nicht.
+      await engineInput(page).waitFor({ state: "attached" });
+      await expect(page.getByRole("menu", { name: "Hilfe" })).toBeVisible();
+      await close(page);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await showPages();
+      await finished;
+      await expect(page.getByTestId("engine-frame")).toBeFocused();
+    });
+  }
+
   test("goes back into the document from the toolbar once it is loaded", async ({ page }, testInfo) => {
     const finish = await openSlowly(page, testInfo, "hello.docx");
     await page.getByRole("textbox", { name: "Dateiname" }).focus();
