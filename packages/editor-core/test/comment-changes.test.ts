@@ -72,7 +72,7 @@ describe("mergeCommentChanges", () => {
   });
 
   // Wie viele Antworten eine Änderung bringt, bestimmt, wer sie schickt. Verglich man jede mit allen davor, stand
-  // die Seite der anderen hier rund 10 Sekunden; die Grenze liegt weit weg von beiden Zeiten.
+  // die Seite der anderen hier viele Sekunden; die Grenze liegt weit weg von beiden Zeiten.
   it("takes in a comment with very many answers without freezing the page", () => {
     const { Change } = setup();
     const answers = Array.from({ length: 40_000 }, (_, index) => ({ user: "ben", text: `Antwort ${index}` }));

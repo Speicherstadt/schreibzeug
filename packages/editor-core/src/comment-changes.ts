@@ -33,15 +33,16 @@ const repliesOf = (data: CommentData, fields: Fields) => (read(data, fields.repl
  * wird (comments.ts writeEntry).
  */
 const repliesByKey = (data: CommentData, fields: Fields): Map<string, CommentData> => {
-  const keys = repliesOf(data, fields).map(
-    (reply) =>
-      read(reply, fields.id) || JSON.stringify([read(reply, fields.userId) ?? "", read(reply, fields.text)]),
-  );
+  const seen = new Map<unknown, number>();
   return new Map(
-    repliesOf(data, fields).map((reply, index) => [
-      `${keys[index]} ${keys.slice(0, index).filter((key) => key === keys[index]).length}`,
-      reply,
-    ]),
+    repliesOf(data, fields).map((reply) => {
+      const key =
+        read(reply, fields.id) ||
+        JSON.stringify([read(reply, fields.userId) ?? "", read(reply, fields.text)]);
+      const count = seen.get(key) ?? 0;
+      seen.set(key, count + 1);
+      return [`${key} ${count}`, reply];
+    }),
   );
 };
 
