@@ -321,10 +321,10 @@ In a text document a comment with a quote has a place in the text, one without b
 document (`word/Editor/Comments.js` `IsGlobalComment`) and goes to `word/commentsDocument.xml`, which only
 this engine reads. A place without text has an empty quote, so `readComment` keeps `""` and `null` apart. The
 engine itself puts a new comment on the whole document where no text is beside the cursor, or on a selected
-picture or text box; `src/comment-place.ts` lets it set the place there. For a drawing it puts the marks around
-the whole element of the paragraph that holds it, usually a run with the text in it: the engine would split the
-run there and replace the drawing by a copy (`word/Editor/Run.js` `Split2`), and two people at once would double
-it. Empty headers, footers and notes keep the whole document: Word ignores comment marks in them
+picture or text box; `src/comment-place.ts` lets it set the place there. The engine splits a run at the cursor or
+the drawing and replaces what follows by a copy (`word/Editor/Run.js` `Split2`): two people at once double it, and
+a text box loses the comments in it. So where something follows, the marks go around the whole element of the
+paragraph, usually the run with all its text. Empty headers, footers and notes keep the whole document: Word ignores comment marks in them
 ([MS-OI29500, 2.1.315](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/64b95366-980f-4c75-9519-b745345ded9a)).
 The same goes for a content control without text at the cursor, around paragraphs or within a line:
 LibreOffice 24.2 does not open a file with comment marks in a control around paragraphs when no text comes
