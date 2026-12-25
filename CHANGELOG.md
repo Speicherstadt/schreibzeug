@@ -41,9 +41,15 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Light and dark theme**: checkboxes, radio buttons, date fields, lists and scrollbars follow it,
   and inside Kontext so does the formula bar of a sheet (not in Safari, where it still follows the
   device); errors have one red that stays readable in both.
+- **Saving a sheet with an open cell**: "Speichern", Ctrl+S and downloading take along what is typed in a
+  cell not left yet, and typing goes on in it. If the cell cannot take the text yet, such as a formula just
+  begun, it counts as unsaved and the browser asks before the tab closes. An open cell no longer makes a new
+  version every few seconds.
 - **Fixes**: "Ersetzen", "Alle ersetzen", Enter and the arrows of the search bar no longer collide
   with the search that waits for your typing to pause; autosave also waits while you type in a text
-  box on a PDF page.
+  box on a PDF page. After an undo and a restart of the server, "Gespeichert" no longer shows while
+  the newest version still holds what was undone; the database gets one column on the first start
+  (migration 0012), nothing to do.
 - **Signing and requesting signatures**: an error from the server stays in view, the dialog for
   signing stays open while the signature is being sent (without an answer, for 30 seconds), and
   without a network it says so at once instead of sending later.

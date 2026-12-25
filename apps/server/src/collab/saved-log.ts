@@ -14,8 +14,7 @@ export type SavedLog = {
   /**
    * Wie oft das Protokoll gekürzt wurde: Eine Kopie von vorher enthält Gestrichenes, was ihre Länge
    * nicht verrät, sobald Neues an der Stelle steht. Eine Sitzung, die eine andere fortsetzt, zählt
-   * weiter (restart.ts `sessionAfter`). Nicht im Journal: Nach einem Neustart übernehmen die Editoren
-   * den neuen Stand, wenn sie zurückkommen.
+   * weiter (restart.ts `sessionAfter`), ebenso eine nach einem Neustart (journal.ts).
    */
   cuts: number;
 };

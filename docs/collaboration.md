@@ -569,7 +569,8 @@ When the log is ahead, the author of the newest change saves three seconds later
 else after fifteen, in case that person has left. Every new change restarts the wait.
 While a text field of a PDF form or a text box on a PDF page is open for typing, that person's
 editor waits until it is left, because saving ends the typing and the keys after it would be lost
-([PDF](pdf.md)); the others save as usual.
+([PDF](pdf.md)); the others save as usual. A cell open for typing in a spreadsheet is another case
+([below](#saving-with-an-open-cell)).
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 
@@ -579,7 +580,7 @@ waits for the `unSaveLock`. While someone edits alone, the engine on its own sen
 seconds after the last key; a version saved before that would hold changes the log does not count
 yet, and the same content would be saved again right after. A PDF field being typed into is taken over
 first, as saving does anyway. The save does not wait if the connection is lost, if the session is over for
-this editor ([Losing the connection](#losing-the-connection)), or while someone is typing into a cell,
+this editor ([Losing the connection](#losing-the-connection)), or while a cell is open,
 which sending would close. If the engine cannot send right now (`_saveCheck`: a slide show is running, say,
 or a shape is being dragged in a spreadsheet), it waits only for changes of others, as described below.
 
@@ -598,6 +599,31 @@ than the log has. Then the log stays ahead, and someone saves again. All of this
 most. If the relay does not answer by then, it saves anyway and goes on saving, but slowly, after
 fifteen seconds: until the relay answers, the engine does not always tell whether something new came
 after the copy.
+
+#### Saving with an open cell { #saving-with-an-open-cell }
+
+What is typed into a cell is not in the document until the cell is left, and as long as it is open the
+engine sends nothing, applies nothing of the others and calls the document modified
+(`cell/api.js` `_autoSaveInner`, `asc_isDocumentModified`). So the editor decides itself
+(`packages/editor-core/src/cell-saving.ts`):
+
+- **Saving on its own** leaves the cell alone and saves what is in the document once. After that only a
+  new change counts (`isChanged`: the engine's undo history), so an open cell does not make a version every few
+  seconds. If a change of the others is still to be applied, it waits, because its copy would lack it.
+- **Saving by hand**, or downloading the file, takes the text along. For the copy it is put into that one cell, as the
+  engine does to check a value against the cell's data validation (`setValueForValidation`), the formulas that depend on
+  it are calculated, and right after the copy both are put back. Nothing of this goes into the undo history, to the
+  others or to the screen, and the cell stays open. The others get the text once the cell is left.
+- A copy goes without the text if the cell cannot take it yet: a formula just begun, a value its data validation
+  refuses, the head of a formatted table (its text also names the column), a cell of an array formula, or an input
+  method that is still composing. The same goes for text that changes how many neighbouring cells a formula with several
+  results fills, such as `=SEQUENCE(A1)`: the engine does not reliably make such a range large again
+  (`packages/editor-core/src/cell-arrays.ts`).
+- If the text is dropped (Esc) after such a copy, the next save follows on its own (`isLeft`), also when the answer to
+  the first one was lost and nobody knows whether it arrived.
+
+Text in an open cell that no copy has counts as unsaved (`typing` in `core-state.ts`): the status says so, and
+the browser asks before the tab closes. A cell that is only open does not.
 
 ### Undo after a save { #undo-after-a-save }
 
@@ -624,10 +650,10 @@ but the index (`src/collab/saved-log.ts` `forOutsider`): their copy may lack cha
 counts, and an engine still loading would keep a change that is undone before its `auth`
 (`common/docscoapi.js` `_updateAuthChanges`).
 
-`cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
-come back. A save whose copy was made before the restart and arrives after it can be misjudged: with a
-higher count it does not mark anything as saved and the editor saves once more; made before the first
-undo, it counts by its length.
+`cuts` is in the database with the log, also for a session that has ended, so a save whose copy was made
+before a restart and arrives after it is measured by the same count (when it gets 409 instead:
+[Restarting the server](#restarting-the-server)). A session written down before migration 0012 starts at 0.
+
 An editor loaded before the relay counted cuts sends no `cuts` and skips a message with -1: its saves
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
@@ -709,7 +735,8 @@ limit), `collab-journal-gespeichert.test.ts` the same for a session with everyth
 `collab-journal-ausgeduennt.test.ts` the same once its starting version has been thinned out,
 `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
-`collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
+`collab-journal-budget.test.ts` the memory budget on start, `collab-journal-migration.test.ts` sessions
+from before migration 0012, `collab-restart.test.ts` saves after a
 restart,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input, an undo
 that comes too early and changes to comments.
