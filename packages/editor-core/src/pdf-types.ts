@@ -101,11 +101,17 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
+/** Wo die Maus oder der Finger ist, im Fenster des Frames (common/Drawings/WorkEvents.js global_mouseEvent). */
+export type MousePosition = { X: number; Y: number };
+
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
   /** Ob die Engine auf eine Sperre oder die Verbindung wartet (common/CollaborativeEditingBase.js). */
   CollaborativeEditing: { Get_GlobalLock(): boolean };
+  /** Ein Klick im Fenster des Frames; `mouse` ist die Maus der Engine, die weiterläuft (pdf/src/viewer.js). */
+  OnMouseDown(x: number, y: number, mouse: MousePosition): void;
+  OnMouseUp(x: number, y: number, mouse: MousePosition): void;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).

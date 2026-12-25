@@ -23,3 +23,26 @@ export const keepDeferredClicks = ({ Viewer, CollaborativeEditing }: PaintedDocu
     if (CollaborativeEditing.Get_GlobalLock()) waiting.length = 0;
   };
 };
+
+/**
+ * Lässt einen Klick das Feld treffen, auf das geklickt wurde. Die Engine merkt sich die Stelle, sucht
+ * das Feld aber unter der Maus (pdf/src/viewer.js getPageFieldByMouse), und die kann schon woanders
+ * sein, wenn sie den Klick nach dem Zeichnen oder nach dem Laden einer Schrift abruft
+ * (pdf/src/document.js OnMouseDown, checkFieldFont): Der Text landete im falschen Feld. Für die Dauer
+ * des Aufrufs steht die Maus deshalb an der Stelle des Klicks. Wurde
+ * dazwischen gescrollt, gilt die Stelle im Fenster, nicht die auf der Seite.
+ */
+export const clickWhereMade = (doc: Pick<PdfDocument, "OnMouseDown" | "OnMouseUp">): void => {
+  for (const name of ["OnMouseDown", "OnMouseUp"] as const) {
+    const click = doc[name];
+    doc[name] = (x, y, mouse) => {
+      const { X, Y } = mouse;
+      Object.assign(mouse, { X: x, Y: y });
+      try {
+        click.call(doc, x, y, mouse);
+      } finally {
+        Object.assign(mouse, { X, Y });
+      }
+    };
+  }
+};

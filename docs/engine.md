@@ -1071,6 +1071,11 @@ While the engine waits for a lock from the relay, or for the connection, such a 
 the engine does: it would look for the field where the mouse is by then. `e2e/pdf-clicks.spec.ts` checks
 this in the running engine and fails if an engine update moves the replaced function.
 
+A click that runs later, after the drawing or once the font of the field has loaded (`pdf/src/document.js`
+`checkFieldFont`), carries the place where it was made, but the engine looks for the field under the mouse
+(`pdf/src/viewer.js` `getPageFieldByMouse`), which may have moved on; the text then went into the wrong
+field. So `src/pdf-paint.ts` puts the mouse back to that place in the window while the click runs.
+
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
 result again and reads the file back with pdf-lib.

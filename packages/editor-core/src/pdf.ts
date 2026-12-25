@@ -15,7 +15,7 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
-import { keepDeferredClicks } from "./pdf-paint";
+import { clickWhereMade, keepDeferredClicks } from "./pdf-paint";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -370,6 +370,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
     keepDeferredClicks(api.getPDFDoc());
+    clickWhereMade(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
