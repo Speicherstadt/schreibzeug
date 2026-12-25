@@ -154,18 +154,25 @@ stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
 alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
-goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
-started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
-was about, or else on the first one, or on the note of an empty list; after a
-failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
-gone by then: the dialog goes with its row.
+goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or file
+(other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
+opened. Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
+failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
+its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
+that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
+succeeds then, nothing opens. When an entry is gone, the focus goes on to the next row, after a failed copy too.
+
+The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
+of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
-(a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
-nothing is sent later on its own (`networkMode` of `useFileMutation` in `apps/web/src/api/files.ts`; an
-upload does not go through TanStack Query, `use-upload.ts`).
-Downloading, sharing and keeping a version do not: while the browser is offline they wait without a
-message and go out once the network is back. On this computer and in the demo the list needs no network.
+(a version too) fail at once and say so; an open dialog keeps what was typed or chosen, and nothing is sent
+later on its own. The same goes for downloading, keeping a version, sharing, invite links, access tokens,
+managing accounts and signing out (`networkMode` of the mutations in `apps/web/src/main.tsx`), and for converting
+an older format and saving to an archive, which first ask the server for the current state (`askNow` in
+`apps/web/src/api/files.ts`); an upload does not go through TanStack Query (`use-upload.ts`). A list of shares,
+links, tokens, accounts or versions that cannot be loaded again stays and says that it was not updated. On
+this computer and in the demo the list needs no network.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
@@ -447,7 +454,10 @@ very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the fo
 restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
 a long list, with several requests at once, after a failure is closed and after a move.
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
-it is back.
+it is back. `e2e/offline.spec.ts` does the same for sharing, links, tokens, accounts, versions, downloading,
+converting, archiving, signing in and out and the name in the editor's title. `e2e/move-dialog.spec.ts` checks
+the dialog for moving (its target, a folder that does not load, the focus) and what happens when a dialog is
+closed before the answer or the entry is gone.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the

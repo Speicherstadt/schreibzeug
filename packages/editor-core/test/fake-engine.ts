@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -195,6 +196,9 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_openDocumentFromBytes: record(calls, "asc_openDocumentFromBytes"),
         _openChartOrLocalDocument: record(calls, "_openChartOrLocalDocument"),
+        isLongAction: () => false,
+        isActionWithRestriction: () => false,
+        isViewMode: false,
         asc_nativeGetFile: () => {
           calls.push(["asc_nativeGetFile"]);
           return api.nativeFile;
@@ -214,6 +218,7 @@ export const createFakeEngine = (): FakeEngine => {
           calls.push(["Cut"]);
           return true;
         },
+        asc_SelectionCut: () => calls.push(["asc_SelectionCut"]),
         // Like a browser that refuses to read the clipboard without a key press.
         Paste: () => {
           calls.push(["Paste"]);
@@ -270,10 +275,9 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
-        asc_GetErrorForReplaceString: () => null,
-        isLongAction: () => false,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
         CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
             ToRendererPart: (noBase64, isPrint) => {
@@ -285,7 +289,8 @@ export const createFakeEngine = (): FakeEngine => {
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true },
-            CollaborativeEditing: { Get_GlobalLock: () => false },
+            Search: () => ({ Count: 0 }),
+            CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
             Layout: { IsReadMode: () => false },
@@ -295,6 +300,10 @@ export const createFakeEngine = (): FakeEngine => {
             Controller: { GetCalculatedTextPr: () => null },
             GetAllParagraphs: () => [],
             GetAllTables: () => [],
+            UpdateFields: () => {},
+            GetAllFields: () => [],
+            GetSelectedElementsInfo: () => ({ GetComplexFields: () => [] }),
+            UpdateAfterUndoRedo: () => {},
             DrawingObjects: { selectedObjects: [] },
             RemoveSelection: record(calls, "RemoveSelection"),
             EnterText: () => true,
@@ -307,6 +316,13 @@ export const createFakeEngine = (): FakeEngine => {
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
           ReaderFontSizeCur: 2,
+          m_dScrollX: 0,
+          m_dScrollY: 0,
+          m_nZoomValue: 100,
+          m_nZoomType: 1,
+          CalculateDocumentSize: () => {},
+          m_oScrollHorApi: { scrollToX: () => {} },
+          m_oScrollVerApi: { scrollToY: () => {} },
         },
         ChangeReaderMode: record(calls, "ChangeReaderMode"),
         asc_SetViewRulers: record(calls, "asc_SetViewRulers"),
@@ -398,6 +414,8 @@ export const createFakeEngine = (): FakeEngine => {
         },
         Undo: record(calls, "Undo"),
         Redo: record(calls, "Redo"),
+        sync_StartAction: record(calls, "sync_StartAction"),
+        sync_EndAction: record(calls, "sync_EndAction"),
         asc_CloseFile: record(calls, "asc_CloseFile"),
       };
       current = api;
@@ -422,10 +440,18 @@ export const createFakeEngine = (): FakeEngine => {
       );
     };
 
+  // The app's blob URLs, which happy-dom cannot fetch.
+  const appBlobs = new Map<string, Blob>();
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    const url = `blob:app/${appBlobs.size}`;
+    appBlobs.set(url, blob as Blob);
+    return url;
+  });
   // The frame's blob URLs and the engine's map of image paths to URLs (common/editorscommon.js).
   const blobs = new Map<string, Uint8Array>();
   const documentUrls: Record<string, string> = {};
   const window = {
+    navigator: {},
     devicePixelRatio: 2,
     focus: () => {},
     URL: {
@@ -438,9 +464,8 @@ export const createFakeEngine = (): FakeEngine => {
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
-    fetch: async (url: string) => ({
-      arrayBuffer: async () => (blobs.get(url) ?? new Uint8Array(40)).slice().buffer,
-    }),
+    fetch: async (url: string) =>
+      new Response(appBlobs.get(url) ?? (blobs.get(url) ?? new Uint8Array(40)).slice()),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
@@ -466,12 +491,13 @@ export const createFakeEngine = (): FakeEngine => {
       },
       c_oAscSectionBreakType: { NextPage: 0, OddPage: 1, EvenPage: 2, Continuous: 3, Column: 4 },
       c_oAscTabLeader: { Dot: 0, None: 4 },
-      c_oAscAsyncAction: { Disconnect: 20 },
+      c_oAscAsyncAction: { Disconnect: 20, LoadImage: 7 },
+      c_oAscAsyncActionType: { BlockInteraction: 1 },
       c_oAscCollaborativeMarksShowType: { All: 0, LastChanges: 1, None: 2 },
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
-    // word/Editor/Paragraph.js; what changes it is tested in word-mobile-view.test.ts.
-    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, Table: { prototype: {} } },
+    // word/Editor/Paragraph.js, Table.js; what changes them is tested in word-mobile-view.test.ts.
+    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
       align_Right: 0,

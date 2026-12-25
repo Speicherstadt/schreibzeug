@@ -18,6 +18,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
 import { readListKind } from "./lists";
@@ -53,10 +54,13 @@ import { dragTableOnPages } from "./word-mobile-table";
 import {
   changeDocumentSizes,
   changeOnPages,
+  changeTableIndent,
   createMobileViewCommands,
   documentFontSize,
+  forgetSizesOnUndo,
   type MobileViewCommands,
   onPages,
+  updateFieldsOnPages,
 } from "./word-mobile-view";
 import { typeBehindPictures } from "./word-picture";
 
@@ -288,7 +292,7 @@ const wordBinding: EditorBinding<
       headerFooter: win.Asc.c_oAscContextMenuTypes.ChangeHdrFtr,
     });
     return {
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       mobileView: createMobileViewCommands(api, () => ({
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
@@ -321,7 +325,7 @@ const wordBinding: EditorBinding<
       onLinkRequest: linkRequests.add,
       onLinkOpen: linkOpens.add,
       headerFooter: createHeaderFooterCommands(api, focusEngine),
-      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
+      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options), options.expectReply),
       insert: wordInsertCommands(win, api, focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
       commands: wordCommands(win, api, store.get, refreshList),
@@ -333,6 +337,8 @@ const wordBinding: EditorBinding<
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
     typeBehindPictures(api.WordControl.m_oLogicDocument);
+    updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
+    forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);
@@ -340,9 +346,11 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
+      holdInput(win, api);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
-    dragTableOnPages(win.AscWord.Table);
+    changeTableIndent(win.AscWord.CTable);
+    dragTableOnPages(win.AscWord.CTable);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,

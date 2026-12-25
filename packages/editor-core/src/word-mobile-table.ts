@@ -64,7 +64,7 @@ type Table = {
   private_UpdateTableMarkup(row: number, cell: number, page: number): void;
 };
 
-export type TableClass = {
+export type DraggedTableClass = {
   prototype: {
     /** Takes the column or row before border `index` as large as it was dragged. */
     Update_TableMarkupFromRuler(this: Table, to: TableMarkup, isColumn: boolean, index: number): void;
@@ -161,7 +161,7 @@ const rowHeight = (table: Table, index: number): number => {
  * Has the handles of a table write the sizes of the page: the column or row gets as many times larger there as
  * it was dragged on the screen, and the others keep their size, as when the pages show.
  */
-export const dragTableOnPages = ({ prototype }: TableClass): void => {
+export const dragTableOnPages = ({ prototype }: DraggedTableClass): void => {
   const drag = prototype.Update_TableMarkupFromRuler;
   prototype.Update_TableMarkupFromRuler = function (to, isColumn, index) {
     const document = this.GetLogicDocument();

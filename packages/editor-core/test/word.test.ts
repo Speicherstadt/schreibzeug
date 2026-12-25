@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
-import type { Convert } from "../src/converter";
+import { describe, expect, it, vi } from "vitest";
+import type { Convert, MediaFiles } from "../src/converter";
 import { hasUnsavedChanges } from "../src/core-state";
 import { convertForEngine } from "../src/document";
-import { openWordDocument } from "../src/word";
+import { openWordDocument, type WordEditor } from "../src/word";
 import { createFakeEngine } from "./fake-engine";
 
 const docx = new Uint8Array([80, 75, 3, 4, 1, 2, 3]);
@@ -375,7 +375,7 @@ describe("openWordDocument", () => {
     const engine = createFakeEngine();
     Object.assign(engine.window, {
       location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
-      fetch: async () => ({ arrayBuffer: async () => new Uint8Array(40).buffer }),
+      fetch: async () => new Response(new Uint8Array(40)),
     });
     const rendered: Array<{ commands: number[]; fonts: string[] }> = [];
     const opening = openWordDocument(
@@ -403,7 +403,7 @@ describe("openWordDocument", () => {
   it("hands the document's images to the engine and gives them back on save", async () => {
     const { engine, editor, converter } = await openReady();
     const urls = engine.window.AscCommon.g_oDocumentUrls.getUrls();
-    expect(Object.keys(urls)).toEqual(["media/image1.png"]);
+    expect(Object.keys(urls)).toEqual(["media/image1.png", "media/missing-picture.png"]);
     await editor.save();
     expect(converter.conversions.at(-1)).toMatchObject({
       from: "bin",
@@ -441,7 +441,111 @@ describe("openWordDocument", () => {
     expect(engine.window.AscCommon.g_oDocumentUrls.getUrls()["media/abc.png"]).toBe(store("abc.png"));
 
     await editor.save();
-    expect(converter.conversions.at(-1)?.media).toEqual({ "image1.png": logo, "abc.png": photo });
+    expect(converter.conversions.at(-1)?.media).toEqual({
+      "image1.png": logo,
+      "abc.png": photo,
+      // Der Platzhalter für fehlende Bilder ist immer dabei; x2t schreibt nur, was das Dokument nennt.
+      "missing-picture.png": expect.any(Uint8Array),
+    });
+  });
+
+  it("frees a document's pictures once the next one ends, also when that never got to be shown", async () => {
+    const freed: string[] = [];
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void freed.push(url));
+    const pictureOf = ({ window }: ReturnType<typeof createFakeEngine>) =>
+      window.AscCommon.g_oDocumentUrls.getUrls()["media/image1.png"] as string;
+    const first = await openReady();
+    first.editor.close();
+    freed.length = 0;
+
+    // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne es zu schließen.
+    const aborted = createFakeEngine();
+    void openWordDocument(aborted.window, optionsWith(fakeConverter().convert));
+    await flush();
+    aborted.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine)]);
+
+    const last = await openReady();
+    last.editor.close();
+    last.engine.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine), pictureOf(aborted)]);
+  });
+
+  /** An open document whose images the server refuses from now on, and a converter that cannot do without them. */
+  const openRefused = async (
+    needsImages: boolean,
+    image = async () => new Response("{}", { status: 404 }),
+  ) => {
+    const engine = createFakeEngine();
+    const converter = fakeConverter();
+    const given: unknown[] = [];
+    const answer = <T>(media: MediaFiles | undefined, result: T): T => {
+      given.push(media);
+      if (needsImages) throw new Error("x2t aborted");
+      return result;
+    };
+    const options = optionsWith(
+      async (bytes, from, to, media) =>
+        to === "bin" ? converter.convert(bytes, from, to, media) : answer(media, { bytes, media: {} }),
+      {
+        renderPdf: async (_document, _commands, _fonts, media) => answer(media, new Uint8Array([37, 80])),
+        expectReply: async (reply) => {
+          if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
+        },
+      },
+    );
+    Object.assign(engine.window, { location: { href: "https://office.example.org/engine/index.html" } });
+    const opening = openWordDocument(engine.window, options);
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    Object.assign(engine.window, {
+      fetch: async (url: string) => (url.startsWith("blob:") ? image() : new Response(new Uint8Array(40))),
+    });
+    return { engine, editor, given };
+  };
+  const ways = [
+    ["save", (editor: WordEditor) => editor.save()],
+    ["PDF", (editor: WordEditor) => editor.exportPdf?.()],
+    ["PDF/A", (editor: WordEditor) => editor.exportPdf?.(true)],
+  ] as const;
+
+  it.each(ways)("says for a %s in the words of the app why an image did not load", async (_way, run) => {
+    const { editor, given } = await openRefused(true);
+    await expect(run(editor)).rejects.toThrow("Dieses Bild gibt es nicht.");
+    // Empty, not the answer's text, and not left out: x2t would drop a missing image without a word.
+    expect(given).toEqual([{ "image1.png": new Uint8Array(0), "missing-picture.png": new Uint8Array(0) }]);
+  });
+
+  it.each(ways)(
+    "does a %s although an image the document no longer needs did not load",
+    async (_way, run) => {
+      const { editor } = await openRefused(false);
+      await expect(run(editor)).resolves.toBeDefined();
+    },
+  );
+
+  const noAnswer = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it.each(ways)("says for a %s that the server did not answer for an image", async (_way, run) => {
+    const { editor } = await openRefused(true, noAnswer);
+    await expect(run(editor)).rejects.toThrow("Failed to fetch");
+  });
+
+  it("says for a mail merge in the words of the app why an image did not load", async () => {
+    const { engine, editor } = await openRefused(true);
+    engine.api().asc_GetReceptionsCount = () => 1;
+    Object.assign(engine.api().WordControl.m_oLogicDocument, { Get_MailMergedDocument: () => ({}) });
+    Object.assign(engine.window, {
+      AscCommonWord: {
+        BinaryFileWriter: class {
+          Write = () => "DOCY";
+        },
+      },
+    });
+    await expect(editor.mailMerge.mergedDocx()).rejects.toThrow("Dieses Bild gibt es nicht.");
   });
 
   it("is ready once the content is shown", async () => {
@@ -487,6 +591,13 @@ describe("openWordDocument", () => {
     engine.api().emit("asc_onCanUndo", true);
     expect(editor.store.get().text).toMatchObject({ bold: true, fontSize: 14 });
     expect(editor.store.get().document.canUndo).toBe(true);
+  });
+
+  it("keeps the font size where the engine tells none, as for text of several sizes", async () => {
+    const { engine, editor } = await openReady();
+    engine.api().emit("asc_onFontSize", 14);
+    engine.api().emit("asc_onFontSize", undefined as unknown as number);
+    expect(editor.store.get().text.fontSize).toBe(14);
   });
 
   it("notifies subscribers when the state changes", async () => {

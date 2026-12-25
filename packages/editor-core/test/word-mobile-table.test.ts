@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { dragTableOnPages, type TableClass } from "../src/word-mobile-table";
+import { type DraggedTableClass, dragTableOnPages } from "../src/word-mobile-table";
 
-type Dragged = ThisParameterType<TableClass["prototype"]["Update_TableMarkupFromRuler"]> &
-  TableClass["prototype"];
+type Dragged = ThisParameterType<DraggedTableClass["prototype"]["Update_TableMarkupFromRuler"]> &
+  DraggedTableClass["prototype"];
 
 /** word/Editor/Table.js: the engine lays a table out for `Layout`, on the screen half as wide as on the page. */
 const engine = (view: "Print" | "Read", { columns = [80, 60], room = 160, text = 5 } = {}) => {
@@ -21,7 +21,7 @@ const engine = (view: "Print" | "Read", { columns = [80, 60], room = 160, text =
       },
     },
   };
-  dragTableOnPages(Table as unknown as TableClass);
+  dragTableOnPages(Table as unknown as DraggedTableClass);
 
   /** Three rows; on the screen the second page starts at the second one. */
   const table = (around: unknown = null, inBox = false) => {
