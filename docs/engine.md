@@ -789,8 +789,8 @@ that closes the comments; after an answer to its field, on a touch screen to the
 
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
 header with its toolbar, on the sheet tabs, the comments, the mail merge bar and the balloon of a tracked
-change) gives the focus to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
-the focus there. Without that a new sheet would get another one with every space, and letters would pick
+change) gives the focus to the document after a click with the mouse; one that opens a dialog or the field
+for a comment leaves the focus there. Without that a new sheet would get another one with every space, and letters would pick
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 

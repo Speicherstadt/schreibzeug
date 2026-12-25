@@ -38,7 +38,8 @@ limits that are described below.
   menu bar, Enter or Escape in the file's name and the last tracked change accepted or rejected at the cursor
   lead into the document. Deleting a comment with the keyboard leads to the next one, else the one before, after
   the only one to the button that closes the comments; sending an answer leads back into its field, or on a
-  touch screen to the comment. On a touch screen the document only gets the focus after Escape, because the on-screen keyboard would open.
+  touch screen to the comment. On a touch screen the document only gets the focus after Escape,
+  because the on-screen keyboard would open.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
