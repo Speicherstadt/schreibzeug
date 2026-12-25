@@ -147,6 +147,40 @@ test("a picture pasted stands beside the one selected and is selected itself", a
   expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild][Bild]XY", SECOND]);
 });
 
+test("a picture pasted into an endnote is selected", async ({ page }, testInfo) => {
+  await openWithPicture(page, testInfo);
+  await page.keyboard.press("Control+End");
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Endnote/ }).click();
+  await page.keyboard.type("Quelle");
+  await expect.poll(() => selectedPictures(page)).toBe(0);
+  await paste(page, () => copyPicture(page));
+  await expect.poll(() => selectedPictures(page)).toBe(1);
+});
+
+test("pasting where nothing may be changed leaves the picture selected", async ({ page }, testInfo) => {
+  await openWithPicture(page, testInfo);
+  // Wie document.ts für jemanden, der nur ansehen darf.
+  const isLeft = await frame(page)
+    .contentFrame()
+    .locator("body")
+    .evaluate(() => {
+      type Viewing = {
+        asc_setViewMode(isViewMode: boolean): void;
+        asc_PasteData(format: number, text: string): void;
+        WordControl: { m_oLogicDocument: { IsDrawingSelected(): boolean } };
+      };
+      const { editor, AscCommon } = window as unknown as {
+        editor: Viewing;
+        AscCommon: { c_oAscClipboardDataFormat: { Text: number } };
+      };
+      editor.asc_setViewMode(true);
+      editor.asc_PasteData(AscCommon.c_oAscClipboardDataFormat.Text, "neu");
+      return !editor.WordControl.m_oLogicDocument.IsDrawingSelected();
+    });
+  expect(isLeft).toBe(false);
+});
+
 test("a word of an input method on a picture clicked comes behind it", async ({ page }, testInfo) => {
   const fileId = await openWithPicture(page, testInfo);
   await page.keyboard.press("Control+End");
