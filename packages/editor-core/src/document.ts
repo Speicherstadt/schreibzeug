@@ -28,7 +28,7 @@ import {
   type WithMedia,
   withMediaOf,
 } from "./media";
-import { fontsForPdf } from "./print";
+import { fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
@@ -577,6 +577,7 @@ export const openDocument = <
         // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
+        namePicturesInCommands(win.AscCommon.CMetafile, urls);
         binding.contentReady(api, win, openedAs(options));
         settle(() => {
           dispatch({ type: "ready" });

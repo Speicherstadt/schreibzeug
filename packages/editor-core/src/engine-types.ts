@@ -435,6 +435,14 @@ export interface WordEngineApi
 export interface DocumentUrls {
   getUrls(): Record<string, string>;
   addUrls(urls: Record<string, string>): void;
+  /** Der Pfad („media/image1.png“) zu einer Adresse. */
+  getLocal(url: string): string | undefined;
+}
+
+/** common/Drawings/Metafile.js `CMetafile`: sammelt die Druckbefehle einer Seite. */
+export interface PrintPage {
+  put_brushTexture(url: string, mode: number): void;
+  drawImage(url: string, x: number, y: number, width: number, height: number, asIs?: boolean): void;
 }
 
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
@@ -481,6 +489,7 @@ export interface EngineWindow extends Window {
     spellcheckGetLanguages?: () => SpellLanguages;
     /** common/editorscommon.js: the URLs of the document's images by their path ("media/…"). */
     g_oDocumentUrls: DocumentUrls;
+    CMetafile: { prototype: PrintPage };
     /**
      * common/workerspeech.js: what reads the editor out to a screen reader; `isLanched` (sic)
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.

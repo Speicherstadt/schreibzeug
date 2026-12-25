@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeWebFont, fontsForPdf, loadedFontFiles } from "../src/print";
+import type { PrintPage } from "../src/engine-types";
+import { decodeWebFont, fontsForPdf, loadedFontFiles, namePicturesInCommands } from "../src/print";
 
 const loader = {
   fontFilesPath: "../../../../fonts/",
@@ -39,5 +40,48 @@ describe("fonts for a PDF", () => {
       "https://office.example.org/engine/fonts/002",
     ]);
     expect(fonts.map((font) => font.name)).toEqual(["000", "002"]);
+  });
+});
+
+describe("pictures in the print commands", () => {
+  const urls: Record<string, string> = { "blob:https://app/1": "media/image1.png" };
+
+  const commandsOf = (draw: (page: PrintPage) => void) => {
+    const calls: unknown[][] = [];
+    class Page implements PrintPage {
+      put_brushTexture(...values: unknown[]) {
+        calls.push(["texture", ...values]);
+      }
+      drawImage(...values: unknown[]) {
+        calls.push(["image", ...values]);
+      }
+    }
+    namePicturesInCommands(Page, { getLocal: (url) => urls[url] });
+    draw(new Page());
+    return calls;
+  };
+
+  it("names a picture of the opened file as the file does", () => {
+    const calls = commandsOf((page) => {
+      page.put_brushTexture("blob:https://app/1", 0);
+      page.drawImage("blob:https://app/1", 1, 2, 3, 4);
+    });
+    expect(calls).toEqual([
+      ["texture", "media/image1.png", 0],
+      ["image", "media/image1.png", 1, 2, 3, 4, true],
+    ]);
+  });
+
+  it("leaves every other address to the engine", () => {
+    const calls = commandsOf((page) => {
+      page.put_brushTexture("https://app/api/images/2.png", 1);
+      page.put_brushTexture("blob:https://app/unknown", 0);
+      page.drawImage("https://app/api/images/2.png", 1, 2, 3, 4, false);
+    });
+    expect(calls).toEqual([
+      ["texture", "https://app/api/images/2.png", 1],
+      ["texture", "blob:https://app/unknown", 0],
+      ["image", "https://app/api/images/2.png", 1, 2, 3, 4, false],
+    ]);
   });
 });
