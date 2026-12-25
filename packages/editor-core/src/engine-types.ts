@@ -938,6 +938,10 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
       SetCurrent(id: number): void;
     };
     GetSearchElementId(isNext: boolean): number | null;
+    /** Wählt den Treffer aus; ohne einen mit dieser Nummer nichts. */
+    SelectSearchElement(id: number): void;
+    /** `GetCurrent`: die Nummer des aktuellen Treffers, -1 ohne einen. */
+    SearchEngine: { GetCurrent(): number };
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;

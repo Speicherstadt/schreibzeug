@@ -1,4 +1,5 @@
 import type { CellEngineApi, CellFindOptions, CellWindow, ClipboardWindow } from "./engine-types";
+import { isCellOpen } from "./open-cell";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
 
@@ -54,6 +55,16 @@ const findBesideOpenCell = (
 };
 
 /**
+ * Verlässt eine offene Zelle und bleibt beim Treffer. Beim Ersetzen verließe die Engine sie selbst, vergäße dabei mit
+ * der Auswahl den Treffer und ersetzte nichts (cell/view/WorkbookView.js `replaceCellText`, `ResetCurrent`).
+ */
+const leaveCellForMatch = (api: CellEngineApi): void => {
+  if (!isCellOpen(api)) return;
+  const id = api.wb.SearchEngine.GetCurrent();
+  if (api.asc_closeCellEditor() !== false) api.wb.SelectSearchElement(id);
+};
+
+/**
  * Find and replace in the active sheet with an `asc_CFindOptions`, filled as web-apps does
  * (spreadsheeteditor main controller/Search.js onQuerySearch, onQueryReplace). "Whole words" is
  * "whole cell" here, the closest the spreadsheet offers. The cell being typed into is closed first, if it can be.
@@ -104,6 +115,7 @@ export const createCellSearchCommands = (
     },
     replace: ({ text, matchCase, wholeWords }, replacement) => {
       if (!text) return false;
+      leaveCellForMatch(api);
       replaceWith(text, matchCase, wholeWords, replacement, false);
       return true;
     },
