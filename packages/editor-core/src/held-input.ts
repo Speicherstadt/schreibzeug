@@ -27,6 +27,7 @@ import { type HeldSearchApi, holdCommands, type MovingApi } from "./held-command
 import { holdFormulaBar } from "./held-formula-bar";
 import { again, isComposingKey, isModifier, mayWrite } from "./held-keys";
 import { holdPresses } from "./held-presses";
+import { rememberView, type ScrolledApi } from "./held-view";
 import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
 
 /** common/text_input2.js: das Eingabefeld der Engine und was sie von seinem Text schon kennt. */
@@ -66,6 +67,7 @@ export type HeldInputFonts = {
 type Api = HeldInputApi &
   HeldSearchApi &
   MovingApi &
+  ScrolledApi &
   RelayApi & {
     getFocusElement(): HTMLElement;
     /** Text und Präsentation; in der Tabelle heißt es `asc_Copy`. */
@@ -384,8 +386,8 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
   intercept("cut", (event) => event.preventDefault());
   intercept("paste", (event) => event.preventDefault());
   // In die Leiste erst, wenn nichts mehr für die Zelle wartet: Sonst käme es an den Cursor, den der Klick dort setzt.
-  holdPresses(win, hasWaiting, runLater, (target) =>
-    target === bar ? !queue.hasWaiting() : target !== api.getFocusElement() && isField(target),
-  );
+  const isOwnField = (target: EventTarget | null) =>
+    target === bar ? !queue.hasWaiting() : target !== api.getFocusElement() && isField(target);
+  holdPresses(win, hasWaiting, runLater, isOwnField, () => rememberView(api));
   if (bar) holdFormulaBar(win, queue, bar, isLoadingText, api);
 };
