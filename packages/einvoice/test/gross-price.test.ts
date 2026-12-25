@@ -51,6 +51,10 @@ describe("a price with VAT in the document", () => {
     "Alle Preise mit MwSt.",
     "Alle Preise zzgl. Versand, inkl. MwSt.",
     "Alle Preise in Euro inkl. gesetzl. MwSt., zahlbar in 14 Tagen",
+    "Alle Preise inkl. MwSt. zzgl. Versand",
+    "Alle Preise inkl. MwSt. und zuzüglich Versand- und Verpackungskosten",
+    "Im Preis ist die gesetzliche MwSt. enthalten.",
+    "Alle Beträge inkl. 19 % MwSt.",
   ])("stays open when the document says so: %j", (text) => {
     expect(problemOf(priced("Einzelpreis"), BOOKS, text)).toEqual([WITH_PRICE]);
     expect(problemOf(["Beschreibung", "Gesamt"], ["Buch", "119,00 €"], text)).toEqual([WITHOUT_PRICE]);
@@ -79,8 +83,19 @@ describe("a price with VAT in the document", () => {
     "Alle Preise sind Nettopreise. Bruttopreise auf Anfrage.",
     "Preise für Verbraucher verstehen sich inkl. MwSt., für Unternehmer zzgl. MwSt.",
     "Der Preis inkl. MwSt. beträgt 141,61 €",
+    "Im Preis ist die MwSt. nicht enthalten.",
+    "Preise inkl. Verpackung zzgl. Versand und MwSt.",
+    "Alle Beträge in Euro, zzgl. MwSt.",
   ])("is not what %j means", (text) => {
     expect(priceOf(priced("Einzelpreis"), BOOKS, text)).toBe(59_500_000);
+  });
+
+  it("stays open when quantity × price gives exactly the gross total beside it", () => {
+    const header = ["Beschreibung", "Menge", "Einzelpreis", "Gesamt inkl. MwSt."];
+    expect(problemOf(header, BOOKS)).toEqual([WITH_PRICE]);
+    expect(priceOf(header, ["Buch", "2", "50,00 €", "119,00 €"])).toBe(50_000_000);
+    expect(priceOf(header, BOOKS, "Umsatzsteuer 0 %")).toBe(59_500_000);
+    expect(priceOf(header, BOOKS, "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.")).toBe(59_500_000);
   });
 
   it("gives way to a net price beside it, in either order", () => {
