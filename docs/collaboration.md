@@ -260,6 +260,8 @@ what is typed then:
 - **While undo waits for a save**, when the change to undo is already with the relay
   (`word/Editor/Document.js` `Document_Undo`, `forceSaveUndoRequest`). If someone else is saving, it waits for
   the [save lock](#one-saves-at-a-time) first: usually a moment, but up to a minute if their engine hangs.
+  If the others' changes need fonts or images, it waits for those too
+  ([Undo with several people](#undo-with-several-people)).
 
 In a presentation, letters and Backspace get through in the last two cases
 (`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
@@ -284,30 +286,39 @@ if the browser refuses it by then, nothing is copied.
 
 ### Undo with several people { #undo-with-several-people }
 
-With several people, the engine takes back a change it has already sent during its next save
+With several people, the engine takes back an already sent change only with its next save
 (`_onSaveCallbackInner` in `word/api.js`, `slide/api.js`, `cell/api.js`). It first takes in the others'
-changes, and if those need fonts or images, its `Undo` comes too early:
+changes, and if those need something loaded, its `Undo` comes too early:
 
-- In a text, a presentation and a PDF the engine stays locked until they are there
+- In a text, a presentation and a PDF the engine stays locked until fonts and images are there
   (`common/CollaborativeEditingBase.js` `OnStart_Load_Objects`). `Undo` returns without a word, the save never
   ends, and the engine sends nothing any more.
-- A spreadsheet does not record changes until then (`cell/model/Workbook.js` `DeserializeHistory`). It takes the
-  value back in its own copy only, and the others never hear of it.
+- A spreadsheet has just stopped recording changes, until the fonts are there or a save sends
+  (`cell/model/Workbook.js` `DeserializeHistory`). It takes the value back in its own copy only, and the
+  others never hear of it.
 
-`packages/editor-core/src/blocked-undo.ts` ends that save, the way the engine does during a long action,
-and asks for the undo again as soon as it can work. Where the engine is locked, that is the moment the lock is
-free, before any held input goes in: otherwise the undo would hit the newer text. If the others have left
-meanwhile, it also starts the save, because an engine that is alone saves only its own changes and would stay
-locked.
+`packages/editor-core/src/blocked-undo.ts` ends that save and asks for the undo again as soon as it can work:
+
+- Where the engine is locked, it ends the save as the engine does during a long action, and asks again the
+  moment the lock is free, before any held input goes in: otherwise the undo would hit the newer text.
+- A spreadsheet ends it by sending, as every other save does, and so records again at once. Otherwise the
+  others would never hear of what the person does meanwhile with buttons and menus.
+- If the others have left meanwhile, it also starts the next save, because an engine that is alone saves only
+  its own changes and would never get to the undo.
 
 A spreadsheet accepts input while the undo waits, but then sends only the undo and drops the rest
-(`cell/api.js` `_onSaveChanges`). If someone has entered something new by then, that goes first and the undo
-is dropped: everyone keeps seeing the old value, and it can be undone again.
+(`cell/api.js` `_onSaveChanges`). If the person who undid has changed something else by then, that is sent
+instead and the undo is dropped, without a message: what they wanted to take back stays for everyone. The
+next undo takes back the newer change, the one after it that one. If the others have left by then, neither
+can be undone any more, because the engine then no longer uses the shared history
+(`cell/view/WorkbookView.js` `undo`).
 
-After taking back, the engine restores the selection. If cells were selected that are gone now, as after
-inserting a column in a text or on a slide, it throws (`word/Editor/Table.js` `SetContentSelection`), keeps the request, and
-the next save takes back one more change. So `blocked-undo.ts` drops a selection of cells first and clears the
-request even after an error.
+After taking back, the engine restores the selection. If table cells were selected that are gone now, as
+after inserting a column in a text or on a slide, it can throw: `SetContentSelection`
+(`word/Editor/Table.js`) takes the column's number for a row's, and the table may have fewer rows. It then
+keeps the request, and the next save takes back one more change. So `editor-core` drops a selection of table
+cells before every such undo and clears the request even after an error. Whoever formats cells and undoes it
+has to select them again.
 
 ## When an engine fails { #when-an-engine-fails }
 
@@ -550,7 +561,8 @@ limit), `collab-journal-gespeichert.test.ts` the same for a session with everyth
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
-`packages/editor-core/test` the channel, the socket stand-in, the counting of saves and the held input.
+`packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input and
+an undo that comes too early.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
@@ -566,8 +578,10 @@ editing; one cannot go on after a restart and is told so; a change is saved with
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/undo-while-loading.spec.ts` undoes in a text, a presentation and a spreadsheet while fonts load for someone
-else's change, and types on, also when that person leaves meanwhile; in a spreadsheet also right after the undo.
-`e2e/undo-column.spec.ts` inserts a table column, undoes it and checks that nothing else is gone.
+else's change, and types on; in a text also when that person leaves meanwhile; in a spreadsheet it also types
+right after the undo, and deletes a row and makes a cell bold while the undo waits.
+`e2e/undo-column.spec.ts` inserts a table column in a text and on a slide, undoes it and checks that nothing
+else is gone.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.
