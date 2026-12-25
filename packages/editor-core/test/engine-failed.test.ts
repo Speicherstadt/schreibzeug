@@ -155,3 +155,21 @@ describe("a font that does not load", () => {
     expect(fonts.map(({ Status }) => Status)).toEqual([2]);
   });
 });
+
+const { Disconnect: DISCONNECT } = createFakeEngine().window.Asc.c_oAscAsyncAction;
+
+// sdkjs pdf/src/document.js: Solange eine Sperranfrage offen ist, nimmt die Engine keine Eingabe an.
+describe("a question to the relay that is still open when the engine takes no more input", () => {
+  it.each<[string, (api: FakeApi) => void]>([
+    ["the engine fails", (api) => api.emit("asc_onError", -25, 0)],
+    ["the connection is gone for good", (api) => api.emit("asc_onCoAuthoringDisconnect", true)],
+    ["the connection is lost", (api) => api.emit("asc_onStartAction", 0, DISCONNECT)],
+  ])("is granted before the input is taken over: %s", async (_name, stop) => {
+    const order: string[] = [];
+    const { engine } = await openWith(() => order.push("Eingabe"), true);
+    const relay = engine.api().CoAuthoringApi as unknown as { askLock(ids: unknown, answer: unknown): void };
+    relay.askLock([{ guid: "feld" }], () => order.push("Antwort"));
+    stop(engine.api());
+    expect(order).toEqual(["Antwort", "Eingabe"]);
+  });
+});
