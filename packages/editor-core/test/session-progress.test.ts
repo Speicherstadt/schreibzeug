@@ -209,6 +209,11 @@ describe("a version with changes that were sent only after it", () => {
     expect(isAhead(ownSaveStored(restarted, { seen: 0 }))).toBe(false);
   });
 
+  it("is not out of date when the log was cut elsewhere", () => {
+    const longer = read([{ type: "schreibzeug:saved", index: 5, length: 5, cuts: 1 }], storedUnsent);
+    expect(isAhead(longer)).toBe(false);
+  });
+
   it("is replaced by the next save from here, and nothing is left to do", () => {
     const again = ownSaveStored(undone, { seen: 0 });
     expect(isAhead(again)).toBe(false);
