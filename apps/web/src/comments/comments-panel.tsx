@@ -5,6 +5,7 @@ import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/input";
+import { useClickFocus } from "../ui/return-focus";
 
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
@@ -109,8 +110,9 @@ const CommentCard = ({
       </p>
     )}
     <Entry entry={comment} />
-    {comment.replies.map((reply) => (
-      <div key={`${reply.time}-${reply.authorId}`} className="border-l border-[var(--border)] pl-3">
+    {comment.replies.map((reply, index) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: Eine Antwort hat keine Kennung, und eine Person kann zwei ohne Datum haben.
+      <div key={index} className="border-l border-[var(--border)] pl-3">
         <Entry entry={reply} />
       </div>
     ))}
@@ -192,8 +194,10 @@ export const CommentsPanel = ({
     ...comments.filter((comment) => !comment.resolved),
     ...comments.filter((comment) => comment.resolved),
   ];
+  const clickFocus = useClickFocus();
   return (
     <aside
+      {...clickFocus}
       aria-label={m.comments_panel_title()}
       className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] bg-[var(--background)] p-3"
     >

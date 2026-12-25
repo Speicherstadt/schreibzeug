@@ -42,6 +42,19 @@ describe("das Laden beim Start", () => {
     expect(s.rows("collab_changes", oldest.file)).toBe(1);
   });
 
+  it("lädt Ungespeichertes vor einer neueren Sitzung, die eine Version schon ganz hält", async () => {
+    s = await startJournaled({ loadBudget: 150 * KIB });
+    const unsaved = await sessionWith(100 * KIB);
+    const saved = await sessionWith(100 * KIB);
+    const save = { baseVersion: 5, index: 1, key: saved.anna.key };
+    s.hub.begin(saved.file, save);
+    s.hub.stored(saved.file, 6, save);
+
+    s.restart();
+    expect(s.hub.session(unsaved.file)).toBeDefined();
+    expect(s.hub.session(saved.file)).toBeUndefined();
+  });
+
   it("stellt geladene Sitzungen wieder her und antwortet nicht geladenen mit 4004", async () => {
     s = await startJournaled({ loadBudget: 150 * KIB });
     const older = await sessionWith(100 * KIB);
