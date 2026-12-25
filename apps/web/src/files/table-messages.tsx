@@ -51,7 +51,6 @@ export const useTableMessages = (
     focusRow(body.current, next);
   }, [leaving, shown, body, emptyNote]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies(shown): mit der neuen Liste kann der Dialog weg sein
   // Hinter einem modalen Dialog hört ein Screenreader die Meldung nicht. Ist er zu, kommt sie noch einmal als neue.
   useEffect(() => {
     if (!failure?.unheard) return;
@@ -61,12 +60,12 @@ export const useTableMessages = (
         current === failure ? { ...current, id: current.id + 1, unheard: false } : current,
       );
     };
-    // Ging der Dialog mit seiner Zeile, schließt ihn niemand: Dann ist er mit der neuen Liste (`shown`) weg.
+    // Bei jedem Rendern: Ging der Dialog mit seiner Zeile, ist er weg, ohne dass ein `close` kommt.
     sayAgain();
     // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
     document.addEventListener("close", sayAgain, true);
     return () => document.removeEventListener("close", sayAgain, true);
-  }, [failure, shown]);
+  });
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
   const settle = () => setFailure((current) => (current === failure ? null : current));
