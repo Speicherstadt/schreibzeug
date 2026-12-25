@@ -427,6 +427,12 @@ start meanwhile. Text such a command took out keeps the sizes of the page, so Un
 (`forgetSizesOnUndo`). Dragging a column border still takes the width on the screen, and
 a new text box is placed by its edges.
 
+The engine also tells the wrong font size for text boxes and tables, on slides and in text documents: where a
+slide shrinks text to fit (`normAutofit`) the size drawn, and for a box or table selected as a whole the size of
+the text the cursor was in last. So `editor-core` works it out itself (`drawing-font-size.ts`) with the engine's
+`AscWord.FontCalculator`, over all text in the selected drawings and without the shrinking. The size at the end of
+a paragraph counts only where there is no text.
+
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
 (`word/api.js` `sync_ContextMenuCallback`): the point relative to its view element and whether it was in a
 header or footer. `editor-core` adds the position of the view element in the frame

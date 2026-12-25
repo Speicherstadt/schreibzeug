@@ -1,8 +1,6 @@
 /** The font size at the cursor or of all that is selected, as the engine works it out (word-mobile-view.ts). */
+import { drawingFontSize, type TextClasses } from "./drawing-font-size";
 import type { LaidOutDocument } from "./word-mobile-view";
-
-/** docpostype_DrawingObjects (word/Editor/Document.js): the cursor is in a drawing or has selected one. */
-const IN_DRAWING = 3;
 
 /** Whether text and a table are selected together. */
 export const spansTable = ({ Controller }: LaidOutDocument): boolean => {
@@ -17,8 +15,8 @@ export const spansTable = ({ Controller }: LaidOutDocument): boolean => {
  * For a selection with a table it leaves out the table's text as soon as something in it was changed
  * (word/Editor/Paragraph/Run/FontCalculator.js HandleRegularSelection).
  */
-export const sizeAtCursor = (document: LaidOutDocument): number | null => {
-  const inDrawing = document.GetDocPosType() === IN_DRAWING;
-  const at = inDrawing || spansTable(document) ? document.Controller : document;
+export const sizeAtCursor = (classes: TextClasses, document: LaidOutDocument): number | null => {
+  if (document.IsDrawingSelected()) return drawingFontSize(classes, document.DrawingObjects);
+  const at = spansTable(document) ? document.Controller : document;
   return at.GetCalculatedTextPr()?.FontSize ?? null;
 };

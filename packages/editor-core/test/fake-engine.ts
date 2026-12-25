@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { SelectedDrawings } from "../src/drawing-font-size";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -9,6 +10,14 @@ import type {
   WordEventName,
   WordWindow,
 } from "../src/engine-types";
+
+/** common/Drawings/CommonController.js, with no drawing selected. */
+export const NOTHING_SELECTED = {
+  selectedObjects: [],
+  selection: {},
+  getTargetDocContent: () => null,
+  getParagraphTextPr: () => null,
+} satisfies SelectedDrawings;
 
 type Callbacks = { [N in WordEventName]?: Array<(...args: WordEventArgs[N]) => void> };
 
@@ -296,7 +305,7 @@ export const createFakeEngine = (): FakeEngine => {
             Layout: { IsReadMode: () => false },
             Layouts: { Print: { IsReadMode: () => false } },
             GetCalculatedTextPr: () => null,
-            GetDocPosType: () => 0,
+            IsDrawingSelected: () => false,
             Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
             GetAllParagraphs: () => [],
             GetAllTables: () => [],
@@ -304,7 +313,7 @@ export const createFakeEngine = (): FakeEngine => {
             GetAllFields: () => [],
             GetSelectedElementsInfo: () => ({ GetComplexFields: () => [] }),
             UpdateAfterUndoRedo: () => {},
-            DrawingObjects: { selectedObjects: [] },
+            DrawingObjects: NOTHING_SELECTED,
             RemoveSelection: record(calls, "RemoveSelection"),
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),
@@ -499,7 +508,11 @@ export const createFakeEngine = (): FakeEngine => {
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
     // word/Editor/Paragraph.js, Table.js; what changes them is tested in word-mobile-view.test.ts.
-    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
+    AscWord: {
+      Paragraph: { prototype: {} },
+      ParaRun: { prototype: {} },
+      CTable: { prototype: {} },
+    },
     AscCommon: {
       offlineMode: "_offline_",
       align_Right: 0,

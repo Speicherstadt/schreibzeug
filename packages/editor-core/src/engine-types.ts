@@ -1,5 +1,6 @@
 import type { ChartClass } from "./chart-font-size";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
+import type { SelectedDrawings, TextClasses } from "./drawing-font-size";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
@@ -23,7 +24,6 @@ import type {
   ChangingDocument,
   LaidOutDocument,
   ParagraphClass,
-  RunClass,
   ScrolledView,
   TableClass,
 } from "./word-mobile-view";
@@ -565,11 +565,10 @@ export interface WordWindow extends EngineWindow, HeldInputFonts {
   } & InsertConstants;
   /** word/Editor/Serialize2.js: writes a document in the engine's binary format, as asc_nativeGetFile. */
   AscCommonWord: { BinaryFileWriter: new (document: unknown) => { Write(): string } };
-  /** word/Editor/Paragraph/ComplexFields/types.js, word/Editor/Paragraph.js, Run.js, Table.js */
-  AscWord: {
+  /** word/Editor/Paragraph/ComplexFields/types.js, word/Editor/Paragraph.js, Table.js */
+  AscWord: TextClasses & {
     fieldtype_MERGEFIELD: number;
     Paragraph: ParagraphClass;
-    ParaRun: RunClass;
     CTable: TableClass;
   };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
@@ -1015,17 +1014,7 @@ export interface SlideEngineApi
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
     /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
     m_oLogicDocument: {
-      GetCurrentController(): {
-        /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
-        getTargetDocContent(
-          updateHistory?: boolean,
-          orTable?: boolean,
-        ): {
-          IsTextSelectionUse(): boolean;
-          /** Without `addToSelect` a selection ends; false at the end of the content. */
-          MoveCursorRight(addToSelect: boolean, word: boolean): boolean;
-        } | null;
-      } | null;
+      GetCurrentController(): SelectedDrawings | null;
       /** Draws the cursor and the selection as they are now. */
       Document_UpdateSelectionState(): void;
     };
@@ -1041,6 +1030,7 @@ export interface SlideEngineApi
 /** The presentation editor's frame (engine/frame/editor/slide/main). */
 export interface SlideWindow extends EngineWindow, HeldInputFonts {
   AscFormat: { CChartSpace: ChartClass };
+  AscWord: TextClasses;
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */

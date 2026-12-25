@@ -10,9 +10,10 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
+import { drawingFontSize } from "./drawing-font-size";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "./engine-types";
-import { textEvents } from "./events";
+import { textEvents, toFontSize } from "./events";
 import { holdInput } from "./held-input";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
@@ -120,8 +121,15 @@ const slideBinding: EditorBinding<
   },
   initialState: initialSlideState,
   reduce: reduceSlideState,
-  events: (win) => ({
+  events: (win, api) => ({
     ...textEvents(win.AscCommon),
+    asc_onFontSize: (told) => {
+      const drawings = api.WordControl.m_oLogicDocument.GetCurrentController();
+      return {
+        type: "fontSize",
+        value: drawings ? drawingFontSize(win.AscWord, drawings) : toFontSize(told),
+      };
+    },
     ...commentEvents(),
     asc_onCurrentPage: (index) => ({ type: "currentSlide", value: index }),
     asc_onUpdateLayout: (layouts) => ({

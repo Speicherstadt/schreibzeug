@@ -226,7 +226,7 @@ const wordBinding: EditorBinding<
     ...stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
     asc_onFontSize: (value) => ({
       type: "fontSize",
-      value: documentFontSize(win.AscWord.ParaRun, api.WordControl.m_oLogicDocument, toFontSize(value)),
+      value: documentFontSize(win.AscWord, api.WordControl.m_oLogicDocument, toFontSize(value)),
     }),
   }),
   setup: ({ win, api, store, dispatch, options }) => {

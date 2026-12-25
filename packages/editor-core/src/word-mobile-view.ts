@@ -6,6 +6,7 @@
  * word/Editor/Layout/ReadView.js, set without history): the document and the saved file stay as
  * they are. The rulers measure the page, so they go with it.
  */
+import { type SelectedDrawings, type TextClasses, withStoredSizes } from "./drawing-font-size";
 import type { WordEngineApi } from "./engine-types";
 import { sizeAtCursor, spansTable } from "./word-font-size";
 
@@ -30,7 +31,9 @@ type Formatted = {
 export type LaidOutDocument = {
   Layout: Layout;
   Layouts: { Print: Layout };
-  GetDocPosType(): number;
+  /** Whether the cursor is in a drawing or has selected one, also in a header or footer. */
+  IsDrawingSelected(): boolean;
+  DrawingObjects: SelectedDrawings;
   GetAllParagraphs(options: { All: true }): Resizable[];
   GetAllTables(): (InDocument & { Recalc_CompiledPr2(): void })[];
   /** What the cursor is in, such as the drawings (word/Editor/DrawingsController.js). */
@@ -116,20 +119,13 @@ const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
  * out with (Run.js Get_CompiledPr), so meanwhile every run is worked out anew, without keeping that.
  */
 export const documentFontSize = (
-  { prototype }: RunClass,
+  classes: TextClasses,
   document: LaidOutDocument,
   shown: number | null,
 ): number | null => {
-  if (!document.Layout.IsReadMode()) return spansTable(document) ? sizeAtCursor(document) : shown;
-  const keptForView = prototype.Get_CompiledPr;
-  prototype.Get_CompiledPr = function () {
-    return this.Internal_Compile_Pr();
-  };
-  try {
-    return forPage(document, () => sizeAtCursor(document));
-  } finally {
-    prototype.Get_CompiledPr = keptForView;
-  }
+  if (document.Layout.IsReadMode())
+    return forPage(document, () => withStoredSizes(classes, () => sizeAtCursor(classes, document)));
+  return document.IsDrawingSelected() || spansTable(document) ? sizeAtCursor(classes, document) : shown;
 };
 
 export const createMobileViewCommands = (

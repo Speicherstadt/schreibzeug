@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SelectedDrawings } from "../src/drawing-font-size";
 import {
   changeDocumentSizes,
   changeOnPages,
@@ -10,6 +11,7 @@ import {
   readingFontSize,
   updateFieldsOnPages,
 } from "../src/word-mobile-view";
+import { NOTHING_SELECTED } from "./fake-engine";
 
 /** word/Drawing/HtmlPage.js ReaderFontSizes */
 const SIZES = [12, 14, 16, 18, 22, 28, 36, 48, 72];
@@ -46,7 +48,8 @@ const fakeApi = (reader = false) => {
           Layout: { IsReadMode: () => false },
           Layouts: { Print: { IsReadMode: () => false } },
           GetCalculatedTextPr: () => null,
-          GetDocPosType: () => 0,
+          IsDrawingSelected: () => false,
+          DrawingObjects: NOTHING_SELECTED,
           Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
           GetAllParagraphs: () => [],
           GetAllTables: () => [],
@@ -247,7 +250,8 @@ describe("mobile view", () => {
       const document = {
         Layout: layouts[view],
         Layouts: layouts,
-        GetDocPosType: () => 0,
+        IsDrawingSelected: () => false,
+        DrawingObjects: { ...NOTHING_SELECTED } as SelectedDrawings,
         Controller: {
           GetCalculatedTextPr: (): { FontSize?: number } => ({}),
           GetCurrentTopDocContent: () => ({
@@ -263,7 +267,11 @@ describe("mobile view", () => {
         },
       };
       const sizeOf = (shown: number) =>
-        documentFontSize(ParaRun as unknown as Parameters<typeof documentFontSize>[0], document, shown);
+        documentFontSize(
+          { ParaRun, CTextPr: { prototype: {} } } as unknown as Parameters<typeof documentFontSize>[0],
+          document,
+          shown,
+        );
       return { ParaRun, document, layouts, runs, sizeOf };
     };
 
@@ -274,8 +282,8 @@ describe("mobile view", () => {
 
     it("is that of the drawing's text where one is selected, not of the text around it", () => {
       const { document, sizeOf } = engine([11]);
-      document.GetDocPosType = () => 3;
-      document.Controller.GetCalculatedTextPr = () => ({ FontSize: 24 * document.Layout.scale });
+      document.IsDrawingSelected = () => true;
+      document.DrawingObjects.getParagraphTextPr = () => ({ FontSize: 24 * document.Layout.scale });
       expect(sizeOf(12)).toBe(24);
     });
 
