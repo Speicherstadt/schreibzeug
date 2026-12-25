@@ -52,7 +52,11 @@ for (const kind of ["Notiz (Markdown)", "Textdatei"] as const)
     await openOwnFolder(page, testInfo);
     await createFile(page, kind, "Neu");
     const text = page.getByTestId("text-editor").locator(".cm-content");
-    await expect(text).toBeVisible();
+    // Erst mit einer zweiten Version ist die erste eine ältere.
+    await text.click();
+    await page.keyboard.type("Neuer Text");
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
     await page.goto(`/edit/${openFileId(page)}?version=1`);
     await expect(text).toHaveAttribute("contenteditable", "false");
     await page.keyboard.press("F6");
