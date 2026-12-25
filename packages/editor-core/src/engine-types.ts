@@ -293,6 +293,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   ): void;
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
+  /** common/apiBase.js: Jemand kommt dazu; kürzt vorher das Protokoll um das, was noch zurückzunehmen ist. */
+  _unlockDocument(isWaiting?: boolean): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
   CoAuthoringApi: {
     getParticipantName(id: string): string;
