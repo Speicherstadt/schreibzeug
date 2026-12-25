@@ -151,7 +151,6 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   }, [opened]);
   const shown = useShown();
   const moveHere = () => {
-    if (move.isPending || refreshing) return;
     move.mutateAsync([folderId]).then(
       () => {
         const text = m.move_dialog_moved({ name: node.name, place: here ?? "" });
@@ -221,11 +220,10 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         </Button>
         <Button
           variant="primary"
-          className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+          className={TOUCH_SIZE}
           // Ohne geladenen Ordner stünde sein Name noch nicht fest, der hier und in der Bestätigung steht.
           disabled={!listing.data || folderId === node.parentId}
-          // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler und beim Neuladen hier bleiben soll.
-          aria-disabled={move.isPending || refreshing || undefined}
+          busy={move.isPending || refreshing}
           onClick={moveHere}
         >
           {m.move_dialog_move_here()}
