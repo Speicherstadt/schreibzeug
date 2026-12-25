@@ -77,7 +77,7 @@ export const InvitePage = ({ token }: { token: string }) => {
 
         {invitation.data && session.data && (
           <div className="flex flex-col gap-2">
-            <Button variant="primary" disabled={accept.isPending} onClick={() => accept.mutate()}>
+            <Button variant="primary" busy={accept.isPending} onClick={() => accept.mutate()}>
               {m.invite_page_accept()}
             </Button>
             <p className="m-0 text-xs text-[var(--muted-foreground)]">

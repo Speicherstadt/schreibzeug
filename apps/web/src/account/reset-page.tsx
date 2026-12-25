@@ -60,7 +60,6 @@ export const ResetPage = ({ token }: { token: string }) => {
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (reset.isPending) return;
     const found = problemOf(values.next, values.repeat);
     setProblem(found);
     if (found) {
@@ -108,12 +107,7 @@ export const ResetPage = ({ token }: { token: string }) => {
               onChange={edit("repeat")}
               errorId={problem?.field === "repeat" ? errorId : undefined}
             />
-            <Button
-              type="submit"
-              variant="primary"
-              className="self-start max-sm:h-11"
-              aria-disabled={reset.isPending || undefined}
-            >
+            <Button type="submit" variant="primary" className="self-start max-sm:h-11" busy={reset.isPending}>
               {reset.isPending ? m.reset_page_submitting() : m.reset_page_submit()}
             </Button>
             {error && (

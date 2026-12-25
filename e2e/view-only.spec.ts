@@ -1,18 +1,18 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
-  credentialsFor,
   expectEditorReady,
   openDocument,
   openFileId,
   openOwnFolder,
   save,
-  signUp,
   upload,
 } from "./app";
 import { violations } from "./axe";
+import { secondPerson, shareWith } from "./share";
 import { formulaBar, goTo } from "./sheet";
+import { test } from "./test";
 
 /**
  * Was eine Person sieht, die nicht bearbeiten darf (#336): mit „Darf ansehen“ geteilt oder in einer
@@ -71,18 +71,9 @@ const commentOn = async (page: Page, menu: string, entry: RegExp, [text = "", ..
 
 /** Ben mit eigenem Konto; Anna teilt die offene Datei mit ihm, nur zum Ansehen. */
 const shareWithViewer = async (page: Page, browser: Browser, testInfo: TestInfo): Promise<Page> => {
-  const own = credentialsFor(testInfo);
-  const email = own.email.replace("@", "-ben@");
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const ben = await context.newPage();
-  await signUp(ben, { name: "Ben Krämer", email, password: own.password });
-  await banner(page).getByRole("button", { name: "Teilen" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("E-Mail des Kontos").fill(email);
-  await dialog.getByLabel("Recht", { exact: true }).selectOption({ label: "Darf ansehen" });
-  await dialog.getByRole("button", { name: "Teilen", exact: true }).click();
-  await expect(dialog.locator(`[data-share="${email}"]`)).toContainText("Ben Krämer");
-  return ben;
+  const ben = await secondPerson(browser, testInfo);
+  await shareWith(page, ben.email, "Darf ansehen");
+  return ben.page;
 };
 
 /** Die Kommentare in der Spalte, ohne etwas zum Ändern. */
