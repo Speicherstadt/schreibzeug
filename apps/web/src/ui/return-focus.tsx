@@ -73,7 +73,17 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
   }, [focusDocument]);
 };
 
-const hasLostFocus = () => document.activeElement === null || document.activeElement === document.body;
+const isNowhere = ({ activeElement, body }: Document) => activeElement === null || activeElement === body;
+
+/**
+ * Ob gerade niemand die Tasten bekommt. Auch dann, wenn der Frame der Engine den Fokus hat, aber darin kein Element:
+ * So steht es nach „Kopieren“ im Menü (editor-core view.ts, `clipboardOf`).
+ */
+const hasLostFocus = () => {
+  const active = document.activeElement;
+  const frame = active instanceof HTMLIFrameElement ? active.contentDocument : null;
+  return isNowhere(document) || (frame !== null && isNowhere(frame));
+};
 
 /**
  * In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht schon auf dessen Seite, wenn ein

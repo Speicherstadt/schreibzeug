@@ -92,38 +92,118 @@ for (const end of ["withdrawn", "disconnected"] as const)
     expect(answer.text).toContain(end === "withdrawn" ? "nichts geändert" : "nicht mehr verbunden");
     expect(await versions()).toBe(1);
 
-    if (end === "disconnected") return;
+    // Getrennt verbindet sich der Tab von selbst neu.
+    await expect.poll(async () => (await call("outline", {})).isError).toBe(false);
     const again = call("insert_content", { markdown: "Noch einmal", position: "end" });
     await allow(page);
     expect((await again).isError).toBe(false);
     expect(await paragraphs()).toEqual([...HELLO, "Noch einmal"]);
   });
 
-test("a job the client no longer waits for changes nothing, and is done once when repeated", async ({
-  page,
-}, testInfo) => {
-  const { id, call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
-  const token = await writeToken(page.request);
+test("after a break the open tab takes jobs again, without asking anew", async ({ page }, testInfo) => {
+  const links: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+    tab.connectToServer();
+    links.push(tab);
+  });
+  const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+  const first = call("replace_text", { search: "Hallo", replace: "Guten Tag" });
+  await allow(page);
+  expect((await first).isError).toBe(false);
+  await links.at(-1)?.close();
+  await expect.poll(async () => (await call("outline", {})).isError).toBe(false);
+  const again = await call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+  expect(again).toEqual({ text: "1-mal ersetzt.", isError: false });
+  expect(await paragraphs()).toEqual(["Guten Tag Claude", HELLO[1]]);
+});
+
+/** Schickt Anfragen an den MCP-Server wie ein Client vor Protokoll 2026-07-28. */
+const olderClient = async (page: Page) => {
   const headers = {
     accept: "application/json, text/event-stream",
-    authorization: `Bearer ${token}`,
+    authorization: `Bearer ${await writeToken(page.request)}`,
     "mcp-protocol-version": "2025-11-25",
   };
   const send = (data: object) => page.request.post("/mcp", { headers, data: { jsonrpc: "2.0", ...data } });
-  const args = { id, markdown: "Von Claude", position: "end" };
-  const waiting = send({ id: 7, method: "tools/call", params: { name: "insert_content", arguments: args } });
-  const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
-  await expect(question).toBeVisible();
-  // So sagt ein Client vor Protokoll 2026-07-28 ab, wenn seine Frist um ist.
-  await send({ method: "notifications/cancelled", params: { requestId: 7, reason: "timed out" } });
-  await expect(question).toBeHidden();
-  await waiting;
-  expect(await versions()).toBe(1);
+  return {
+    call: (id: number, name: string, args: object) =>
+      send({ id, method: "tools/call", params: { name, arguments: args } }),
+    // So sagt er ab, wenn seine Frist um ist.
+    cancel: (requestId: number) =>
+      send({ method: "notifications/cancelled", params: { requestId, reason: "timed out" } }),
+  };
+};
 
-  const again = call("insert_content", { markdown: "Von Claude", position: "end" });
+for (const after of ["", " after a break"])
+  test(`a job the client no longer waits for${after} changes nothing, and is done once when repeated`, async ({
+    page,
+  }, testInfo) => {
+    const links: WebSocketRoute[] = [];
+    await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+      tab.connectToServer();
+      links.push(tab);
+    });
+    const { id, call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+    if (after) {
+      await links[0]?.close();
+      await expect.poll(() => links.length).toBe(2);
+      await expect.poll(async () => (await call("outline", {})).isError).toBe(false);
+    }
+    const client = await olderClient(page);
+    const waiting = client.call(7, "insert_content", { id, markdown: "Von Claude", position: "end" });
+    const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+    await expect(question).toBeVisible();
+    await client.cancel(7);
+    await expect(question).toBeHidden();
+    expect(await (await waiting).text()).toContain("nichts geändert");
+    expect(await versions()).toBe(1);
+
+    const again = call("insert_content", { markdown: "Von Claude", position: "end" });
+    await allow(page);
+    expect((await again).isError).toBe(false);
+    expect(await paragraphs()).toEqual([...HELLO, "Von Claude"]);
+  });
+
+test("a job cancelled while the tab connects again is not done once it is back", async ({
+  page,
+}, testInfo) => {
+  const links: { tab: WebSocketRoute; server: WebSocketRoute }[] = [];
+  const connecting = Promise.withResolvers<void>();
+  const back = Promise.withResolvers<void>();
+  await page.routeWebSocket(/\/api\/agent\//, async (tab) => {
+    if (links.length > 0) {
+      connecting.resolve();
+      await back.promise;
+    }
+    links.push({ tab, server: tab.connectToServer() });
+    // Der Server merkt vom Abriss zuerst nichts, wie bei einem Netz, das einfach weg ist.
+    tab.onClose(() => {});
+  });
+  const { id, call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  const first = call("replace_text", { search: "Hallo", replace: "Guten Tag" });
   await allow(page);
-  expect((await again).isError).toBe(false);
-  expect(await paragraphs()).toEqual([...HELLO, "Von Claude"]);
+  expect((await first).isError).toBe(false);
+  const stored = await versions();
+
+  // Die Person hat schon zugestimmt: Käme der Auftrag noch einmal an, liefe er gleich.
+  const [old] = links;
+  await old?.tab.close();
+  await connecting.promise;
+  const client = await olderClient(page);
+  const waiting = client.call(7, "insert_content", { id, markdown: "Von Claude", position: "end" });
+  await page.waitForTimeout(500);
+  await client.cancel(7);
+  back.resolve();
+  await expect.poll(() => links.length).toBe(2);
+  // Bis der Server die neue Verbindung kennt, geht die Gliederung an die alte, und niemand antwortet.
+  const answers = async () => !(await call("outline", {})).isError;
+  await expect.poll(() => Promise.race([answers(), page.waitForTimeout(500)])).toBe(true);
+  await old?.server.close();
+  expect(await (await waiting).text()).toContain("nicht mehr verbunden");
+  expect(await versions()).toBe(stored);
+
+  expect((await call("insert_content", { markdown: "Von Claude", position: "end" })).isError).toBe(false);
+  expect(await paragraphs()).toEqual(["Guten Tag Schreibzeug", HELLO[1], "Von Claude"]);
 });
 
 test("a question that closes does not decline the job that comes right after", async ({ page }, testInfo) => {
@@ -532,5 +612,47 @@ for (const knows of [true, false])
     expect(answer.text).toContain("nichts geändert");
     expect((await call("outline", {})).text).toContain("Hallo Schreibzeug");
     expect(await paragraphs()).toEqual(HELLO);
+    await context.close();
+  });
+
+for (const when of ["while the change waits for its lock", "after the change"])
+  test(`what the person types ${when} stays where their cursor is`, async ({ page, browser }, testInfo) => {
+    // Annas Tab bekommt vom Relay keine Antwort auf seine Sperre, bis der Test sie freigibt.
+    let holds = false;
+    const held: (() => void)[] = [];
+    await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (holds && isLock(message)) held.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    const { call } = await openForAgent(page, testInfo, "hello.docx");
+    const context = await browser.newContext();
+    const ben = await context.newPage();
+    await signIn(ben, credentialsFor(testInfo));
+    await ben.goto(page.url());
+    await expectEditorReady(ben, collectErrors(ben));
+    // Aufträge gehen an den Tab, der zuletzt dazukam: Anna lädt neu.
+    await page.reload();
+    await expectEditorReady(page, collectErrors(page));
+    await page.bringToFront();
+    const allowing = call("replace_text", { search: "Fehlt", replace: "Claude" });
+    await allow(page);
+    await allowing;
+
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+End");
+    holds = when.startsWith("while");
+    const replacing = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+    if (holds) await expect.poll(() => held.length).toBeGreaterThan(0);
+    else await replacing;
+    await page.keyboard.type("xy");
+    holds = false;
+    for (const send of held) send();
+    expect((await replacing).text).toBe("1-mal ersetzt.");
+    await expect
+      .poll(async () => (await call("outline", {})).text)
+      .toBe("1. Hallo Claude\n2. Zweiter Absatz mit kursivem Text.xy");
     await context.close();
   });
