@@ -162,7 +162,7 @@ const CommentCard = ({
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
-  onReplied: () => void;
+  onReplied: (text: string) => void;
   target: CommentTarget;
   readOnly: boolean;
   locked: boolean;
@@ -238,7 +238,7 @@ const CommentCard = ({
           locked={locked}
           onSubmit={(text) => {
             commands.reply(comment.id, text);
-            onReplied();
+            onReplied(text);
             return true;
           }}
         />
@@ -288,6 +288,13 @@ const occupiedText = (existing: Comment | undefined): string | null => {
     : m.comments_panel_cell_taken({ cell });
 };
 
+/** Eine abgeschickte Antwort und wie viele der Kommentar da schon hatte. */
+type SentReply = { text: string; before: number };
+
+/** Ob sie im Kommentar steht: Eine abgelehnte, etwa bei einer Sperre, verwirft die Engine ohne Rückmeldung. */
+const hasArrived = ({ replies }: Comment, sent: SentReply | undefined): boolean =>
+  sent !== undefined && replies.slice(sent.before).some(({ text }) => text === sent.text.trim());
+
 /** The comments of the document beside it, open ones first; the ones at the cursor are marked. */
 export const CommentsPanel = ({
   comments,
@@ -302,9 +309,10 @@ export const CommentsPanel = ({
   onClose,
 }: CommentsPanelProps) => {
   /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
-  const [occupied, setOccupied] = useState<{ id: string; request: number; answered?: boolean } | null>(null);
+  const [occupied, setOccupied] = useState<{ id: string; request: number; reply?: SentReply } | null>(null);
   const isPointedAt = composing && occupied?.request === request;
   const pointedAt = isPointedAt ? comments.find(({ id }) => id === occupied.id) : undefined;
+  const isAnswered = pointedAt !== undefined && hasArrived(pointedAt, occupied?.reply);
   const rest = comments.filter((comment) => comment !== pointedAt);
   const ordered = [
     ...(pointedAt ? [pointedAt] : []),
@@ -335,9 +343,7 @@ export const CommentsPanel = ({
             autoFocus
             request={request}
             refusal={
-              isPointedAt
-                ? occupiedText(occupied.answered ? undefined : pointedAt)
-                : m.comments_panel_refused()
+              isPointedAt ? occupiedText(isAnswered ? undefined : pointedAt) : m.comments_panel_refused()
             }
             onSubmit={(text) => {
               const isAccepted = commands.add(text) !== null;
@@ -362,9 +368,10 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id) || comment === pointedAt}
             commands={commands}
-            onReplied={() => {
-              // Damit ist getan, wozu die Meldung auffordert.
-              if (isPointedAt && comment === pointedAt) setOccupied({ ...occupied, answered: true });
+            onReplied={(text) => {
+              // Steht sie im Kommentar, ist getan, wozu die Meldung auffordert.
+              if (isPointedAt && comment === pointedAt && !isAnswered)
+                setOccupied({ ...occupied, reply: { text, before: comment.replies.length } });
             }}
             target={target}
             readOnly={readOnly}
