@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import {
   collectErrors,
   createDocument,
+  createFile,
   expectEditorReady,
   openAs,
   openFileId,
@@ -12,9 +13,23 @@ import {
 import { paragraphTexts } from "./docx";
 import { test } from "./test";
 
+type Table = {
+  TableGrid: unknown[];
+  Content: { Content: { Content: { GetText(options: object): string } }[] }[];
+};
 type EngineWindow = {
   AscCommon: { History: { Index: number } };
-  editor: { WordControl: { m_oLogicDocument: { Content: { TableGrid?: unknown[] }[] } } };
+  editor: {
+    WordControl: {
+      m_oLogicDocument: {
+        Content?: Partial<Table>[];
+        Slides?: { cSld: { spTree: { graphicObject?: Table }[] } }[];
+      };
+    };
+    /** slide/api.js */
+    put_Table(columns: number, rows: number): void;
+    addColumnRight(count: number): void;
+  };
 };
 
 const engineOf = async (page: Page) => {
@@ -35,7 +50,7 @@ const sent = async (page: Page) => {
 const columns = async (page: Page) =>
   (await engineOf(page)).evaluate(
     () =>
-      (window as unknown as EngineWindow).editor.WordControl.m_oLogicDocument.Content.find(
+      (window as unknown as EngineWindow).editor.WordControl.m_oLogicDocument.Content?.find(
         ({ TableGrid }) => TableGrid,
       )?.TableGrid?.length,
   );
@@ -81,3 +96,46 @@ for (const [way, undo] of [
     expect(errors).toEqual([]);
   });
 }
+
+/** Die Tabelle auf der ersten Folie: ihre Spalten und der Text aller Zellen. */
+const slideTable = async (page: Page) =>
+  (await engineOf(page)).evaluate(() => {
+    const { Slides } = (window as unknown as EngineWindow).editor.WordControl.m_oLogicDocument;
+    const table = Slides?.[0]?.cSld.spTree.map(({ graphicObject }) => graphicObject).find(Boolean);
+    return {
+      columns: table?.TableGrid.length,
+      text: table?.Content.flatMap((row) => row.Content.map((cell) => cell.Content.GetText({}).trim())).join(
+        "",
+      ),
+    };
+  });
+
+test("undoing a new column together takes back nothing else on a slide either (#579)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Präsentation", "Tabelle");
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  const engine = await engineOf(page);
+  await engine.evaluate(() => (window as unknown as EngineWindow).editor.put_Table(2, 2));
+  await expect.poll(() => slideTable(ben.page)).toMatchObject({ columns: 2 });
+  await page.keyboard.type("wichtig", { delay: 30 });
+  await expect.poll(() => slideTable(ben.page)).toEqual({ columns: 2, text: "wichtig" });
+  await sent(page);
+  await page.keyboard.press("Tab");
+  await engine.evaluate(() => (window as unknown as EngineWindow).editor.addColumnRight(1));
+  await expect.poll(() => slideTable(ben.page)).toMatchObject({ columns: 3 });
+  await sent(page);
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  for (const who of [page, ben.page]) await expect.poll(() => slideTable(who)).toMatchObject({ columns: 2 });
+  // Das nächste Speichern nahm noch etwas zurück; es folgt auf die nächste Eingabe.
+  await page.keyboard.type("danach", { delay: 30 });
+  await expect.poll(async () => (await slideTable(ben.page)).text).toContain("danach");
+  await sent(page);
+  for (const who of [page, ben.page]) expect((await slideTable(who)).text).toContain("wichtig");
+  expect(errors).toEqual([]);
+});

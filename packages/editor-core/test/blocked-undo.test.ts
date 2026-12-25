@@ -37,15 +37,24 @@ const start = ({ isSheet = false } = {}) => {
     },
     WordControl: {
       m_oLogicDocument: {
-        IsTableCellSelection: () => document.isInCells,
-        RemoveSelection: () => {
-          calls.push("Auswahl aufgehoben");
-          document.isInCells = false;
+        Controller: {
+          GetCurrentTopDocContent: () => ({
+            IsTableCellSelection: () => document.isInCells,
+            RemoveSelection: () => {
+              calls.push("Auswahl aufgehoben");
+              document.isInCells = false;
+            },
+          }),
         },
       },
     },
     asc_getCellEditMode: () => state.isEditingCell,
-    ...(isSheet ? { wbModel: { aCollaborativeActions: [] as unknown[] } } : {}),
+    ...(isSheet
+      ? {
+          wbModel: { aCollaborativeActions: [] as unknown[] },
+          collaborativeEditing: { sendChanges: () => calls.push("gesendet") },
+        }
+      : {}),
   };
   retryBlockedUndo(api, editing, () => ({
     Is_On: () => state.isRecording,
@@ -160,7 +169,7 @@ describe("retryBlockedUndo", () => {
       typeOn(engine);
       engine.saveNow();
       engine.api._autoSaveInner();
-      expect(engine.calls).toEqual(["Speichern beendet", "Takt"]);
+      expect(engine.calls).toEqual(["gesendet", "Takt"]);
       expect(engine.api.forceSaveUndoRequest).toBe(false);
     }
   });
@@ -181,11 +190,35 @@ describe("retryBlockedUndo", () => {
     expect(engine.calls).toEqual(["Auswahl aufgehoben", "zurückgenommen"]);
   });
 
+  it("hebt sie auch in der Tabelle einer Folie auf", () => {
+    const engine = start();
+    const { WordControl } = engine.api;
+    const table = WordControl.m_oLogicDocument.Controller.GetCurrentTopDocContent();
+    const presentation = { GetCurrentController: () => ({ getTargetDocContent: () => table }) };
+    Object.assign(WordControl, { m_oLogicDocument: presentation });
+    engine.document.isInCells = true;
+    engine.requestUndo();
+    engine.saveNow();
+    expect(engine.calls).toEqual(["Auswahl aufgehoben", "zurückgenommen"]);
+  });
+
   it("nimmt nach einem Fehler beim Zurücknehmen nicht noch etwas zurück (#579)", () => {
     const engine = start();
     engine.requestUndo();
     engine.state.isFailing = true;
     expect(() => engine.saveNow()).toThrow();
     expect(engine.api.forceSaveUndoRequest).toBe(false);
+  });
+
+  it("prüft erst, was neu ist, wenn die Tabelle wieder mitschreibt: Vorher ginge es verloren", () => {
+    const engine = start({ isSheet: true });
+    engine.requestUndo();
+    Object.assign(engine.state, { isRecording: false, hasUnsent: true });
+    engine.saveNow();
+    expect(engine.calls).toEqual(["Speichern beendet"]);
+    engine.state.isRecording = true;
+    engine.api._autoSaveInner();
+    engine.saveNow();
+    expect(engine.calls.slice(1)).toEqual(["Takt", "gesendet"]);
   });
 });
