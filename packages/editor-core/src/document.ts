@@ -237,7 +237,7 @@ export type EditorBinding<
   /**
    * Schließt ab, was gerade getippt wird und noch nicht im Dokument steht, wie das Verlassen des
    * Felds: eine Zelle (cell.ts), ein Feld im PDF (pdf.ts). Text und Präsentation nehmen jede Taste
-   * sofort auf.
+   * sofort auf; was dort wartet, verfällt beim Ausfall (held-input.ts).
    */
   endInput?: (api: Api) => void;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
