@@ -134,6 +134,22 @@ describe("addAtPlace", () => {
     expect(document.CanAddComment()).toBe(false);
   });
 
+  it("tells the comment which marks are its own, so that deleting it takes them away", () => {
+    const { document, paragraph } = emptyPlace({ isDrawing: true });
+    const range: Record<string, string> = {};
+    // word/Editor/Comments.js RemoveMarks sucht die Marken über RangeStart und RangeEnd.
+    const comment = {
+      Get_Id: () => "K",
+      SetRangeStart: (id: string) => Object.assign(range, { start: id }),
+      SetRangeEnd: (id: string) => Object.assign(range, { end: id }),
+    };
+    addAtPlace(document, Mark, () => {
+      paragraph.AddComment(comment);
+      return "place";
+    });
+    expect(range).toEqual({ start: "Anfang K", end: "Ende K" });
+  });
+
   it("does the same around text when the cursor is before some of it", () => {
     const { document, content, add } = emptyPlace({ rest: 3 });
     addAtPlace(document, Mark, add);
