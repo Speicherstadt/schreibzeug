@@ -273,8 +273,8 @@ answers sorted by time once it is opened again.
 Two more things got in the way. In the text, presentation and PDF editors the engine drops someone else's change to
 a comment while an own one is not sent yet (`common/CollaborativeEditingBase.js` `private_AddOverallChange`). And in
 text documents, spreadsheets and presentations it refuses or takes back, without a word, a change to a comment whose
-lock someone else holds. Both are off for answers and resolving; deleting still asks for the lock. One refusal stays:
-in a presentation an answer is lost while someone else deletes its slide (`slide/Editor/Format/Presentation.js`
+lock someone else holds. Both are off for answers and resolving; deleting asks for the lock except in a spreadsheet.
+One refusal stays: in a presentation an answer is lost while someone else deletes its slide (`slide/Editor/Format/Presentation.js`
 `Document_Is_SelectionLocked`). Whoever deletes a comment also takes an answer with it that someone writes at the
 same moment.
 
