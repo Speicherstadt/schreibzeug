@@ -1,18 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
-import { goTo } from "./sheet";
+import { goTo, protectSheet } from "./sheet";
 
-/** preise.xlsx mit Blattschutz, mit objects="1" auch für Objekte, wie Excel ihn schreibt (ECMA-376-1, 18.3.1.85). */
-const protectedSheet = async (attributes: string): Promise<Uint8Array> => {
-  const files = unzipSync(await readFile(join(import.meta.dirname, "../test-files/preise.xlsx")));
-  const sheet = "xl/worksheets/sheet1.xml";
-  const xml = strFromU8(files[sheet] as Uint8Array);
-  const locked = xml.replace("</sheetData>", `</sheetData><sheetProtection ${attributes}/>`);
-  return zipSync({ ...files, [sheet]: strToU8(locked) });
-};
+const preise = join(import.meta.dirname, "../test-files/preise.xlsx");
 
 test("a comment on a protected sheet, which the engine does not take, stays in its field", async ({
   page,
@@ -20,7 +12,7 @@ test("a comment on a protected sheet, which the engine does not take, stays in i
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   const path = testInfo.outputPath("geschuetzt.xlsx");
-  await writeFile(path, await protectedSheet('sheet="1" objects="1" scenarios="1"'));
+  await writeFile(path, protectSheet(await readFile(preise), 'sheet="1" objects="1" scenarios="1"'));
   await upload(page, path, "geschuetzt.xlsx");
   await openDocument(page, "geschuetzt.xlsx", errors);
   await goTo(page, "B2");
@@ -39,7 +31,7 @@ test("a comment on a protected sheet that leaves its objects free is taken", asy
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   const path = testInfo.outputPath("geschuetzt.xlsx");
-  await writeFile(path, await protectedSheet('sheet="1" scenarios="1"'));
+  await writeFile(path, protectSheet(await readFile(preise), 'sheet="1" scenarios="1"'));
   await upload(page, path, "geschuetzt.xlsx");
   await openDocument(page, "geschuetzt.xlsx", errors);
   await goTo(page, "B2");

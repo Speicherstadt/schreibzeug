@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMobileViewCommands, onPages, readingFontSize } from "../src/word-mobile-view";
+import { fakeCommentPlace } from "./fake-engine";
 
 /** word/Drawing/HtmlPage.js ReaderFontSizes */
 const SIZES = [12, 14, 16, 18, 22, 28, 36, 48, 72];
@@ -23,6 +24,7 @@ const fakeApi = (reader = false) => {
         ReaderFontSizes: SIZES,
         ReaderFontSizeCur: 2,
         m_oLogicDocument: {
+          ...fakeCommentPlace,
           RecalculateAllAtOnce: () => calls.push("lay out"),
           IsTextSelectionUse: () => false,
           MoveCursorRight: () => {},
