@@ -219,9 +219,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // id with it (common/editorscommon.js CIdCounter), so two people sharing one would collide. Only
   // the account it was given to gets it back (the hub sets the user id, hub.ts withUser).
   const issued = session.issued.find((entry) => entry.sessionId === String(data.sessionId));
-  // Eine Engine, die sich verabschiedet hat, meldet sich nach einem Abriss trotzdem wieder. Sie nimmt
-  // nicht mehr teil (DocsCoServer.js weist ihr Speichern ab), wiederholt aber vielleicht ein abgelehntes.
-  if (!issued || issued.account !== idOriginal || data.isCloseCoAuthoring) {
+  if (!issued || issued.account !== idOriginal) {
     return {
       session,
       out: [self({ type: "error", description: "Restore error. Session ended.", code: RESTORE_CODE })],
@@ -231,7 +229,8 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const id = `${idOriginal}${indexUser}`;
   const lastOther = [...session.changes].reverse().find((change) => change.user !== id);
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
-  if (lastOther && seen !== lastOther.time) {
+  // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
+  if ((lastOther && seen !== lastOther.time) || id in session.saveLock.refused) {
     return { session, out: [self(MODIFIED)] };
   }
   const participant: Participant = {
