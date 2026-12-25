@@ -20,11 +20,18 @@ import type { GlobalLock } from "./relay-lock";
  * Die Tabelle nimmt inzwischen neue Eingaben an, sendet mit dem Zurücknehmen aber nur dieses und verwirft
  * den Rest (cell/api.js `_onSaveChanges`, cell/model/CollaborativeEditing.js `sendChanges`). Gibt es schon
  * Neues, geht es vor, und das Zurücknehmen entfällt: Der alte Wert bleibt bei allen stehen.
+ *
+ * Danach stellt die Engine die Auswahl wieder her. Waren Zellen ausgewählt, die es nicht mehr gibt, etwa
+ * nach „Spalte einfügen“, wirft sie dabei (word/Editor/Table.js `SetContentSelection`), die Vormerkung bleibt
+ * stehen, und das nächste Speichern nimmt noch etwas zurück (#579). Deshalb hebt der Editor ausgewählte
+ * Zellen vorher auf und löscht die Vormerkung auch nach einem Fehler.
  */
 type UndoApi = {
   CoAuthoringApi: { unSaveLock(): void };
   forceSaveUndoRequest?: boolean;
   asc_Save(isAutoSave: boolean): unknown;
+  /** Im Textdokument (word/Editor/Document.js); Präsentation und Tabelle kennen `IsTableCellSelection` nicht. */
+  WordControl?: { m_oLogicDocument?: { IsTableCellSelection?(): boolean; RemoveSelection?(): void } | null };
   /** Alle 40 ms, solange nichts gespeichert wird (common/apiBase.js `_autoSave`). */
   _autoSaveInner(): void;
   /** Nur in Tabellen: ob gerade eine Zelle offen ist. */
@@ -64,9 +71,18 @@ export const retryBlockedUndo = (
   const hasNewCells = () =>
     api.wbModel !== undefined &&
     (history().Have_Changes(true) || api.wbModel.aCollaborativeActions.length > 0);
+  const takeBack = () => {
+    const document = api.WordControl?.m_oLogicDocument;
+    if (document?.IsTableCellSelection?.()) document.RemoveSelection?.();
+    try {
+      undo.call(editing);
+    } finally {
+      api.forceSaveUndoRequest = false;
+    }
+  };
   editing.Undo = () => {
     const isOvertaken = hasNewCells();
-    if (canUndo() && !isOvertaken) return undo.call(editing);
+    if (canUndo() && !isOvertaken) return takeBack();
     state.isBlocked = !isOvertaken;
     api.CoAuthoringApi.unSaveLock();
   };

@@ -284,7 +284,7 @@ Cutting and pasting are dropped meanwhile, as the engine does: both depend on th
 the key, and handed over later they could bring its old content into the document. Copying takes its turn;
 if the browser refuses it by then, nothing is copied.
 
-### Undo while fonts load { #undo-while-fonts-load }
+### Undo with several people { #undo-with-several-people }
 
 With several people, the engine takes back a change it has already sent during its next save
 (`_onSaveCallbackInner` in `word/api.js`, `slide/api.js`, `cell/api.js`). It first takes in the others'
@@ -305,6 +305,11 @@ locked.
 A spreadsheet accepts input while the undo waits, but then sends only the undo and drops the rest
 (`cell/api.js` `_onSaveChanges`). If someone has entered something new by then, that goes first and the undo
 is dropped: everyone keeps seeing the old value, and it can be undone again.
+
+After taking back, the engine restores the selection. If cells were selected that are gone now, as after
+inserting a column in a text, it throws (`word/Editor/Table.js` `SetContentSelection`), keeps the request, and
+the next save takes back one more change. So `blocked-undo.ts` drops a selection of cells first and clears the
+request even after an error.
 
 ## When an engine fails { #when-an-engine-fails }
 
@@ -533,6 +538,7 @@ a spreadsheet; two edit different text boxes of a slide; and each person sees th
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/undo-while-loading.spec.ts` undoes in a text, a presentation and a spreadsheet while fonts load for someone
 else's change, and types on, also when that person leaves meanwhile; in a spreadsheet also right after the undo.
+`e2e/undo-column.spec.ts` inserts a table column, undoes it and checks that nothing else is gone.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.
