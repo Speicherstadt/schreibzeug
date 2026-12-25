@@ -14,40 +14,46 @@ const TIMED_OUT = { error: "Timed out" };
 const start = () => {
   const place = { sheet: "Blatt 1", range: "A1" };
   const steps = { undone: [] as string[], redone: [] as string[], shown: 0 };
-  const stepOf = (value: string): Step => ({
-    value,
-    SelectRange: `vor ${value}`,
-    SelectRangeRedo: `nach ${value}`,
-    UndoSheetId: "Blatt 1",
-    RedoSheetId: null,
-    SelectionState: null,
-  });
-  /** Undo und Redo setzen die Auswahl auf die des Schritts (cell/model/History.js `UndoRedoEnd`). */
+  const seen: string[] = [];
+  /** Undo und Redo springen zum Schritt und zeichnen neu (cell/model/History.js `UndoRedoEnd`). */
+  const jumpTo = ({ value }: Step) => {
+    const { handlers } = history.workbook;
+    handlers.trigger("showWorksheet", "Blatt 1");
+    handlers.trigger("drawWS");
+    handlers.trigger("setSelection", value);
+  };
   const history: SheetHistory & { Points: Step[]; Index: number } = {
-    Points: [stepOf("alt")],
+    Points: [{ value: "alt" }],
     Index: 0,
-    LastState: null,
     workbook: {
-      getActiveWs: () => ({ getId: () => place.sheet, getSelection: () => ({ getLast: () => place.range }) }),
+      handlers: {
+        trigger: (event, value) => {
+          seen.push(event);
+          if (event === "showWorksheet") place.sheet = value as string;
+          if (event !== "setSelection") return;
+          // In einer Formel gibt es keine Auswahl (cell/view/WorksheetView.js `cloneSelection`).
+          if (place.range === "Formel")
+            throw new TypeError("Cannot read properties of null (reading 'clean')");
+          place.range = value as string;
+        },
+      },
     },
     Create_NewPoint: () => {
-      history.Points.splice(history.Index + 1, Number.POSITIVE_INFINITY, stepOf(place.range));
+      history.Points.splice(history.Index + 1, Number.POSITIVE_INFINITY, { value: place.range });
       history.Index += 1;
       return true;
     },
     Undo: () => {
       const step = history.Points[history.Index] as Step;
       steps.undone.push(step.value);
-      place.range = step.SelectRange as string;
-      place.sheet = step.UndoSheetId as string;
       history.Index -= 1;
+      jumpTo(step);
     },
     Redo: () => {
       history.Index += 1;
       const step = history.Points[history.Index] as Step;
       steps.redone.push(step.value);
-      place.range = step.SelectRangeRedo as string;
-      place.sheet = (step.RedoSheetId ?? step.UndoSheetId) as string;
+      jumpTo(step);
     },
     _sendCanUndoRedo: () => {
       steps.shown += 1;
@@ -84,7 +90,7 @@ const start = () => {
     place.range = next;
   };
   const values = () => (history.Points as Step[]).slice(0, history.Index + 1).map(({ value }) => value);
-  return { steps, history, place, cellEditor, workbook, open, enter, values };
+  return { seen, steps, history, place, cellEditor, workbook, open, enter, values };
 };
 
 describe("takeBackRefusedCells", () => {
@@ -131,8 +137,20 @@ describe("takeBackRefusedCells", () => {
     expect(sheet.values()).toEqual(["alt", "A2", "A3"]);
     expect(sheet.steps).toMatchObject({ undone: ["A3", "A2", "A1"], redone: ["A2", "A3"] });
     expect(sheet.place).toEqual({ sheet: "Blatt 1", range: "A4" });
-    // Wer später selbst zurücknimmt, landet wieder dort, wo der Schritt war.
-    expect(sheet.history.Points[1]).toMatchObject({ SelectRange: "vor A2", SelectRangeRedo: "nach A2" });
+    // Neu gezeichnet wird trotzdem, und wer später selbst zurücknimmt, springt wieder zum Schritt.
+    expect(sheet.seen).toContain("drawWS");
+    sheet.history.Undo();
+    expect(sheet.place.range).toBe("A3");
+  });
+
+  it("nimmt auch zurück, während die Person eine Formel schreibt", () => {
+    const sheet = start();
+    const answer = sheet.open("A1");
+    sheet.enter("A2");
+    sheet.open("Formel");
+    answer(REFUSED);
+    expect(sheet.values()).toEqual(["alt"]);
+    expect(sheet.cellEditor.isOpened).toBe(true);
   });
 
   it("ordnet jede Absage ihrer Zelle zu, auch zwei hintereinander", () => {

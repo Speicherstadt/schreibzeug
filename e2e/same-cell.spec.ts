@@ -151,17 +151,23 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
       await page.waitForTimeout(2_000);
     };
 
-    // Im normalen Takt, sofort ohne Pause, und nach rechts.
+    // Im normalen Takt und ohne Pause.
     await inOneCell("A1", () => typeDown(ben, ["8", "12", "13"], 120));
     await expectCells({ A1: "7", A2: "12", A3: "13" });
     await inOneCell("B1", () => typeDown(ben, ["Ben", "zwei", "drei"], 20));
     await expectCells({ B1: "7", B2: "zwei", B3: "drei" });
-    await inOneCell("D1", () => typeDown(ben, ["8", "12", "13"], 60, "Tab"));
-    await expectCells({ D1: "7", E1: "12", F1: "13" });
+
+    // Während die Absage kommt, ist eine Formel offen.
+    await inOneCell("G1", () => typeDown(ben, ["8", "=G1*2"], 60));
+    await expectCells({ G1: "7", G2: "14" });
 
     // Danach nimmt Rückgängig nur den eigenen letzten Wert zurück.
     await inOneCell("H1", () => typeDown(ben, ["8", "12"], 60));
     await ben.keyboard.press("ControlOrMeta+z");
     await expectCells({ H1: "7", H2: "" });
+
+    // Zuletzt nach rechts: Nach einer Reihe mit Tab geht Enter in deren erste Spalte zurück.
+    await inOneCell("D1", () => typeDown(ben, ["8", "12", "13"], 60, "Tab"));
+    await expectCells({ D1: "7", E1: "12", F1: "13" });
   });
 });
