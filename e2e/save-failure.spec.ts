@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, type WebSocketRoute } from "@playwright/test";
 import {
   collectErrors,
   createFile,
@@ -14,6 +14,7 @@ import {
 import { violations } from "./axe";
 import { engineFrame } from "./engine-failure";
 import { goTo } from "./sheet";
+import { test } from "./test";
 
 const buffer = readFileSync(join(import.meta.dirname, "../test-files/hello.docx"));
 const LONG_NAME = "Protokoll der Besprechung vom Dezember.docx";
