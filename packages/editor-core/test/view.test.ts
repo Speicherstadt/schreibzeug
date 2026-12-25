@@ -194,7 +194,7 @@ describe("toContextMenuRequest", () => {
 
 describe("onContextMenuKey", () => {
   /** Drückt die Taste und sagt, ob das Menü aufging und ob die Engine sie noch bekam. */
-  const press = (init: Partial<KeyboardEvent>) => {
+  const press = (init: Partial<KeyboardEvent>, isWaiting = false) => {
     const done: string[] = [];
     const win = {
       addEventListener: (_type: string, listener: (event: KeyboardEvent) => void) =>
@@ -208,7 +208,12 @@ describe("onContextMenuKey", () => {
           ...init,
         } as KeyboardEvent),
     };
-    onContextMenuKey(win as never, () => done.push("open"), ["name-box"]);
+    onContextMenuKey(
+      win as never,
+      () => done.push("open"),
+      ["name-box"],
+      () => isWaiting,
+    );
     return done;
   };
 
@@ -227,6 +232,10 @@ describe("onContextMenuKey", () => {
       { key: "F10", shiftKey: true, target: { id: "name-box" } as unknown as EventTarget },
     ])
       expect(press(init)).toEqual([]);
+  });
+
+  it("leaves the key to what holds input back while typed text still waits", () => {
+    expect(press({ key: "F10", shiftKey: true }, true)).toEqual([]);
   });
 });
 

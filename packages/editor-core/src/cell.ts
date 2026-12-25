@@ -284,7 +284,7 @@ const cellBinding: EditorBinding<
       stayInCell();
       contextMenu.emit(menuAtCell());
     };
-    onContextMenuKey(win, openAtCell, [NAME_BOX_ID, FORMULA_INPUT_ID]);
+    onContextMenuKey(win, openAtCell, [NAME_BOX_ID, FORMULA_INPUT_ID], () => hasHeldInput(api));
     const isProtected = () => {
       const protection = api.asc_getProtectedSheet();
       return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());

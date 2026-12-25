@@ -373,7 +373,8 @@ meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing
 resolving and deleting a comment [wait](#comments). If the person has gone on to another field, the focus stays there.
 
 In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
-sheets, a new sheet, the search, undo and redo, and inserting or deleting rows and columns wait the same way
+sheets, a new sheet, the search, undo and redo, sorting, the key for the
+context menu, and inserting or deleting rows and columns wait the same way
 (`afterHeldInput`); other commands, such as “Bold”, do not. A click into the name box works at once, and
 one into the formula bar unless something still waits for the cell. Before a click into the sheet that waited, the
 sheet is scrolled back to where the person clicked (`held-view.ts`). In the formula bar the browser writes the text itself, and the engine takes all of it once the
