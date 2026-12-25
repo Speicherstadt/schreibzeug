@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SEND_TIMEOUT_MS, sendPending } from "../src/send-pending";
+import { copyAfterSending, SEND_TIMEOUT_MS, sendPending } from "../src/send-pending";
 
 /** Eine Engine, die sendet wie common/apiBase.js asc_Save: Bis zum `unSaveLock` nimmt sie kein zweites an. */
 const setup = () => {
@@ -152,5 +152,31 @@ describe("sendPending", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(sending).toEqual({ done: true, answered: false });
     expect(observers.size).toBe(0);
+  });
+});
+
+describe("copyAfterSending", () => {
+  const steps = (typing: boolean) => {
+    const state = { index: 3, text: "Anna" };
+    return copyAfterSending({
+      send: async () => void Object.assign(state, { index: 7, text: "Anna, Fri" }),
+      held: () => ({ index: state.index }),
+      file: async () => new TextEncoder().encode(state.text),
+      early: {
+        copy: () => {
+          const { text } = state;
+          return async () => new TextEncoder().encode(text);
+        },
+        cutsTyping: () => typing,
+      },
+    });
+  };
+
+  it("nimmt die Kopie nach dem Senden, solange niemand tippt", async () => {
+    expect(await steps(false)).toEqual({ index: 7, bytes: new TextEncoder().encode("Anna, Fri") });
+  });
+
+  it("nimmt sonst die von vorher und zählt nur mit, was sie enthält", async () => {
+    expect(await steps(true)).toEqual({ index: 3, bytes: new TextEncoder().encode("Anna") });
   });
 });
