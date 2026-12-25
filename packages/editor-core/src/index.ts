@@ -4,7 +4,6 @@ export {
   type AgentEngine,
   type AgentOutcome,
   type AgentPosition,
-  filledRange,
   type RunBuilder,
   runAgentCommand,
 } from "./agent";
@@ -38,6 +37,7 @@ export {
   type PivotSummary,
   VALUES_FIELD,
 } from "./cell-pivot";
+export { filledRange } from "./cell-range";
 export { type QuickFormat, type RuleCommands, splitList } from "./cell-rules";
 export {
   type CellFormat,
