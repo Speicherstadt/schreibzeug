@@ -292,6 +292,15 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   isDocumentModified(): boolean;
   /** common/apiBase.js, pdf/api.js: whether the engine has changes the relay did not get yet. */
   _haveChanges(): boolean;
+  /** common/apiBase.js: false while the engine sends its changes, until the relay's `unSaveLock`. */
+  readonly canSave: boolean;
+  /**
+   * common/apiBase.js: sends the changes to the relay, as the engine's own autosave does; false when
+   * it cannot right now (it is sending already; `_saveCheck`, say during a slide show).
+   */
+  asc_Save(isAutoSave: boolean): boolean;
+  /** common/apiBase.js: whether changes from others have arrived that the engine has yet to apply. */
+  _haveOtherChanges(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */
@@ -318,8 +327,6 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
   sync_StartAction(type: number, id: number): void;
   sync_EndAction(type: number, id: number): void;
-  /** common/apiBase.js: `false`, solange ein Speichern beim Relay unbeantwortet ist. */
-  canSave?: boolean;
   asc_CloseFile?(): void;
 }
 
@@ -846,6 +853,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
+  /** cell/api.js: whether someone is typing into a cell or the formula bar. */
+  asc_getCellEditMode(): boolean;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
   asc_sortCellsRangeExpand(): number;
   /** Sorts the selection, or a filtered column by its button's cell id and table name. */

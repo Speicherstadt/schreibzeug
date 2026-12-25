@@ -32,7 +32,8 @@ import { type MissingImage, providePlaceholder, takePastedImages } from "./paste
 import { type Pasting, trackPasting } from "./pasting";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
-import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
+import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
+import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store, waitFor } from "./store";
 import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
@@ -253,6 +254,18 @@ export type EditorBinding<
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
   saveFile?: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>;
+  /** Whether the editor may send now, before a save: a cell being typed into would be closed. */
+  readyToSend?: (api: Api) => boolean;
+  /**
+   * Wo eine Kopie das Tippen abschneidet (pdf.ts isTyping): Das Speichern nimmt sie schon vor dem Senden,
+   * samt dem offenen Feld, und bleibt dabei, wenn danach wieder jemand tippt (send-pending.ts).
+   */
+  copyBeforeSending?: (context: {
+    win: W;
+    api: Api;
+    options: OpenOptions;
+    withMedia: WithMedia;
+  }) => EarlyCopy;
   /** The file as PDF/A with these fonts, where it is a PDF itself (pdf.ts). */
   pdfA?: (api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>;
 };
@@ -265,24 +278,13 @@ export type KindContext<W, Api, S, E> = {
   options: OpenOptions;
 };
 
-/** How long a builder script may take before the job counts as failed. */
-const BUILDER_TIMEOUT_MS = 30_000;
-
 /**
  * The engine's plugin command with a promise around it. Its callback comes once the action is
- * finished (plugins.js shiftCommand), also when the script threw, then with undefined.
+ * finished (plugins.js shiftCommand), also when the script threw, then with undefined. However long
+ * that takes: the engine cannot stop a script, so its change still comes.
  */
 const runBuilder = (api: EngineApiBase<CommonEventArgs>, script: string): Promise<unknown> =>
-  new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("Die Engine hat nicht rechtzeitig geantwortet.")),
-      BUILDER_TIMEOUT_MS,
-    );
-    api.callCommand(script, true, (value) => {
-      clearTimeout(timer);
-      resolve(value);
-    });
-  });
+  new Promise((resolve) => api.callCommand(script, true, resolve));
 
 const subscribe = <Events extends CommonEventArgs, Out>(
   api: EngineApiBase<Events>,
@@ -390,6 +392,9 @@ const insertImage = (
       }
     : null;
 
+/** What the engine still has to send, and to apply from others. */
+type PendingApi = Pick<EngineApiBase<CommonEventArgs>, "_haveChanges" | "_haveOtherChanges">;
+
 /** Die Bilder, mit denen ein Dokument kommt, und der Platzhalter für fehlende. */
 const holdPictures = (win: EngineWindow) => {
   const { provide, release } = createMediaUrls(win.AscCommon.g_oDocumentUrls);
@@ -439,19 +444,50 @@ const followPastedImages = (
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
   channel: CollabChannel | undefined,
-  { seen, cuts, member }: SessionProgress,
-  hasUnsent: boolean,
-): Omit<SavedDocument, "bytes"> => ({
-  seen,
-  ...(hasUnsent ? { unsentAt: { seen, cuts } } : {}),
-  ...(channel
-    ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts, member } }
-    : {}),
-});
+  progress: SessionProgress,
+  api: PendingApi,
+): Omit<SavedDocument, "bytes"> => {
+  const { seen, cuts, member } = progress;
+  const index = heldIndex(progress, api._haveOtherChanges());
+  return {
+    seen,
+    ...(api._haveChanges() ? { unsentAt: { seen, cuts } } : {}),
+    ...(channel
+      ? { session: { baseVersion: channel.baseVersion, index, key: channel.key, cuts, member } }
+      : {}),
+  };
+};
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
-const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
-  channel?.observe((json) => dispatch({ type: "message", json })) ?? (() => {});
+const followProgress = (
+  channel: CollabChannel | undefined,
+  api: PendingApi,
+  dispatch: (event: CoreEvent) => void,
+) =>
+  channel?.observe((json) => dispatch({ type: "message", json, hasPending: api._haveOtherChanges() })) ??
+  (() => {});
+
+/** The document in the format of its file: a CSV, a PDF with the changes in it, or converted by x2t. */
+const fileOf = async <Api extends { asc_nativeGetFile(): string }>(
+  api: Api,
+  {
+    sheetText,
+    saveFile,
+  }: {
+    sheetText?: (api: Api) => string[][];
+    saveFile?: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>;
+  },
+  options: OpenOptions,
+  file: FileFormat,
+  withMedia: WithMedia,
+): Promise<Uint8Array> => {
+  if (file.format === "csv") return csvOf(api, sheetText, file.delimiter);
+  if (saveFile) return saveFile(api, options, withMedia);
+  if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
+  const { format } = file;
+  const binary = documentBinary(api);
+  return (await withMedia((media) => options.convert(binary, "bin", format, media))).bytes;
+};
 
 /**
  * Where the engine gets the document from, and whether it talks to anyone.
@@ -554,7 +590,7 @@ export const openDocument = <
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
       const withMedia = withMediaOf(urls, win, options.expectReply);
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
-      const stopProgress = followProgress(options.collaboration?.channel, dispatch);
+      const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
       subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
@@ -569,25 +605,26 @@ export const openDocument = <
       base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
+      const { channel } = options.collaboration ?? {};
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
-        save: async () => {
-          const held = heldBy(options.collaboration?.channel, store.get().session, api._haveChanges());
-          if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
-          if (saveFile) return { bytes: await saveFile(api, options, withMedia), ...held };
-          if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
-          const { format } = file;
-          const binaryNow = documentBinary(api);
-          const saved = await withMedia((media) => options.convert(binaryNow, "bin", format, media));
-          return { bytes: saved.bytes, ...held };
-        },
+        save: () =>
+          copyAfterSending({
+            send: () => sendBeforeSave(api, channel, { store, dispatch, readyToSend: binding.readyToSend }),
+            held: () => heldBy(channel, store.get().session, base),
+            file: () => fileOf(api, binding, options, file, withMedia),
+            early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
+          }),
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
         markSaved: ({ seen, unsentAt }) => {
           binding.markUnchanged(api);
           dispatch({ type: "stored", seen, unsentAt });
           readModified();
+          // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
+          // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
+          if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,

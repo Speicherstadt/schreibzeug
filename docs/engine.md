@@ -371,8 +371,13 @@ deletes a placeholder with everything around it as soon as someone types. Date, 
 checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
 mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
 that the empty control ends.
-An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
-style, and LibreOffice fails on it; in notes it opens.
+In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
+and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
+the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
+the loose ends away. It compares each header and footer on its own; where they differ before the comment, it starts
+right before its end and marks no text. A comment without an end moves only to a header or footer with the same
+content. It also loses its name, the way LibreOffice writes it; with one, x2t waits for the end and loses the
+comment's place the next time. A file in which x2t left a comment empty or put one inside another stays as it is.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
@@ -712,8 +717,8 @@ two ways (`apps/web/src/editor/print-pages.ts`):
   PDF made of images there; “Download as PDF” returns the real one.
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
-Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
+Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save`
+only sends the changes and stores no file; see [Saving](collaboration.md#saving)) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 
@@ -1249,6 +1254,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
+| `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
