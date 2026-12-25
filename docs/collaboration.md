@@ -349,14 +349,14 @@ In someone else's paragraph, keys that change the text wait, and so do the short
 bold, alignment and font size (`locked-text.ts`); in a presentation only those shortcuts wait. The same goes for all
 headers and footers while someone else edits one of them, and for a text box. Until something waits, the person can
 still move the cursor, select, copy, save and undo; after that, these take their turn. Enter at the end of that
-paragraph goes through, as the engine needs no lock there; a line or page break needs one and waits. Backspace at the
-start of a paragraph and Delete at its end wait for the neighbour, too.
+paragraph goes through, as the engine needs no lock there, except in headers, footers and text boxes; a line or page
+break needs one and waits. Backspace at the start of a paragraph and Delete at its end wait for the neighbour, too.
 
 The engine does not tell when the paragraph is free again, so this is checked every 40 ms. The lock usually lasts well
 under a second, and about 4 seconds with a second of delay each way. If the other person's connection breaks without
 anyone noticing, it can last for minutes. So after 10 seconds the editor lets text into the paragraph in this copy. If
 the other person's change still arrives later, the engine applies it as usual. Until then the paragraph takes only
-what stays inside it: Backspace and Delete do not join it with its neighbour, and text does not replace a selection
+what stays inside it: Backspace at its start and Delete at its end do nothing, and text does not replace a selection
 but is added; otherwise the copies could differ once the other person's change is there. Keys that need the relay's
 lock, such as Enter in the middle of the paragraph, are left out as well: for the relay, it still belongs to the other
 person.
@@ -366,8 +366,9 @@ The key is then pressed again as soon as the paragraph is free, before anything 
 then only that key is left out. So that the refusal takes back nothing else, the engine neither saves nor applies
 others' changes while a change still waits for its lock (`relay-lock.ts`).
 
-What is kept this way is complete, but where it ends up depends on the engine: if the other person split the
-paragraph meanwhile, the text can land in the front part.
+What is kept this way gets into the document, but where it ends up depends on the engine: if the other person split
+the paragraph meanwhile, the text can land in the front part. If they deleted the paragraph, text that went in after
+the 10 seconds is deleted with it.
 
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
