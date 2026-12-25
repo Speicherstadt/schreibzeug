@@ -14,6 +14,7 @@ import type {
   EngineSlideTransition,
   EngineThemeInfo,
 } from "./slide-design";
+import type { SlideMoves } from "./slide-move";
 import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
@@ -966,8 +967,8 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
-    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
-    m_oLogicDocument: {
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, its cursor and moving slides. */
+    m_oLogicDocument: SlideMoves & {
       GetCurrentController(): {
         /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
         getTargetDocContent(
