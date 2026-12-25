@@ -68,6 +68,26 @@ test("what was typed gets into its cell while the name box has the focus", async
   await expectCells(page, { B2: "野ab", B3: "" });
 });
 
+test("what is typed after a click into the name box and then on a cell gets into that cell", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  const clickCell = () => page.getByTestId("engine-frame").click({ position: { x: 300, y: 300 } });
+  // Welche Zelle dort steht, sagt derselbe Klick, solange nichts lädt.
+  await clickCell();
+  await expect(nameBox(page)).not.toHaveValue("B2");
+  const cell = await nameBox(page).inputValue();
+  await goTo(page, "B2");
+  const release = await holdFonts(page);
+  await page.keyboard.type("野ab");
+  await nameBox(page).click();
+  await clickCell();
+  await page.keyboard.type("dort");
+  await page.keyboard.press("Tab");
+  release();
+  await expectCells(page, { B2: "野ab", [cell]: "dort" });
+});
+
 test("the entry in the formula bar goes on after a click on the sheet tab", async ({ page }, testInfo) => {
   await openNew(page, testInfo);
   const release = await holdFonts(page);
