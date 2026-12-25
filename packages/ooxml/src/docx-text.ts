@@ -121,8 +121,11 @@ const fieldCodes = () => {
 
 const ALTERNATIVE = /(<\/?mc:(?:AlternateContent|Choice|Fallback)(?=[\s/>])[^<>]*>)/;
 
-/** Was diese Datei als Text liest; ein Zweig ohne das sagt ihr nichts. */
-const READABLE = /<w:(?:t|tab|br|cr|noBreakHyphen|sym|txbxContent)[\s/>]/;
+const READABLE = /<w:t(?:\s[^<>]*)?(?<!\/)>[^<]|<w:(?:tab|br|cr|noBreakHyphen|txbxContent)[\s/>]/;
+
+/** Ob ein Stück etwas enthält, das hier gelesen wird: Text, seine Zeichen oder ein Textfeld. */
+const isReadable = (xml: string): boolean =>
+  READABLE.test(xml) || (xml.match(/<w:sym\s[^<>]*>/g) ?? []).some((tag) => symbolText(tag) !== "");
 
 /**
  * Behält von jedem <mc:AlternateContent> (ECMA-376 Part 3, 9.3) den ersten Zweig, den diese Datei lesen kann.
@@ -136,7 +139,7 @@ const withoutAlternatives = (xml: string): string => {
   const kept = xml.split(ALTERNATIVE).filter((piece, index) => {
     const current = open.at(-1);
     if (index % 2 === 0) {
-      if (current && !current.dropped && READABLE.test(piece)) current.taken = true;
+      if (current && !current.dropped && isReadable(piece)) current.taken = true;
       return !current?.dropped;
     }
     const closing = piece.startsWith("</");
