@@ -34,4 +34,14 @@ describe("labels with a hyphen", () => {
     expect(read(others, "Steuer-Nummer des Kunden: 12/345/67890")).toEqual(NOTHING);
     expect(read(["Liefer-Datum: 23.10.2026"], "Steuer-Nummern-Bescheid 12/345/67890")).toEqual(NOTHING);
   });
+
+  it.each(["Rechnungsnummer", "Rechnungs-Nummer", "Rechnungs-Nr."])(
+    "take no word for the number after %j",
+    (label) => {
+      const please = `Bitte bei Zahlung die ${label} angeben.`;
+      expect(read(["Rechnung 2026-17", please]).number).toBe("2026-17");
+      expect(read([please, `${label}: RE-2026/17`]).number).toBe("RE-2026/17");
+      expect(read(["Rechnungs-Nummern bitte angeben"]).number).toBe("");
+    },
+  );
 });
