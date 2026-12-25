@@ -305,6 +305,32 @@ for (const { way, enter, text } of [
     expect(engineErrors()).toEqual([]);
   });
 
+test("works on the page again after a jump from the comments, not on the page chosen in the thumbnails", async ({
+  page,
+}, testInfo) => {
+  const engineErrors = await open(page, testInfo, "formular.pdf");
+  const view = await frame(page).boundingBox();
+  if (!view) throw new Error("The engine frame is not visible.");
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill("Bitte prüfen");
+  const comments = page.getByRole("complementary", { name: "Kommentare" });
+  await comments.getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(comments.getByRole("article")).toHaveCount(1);
+  await frame(page).click({ position: { x: 90, y: 100 } });
+  expect((await menuPlace(page, "Shift+F10")).x).toBeLessThan(view.x + THUMBNAILS);
+
+  await comments.getByRole("button", { name: "Zur Seite springen" }).click();
+  await expect(engineInput(page)).toBeFocused();
+  expect((await menuPlace(page, "Shift+F10")).x).toBeGreaterThan(view.x + THUMBNAILS);
+  await page.keyboard.press("Delete");
+  await save(page);
+  await expect(page.getByTestId("pdf-position")).toHaveText("Seite 1 von 2");
+  expect(engineErrors()).toEqual([]);
+});
+
 /** Eine kleine Änderung je Editor, damit es eine Version davor gibt. */
 const CHANGES: Array<{ name: string; change: (page: Page) => Promise<unknown> }> = [
   { name: "hello.docx", change: (page) => page.keyboard.type("Neu") },
