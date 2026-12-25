@@ -7,6 +7,8 @@
  * (DocsCoServer.js endAuth `lockAuth`, checkEndAuthLock).
  */
 
+import { createWaits } from "./waits";
+
 /**
  * Wie lange jemand auf die Umstellung wartet. Eine Engine antwortet, sobald sie nicht rechnet: meist in
  * Millisekunden, auf einem langsamen Gerät mitten im Tippen auch erst nach vielen Sekunden. Der Editor
@@ -95,28 +97,24 @@ export const createJoinWaits = (
   setTimer: (run: () => void, ms: number) => () => void,
   expire: (fileId: string) => void,
 ) => {
-  const running = new Map<string, { waitingFor: string; cancel: () => void }>();
-  const stop = (fileId: string) => {
-    running.get(fileId)?.cancel();
-    running.delete(fileId);
-  };
-  const start = (fileId: string, waitingFor: string) => {
-    const run = () => {
-      running.delete(fileId);
+  const waits = createWaits(setTimer, JOIN_WAIT_MS);
+  const waitedFor = new Map<string, string>();
+  const start = (fileId: string, connectionId: string) => {
+    waitedFor.set(fileId, connectionId);
+    waits.start(fileId, () => {
+      waitedFor.delete(fileId);
       expire(fileId);
-    };
-    running.set(fileId, { waitingFor, cancel: setTimer(run, JOIN_WAIT_MS) });
+    });
   };
   return {
     follow: (fileId: string, waitingFor: string | null): void => {
-      if ((running.get(fileId)?.waitingFor ?? null) === waitingFor) return;
-      stop(fileId);
+      if ((waitedFor.get(fileId) ?? null) === waitingFor) return;
+      waits.stop(fileId);
+      waitedFor.delete(fileId);
       if (waitingFor !== null) start(fileId, waitingFor);
     },
     extend: (fileId: string, connectionId: string): void => {
-      if (running.get(fileId)?.waitingFor !== connectionId) return;
-      stop(fileId);
-      start(fileId, connectionId);
+      if (waitedFor.get(fileId) === connectionId) start(fileId, connectionId);
     },
   };
 };
