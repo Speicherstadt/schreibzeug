@@ -245,7 +245,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
-  undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
+  undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The job does not select a match as
+  the search bar does, or what the person types next would overwrite the new text. The response counts what was
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
   placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself.
   Both texts are taken as they are written: `^p` or `^#`, which in the search bar stand for the end of a

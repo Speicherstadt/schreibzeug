@@ -193,6 +193,32 @@ for (const { kind, text } of [EDITORS[0], EDITORS[2]]) {
   });
 }
 
+for (const { kind, text } of [EDITORS[0], EDITORS[1]]) {
+  test(`${kind} – what someone types meanwhile in a shared document follows the pasted content`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const fileId = openFileId(page);
+    const { page: other } = await openAs(browser, page.url(), testInfo);
+    await page.bringToFront();
+    const go = await pasteAndHold(page, text);
+    await page.keyboard.type("Getippt");
+    go();
+    // Wie sonst: die Taste, dann der Text, erst wenn die Engine wieder etwas annimmt (held-input.ts).
+    const inOrder = /Davor[\s\S]*Danach[\s\S]*Getippt/;
+    await expect(inserting(page)).toHaveCount(0, { timeout: 20_000 });
+    await save(page);
+    expect(await storedText(page, fileId)).toMatch(inOrder);
+
+    await expect.poll(() => knownPictures(other)).toBe(1);
+    await other.bringToFront();
+    await save(other);
+    expect(await storedText(other, fileId)).toMatch(inOrder);
+    await other.context().close();
+  });
+}
+
 test("Präsentation – a paste whose lock another person got first is taken back for everyone", async ({
   page,
   browser,
