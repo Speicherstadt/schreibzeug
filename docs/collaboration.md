@@ -218,6 +218,11 @@ Two more things got in the way: the engine drops someone else's change to a comm
 to a comment whose lock someone else holds. Both are off for changes to comments. Whoever deletes a comment
 also takes an answer with it that someone writes at the same moment.
 
+While the engine takes in changes of others, it refuses every edit, a comment's too, and says nothing. In the text,
+presentation and PDF editors an answer, resolving and deleting therefore wait until it is done (`src/comment-wait.ts`).
+The command waits, not the call to the engine: the call carries the whole comment and would take away an answer that
+came in meanwhile. Spreadsheets do not refuse changes to a comment then.
+
 ## Losing the connection { #losing-the-connection }
 
 The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try fails too, about
