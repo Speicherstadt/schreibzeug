@@ -404,7 +404,9 @@ content. It also loses its name, the way LibreOffice writes it; with one, x2t wa
 comment's place the next time. A file in which x2t left a comment empty or put one inside another stays as it is.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
-the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
+the sidebar (`apps/web/src/editor/use-comments-panel.tsx`). `src/comment-changes.ts` replaces how the engine applies,
+undoes and redoes a change to a comment, and `src/comment-wait.ts` lets commands on comments wait while the engine
+takes no edits; see [Collaboration](collaboration.md#comments).
 
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
 without one); like web-apps (`documenteditor/mobile` `Main.jsx`), `editor-core` reads
@@ -1293,7 +1295,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
-| `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, in all four editors |
+| `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, and answering, resolving and deleting while the engine takes no edits, in all four editors |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

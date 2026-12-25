@@ -209,18 +209,27 @@ in. So of two answers written at the same moment one was lost, and undoing an an
 with it. `src/comment-changes.ts` (`packages/editor-core`) applies only the difference between the two states to the
 comment as it is now, in all four editors, for changes of others as well as for undo. It recognises an answer by its
 ID in a PDF, elsewhere by person and text. A change of others goes below the own ones not sent yet, so everyone ends
-up with the order of the relay. The time does not decide: clocks differ.
+up with the order of the relay. The time does not decide, because clocks differ; only a spreadsheet shows the
+answers sorted by time once it is opened again.
 
-Two more things got in the way: the engine drops someone else's change to a comment while an own one is not sent yet
-(`common/CollaborativeEditingBase.js` `private_AddOverallChange`), and refuses or takes back, without a word, a change
-to a comment whose lock someone else holds. Both are off for changes to comments. In a PDF it also sends whether a
-note is resolved a second time on its own, so an answer could reopen it for some; `src/pdf-notes.ts` leaves that out. Whoever deletes a comment
-also takes an answer with it that someone writes at the same moment.
+Two more things got in the way. In the text, presentation and PDF editors the engine drops someone else's change to
+a comment while an own one is not sent yet (`common/CollaborativeEditingBase.js` `private_AddOverallChange`). And in
+text documents, spreadsheets and presentations it refuses or takes back, without a word, a change to a comment whose
+lock someone else holds. Both are off for answers and resolving; deleting still asks for the lock. One refusal stays:
+in a presentation an answer is lost while someone else deletes its slide (`slide/Editor/Format/Presentation.js`
+`Document_Is_SelectionLocked`). Whoever deletes a comment also takes an answer with it that someone writes at the
+same moment.
+
+In a PDF the engine also sends whether a note is resolved a second time on its own, so an answer could reopen it for
+some; `src/pdf-notes.ts` leaves that out.
 
 While the engine takes in changes of others, it refuses every edit, a comment's too, and says nothing. In the text,
-presentation and PDF editors an answer, resolving and deleting therefore wait until it is done (`src/comment-wait.ts`).
-The command waits, not the call to the engine: the call carries the whole comment and would take away an answer that
-came in meanwhile. Spreadsheets do not refuse changes to a comment then.
+presentation and PDF editors an answer, resolving and deleting therefore wait as long as it holds its global lock
+(`src/comment-wait.ts`). It also holds it while it waits for the relay, while the connection is lost, and in a text
+document in “Final”, “Original” and the preview of a mail merge: there the answer appears only afterwards, and whoever
+closes the document before loses it. The command waits, not the call to the engine: the call carries the whole comment
+and would take away an answer that came in meanwhile. Spreadsheets have no such lock. A new comment does not wait: when
+the engine refuses it, the panel says so and keeps the text.
 
 ## Losing the connection { #losing-the-connection }
 
@@ -290,11 +299,11 @@ writes, so keyboard layouts, input methods and on-screen keyboards keep
 working. Whatever would move the selection waits its turn as well, or the text would end up at another
 place or replace what is selected: clicks and taps (`held-presses.ts`), a search, and commands such as
 “Select all”, “Next change” or “Edit header” (`held-commands.ts`). A swipe and a right click are ignored
-meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
-the person has gone on to another field, the focus stays there.
+meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. Only answering,
+resolving and deleting a comment [wait](#comments). If the person has gone on to another field, the focus stays there.
 
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
-asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
+asking the relay, until the person leaves them; no input is held there. When the connection is lost or the
 engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited is dropped and is
 not in the copy to download either.
 
@@ -543,7 +552,9 @@ limit), `collab-journal-gespeichert.test.ts` the same for a session with everyth
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
-`packages/editor-core/test` the channel, the socket stand-in, the counting of saves and the held input.
+`packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input and changes to
+comments.
+`e2e/comments-together.spec.ts` has two people answer, resolve and delete the same comment in every editor.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
