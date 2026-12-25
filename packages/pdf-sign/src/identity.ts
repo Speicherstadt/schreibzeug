@@ -1,5 +1,5 @@
 import forge from "node-forge";
-import { type Asn1, bits, child, isTagged, sequence } from "./asn1";
+import { type Asn1, bits, child, children, isTagged, sequence, toDer } from "./asn1";
 import { fromBinary, toBinary } from "./bytes";
 import { asResult, refuse, type Signed } from "./refusal";
 
@@ -40,6 +40,13 @@ export const certificateAsn1 = ({ tbsCertificate, signature }: forge.pki.Certifi
   // [0] version fehlt bei v1, dann serialNumber und signature.
   const algorithm = child(tbsCertificate, isTagged(child(tbsCertificate, 0), 0) ? 2 : 1);
   return sequence(tbsCertificate, algorithm, bits(signature));
+};
+
+/** TBSCertificate (RFC 5280, 4.1): [0] version, serialNumber, signature, issuer, …; version fehlt bei v1. */
+export const issuerAndSerial = (certificate: Asn1): Asn1 => {
+  const fields = children(child(certificate, 0));
+  const serial = fields.findIndex((field) => !isTagged(field, 0));
+  return sequence(fields[serial + 2] as Asn1, fields[serial] as Asn1);
 };
 
 /** Welche Elemente ein Knoten enthält: der Typ (X.690 8.1.2), ein Kontext-Tag in Klammern. */
@@ -107,10 +114,15 @@ const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
   const own = matching.find((one) => one.keyId === localKeyId(keyBag)) ?? matching[0];
   const certificate = own?.certificate;
   if (!certificate) refuse("Die Zertifikatsdatei enthält kein Zertifikat zum Schlüssel.", "no_certificate");
+  const ownId = toDer(issuerAndSerial(certificateAsn1(certificate)));
+  // Die Signatur nennt ihr Zertifikat nur mit Aussteller und Nummer (RFC 5652, 5.3): Ein zweites mit
+  // denselben nähmen Leser statt des eigenen, und sie gälte nirgends.
+  const belongsToChain = (node: Asn1): boolean =>
+    isCertificate(node) && toDer(issuerAndSerial(node)) !== ownId;
   return {
     key,
     certificate,
-    chain: certificates.flatMap((one) => (one !== own && isCertificate(one.asn1) ? [one.asn1] : [])),
+    chain: certificates.map((one) => one.asn1).filter(belongsToChain),
     name: commonName(certificate),
   };
 };

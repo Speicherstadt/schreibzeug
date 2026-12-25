@@ -17,7 +17,7 @@ import {
   toDer,
 } from "./asn1";
 import { fromBinary, toBinary } from "./bytes";
-import { certificateAsn1, type SigningIdentity } from "./identity";
+import { certificateAsn1, issuerAndSerial, type SigningIdentity } from "./identity";
 import { refuse } from "./refusal";
 
 /**
@@ -66,13 +66,6 @@ export const sha256Algorithm = (): Asn1 => sequence(objectId(OID.sha256));
  */
 const signingCertificate = (certificate: Asn1): Asn1 =>
   sequence(sequence(sequence(octets(sha256(toDer(certificate)).digest().getBytes()))));
-
-/** TBSCertificate (RFC 5280, 4.1): [0] version, serialNumber, signature, issuer, …; version fehlt bei v1. */
-const issuerAndSerial = (certificate: Asn1): Asn1 => {
-  const fields = children(child(certificate, 0));
-  const serial = fields.findIndex((field) => !isTagged(field, 0));
-  return sequence(fields[serial + 2] as Asn1, fields[serial] as Asn1);
-};
 
 /** `detail`: warum, wenn der Dienst ein Token gab, das sich nicht verwenden lässt. */
 export const refuseTimestamp = (detail?: string): never =>
