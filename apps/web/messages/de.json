@@ -1171,6 +1171,7 @@
   "engine_texts_pivot_value_name": "{summary} von {field}",
   "engine_texts_signature_empty": "Die Unterschrift ist leer.",
   "engine_texts_signature_no_page": "Keine Seite für die Unterschrift.",
+  "engine_texts_font_still_loading": "Die Schrift für den eben eingegebenen Text lädt noch. Bitte gleich noch einmal speichern.",
   "engine_texts_mail_merge_no_recipients": "Es sind keine Empfänger geladen.",
   "engine_texts_mail_merge_failed": "Der Serienbrief ließ sich nicht zusammenstellen.",
   "engine_texts_text_phrase_find": "Suchen",

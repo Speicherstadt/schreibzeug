@@ -5,7 +5,15 @@ import type { CommonEventArgs, EngineWindow } from "../src/engine-types";
 import { createFakeEngine, type FakeApi } from "./fake-engine";
 
 /** Beginnt, einen Editor auf der nachgebauten Engine zu öffnen, dessen offene Eingabe `endInput` abschließt. */
-const startOpening = (endInput: () => void) => {
+const startOpening = (
+  endInput: () => void,
+  extra: Partial<
+    Pick<
+      EditorBinding<EngineWindow, CommonEventArgs, FakeApi, CoreState, CoreEvent, object>,
+      "inputArrived" | "saveFile"
+    >
+  > = {},
+) => {
   const engine = createFakeEngine();
   const binding: EditorBinding<
     EngineWindow,
@@ -25,6 +33,7 @@ const startOpening = (endInput: () => void) => {
     resize: () => {},
     markUnchanged: () => {},
     endInput,
+    ...extra,
   };
   const opening = openDocument(
     engine.window,
@@ -66,6 +75,25 @@ describe("a document whose engine fails while someone types", () => {
     expect(editor.store.get().document.failed).toBe(true);
     expect(report).toHaveBeenCalledTimes(1);
     report.mockRestore();
+  });
+});
+
+// Der Kopie einer ausgefallenen Engine fehlt, was die anderen seither schreiben (send-pending.ts).
+describe("a document whose engine fails while a save waits for text to arrive", () => {
+  it("is not saved", async () => {
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const saveFile = vi.fn(async () => new Uint8Array([3]));
+    const { engine, opening } = startOpening(() => {}, { inputArrived: () => arrived, saveFile });
+    await vi.waitFor(() => engine.api().emit("asc_onDocumentContentReady"));
+    const editor = await opening;
+    const saving = editor.save();
+    engine.api().emit("asc_onError", -25, 0);
+    arrive();
+    await expect(saving).rejects.toThrow("The engine failed.");
+    expect(saveFile).not.toHaveBeenCalled();
   });
 });
 

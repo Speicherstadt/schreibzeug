@@ -10,8 +10,14 @@ import type { SentHistory } from "./pdf-undo-append";
 
 /** Eine Änderung im Verlauf (common/HistoryCommon.js `CChangesBase`); `Redo` setzt sie noch einmal. */
 export interface PdfChange {
-  /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js). */
-  Class?: { IsForm?(): boolean; GetAllWidgets?(): Array<Partial<PdfCheckBox>> } | null;
+  /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js) oder eine Anmerkung (annotations/base.js). */
+  Class?: {
+    IsForm?(): boolean;
+    GetAllWidgets?(): Array<Partial<PdfCheckBox>>;
+    /** Falsch bei Textfeld und beschrifteter Linie: Ihr Text steht auf der Seite. */
+    IsUseContentAsComment?(): boolean;
+    _contents?: unknown;
+  } | null;
   /** historyitem_… (common/HistoryCommon.js) */
   Type: number;
   Redo(): void;

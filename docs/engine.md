@@ -561,7 +561,9 @@ Commands that read widths or page numbers off the laid out document (a new table
 columns, the table of contents, F9 on a field) run with the pages laid out, as a PDF does
 (`changeOnPages`). Then the mobile view is laid out again as a whole, or a long document would show its
 start meanwhile. Text such a command took out keeps the sizes of the page, so Undo has it worked out again
-(`forgetSizesOnUndo`). Dragging a column border still takes the width on the screen, and
+(`forgetSizesOnUndo`). For dragging a table's handle by touch only the table is worked out for the page
+(`word-mobile-table.ts`): the column or row gets as many times larger there as on the screen, and the view
+stays where it is. Dragging a column border with the mouse still takes the width on the screen, and
 a new text box is placed by its edges.
 
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`

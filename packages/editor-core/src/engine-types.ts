@@ -32,6 +32,7 @@ import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
+import type { DraggedTableClass } from "./word-mobile-table";
 import type {
   ChangingDocument,
   LaidOutDocument,
@@ -366,6 +367,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.
    */
   AddImageUrl(urls: string[]): void;
+  /** common/GlobalLoaders.js: ob gerade Schriften laden, auf die etwas wartet. */
+  FontLoader: { isWorking(): boolean };
   /** common/GlobalLoaders.js `CGlobalImageLoader`: every image by its URL; Status is 0 while it loads. */
   ImageLoader?: { map_image_index: Record<string, { Status: number } | undefined> };
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
@@ -656,7 +659,7 @@ export interface WordWindow extends EngineWindow {
     fieldtype_MERGEFIELD: number;
     Paragraph: ParagraphClass;
     ParaRun: RunClass;
-    CTable: TableClass;
+    CTable: TableClass & DraggedTableClass;
   };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
   AscCommon: EngineWindow["AscCommon"] &

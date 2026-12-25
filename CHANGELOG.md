@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
+  the document. Before, the whole table became about half as wide, and a row with much text several times as
+  high.
 - **Several font sizes selected**: "Schrift vergrößern" and "Schrift verkleinern" change each size on its
   own in text documents and presentations, in steps (11, 12, 14 …), and the toolbar shows "–". Before, all
   of the text got the same size.
@@ -14,6 +17,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   next one, the next one's text stays and both can go on. Before, one editor silently took no more input, and
   saving there wrote an empty file. An editor that breaks down while it takes in the others' changes now says so
   and saves nothing.
+- **PDFs, saving right after typing**: text you type or paste in a script whose font still loads, such as
+  Chinese, Japanese or Korean, is no longer lost when you save at once. Saving waits for it; if the font
+  does not come within half a minute, the editor says that the file is not saved.
+- **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
+  comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
+  together.
 
 ## 0.1.40 – 2026-12-25
 

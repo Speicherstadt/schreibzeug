@@ -19,7 +19,7 @@ type Layout = { IsReadMode(): boolean };
 type InDocument = { IsUseInDocument(): boolean };
 
 /** What keeps the sizes it was laid out with (word/Editor/Paragraph.js, Run.js). */
-type Resizable = InDocument & { RecalcCompiledPr(): void; Recalc_RunsCompiledPr(): void };
+export type Resizable = InDocument & { RecalcCompiledPr(): void; Recalc_RunsCompiledPr(): void };
 
 type Formatted = {
   /** The formatting of the text at the cursor or of all that is selected; no size where it differs. */
@@ -98,7 +98,7 @@ export const readingFontSize = (sizes: readonly number[], { width, pixelRatio }:
  * Has the engine reckon for the page while the mobile view shows, as it does itself for a moment
  * (word/Editor/DocumentContentElementBase.js getLayoutScaleCoefficient). Nothing is laid out for that.
  */
-const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
+export const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
   const view = document.Layout;
   document.Layout = document.Layouts.Print;
   try {
@@ -169,7 +169,7 @@ export const onPages = <T>(api: MobileViewApi, draw: () => T): T => {
 };
 
 /** The paragraph is worked out again before it is laid out or drawn. */
-const forgetSizes = (paragraph: Resizable): void => {
+export const forgetSizes = (paragraph: Resizable): void => {
   paragraph.RecalcCompiledPr();
   paragraph.Recalc_RunsCompiledPr();
 };

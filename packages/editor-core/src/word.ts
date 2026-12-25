@@ -56,6 +56,7 @@ import {
 } from "./view";
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
+import { dragTableOnPages } from "./word-mobile-table";
 import {
   changeDocumentSizes,
   changeOnPages,
@@ -365,6 +366,7 @@ const wordBinding: EditorBinding<
     }
     changeDocumentSizes(win.AscWord.Paragraph);
     changeTableIndent(win.AscWord.CTable);
+    dragTableOnPages(win.AscWord.CTable);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,

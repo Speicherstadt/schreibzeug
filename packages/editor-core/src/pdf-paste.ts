@@ -1,5 +1,5 @@
 import type { PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
-import { isTyping } from "./pdf-typing";
+import { isTyping, postponedPastes } from "./pdf-typing";
 
 /**
  * Einfügen in ein Formularfeld oder ein Textfeld zum Anmerken (#519). Beide nehmen nur Text auf, aber die
@@ -92,6 +92,7 @@ export const pasteTextIntoFields = (win: PdfWindow, api: PdfEngineApi): void => 
   };
 
   api.asc_PasteData = (format, data, extra, text) => {
+    postponedPastes.delete(api);
     const { Viewer } = api.getPDFDoc();
     // Hat die Vorschau den Fokus, geht es um Seiten, auch wenn daneben ein Feld offen ist.
     if (Viewer.thumbnails?.isInFocus || !isTyping(win, api)) return paste(format, data, extra, text);
@@ -100,7 +101,10 @@ export const pasteTextIntoFields = (win: PdfWindow, api: PdfEngineApi): void => 
     if (!lines) return paste(format, data, extra, text);
     // Nimmt die Engine gerade nichts an, stellt sie das Einfügen zurück und ruft danach wieder hier auf. Aus
     // dem HTML ist der Text dann nicht mehr zu lesen, sie blendet es gleich aus (CommonIframe_PasteEnd).
-    if (!Viewer.canInteract()) return paste(Text, lines);
+    if (!Viewer.canInteract()) {
+      postponedPastes.add(api);
+      return paste(Text, lines);
+    }
     // Lädt fehlende Schriften und nimmt so lange keine Taste an, sonst käme der Text nach Tab ins nächste Feld.
     win.AscFonts.FontPickerByCharacter.getFontsByString(lines);
     api.pre_Paste([], [], () => enter(lines));
