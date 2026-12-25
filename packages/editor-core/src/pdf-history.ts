@@ -103,9 +103,9 @@ export const recordOnlyOwnSteps = ({ CollaborativeEditing: together, LocalHistor
  * nimmt den ganzen Verlauf, auch was hinter `Index` steht) und lässt von den anderen jede Änderung gleicher Art
  * weg, weil die eigene gewinne (private_AddOverallChange; common/HistoryCommon.js CChangesBaseProperty `Merge`).
  * Wer ein PDF angehängt und das zurückgenommen hatte, bekam so die Seite, die jemand danach anhängte, aber nicht
- * deren Inhalt, und beim nächsten Speichern fehlte sie in der Datei (#645). „Wiederholen“ geht danach nicht
- * mehr; die Engine streicht es zu zweit ohnehin mit dem nächsten eigenen Schritt (pdf/src/CollaborativeEditing.js
- * Send_Changes).
+ * deren Inhalt, und beim nächsten Speichern fehlte sie in der Datei (#645). „Wiederholen“ verliert
+ * dadurch nichts: Gleich nach dem Einspielen leert die Engine zu zweit ohnehin den ganzen Verlauf
+ * (pdf/src/CollaborativeEditing.js Send_Changes).
  */
 export const forgetUndoneSteps = (doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History } = doc;
