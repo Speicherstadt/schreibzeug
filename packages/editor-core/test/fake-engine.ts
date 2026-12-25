@@ -463,7 +463,7 @@ export const createFakeEngine = (): FakeEngine => {
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
     // word/Editor/Paragraph.js; what changes it is tested in word-mobile-view.test.ts.
-    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} } },
+    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, Table: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
       align_Right: 0,
