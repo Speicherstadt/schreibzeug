@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { createSession, type Incoming, receive, type Session } from "../src/collab/session";
+import { switchAll } from "./switching";
+
+const NOW = 1_800_000_000_000;
+const send = (session: Session, who: string, data: Incoming) =>
+  switchAll(receive(session, who, data, NOW), NOW);
+const auth = (id: string, editorType: number): Incoming => ({
+  type: "auth",
+  user: { id, username: id },
+  editorType,
+});
+const range = (guid: string, column: number) => ({
+  guid,
+  sheetId: "s1",
+  type: 1,
+  subType: null,
+  rangeOrObjectId: { c1: column, r1: 0, c2: column, r2: 0 },
+});
+/** Knapp 2 MB, weniger als eine Nachricht haben darf (limits.ts MAX_MESSAGE_BYTES). */
+const MANY = 20_000;
+const many = <Block>(block: (index: number) => Block) =>
+  Array.from({ length: MANY }, (_, index) => block(index));
+const both = (editorType: number) =>
+  send(
+    send(createSession("file", 1, "key"), "a", auth("anna", editorType)).session,
+    "b",
+    auth("ben", editorType),
+  ).session;
+
+/** Alle Sitzungen teilen sich einen Prozess: Was hier lange rechnet, hält jeden an jeder Datei auf. */
+describe("a question for very many locks", () => {
+  it.each([
+    ["under new keys", (index: number) => range(`b${index}`, MANY + index)],
+    ["with one that is taken", (index: number) => range(index ? `b${index}` : "a0", MANY + index)],
+  ])(
+    "does not hold up the server, %s",
+    (_name, block) => {
+      const held = send(both(1), "a", { type: "getLock", block: many((index) => range(`a${index}`, index)) });
+      const start = performance.now();
+      const asked = send(held.session, "b", { type: "getLock", block: many(block) });
+      expect(performance.now() - start).toBeLessThan(1_000);
+      expect(Object.keys(asked.session.locks)).toHaveLength(MANY);
+    },
+    300_000,
+  );
+
+  it("is granted in a text, which compares nothing", () => {
+    const held = send(both(0), "a", { type: "getLock", block: many((index) => `a${index}`) });
+    const asked = send(held.session, "b", { type: "getLock", block: many((index) => `b${index}`) });
+    expect(Object.keys(asked.session.locks)).toHaveLength(2 * MANY);
+  });
+});
