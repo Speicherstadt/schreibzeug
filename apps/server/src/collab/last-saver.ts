@@ -26,12 +26,11 @@ export const isSaver = (saver: LastSaver, save: SessionSave): boolean =>
   isFromSessionOf(saver, save) && save.member !== undefined && saver.ids.includes(save.member);
 
 /**
- * Ob die Kopie älter ist als die neueste Version, wenn die Datei gerade niemand offen hat: Die ist aus einer
- * späteren Sitzung, oder jemand anderes hielt damit das ganze Protokoll.
+ * Ob die Kopie älter ist als die neueste Version, wenn die Datei gerade niemand offen hat: Die kam aus einer
+ * anderen Sitzung und nach der Version, an der ihre begann, oder jemand anderes hielt damit das ganze Protokoll.
  */
 export const isBehind = (saver: LastSaver, save: SessionSave): boolean =>
-  saver.baseVersion > save.baseVersion ||
-  (saver.isWhole && isFromSessionOf(saver, save) && !isSaver(saver, save));
+  isFromSessionOf(saver, save) ? saver.isWhole && !isSaver(saver, save) : saver.version > save.baseVersion;
 
 type Member = [id: string, connection: { viewer: boolean; user: { id: string } }];
 
