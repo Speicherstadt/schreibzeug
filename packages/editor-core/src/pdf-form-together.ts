@@ -38,8 +38,10 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
  * bekam. Vor dem Senden spielt die Engine ein, was andere inzwischen gesendet haben (word/api.js
  * _onSaveCallbackInner), und das Relay lässt immer nur eine Person senden (apps/server
  * src/collab/save-lock.ts): Was hier noch nicht gesendet ist, steht im Protokoll also hinter allem, was
- * ankommt. Die Engine setzte trotzdem den fremden Wert, und beide sahen dauerhaft Verschiedenes. Hier
- * gilt der eigene danach wieder.
+ * ankommt. Die Engine behält den eigenen Wert aber nur, solange kein anderes Feld offen ist, denn sie sucht
+ * ihn im gerade benutzten Verlauf (common/CollaborativeEditingBase.js private_CollectOwnChanges), und unter
+ * Optionen nie, weil jede ein eigenes Objekt ist (common/HistoryCommon.js CChangesBaseProperty.Merge). Sonst
+ * setzte sie den fremden, und beide sahen dauerhaft Verschiedenes. Hier gilt der eigene danach wieder.
  */
 export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History: history } = doc;

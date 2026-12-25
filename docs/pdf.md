@@ -521,8 +521,9 @@ else holds, for example because they are removing its page, is still refused, at
 left.
 
 When two people fill in the same field at the same moment, everyone ends up with the value that reached the
-relay last. The engine alone would show each of them the other's value for good: before it sends, it applies
-what others have sent, also over the own value that is not sent yet. Only one person sends at a time
+relay last. The engine alone would often show each of them the other's value for good: before it sends, it applies
+what others have sent, and it protects the own value that is not sent yet only while no other field is open,
+and never among options. Only one person sends at a time
 ([Collaboration](collaboration.md#one-saves-at-a-time)), so the own value comes after all of that in the relay's log, and
 `editor-core` sets it again, except in a field that person is typing into again: there it would replace what
 they have typed. The other person's value still does (#514). Of a group of options only the last one chosen stays checked. If the options' values are
