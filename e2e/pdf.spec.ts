@@ -315,10 +315,14 @@ for (const { way, start } of [
 const scrolled = (page: Page) =>
   page.getByTestId("engine-frame").evaluate((element: HTMLIFrameElement) => {
     const { Asc } = element.contentWindow as unknown as {
-      Asc: { editor: { getPDFDoc(): { Viewer: { scrollY: number; file: { isSelectionUse(): boolean } } } } };
+      Asc: {
+        editor: {
+          getPDFDoc(): { Viewer: { scrollX: number; scrollY: number; file: { isSelectionUse(): boolean } } };
+        };
+      };
     };
-    const { scrollY, file } = Asc.editor.getPDFDoc().Viewer;
-    return { scrollY, marked: file.isSelectionUse() };
+    const { scrollX, scrollY, file } = Asc.editor.getPDFDoc().Viewer;
+    return { scrollX, scrollY, marked: file.isSelectionUse() };
   });
 
 type Point = { x: number; y: number };
@@ -361,6 +365,27 @@ test("marks and copies text right after opening, as „Auswählen“ says, also 
   await page.goto(`${page.url()}?version=1`);
   await expectEditorReady(page, errors);
   await expect.poll(await dragAndCopy(page)).toContain("Auftragsformular");
+  expect(engineErrors(errors)).toEqual([]);
+});
+
+test("a word marked by double click leaves the page where it is when the mouse goes to the thumbnails", async ({
+  page,
+}, testInfo) => {
+  const { errors } = await openFormular(page, testInfo);
+  const heading = await pagePoint(page, 110, 766);
+  await page.getByRole("menuitem", { name: "Ansicht", exact: true }).click();
+  await page.getByText("200 %", { exact: true }).click();
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  await expect.poll(async () => (await scrolled(page)).scrollX).toBeGreaterThan(100);
+  const { scrollX } = await scrolled(page);
+
+  await page.mouse.dblclick(heading.x, heading.y);
+  await expect.poll(async () => (await scrolled(page)).marked).toBe(true);
+  // Links neben den Seiten, über der Vorschau: Ohne gedrückte Taste rollt hier nichts.
+  await page.mouse.move(box.x + 90, box.y + 300, { steps: 5 });
+  await page.waitForTimeout(500);
+  expect((await scrolled(page)).scrollX).toBe(scrollX);
   expect(engineErrors(errors)).toEqual([]);
 });
 
