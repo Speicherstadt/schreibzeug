@@ -117,17 +117,24 @@ for (const [place, { least, put }] of Object.entries(PLACES))
     expect(storedIn(await changeAndSave(page))).toEqual(unchanged(PICTURES.svg));
   });
 
-/**
- * Wo das Bild liegt und wohin der Test vor dem Einfügen klickt, relativ zum Rahmen der Engine, und wie viel mehr Blau
- * danach mindestens zu sehen ist: Auf einer Folie liegt die Kopie leicht versetzt über dem Bild.
- */
+/** Wo das Bild liegt und wo Platz für ein zweites ist, relativ zum Rahmen der Engine. */
 const COPIES = {
-  docx: { picture: { x: 260, y: 250 }, free: { x: 640, y: 560 }, growth: 1.5 },
-  xlsx: { picture: { x: 100, y: 260 }, free: { x: 700, y: 300 }, growth: 1.5 },
-  pptx: { picture: { x: 330, y: 130 }, free: { x: 640, y: 400 }, growth: 1.05 },
+  docx: { picture: { x: 260, y: 250 }, free: { x: 640, y: 560 } },
+  xlsx: { picture: { x: 100, y: 260 }, free: { x: 700, y: 300 } },
+  pptx: { picture: { x: 330, y: 130 }, free: { x: 640, y: 400 } },
 };
 
-for (const [kind, { picture, free, growth }] of Object.entries(COPIES) as [
+/** Zieht, was an dieser Stelle zuoberst liegt, an eine andere. */
+const drag = async (page: Page, from: { x: number; y: number }, to: { x: number; y: number }) => {
+  const box = await frame(page).boundingBox();
+  if (!box) throw new Error("No engine frame.");
+  await page.mouse.move(box.x + from.x, box.y + from.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 10 });
+  await page.mouse.up();
+};
+
+for (const [kind, { picture, free }] of Object.entries(COPIES) as [
   keyof typeof COPIES,
   (typeof COPIES)["docx"],
 ][])
@@ -144,8 +151,10 @@ for (const [kind, { picture, free, growth }] of Object.entries(COPIES) as [
     await frame(page).click({ position: picture });
     await page.keyboard.press("Control+c");
     await paste(page, free);
+    // Auf einer Folie liegt die Kopie fast ganz über dem Bild; erst daneben sind beide zu sehen.
+    if (kind === "pptx") await drag(page, picture, free);
     for (const each of [page, other.page])
-      await expect.poll(() => bluePixels(each)).toBeGreaterThan(one * growth);
+      await expect.poll(() => bluePixels(each)).toBeGreaterThan(one * 1.5);
     await expect(other.page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
     for (const saving of [other.page, page]) {
       const saved = saving === page ? await changeAndSave(saving) : await savedParts(saving);
