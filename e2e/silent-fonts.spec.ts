@@ -16,6 +16,7 @@ import {
 import { paragraphTexts, partXml } from "./docx";
 import { type Field, fieldState, openField } from "./pdf-page";
 import { goTo } from "./sheet";
+import { paragraphs } from "./typing-together";
 
 /**
  * Bekommt eine Schriftanfrage weder Antwort noch Fehler, gibt der Editor die Schrift nach einer Weile auf, und was
@@ -92,6 +93,8 @@ test("a font that loads slowly is not given up", async ({ page }, testInfo) => {
   await page.keyboard.type("Tag 日 neu");
   await loaded;
   expect(Date.now() - begin).toBeGreaterThan(2 * SHORT_MS);
+  // Die Engine sieht nur alle 50 ms nach, ob die Schrift da ist, und trägt den Text erst dann ein.
+  await expect.poll(() => paragraphs(page)).toEqual(["Tag 日 neu"]);
   expect(await storedTexts(page)).toEqual(["Tag 日 neu"]);
   expect(new Set(requests).size).toBe(requests.length);
 });

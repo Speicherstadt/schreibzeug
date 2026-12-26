@@ -84,6 +84,7 @@ test("finding text of the header in the mobile view does not let it be overwritt
   await page.keyboard.press("Enter");
   await page.waitForTimeout(500);
   await page.keyboard.press("Escape");
+  await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
   await page.keyboard.type("weiter");
   await expectRunning(page, errors);
   expect(await storedText(page)).toEqual({ text: ["weiter"], margins: "Rand" });
