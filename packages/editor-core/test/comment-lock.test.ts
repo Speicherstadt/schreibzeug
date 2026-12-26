@@ -9,6 +9,7 @@ const together = () => {
     isOther: false,
     isOffline: false,
     canAdd: true,
+    isFixed: false,
     reply: { lock: {} } as object | null,
   };
   const lock = { Is_Locked: () => state.isOther, Set_Type: vi.fn() };
@@ -28,7 +29,7 @@ const together = () => {
   };
   // Wie die Engine (word/Editor/CollaborativeEditing.js OnEnd_CheckLock).
   const check = (_type: number, _data: null, _free: false, _ignore: boolean, done: (no: boolean) => void) => {
-    if (state.isOther) done(true);
+    if (state.isOther || state.isFixed || state.isGlobal) done(true);
     else relay.askLock(["1"], (result) => done(Boolean((result as { error?: string }).error)));
     return true;
   };
@@ -39,6 +40,7 @@ const together = () => {
     WordControl: {
       m_oLogicDocument: {
         CanAddComment: () => state.canAdd,
+        GetCurrentParagraph: () => [{ Lock: lock }],
         IsEditCommentsMode: () => false,
         Document_Is_SelectionLocked: check,
       },
@@ -115,6 +117,28 @@ describe("addWithLock", () => {
     await vi.advanceTimersByTimeAsync(50);
     await expect(added).resolves.toBe("id");
     expect(relay.askLock).toBe(askLock);
+  });
+
+  // Ein Inhaltssteuerelement, das niemand löschen darf (word/Editor/Paragraph.js Document_Is_SelectionLocked).
+  it("does not wait where the place itself is locked, and the engine refuses as it does alone", async () => {
+    const { state, askLock, add, run } = together();
+    state.isFixed = true;
+    add.mockReturnValue(null as never);
+    await expect(run()).resolves.toBeNull();
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(askLock).not.toHaveBeenCalled();
+  });
+
+  it("goes on waiting while the engine applies a change", async () => {
+    const { state, add, run } = together();
+    state.reply = { error: "Already locked by ben" };
+    const added = run();
+    Object.assign(state, { reply: { lock: {} }, isGlobal: true });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(add).not.toHaveBeenCalled();
+    state.isGlobal = false;
+    await vi.advanceTimersByTimeAsync(50);
+    await expect(added).resolves.toBe("id");
   });
 
   it("takes a lock the relay granted after the refusal", async () => {
