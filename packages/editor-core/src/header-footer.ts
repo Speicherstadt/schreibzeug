@@ -40,6 +40,18 @@ export type HeaderFooterCommands = {
   insertPageCount: () => void;
 };
 
+type ViewedApi = Pick<HeaderFooterApi, "asc_CancelHdrFtrEditing"> & {
+  WordControl: { IsReaderMode(): boolean };
+};
+
+/**
+ * The mobile view shows no headers and footers (word/Editor/Layout/ReadView.js IsHeaders), but Undo, a search or a
+ * comment still puts the cursor there: whoever types would not see it, and Enter breaks the engine (#580).
+ */
+export const leaveHiddenHeaderFooter = (api: ViewedApi): void => {
+  if (api.WordControl.IsReaderMode()) api.asc_CancelHdrFtrEditing();
+};
+
 /**
  * `focus` hands the keys back to the engine: the commands are chosen from a menu outside the frame,
  * and the next thing the person does is type into the header or the page.

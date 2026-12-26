@@ -33,6 +33,7 @@ const fakeApi = (reader = false) => {
         mode = !mode;
         calls.push(mode ? "mobile view" : "pages");
       },
+      asc_CancelHdrFtrEditing: () => calls.push("leave header"),
       asc_SetViewRulers: (show: boolean) => calls.push(show ? "rulers" : "no rulers"),
       zoomFitToWidth: () => calls.push("fit width"),
       zoomFitToPage: () => calls.push("fit page"),
@@ -82,7 +83,14 @@ describe("mobile view", () => {
     const view = createMobileViewCommands(api, () => PHONE);
     view.set(true);
     view.set(true);
-    expect(calls).toEqual(["mobile view", "no rulers", "fit width", "no rulers", "fit width"]);
+    expect(calls).toEqual([
+      "leave header",
+      "mobile view",
+      "no rulers",
+      "fit width",
+      "no rulers",
+      "fit width",
+    ]);
     view.set(false);
     expect(calls.slice(-3)).toEqual(["pages", "rulers", "fit width"]);
   });

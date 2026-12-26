@@ -10,6 +10,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Commenting together**: when two people comment in the same paragraph of a text document at the same moment,
   its text no longer appears twice. The second comment waits briefly until the first one is in. Undoing a comment
   also leaves the text alone if someone else has commented, written or formatted there since.
+- **Headers in the mobile view**: switching a text document to the mobile view while you edit a header or footer
+  no longer breaks the editor; the cursor goes back into the text. The mobile view does not show headers and
+  footers, so "Kopfzeile bearbeiten" and "Fußzeile bearbeiten" are greyed out there, and undo or a search no longer
+  lets you type into one unseen.
 - **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
   the document. Before, the whole table became about half as wide, and a row with much text several times as
   high.

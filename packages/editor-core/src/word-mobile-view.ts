@@ -68,7 +68,12 @@ export type ScrolledView = {
 
 type MobileViewApi = Pick<
   WordEngineApi,
-  "ChangeReaderMode" | "asc_SetViewRulers" | "zoom" | "zoomFitToWidth" | "zoomFitToPage"
+  | "ChangeReaderMode"
+  | "asc_CancelHdrFtrEditing"
+  | "asc_SetViewRulers"
+  | "zoom"
+  | "zoomFitToWidth"
+  | "zoomFitToPage"
 > & {
   WordControl: Pick<
     WordEngineApi["WordControl"],
@@ -142,6 +147,8 @@ export const createMobileViewCommands = (
       // Read by SetNewMobileMode as the view comes on, so the text is laid out once, at that size;
       // IncreaseReaderFontSize would lay it out again for every step.
       if (on) {
+        // It shows no header or footer; the cursor goes back into the text (header-footer.ts).
+        api.asc_CancelHdrFtrEditing();
         const sizes = api.WordControl.ReaderFontSizes;
         api.WordControl.ReaderFontSizeCur = sizes.indexOf(readingFontSize(sizes, screen()));
       }

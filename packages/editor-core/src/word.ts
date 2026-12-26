@@ -24,7 +24,11 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents, toFontSize } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
-import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import {
+  createHeaderFooterCommands,
+  type HeaderFooterCommands,
+  leaveHiddenHeaderFooter,
+} from "./header-footer";
 import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
@@ -266,6 +270,8 @@ const wordBinding: EditorBinding<
       dispatch({ type: "inTable", value: has(Table) });
       // word/api.js sync_HeadersAndFootersPropCallback: a header or footer is being edited.
       dispatch({ type: "inHeaderFooter", value: has(Header) });
+      // Once the engine is done: replacing a search hit still needs it selected.
+      if (has(Header)) queueMicrotask(() => leaveHiddenHeaderFooter(api));
       const link = objects.find((object) => object.asc_getObjectType() === Hyperlink);
       dispatch({ type: "link", value: link ? readLink(link.get_ObjectValue?.() as HyperlinkProps) : null });
     });
