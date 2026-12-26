@@ -69,7 +69,6 @@ describe("addWithLock", () => {
 
   it.each([
     ["working alone", { isCollaboration: false }],
-    ["the engine takes nothing", { isGlobal: true }],
     ["the connection is lost", { isOffline: true }],
     ["the engine splits nothing", { canAdd: false }],
   ])("adds at once without asking when %s", (_name, change) => {
@@ -139,6 +138,19 @@ describe("addWithLock", () => {
     state.isGlobal = false;
     await vi.advanceTimersByTimeAsync(50);
     await expect(added).resolves.toBe("id");
+  });
+
+  // Etwa gleich nach dem Beitritt: Die Engine fragt noch nach einer anderen Sperre und nimmt so lange nichts an.
+  it("waits while the engine takes nothing yet, instead of being refused", async () => {
+    const { state, askLock, add, run } = together();
+    state.isGlobal = true;
+    const added = run();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(add).not.toHaveBeenCalled();
+    state.isGlobal = false;
+    await vi.advanceTimersByTimeAsync(50);
+    await expect(added).resolves.toBe("id");
+    expect(askLock).toHaveBeenCalledTimes(1);
   });
 
   it("takes a lock the relay granted after the refusal", async () => {

@@ -345,7 +345,7 @@ engine splits the run at the word: it puts a copy of everything behind it into a
 one (`word/Editor/Run.js` `Split2`), without waiting for the relay (`word/api.js` `asc_addComment`). When two people
 commented in the same paragraph at the same moment, both copies went in, and the text was there twice. So
 `src/comment-lock.ts` first asks for the lock and comments once the relay has granted it; after a refusal it asks again
-as soon as the paragraph is free. The relay gives the lock back with the change itself, so the second person splits what
+as soon as the paragraph is free. It also waits while the engine takes no input, as it does right after someone joins. The relay gives the lock back with the change itself, so the second person splits what
 is split already. That takes one round trip, for the second person a few more. Meanwhile the panel's button is busy, and
 typing and clicks [wait](#typing-while-the-engine-is-busy), or the comment would end up elsewhere. After 10 seconds at most, also
 when the connection is lost, the panel says that the comment was not added and keeps the text; in a content control

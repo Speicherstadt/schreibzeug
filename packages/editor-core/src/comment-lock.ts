@@ -113,7 +113,8 @@ const askForPlace = (
 
 /**
  * Legt mit `add` einen Kommentar an, zu zweit erst mit der Sperre seiner Stelle. Allein und wo die Engine nichts
- * teilt, geschieht es sofort, ebenso, wo sie gerade gar nichts annimmt: Dann lehnt sie ihn ab wie bisher.
+ * teilt, geschieht es sofort, ebenso ohne Verbindung: Dann lehnt sie ihn ab wie bisher. Fragt sie gerade selbst nach
+ * einer Sperre oder übernimmt etwas, nimmt sie so lange nichts an, und der Kommentar wartet auch darauf.
  */
 export const addWithLock = (
   { AscCommon: common }: CommentLockWindow,
@@ -122,7 +123,7 @@ export const addWithLock = (
 ): string | null | Promise<string | null> => {
   const { CollaborativeEditing: editing } = common;
   const isClosed = () => api.isViewMode || api.isActionWithRestriction();
-  if (!editing?.isCollaboration() || isClosed() || editing.Get_GlobalLock()) return add();
+  if (!editing?.isCollaboration() || isClosed()) return add();
   if (!api.WordControl.m_oLogicDocument.CanAddComment()) return add();
 
   const waiting = waitingOf(api);
