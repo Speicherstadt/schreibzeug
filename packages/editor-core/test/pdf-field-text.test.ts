@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepBeginningOfLongText, keepWideCharacters } from "../src/pdf-field-text";
+import { alwaysFitFirstLine, keepBeginningOfLongText, keepWideCharacters } from "../src/pdf-field-text";
 
 const codes = (text: string) => Array.from(text, (character) => character.codePointAt(0) ?? 0);
 const TEXT_FIELD = 30;
@@ -117,5 +117,24 @@ describe("keepWideCharacters", () => {
     expect(read()).toBe("Grüße\r");
     field.UpdateDisplayValue("Grüße");
     expect(field.shown).toBe("Grüße");
+  });
+});
+
+describe("alwaysFitFirstLine", () => {
+  /** Misst wie die Engine nur die Höhe (pdf/src/forms/text.js `IsTextOutOfForm`): Das Feld ist 14 pt hoch. */
+  const measured = (lines: number, lineHeight: number, hor = false) => {
+    const prototype = { IsTextOutOfForm: (_: object) => ({ hor, ver: lines * lineHeight > 14 }) };
+    alwaysFitFirstLine({ AscPDF: { CTextField: { prototype } } } as never);
+    return prototype.IsTextOutOfForm({ GetElement: () => ({ GetLinesCount: () => lines }) });
+  };
+
+  it("has room for one line, even if its font is higher than the field", () => {
+    expect(measured(1, 15)).toEqual({ hor: false, ver: false });
+  });
+
+  it("has no room for a second line that does not fit, and leaves the width to the engine", () => {
+    expect(measured(2, 15).ver).toBe(true);
+    expect(measured(2, 7).ver).toBe(false);
+    expect(measured(1, 15, true).hor).toBe(true);
   });
 });
