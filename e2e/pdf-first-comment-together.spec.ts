@@ -255,6 +255,7 @@ test("a comment begun on a shape someone else then deletes becomes a note on the
   await expect.poll(() => shapes(anna)).toBe(0);
   await anna.bringToFront();
   await comment(anna);
+  await ben.getByRole("button", { name: "Kommentare", exact: true }).click();
   for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Zu spät"]);
   expect(errors.filter((entry) => entry.includes("[engine]"))).toEqual([]);
 });
