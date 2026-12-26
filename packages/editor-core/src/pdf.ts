@@ -50,7 +50,7 @@ import {
 } from "./pdf-state";
 import { keepTyped } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
-import { canWriteWhereTapped, isTyping, preloadTypingFonts, textArrived } from "./pdf-typing";
+import { canWriteWhereTapped, isTyping, prepareTyping, textArrived } from "./pdf-typing";
 import { undoOwnAppend } from "./pdf-undo-append";
 import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
@@ -355,12 +355,12 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
   // without it the editor is the form designer, which shows every field's name and moves fields on
   // a click (pdf/api.js IsEditFieldsMode = canEdit). Comments show on their pages.
-  contentReady: (api, win) => {
+  contentReady: (api, win, { onHeld }) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     editFieldAfterTab(api);
     listenForPdfKeys(win, api);
-    preloadTypingFonts(win, api);
+    prepareTyping(win, api, onHeld);
     // Die Engine beginnt mit der Hand (pdf/src/viewer.js onDocumentReady, setMouseLockMode), Schreibzeug mit
     // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
     api.asc_setViewerTargetType("select");

@@ -70,6 +70,30 @@ export const postponedPastes = new WeakSet<PdfEngineApi>();
 /** So oft sieht auch die Engine nach (common/GlobalLoaders.js check_loaded_list). */
 const FONT_POLL_MS = 50;
 
+/** Ob Text ins offene Feld soll, den die Engine erst mit seiner Schrift einträgt. */
+const isTextComing = (win: PdfWindow, api: PdfEngineApi): boolean =>
+  isTyping(win, api) && (api.FontLoader.isWorking() || postponedPastes.has(api));
+
+/**
+ * Sagt, ob gerade Text auf seine Schrift wartet: Ist er der erste im Feld, weiß die Engine noch von keiner Änderung.
+ * Anfang und Ende des Ladens meldet sie, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
+ */
+export const followArrivingText = (
+  win: PdfWindow,
+  api: PdfEngineApi,
+  onHeld: (isHeld: boolean) => void,
+): void => {
+  const tell = () => queueMicrotask(() => onHeld(isTextComing(win, api)));
+  api.asc_registerCallback("asc_onStartAction", tell);
+  api.asc_registerCallback("asc_onEndAction", tell);
+};
+
+/** Was beim Öffnen fürs Tippen zu tun ist. */
+export const prepareTyping = (win: PdfWindow, api: PdfEngineApi, onHeld: (isHeld: boolean) => void): void => {
+  preloadTypingFonts(win, api);
+  followArrivingText(win, api, onHeld);
+};
+
 /**
  * Wartet, bis im offenen Feld steht, was gerade hineinkam (#655). Fehlt noch eine Schrift, lädt die Engine sie und
  * trägt erst danach ein, was getippt (common/text_input2.js checkTextInput) oder eingefügt ist (word/api.js
@@ -85,8 +109,7 @@ export const textArrived = async (
   leavingSince: () => number | undefined = () => undefined,
 ): Promise<void> => {
   const end = Date.now() + FONT_LIMIT_MS;
-  const isComing = () => api.FontLoader.isWorking() || postponedPastes.has(api);
-  while (!win.closed && isTyping(win, api) && isComing()) {
+  while (!win.closed && isTextComing(win, api)) {
     if (Date.now() >= (leavingSince() ?? Number.POSITIVE_INFINITY) + LEAVING_LIMIT_MS) return;
     if (Date.now() >= end) throw new Error(textsOf(options).fontStillLoading);
     await new Promise((resolve) => setTimeout(resolve, FONT_POLL_MS));

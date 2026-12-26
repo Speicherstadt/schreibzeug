@@ -50,7 +50,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   does not come within half a minute, the editor says that the file is not saved.
 - **Text documents and presentations, saving while a font loads**: when the font for a character you typed arrives
   during a save, the editor no longer says "Gespeichert" before that text is in the file. Before, closing
-  the tab right then lost it without a warning.
+  the tab right then lost it without a warning. In a PDF form field, the first character counts as not saved
+  while its font loads, too.
 - **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
   comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
   together.
