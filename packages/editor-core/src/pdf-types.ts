@@ -377,7 +377,7 @@ export interface PdfWindow extends EngineWindow {
   AscFormat: { Geometry: new () => object };
   AscWord: { GraphemesCounter: GraphemesCounter; CRun: { prototype: TextRun } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
-  AscPDF: PdfAnnotationClasses & PdfFieldClasses & {
+  AscPDF: PdfAnnotationClasses & {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     /** pdf/src/forms/base/basecheckbox.js: Kästchen und Optionsfeld, je eines auf der Seite. */
@@ -394,6 +394,7 @@ export interface PdfWindow extends EngineWindow {
     };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
-  } & PdfActionClasses &
+  } & PdfFieldClasses &
+    PdfActionClasses &
     PdfReadingClasses;
 }
