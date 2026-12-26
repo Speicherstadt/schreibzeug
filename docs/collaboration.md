@@ -338,7 +338,7 @@ sends text, person and time as changes of their own (`pdf/src/document.js` `AddC
 same moment one was lost. `src/pdf-comments.ts` adds it as one change like an answer, and in
 `src/pdf-comment-changes.ts` the later one at the relay becomes an answer to the earlier one, also on a text box.
 Whoever undoes or deletes the earlier one without having seen the later one takes only their own away: the later one
-moves up, with the answers. An undo never takes the later one.
+moves up, with the answers after it. An undo never takes the later one.
 
 Adding and deleting a comment on a slide needs the same care. The presentation engine sends only the place in the
 slide's list, and the others remove whatever stands there now (`common/Drawings/DrawingsChanges.js`

@@ -22,6 +22,7 @@ import type { PdfWindow } from "./pdf-types";
  */
 
 const { id: ID, replies: REPLIES, userId: USER } = DOCUMENT_FIELDS;
+const TIME = "m_sOOTime";
 
 /** Beginnt die Kennung eines Kommentars, der zur Antwort auf einen gleichzeitigen wurde. */
 const SECOND = "second-";
@@ -31,11 +32,12 @@ const idOf = (data: CommentData) => String(read(data, ID) ?? "");
  * Die Kennung, die ein Kommentar als Antwort hat, bei allen dieselbe. An einer Form heißt er sonst wie sie, dort
  * unterscheiden ihn Person und Zeit; am Textfeld hat er eine eigene. Fehlt die Person, wie in Dateien aus anderen
  * Programmen, steht hier „undefined“, wie es die Engine auch überträgt (common/Drawings/Metafile.js WriteString2).
+ * Eine fehlende Zeit ist "" oder, nach der ersten Antwort, "0" (comments.ts writeEntry).
  */
 const secondId = (data: CommentData, annotationId: string): string => {
   const id = idOf(data);
   if (id.startsWith(SECOND)) return id;
-  return SECOND + (id === annotationId ? `${read(data, USER)}-${read(data, "m_sOOTime")}` : id);
+  return SECOND + (id === annotationId ? `${read(data, USER)}-${Number(read(data, TIME)) || 0}` : id);
 };
 
 const without = (replies: CommentData[], gone: string[]) => {
@@ -46,17 +48,14 @@ const without = (replies: CommentData[], gone: string[]) => {
 /** Legt den Kommentar an; gibt es schon einen, als Antwort darauf. */
 const added = (current: State, comment: CommentData, annotationId: string): CommentData => {
   if (!current) return comment;
-  const id = secondId(comment, annotationId);
   const replies = repliesOf(current, DOCUMENT_FIELDS);
-  const isThere = secondId(current, annotationId) === id || replies.some((reply) => idOf(reply) === id);
-  if (isThere) return current;
-  const answers = without(repliesOf(comment, DOCUMENT_FIELDS), replies.map(idOf));
-  return copyWith(current, {
-    [REPLIES]: [...replies, copyWith(comment, { [ID]: id, [REPLIES]: [] }), ...answers],
-  });
+  const known = [secondId(current, annotationId), ...replies.map(idOf)];
+  const first = copyWith(comment, { [ID]: secondId(comment, annotationId), [REPLIES]: [] });
+  const thread = [first, ...repliesOf(comment, DOCUMENT_FIELDS)];
+  return copyWith(current, { [REPLIES]: [...replies, ...without(thread, known)] });
 };
 
-/** Entfernt den Kommentar mit seinen Antworten; ein gleichzeitiger zweiter rückt an seine Stelle. */
+/** Entfernt den Kommentar mit seinen Antworten; ein gleichzeitiger zweiter rückt mit denen nach ihm an seine Stelle. */
 const removed = (current: State, comment: CommentData, annotationId: string): State => {
   if (!current) return undefined;
   const gone = [secondId(comment, annotationId), ...repliesOf(comment, DOCUMENT_FIELDS).map(idOf)];
@@ -67,7 +66,7 @@ const removed = (current: State, comment: CommentData, annotationId: string): St
     next &&
     copyWith(next, {
       [ID]: idOf(current) === annotationId ? annotationId : idOf(next),
-      [REPLIES]: replies.filter((reply) => reply !== next),
+      [REPLIES]: replies.slice(replies.indexOf(next) + 1),
       m_sQuoteText: read(current, "m_sQuoteText"),
       m_bSolved: read(current, "m_bSolved"),
     })
@@ -78,7 +77,12 @@ const removed = (current: State, comment: CommentData, annotationId: string): St
 export const applyToAnnotation =
   (annotationId: string): ApplyStep<State> =>
   (current, { from, to }) => {
-    if (from && to) return current && withStep(current, { from, to }, DOCUMENT_FIELDS);
+    if (from && to) {
+      // Eine Antwort schreibt eine fehlende Zeit als "0"; am heutigen Kommentar, vielleicht einem anderen, gilt seine.
+      const isSame = secondId(from, annotationId) === secondId(to, annotationId);
+      const after = isSame ? copyWith(to, { [TIME]: read(from, TIME) }) : to;
+      return current && withStep(current, { from, to: after }, DOCUMENT_FIELDS);
+    }
     if (to) return added(current, to, annotationId);
     return from ? removed(current, from, annotationId) : current;
   };
