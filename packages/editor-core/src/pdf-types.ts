@@ -16,12 +16,14 @@ import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { KnownLocks, MergeLock } from "./pdf-append";
 import type {
+  GraphemesCounter,
   PdfChange,
   PdfCheckBox,
   PdfCollaborativeEditing,
+  PdfFieldClasses,
   PdfFormDocument,
   PdfHistory,
-  PdfTextField,
+  TextRun,
 } from "./pdf-form-types";
 import type { NoteChangeTypes, PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PageLockTypes } from "./pdf-page-locks";
@@ -168,10 +170,10 @@ export interface PdfDocument extends PdfFormDocument {
   CollaborativeEditing: PdfCollaborativeEditing;
   /**
    * Ob die Aktion `type` (changestype_…, historydescription_…) gerade nicht geht, weil jemand anderes die
-   * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` im
-   * schnellen Modus nicht.
+   * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` (dem letzten
+   * Argument) im schnellen Modus nicht.
    */
-  IsSelectionLocked(type: number, data?: unknown, dontWait?: boolean, ignoreCanEdit?: boolean): boolean;
+  Document_Is_SelectionLocked(type: number, ...rest: [unknown?, boolean?, unknown?, boolean?]): boolean;
   /** Dasselbe am Ende einer Aktion für alles, was sie geändert hat; `true` nimmt die Aktion zurück. */
   EndSelectionLockCheck(dontWait?: boolean): boolean;
   /** Meldet, ob es etwas zum Zurücknehmen und zum Wiederholen gibt. */
@@ -373,13 +375,13 @@ export interface PdfWindow extends EngineWindow {
   };
   /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
   AscFormat: { Geometry: new () => object };
+  AscWord: { GraphemesCounter: GraphemesCounter; CRun: { prototype: TextRun } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: PdfAnnotationClasses & {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     /** pdf/src/forms/base/basecheckbox.js: Kästchen und Optionsfeld, je eines auf der Seite. */
     CBaseCheckBoxField: { prototype: PdfCheckBox };
-    CTextField: { prototype: PdfTextField };
     /** pdf/src/document.js: ein Punkt einer Seite, ab der Ecke der Ansicht. */
     GetGlobalCoordsByPageCoords(x: number, y: number, page: number): { X: number; Y: number };
     CPDFDoc: {
@@ -392,6 +394,7 @@ export interface PdfWindow extends EngineWindow {
     };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
-  } & PdfActionClasses &
+  } & PdfFieldClasses &
+    PdfActionClasses &
     PdfReadingClasses;
 }

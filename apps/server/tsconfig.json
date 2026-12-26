@@ -9,6 +9,7 @@
   "include": ["src", "test", "vitest.config.ts", "drizzle.config.ts"],
   "references": [
     { "path": "../../packages/files-api" },
+    { "path": "../../packages/editor-core" },
     { "path": "../../packages/ooxml" },
     { "path": "../../packages/pdf-sign" },
     { "path": "../../packages/mcp" }

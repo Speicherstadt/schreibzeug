@@ -54,7 +54,7 @@ export type HubDeps = {
 /**
  * How long a session nobody is in keeps changes no stored version holds, for a client to restore
  * them or the next person to save them; after a restart also one with everything stored, for its
- * editors to go on in it. A client that lost its connection gives up after a few minutes
+ * editors to go on in it. A client that lost its connection gives up after some 90 seconds
  * (editor-core collab.ts); after that the changes would only hold memory.
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
@@ -160,6 +160,8 @@ export const createHub = ({
       return void sessions.set(fileId, giveUpSave(session, from));
     }
     sessions.set(fileId, result.session);
+    // Auch ein `unLockDocument` ändert es, wenn die Engine beim Umstellen etwas zurücknimmt.
+    if (result.session.changes !== session.changes) leftSinceChange.set(fileId, []);
     if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);
     deliver(result.session, from, result.out, membersOf(fileId));
     joinWaits.follow(fileId, result.session.waitingFor);
@@ -228,8 +230,13 @@ export const createHub = ({
     awaiting.delete(fileId);
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
-    leftSinceChange.set(fileId, []);
-    return startAfter(journal, fileId, version, last);
+    const session = startAfter(journal, fileId, version, last);
+    // Die geerbten Kennungen haben die Version, an der sie beginnt.
+    leftSinceChange.set(
+      fileId,
+      session.issued.map(({ sessionId }) => sessionId),
+    );
+    return session;
   };
 
   /** A connection is gone: its locks are freed, and the session may end. */
@@ -310,9 +317,7 @@ export const createHub = ({
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
       );
-      if (data.type !== "saveChanges") return;
-      leftSinceChange.set(connection.fileId, []);
-      joinWaits.extend(connection.fileId, connectionId);
+      if (data.type === "saveChanges") joinWaits.extend(connection.fileId, connectionId);
     },
 
     /** The connection's socket closed. */

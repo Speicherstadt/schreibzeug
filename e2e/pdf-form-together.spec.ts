@@ -89,18 +89,36 @@ const tap = async (page: Page, name: string) => {
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 };
 
-type Line = { delay: number; lastMessage: number };
+type Line = { delay: number; lastMessage: number; savesLast?: boolean };
 
-/** Jede Nachricht zum Relay und zurück braucht zusammen `delay` ms länger, sobald `delay` gesetzt ist. */
+const isOfType = (message: string | Buffer, type: string) => String(message).includes(`"type":"${type}"`);
+
+/**
+ * Jede Nachricht zum Relay und zurück braucht zusammen `delay` ms länger, sobald `delay` gesetzt ist. Mit
+ * `savesLast` geht die Frage nach dem Speichern erst ab, wenn die Änderung der anderen Person da ist: Wessen Wert
+ * zuletzt ankommt, hängt sonst daran, wessen Engine zuerst fragt; sie sieht nur alle 40 ms nach (apiBase.js).
+ */
 const slowRelay = async (page: Page, line: Line) =>
   page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const held: Array<() => void> = [];
     const server = socket.connectToServer();
     const later = (send: () => void) => {
       line.lastMessage = Date.now();
       setTimeout(send, line.delay / 2);
     };
-    server.onMessage((message) => later(() => socket.send(message)));
-    socket.onMessage((message) => later(() => server.send(message)));
+    server.onMessage((message) =>
+      later(() => {
+        socket.send(message);
+        if (!isOfType(message, "saveChanges")) return;
+        line.savesLast = false;
+        for (const send of held.splice(0)) send();
+      }),
+    );
+    socket.onMessage((message) => {
+      const send = () => later(() => server.send(message));
+      if (line.savesLast && isOfType(message, "isSaveLock")) held.push(send);
+      else send();
+    });
   });
 
 /** Bis alles gesendet und bestätigt ist. */
@@ -317,12 +335,14 @@ test("when two people fill in the same field at once, both and the file have the
 }, testInfo) => {
   const { ben, line, errors } = await openTogether(page, browser, testInfo, 200);
   await Promise.all([click(page, "name"), click(ben, "name")]);
+  line.savesLast = true;
   await Promise.all([page.keyboard.type("Anna"), ben.keyboard.type("Berta")]);
   await Promise.all([page.keyboard.press("Tab"), ben.keyboard.press("Tab")]);
-  // Erst dann ist Annas Klick sicher der, der zuletzt ankommt.
+  await expect.poll(() => line.savesLast).toBe(false);
   await quiet(line);
+  line.savesLast = true;
   await Promise.all([click(page, "wahl", 0), click(ben, "wahl", 1)]);
-  // Annas Leitung ist langsamer: Ihre Werte kommen zuletzt an und gelten.
+  // Annas Werte kommen zuletzt an und gelten.
   for (const who of [page, ben])
     await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Anna", an: ["wahl=eins"] });
   await expect

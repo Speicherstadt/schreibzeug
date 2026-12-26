@@ -54,7 +54,9 @@ get the log (`src/collab/joining.ts`).
   is behind, so a silence of hours costs no memory beyond the log and its upper limit. With its
   answer it gets what it missed and goes on. It has to go, with `drop`, if the copies would differ
   afterwards: if it takes back what the others already have, or adds something of its own after changes
-  its copy does not have yet. Then it has to open the document again; what it had not sent is only in
+  its copy does not have yet. (After a reconnect, what it sends again and the log already holds is only
+  acknowledged, [Losing the connection](#losing-the-connection): its engine switches after that answer.) Then
+  it has to open the document again; what it had not sent is only in
   its own copy. The relay counts that copy as holding nothing of the log (`refuseSave`), because it may lack
   what the engine took back: its save gets 409 while others are editing or once a saved version holds
   any of the log.
@@ -67,6 +69,9 @@ get the log (`src/collab/joining.ts`).
 - When it switches, an engine that is not late can also take back something of its own that another editor already has,
   for example if both had lost the connection and it came back first. Then it has to open the document again
   ([One saves at a time](#one-saves-at-a-time)): whoever edits ignores a cut.
+- The other way round, someone comes back while a save of the engine that was alone is still on its way and cuts the
+  log. That save may bring new text, so it counts, and whoever holds what it cut has to open the document again
+  (`src/collab/struck.ts` `holdersOf`).
 - If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
   first editor's leaving would let them in, and they would get the log.
 
@@ -75,8 +80,9 @@ Two gaps are left, both only when a connection breaks at the wrong moment. Nobod
 - The first editor's answer is lost on its way. The engine has already forgotten what it was taking back
   (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex` (seen in a text document): the
   second editor gets the log with the undone change in it.
-- Someone is away while the log is cut and comes back. The relay checks only the time of the last change by someone
-  else, which can be the same as before the cut, and their copy keeps the undone change. That also holds for viewers.
+- Someone is away while the log is cut and comes back. Their copy is refused ([Losing the connection](#losing-the-connection)),
+  unless the cut left a change from the same save as the undone ones: both have the same time, and their copy keeps
+  the undone change. That also holds for viewers.
 
 ## The engine side { #the-engine-side }
 
@@ -234,8 +240,10 @@ The lock (`src/collab/save-lock.ts`) is free again
 A save too late is refused with error 4004, like a reconnection after someone else changed the
 document ([Losing the connection](#losing-the-connection)): its engine has to reopen the document,
 because its change builds on a text that is gone. That happens if someone else took over the lock
-after the 60 seconds and is still saving or has saved, or if an engine whose connection broke while it was saving
-sends the same changes again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. An
+after the 60 seconds and is still saving or has saved, or if a connection broke while its engine was saving, the
+changes never arrived, and the engine sends them again (`common/docscoapi.js` `_reSaveChanges`) after someone else has
+saved. If they did arrive, the relay acknowledges them, whoever has saved since
+([Losing the connection](#losing-the-connection)). An
 undo counts too, although it brings no changes: its `deleteIndex` would cut what the others have saved.
 An engine that has not switched yet, because it came back or did not answer in time, gets `drop` instead of
 the error once someone else has saved, with the same result ([Waiting for the first editor](#waiting-for-the-first-editor)).
@@ -265,8 +273,12 @@ A few rare cases go unnoticed, as they did without the lock:
 - A save in several parts stops before its last one, and someone else saves next. The engines apply the parts only
   with the last one (`common/docscoapi.js` `_onSaveChanges`), so that change does not build on the parts the
   log already holds. If the first engine goes on, it is refused.
-- The relay has taken a save, but the connection breaks before its answer arrives: the engine sends the same
-  changes again, and the log holds them twice.
+- The relay has taken a save, but its answer is lost with the connection, and before the engine is back, the others
+  store a version with these changes and all leave: the engine continues in a new session on that version and sends
+  the changes again, and the document holds them twice.
+- The connection breaks more than once, and someone else saves between two breaks, before the relay has heard which length the
+  engine knows: the relay then cannot tell whether an answer is missing. Changes sent again may be in the log twice, or a new
+  change with the same text as the one before counts as arrived.
 
 Refused the lock, an engine asks again after about 40 ms (`common/apiBase.js` `_autoSave`), or after a second if it
 is sending its changes again after a reconnect (`common/docscoapi.js` `_onAuth`), so the lock costs little on a
@@ -385,12 +397,35 @@ comment had become an answer meanwhile.
 
 ## Losing the connection { #losing-the-connection }
 
-The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try fails too, about
-3.5 seconds after the break, it gives up (`maxAttempts` in
-`apps/web/src/editor/use-session-file.ts`), and the page has to be reloaded. While the
-connection is gone, the engine starts its `Disconnect` action and accepts no edits
-(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Reconnecting…”
-until the action ends. The engine comes back with its old session ID. The relay
+The channel reconnects on its own, with a growing pause of up to five seconds, 20 times in a row
+(`RECONNECT_ATTEMPTS` in `packages/editor-core/src/collab.ts`). The pauses add up to some 90 seconds, and
+the attempts themselves come on top: an update of the server may take that long. Then it gives up, or
+at once if the relay closed the socket for good (4401, 4403, 4404), and the document has to be
+reopened. Someone whose sign-in ended during the break is refused before there is a socket to close, so
+their editor tries to the end. Opening a file gives up after three retries.
+
+If the connection drops before the engine has its `unSaveLock`, it sends the same changes again once it
+is back (`reSave` 2, `common/docscoapi.js` `_onServerClose`), without knowing whether they arrived; of a save in
+several parts, only the part without an answer, then the rest. The relay knows: when the engine asks for the save
+lock, it names the length of the log it last heard of (`syncChangesIndex`). If the log was longer when it came back,
+an answer was lost, and if the changes are also that person's newest in the log, the relay only acknowledges them
+(`apps/server/src/collab/resend.ts`); otherwise the others would get them twice. The same text alone proves nothing:
+pressing Delete twice before two equal letters gives two equal changes. With a `deleteIndex`, it is enough that the
+changes are in the log at exactly that place. The acknowledgement names that place only if nothing came after the
+changes; otherwise the engine would count on from there, and its next save would cut the others' changes. An engine
+that names the whole log, with its own change at the end, has had its answer. This comes before the check for a
+save too late, because what others saved since is behind these changes. Only if parts are still missing and someone else has saved, the engine has to reopen the
+document: the others apply all parts with the last one.
+
+While the connection is gone, the engine starts its `Disconnect` action and accepts no edits
+(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says
+“Reconnecting…” until the action ends. The PDF editor leaves an open form field or text box then and would drop what was
+typed there, so the editor takes it over just before (`document.ts` `leavesInputWhenLost`). A spreadsheet cell stays open
+and is taken over once the connection is gone for good. Either way the editor answers the engine's requests for locks itself
+(`packages/editor-core/src/lost-locks.ts`): without an answer, the engine would take its last change back after ten
+seconds (`common/docscoapi.js` `askLock`).
+
+The engine comes back with its old session ID. The relay
 restores the session if it issued that ID or the file's previous session,
 which ended with everything saved at the version the new session opens, and the client was there up to
 its last change (a session that started fresh because the previous one waited an hour with
@@ -401,17 +436,24 @@ engine still holds pass the same check as with a `getLock`: a text lock that som
 else has taken in the meantime stays theirs, and a spreadsheet or slide block that the editor's rule
 refuses ends the restore (“Restore error. Locks not checked.”,
 DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
-document has to be reopened. If the relay has started a new session at a different version,
-the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
+document has to be reopened. The same goes for a copy that may still hold someone else's change that has been
+taken back since (`struck.ts`), also in the next session: only those who left after the last change to the log,
+an undo included, have the copy the next one goes on from (`restart.ts` `endedOf`). If the relay has started a new session at a different version, or the
+channel has given up, the channel closes and tells the engine that the reconnection failed, also an
+engine that was still loading. In all these cases, and whenever the relay
 sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away. If
 that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
 the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
-different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
+different version, otherwise mostly because it lacks a change of the others or still holds one that was undone
+before the previous session ended. Once nothing is left to
 save, the status line says that the page has to be reloaded, and the line under the header that editing
-(for a viewer: the connection) has ended; until then the status line shows the unsaved changes, and if
-the save fails, the line under the header says why. After 4004 or a `drop`, the engine signs off with
-`close` and may leave its socket open; the relay sends it no more changes, because its editor would
+(for a viewer: the connection) has ended; until then the status line shows the unsaved changes. If the
+save fails, the line under the header says why, and to download a copy before reloading: what the relay
+has not taken is only in this tab.
+
+After 4004 or a `drop`, the engine signs off with `close` and may leave its socket open; the relay sends
+it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
 (`session-progress.ts` `sentAway`). A session
@@ -863,8 +905,9 @@ stays: if a saved version held the log at the restart already, an editor that ha
 409 as long as the session is open, because the others' next save would overwrite what only its copy
 holds. So does an editor from before editors sent their ID; it has to reload.
 
-An engine comes back with its session ID and restores its session as in
-[Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
+An engine whose channel has not given up yet comes back with its session ID and restores its session as
+in [Losing the connection](#losing-the-connection); after that the hour is for a save by hand and for
+whoever opens the file next. Whoever opens the file gets the whole log in
 `authChanges`; apart from that 409, a save from the session counts as its own, and one from a session
 at an older version gets 409.
 Locks are not written down: a returning engine announces the blocks it still holds in its `auth`,
@@ -907,6 +950,10 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-journal-migration.test.ts` sessions
 from before migration 0012, `collab-restart.test.ts` saves after a
 restart,
+`collab-left-while-reconnecting.test.ts` a file replaced after someone left it while reconnecting,
+`collab-last-save-after-replace.test.ts` the last save of someone who comes back to a replaced file,
+`collab-resend.test.ts` and `collab-resend-angriff.test.ts` changes sent again,
+`collab-undo-while-away.test.ts` an undo while someone is away, `collab-away-again.test.ts` several breaks in a row,
 `collab-refused-lock.test.ts` what a refused engine hears, `collab-many-locks.test.ts` very many locks,
 `collab-turns.test.ts` how accounts share the server's time,
 `collab-shifted-lock.test.ts` locks after rows and columns moved,
@@ -930,10 +977,12 @@ save or while a cell is open.
 and checks that both go on seeing each other's entries and that the file has them.
 `e2e/same-cell.spec.ts` has two people type in one cell at the same moment, also on a slow line.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
-each other's text; one loses its connection, waits until it comes back, and keeps
-editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
-a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
+each other's text; one loses its connection for six seconds, comes back with what was typed just
+before, and keeps editing; one cannot go on after a restart and is told so; a change is saved without
+anyone pressing “Save”; two people fill a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
+`e2e/ended-open-input.spec.ts` breaks the connection while a PDF field or a cell is open, for a moment and for good,
+alone and with two people. `e2e/leave-reconnecting.spec.ts` leaves a document while the editor still tries to reconnect.
 `e2e/undo-while-loading.spec.ts` undoes in a text, a presentation and a spreadsheet while fonts load for someone
 else's change, and types on; in a text also when that person leaves meanwhile; in a spreadsheet it also types
 right after the undo, and deletes a row and makes a cell bold while the undo waits.

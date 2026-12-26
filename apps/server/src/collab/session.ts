@@ -21,11 +21,14 @@ import { dropMessage, ENGINE_CLOSE, MAX_URL_LENGTH, withinLimits } from "./limit
 import { shiftLocks } from "./lock-shift";
 import { EDITOR_TYPE, type Locks, locksForAuth, locksOn, refusal, restoreLocks, tryLocks } from "./locks";
 import { mediaAnswers } from "./media-rpc";
+import { arrivedAt } from "./resend";
 import {
   afterSave,
+  answerSave,
   freeSaveLock,
   leaveSaveLock,
   NO_SAVE_LOCK,
+  noteUnanswered,
   refuseSave,
   returnToSaveLock,
   type SaveLock,
@@ -33,6 +36,7 @@ import {
   takeSaveLock,
 } from "./save-lock";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
+import { holdersOf, holdsStruck, type Struck, strike } from "./struck";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
@@ -96,6 +100,8 @@ export type Session = {
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
+  /** Die früheste gestrichene Änderung und die früheste von jemand anderem (`restore`, `strike`). */
+  struck?: ReadonlyArray<Struck>;
   /**
    * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
    * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
@@ -264,8 +270,10 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const owed = session.overdue.find((late) => late.connectionId === earlier);
   const behind = owed !== undefined && knownLength(session.changes, owed, id) < session.changes.length;
   // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
-  const refused = id in session.saveLock.refused;
-  if (behind || refused || (lastOther && seen !== lastOther.time)) {
+  // Kennt sie eine fremde Änderung, die inzwischen gestrichen ist, steht die noch in ihrer Kopie.
+  // Wer nur ansah, nahm es vielleicht selbst zurück (`takenBack`); ob das ankam, ist hier nicht zu sehen.
+  const missed = lastOther ? seen !== lastOther.time : holdsStruck(session, id, seen);
+  if (behind || missed || id in session.saveLock.refused) {
     return { session, out: [self(MODIFIED)] };
   }
   const participant: Participant = {
@@ -330,7 +338,10 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
 export const authenticate = (before: Session, connectionId: string, data: Incoming, now: number): Step => {
   if (typeof data.sessionId === "string" && data.sessionId) return restore(before, connectionId, data, now);
   // Meldet sich dieselbe Verbindung noch einmal neu an, geht ihr alter Platz: Sonst wartete sie auf sich selbst.
-  const { session, out: gone } = disconnect(before, connectionId, now);
+  // Eine Antwort fehlt der neuen Kennung nicht.
+  const replaced = participantOf(before, connectionId);
+  const { session: left, out: gone } = disconnect(before, connectionId, now);
+  const session = replaced ? { ...left, saveLock: answerSave(left.saveLock, replaced.id) } : left;
   const { idOriginal, username } = readUser(data);
   const indexUser = session.nextIndexUser;
   const participant: Participant = {
@@ -474,6 +485,53 @@ const takenBack = (before: number, after: number): Outgoing[] =>
       ]
     : [];
 
+/** Wie viel vom Protokoll eine Engine hat, wenn sie alles hörte: weniger, solange sie umstellen muss (joining.ts). */
+const heardLength = ({ overdue, changes }: Session, { connectionId, id }: Participant): number => {
+  const late = overdue.find((entry) => entry.connectionId === connectionId);
+  return late ? knownLength(changes, late, id) : changes.length;
+};
+
+/**
+ * Die Antwort auf Änderungen, die schon im Protokoll stehen (resend.ts): dieselbe wie beim ersten Mal,
+ * nur bekommen die anderen sie nicht noch einmal; von freien Sperren erfahren alle (unten `saveChanges`).
+ */
+const acknowledgeResent = (
+  session: Session,
+  participant: Participant,
+  data: Incoming,
+  index: number,
+  now: number,
+): Step => {
+  const syncChangesIndex = heardLength(session, participant);
+  if (!data.endSaveChanges)
+    return { session, out: [self({ type: "savePartChanges", changesIndex: index, syncChangesIndex })] };
+  const { locks, released } = data.releaseLocks
+    ? releaseLocksOf(session, participant.id, now)
+    : { locks: session.locks, released: [] };
+  return {
+    session: { ...session, locks },
+    out: [
+      ...(released.length ? [{ to: "all" as const, message: { type: "releaseLock", locks: released } }] : []),
+      self({ type: "unSaveLock", index, time: now, syncChangesIndex }),
+    ],
+  };
+};
+
+const storedChanges = (session: Session, participant: Participant, data: Incoming, now: number) =>
+  parseChanges(data.changes).map(
+    (change): StoredChange => ({
+      docid: session.fileId,
+      change: JSON.stringify(change),
+      time: now,
+      user: participant.id,
+      useridoriginal: participant.idOriginal,
+    }),
+  );
+
+/** Ab wo ein Speichern das Protokoll kürzt; nur sein erster Teil tut es. */
+const cutsAt = (data: Incoming): number =>
+  data.startSaveChanges && typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
+
 /**
  * Changes from one client go to the end of the log and to everyone else (DocsCoServer
  * `saveChanges`). A save may come in parts; only the last (`endSaveChanges`) releases locks and
@@ -483,16 +541,10 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
 
-  const deleteIndex = data.startSaveChanges && typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
-  const kept = cutLog(session, deleteIndex);
+  const deleteIndex = cutsAt(data);
+  const added = storedChanges(session, participant, data, now);
+  const kept = strike(session, deleteIndex);
   const startIndex = kept.changes.length;
-  const added: StoredChange[] = parseChanges(data.changes).map((change) => ({
-    docid: session.fileId,
-    change: JSON.stringify(change),
-    time: now,
-    user: participant.id,
-    useridoriginal: participant.idOriginal,
-  }));
   const changes = [...kept.changes, ...added];
   // A log past its ceiling takes nothing more: the engine is sent away, keeps its copy to download,
   // and whoever opens the file next starts from the newest stored version.
@@ -564,7 +616,7 @@ const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesInde
 export const unlockDocument = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
-  const cut = cutLog(session, data.deleteIndex);
+  const cut = strike(session, data.deleteIndex);
   const dropped = session.changes.slice(cut.changes.length);
   // Hat inzwischen jemand anderes gespeichert, bleibt es: Meist nannte sie nur das Ende ihrer eigenen
   // Änderungen (GetDeleteIndex) und macht weiter. Nahm sie aber etwas zurück, das jemand anderes schon hat,
@@ -578,7 +630,9 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
-  const out: Outgoing[] = takenBack(session.changes.length, kept.changes.length);
+  // Auch ihr selbst: Sonst nennt sie beim Fragen weiter die alte Länge (save-lock.ts `noteUnanswered`).
+  const cutAway = takenBack(session.changes.length, kept.changes.length);
+  const out: Outgoing[] = cutAway.map(({ message }) => ({ to: "all", message }));
   if (released.length) {
     out.push(
       self({ type: "releaseLock", locks: released }),
@@ -590,12 +644,15 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
 };
 
 /** Ob die Engine jetzt senden darf (DocsCoServer isSaveLock): immer nur eine (save-lock.ts). */
-const askToSave = (session: Session, connectionId: string, now: number): Step => {
+const askToSave = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
-  const saveLock = takeSaveLock(session.saveLock, participant.id, session.changes.length, now);
+  const { id } = participant;
+  const { length } = session.changes;
+  const noted = noteUnanswered(session.saveLock, id, session.changes, data.syncChangesIndex);
+  const saveLock = takeSaveLock(noted, id, length, now);
   return {
-    session: saveLock ? { ...session, saveLock } : session,
+    session: { ...session, saveLock: saveLock ?? noted },
     out: [self({ type: "saveLock", saveLock: saveLock === null })],
   };
 };
@@ -604,6 +661,61 @@ const askToSave = (session: Session, connectionId: string, now: number): Step =>
 export const giveUpSave = (session: Session, connectionId: string): Session => {
   const participant = participantOf(session, connectionId);
   return participant ? { ...session, saveLock: freeSaveLock(session.saveLock, participant.id) } : session;
+};
+
+/** Wo schon steht, was eine Engine noch einmal sendet (resend.ts), oder null. */
+const resentAt = (session: Session, participant: Participant, data: Incoming, now: number): number | null => {
+  if (data.type !== "saveChanges" || data.reSave !== 2) return null;
+  const deleteIndex = cutsAt(data);
+  return arrivedAt(session.changes, {
+    user: participant.id,
+    changes: storedChanges(session, participant, data, now),
+    deleteIndex: deleteIndex < 0 ? null : deleteIndex,
+    unanswered: session.saveLock.unanswered.includes(participant.id),
+  });
+};
+
+/**
+ * Was eine Engine noch einmal sendet und schon im Protokoll steht (resend.ts), wird nur bestätigt; null, wenn
+ * es nie ankam. Das gilt vor jeder Ablehnung: Hat inzwischen jemand anderes gespeichert, dann hinter
+ * diesen Änderungen, und die Engine übernimmt es danach wie sonst. Nur wenn Teile fehlen, muss sie neu
+ * öffnen: Die anderen wenden alle erst mit dem letzten an (common/docscoapi.js `_onSaveChanges`).
+ */
+const acknowledged = (
+  session: Session,
+  participant: Participant,
+  data: Incoming,
+  now: number,
+): Step | null => {
+  const user = participant.id;
+  const at = resentAt(session, participant, data, now);
+  if (at === null) return null;
+  const last = Boolean(data.endSaveChanges);
+  const end = at + parseChanges(data.changes).length;
+  if (!last && session.changes.length !== end) return refuse(session, user);
+  // Hörte sie danach Fremdes, zählt die Engine schon weiter: Mit dem alten Index kürzte ihr nächstes Speichern es
+  // weg. Vor dem Umstellen hörte sie es noch nicht und braucht ihn: Ab da zählt sie, was sie zurücknimmt.
+  const heardAll = heardLength(session, participant) === end;
+  const index = cutsAt(data) < 0 && data.startSaveChanges && heardAll ? at : -1;
+  const step = acknowledgeResent(session, participant, data, index, now);
+  // Nach einem Teil fragt sie nicht noch einmal: Der nächste ist neu, auch wenn er unterwegs verloren geht.
+  const noted = last ? session.saveLock : answerSave(session.saveLock, user);
+  const saveLock = afterSave(noted, user, last, now);
+  return { ...step, session: { ...step.session, saveLock } };
+};
+
+/**
+ * `holder` hat, was ein Speichern gerade strich, und muss neu öffnen; wer speichert, macht weiter, denn dessen
+ * neuer Text steht sonst nirgends. Seine Kopie zählt als leer, und er nimmt gleich nicht mehr teil:
+ * Zählte sein Editor die Kürzung mit, speicherte er das Gestrichene als aktuell.
+ */
+const reopen = (step: Step, holder: Participant, now: number): Step => {
+  const { session, out } = disconnect(step.session, holder.connectionId, now);
+  const gone = out.map(({ message }): Outgoing => ({ to: "all", message }));
+  return {
+    session: { ...session, saveLock: refuseSave(session.saveLock, holder.id, 0) },
+    out: [{ to: "one", id: holder.connectionId, message: MODIFIED }, ...step.out, ...gone],
+  };
 };
 
 /**
@@ -617,8 +729,11 @@ export const giveUpSave = (session: Session, connectionId: string): Session => {
  * unterwegs: Reißt die Verbindung dabei ab, verwirft die Engine diese Frist (`_onServerClose`).
  */
 const saveInTurn = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
-  const user = participantOf(session, connectionId)?.id;
-  if (user === undefined || data.reSave === 1) return { session, out: [] };
+  const participant = participantOf(session, connectionId);
+  if (!participant || data.reSave === 1) return { session, out: [] };
+  const again = acknowledged(session, participant, data, now);
+  if (again) return again;
+  const user = participant.id;
   const late = { log: session.changes, again: data.reSave === 2, now };
   const cuts = Boolean(data.startSaveChanges) && cutLog(session, data.deleteIndex) !== session;
   if ((cuts || parseChanges(data.changes).length > 0) && savesTooLate(session.saveLock, user, late))
@@ -626,7 +741,10 @@ const saveInTurn = (session: Session, connectionId: string, data: Incoming, now:
   const step = saveChanges(session, connectionId, data, now);
   // Ein volles Protokoll nimmt nichts an und lässt die Sitzung, wie sie war: Das Speichern ist zu Ende.
   const last = Boolean(data.endSaveChanges) || step.session === session;
-  return { ...step, session: { ...step.session, saveLock: afterSave(session.saveLock, user, last, now) } };
+  const saveLock = afterSave(answerSave(session.saveLock, user), user, last, now);
+  const saved = { ...step, session: { ...step.session, saveLock } };
+  const holders = cuts && step.session !== session ? holdersOf(session, user, cutsAt(data)) : [];
+  return holders.reduce((next, holder) => reopen(next, holder, now), saved);
 };
 
 /** Where someone's cursor is, for everyone else (DocsCoServer `sendDataCursor`). */
@@ -714,11 +832,17 @@ const missed = (session: Session, { connectionId, from }: Overdue, now: number):
   ];
 };
 
-/** Eine Nachricht dessen, der noch nicht umgestellt hat (joining.ts `lateMessage`). */
-const whenLate = (session: Session, late: Overdue, data: Incoming): Incoming | null => {
+/**
+ * Eine Nachricht dessen, der noch nicht umgestellt hat (joining.ts `lateMessage`). Was er nach einem Abriss noch
+ * einmal sendet und schon im Protokoll steht, ändert nichts mehr daran; umstellen kann seine Engine erst, wenn
+ * sie die Antwort darauf hat (sdkjs common/apiBase.js _unlockDocument, `canSave`).
+ */
+const whenLate = (session: Session, late: Overdue, data: Incoming, now: number): Incoming | null => {
   const { changes } = session;
+  const participant = participantOf(session, late.connectionId);
+  if (participant && resentAt(session, participant, data, now) !== null) return data;
   return lateMessage(data, {
-    known: knownLength(changes, late, participantOf(session, late.connectionId)?.id),
+    known: knownLength(changes, late, participant?.id),
     length: changes.length,
     adds: data.type === "saveChanges" && parseChanges(data.changes).length > 0,
   });
@@ -727,7 +851,7 @@ const whenLate = (session: Session, late: Overdue, data: Incoming): Incoming | n
 /** Every message from a client; the first editor's answer ends the wait for it (joining.ts). */
 export const receive = (session: Session, connectionId: string, sent: Incoming, now: number): Step => {
   const late = session.overdue.find((entry) => entry.connectionId === connectionId);
-  const data = late ? whenLate(session, late, sent) : sent;
+  const data = late ? whenLate(session, late, sent, now) : sent;
   if (data === null) return sendAway(session, connectionId, now);
   const step = answer(session, connectionId, data, now);
   if (!hasSwitched(sent)) return step;
@@ -759,7 +883,7 @@ const answer = (session: Session, connectionId: string, data: Incoming, now: num
     case "cursor":
       return cursor(session, connectionId, data, now);
     case "isSaveLock":
-      return askToSave(session, connectionId, now);
+      return askToSave(session, connectionId, data, now);
     case "unSaveLock":
       // Die Engine gibt ein Speichern auf; überall -1, wie DocsCoServer antwortet. Sie hört es auch, wenn
       // jemand anderes übernommen hat: Sonst fragte sie alle zehn Sekunden wieder.

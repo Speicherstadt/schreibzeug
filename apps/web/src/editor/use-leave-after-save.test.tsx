@@ -68,7 +68,8 @@ const openEditor = async (source: LeaveSource | null, savingAtFirst = false) => 
       </OpenedContext>,
     ),
   );
-  await act(async () => history.push("/edit"));
+  // Vor dem Ordner liegt noch etwas, damit auch mehrere Schritte zurück gehen.
+  for (const path of ["/other", "/folder", "/edit"]) await act(async () => history.push(path));
   await passTime();
   const go = async (path: string, options?: { ignoreBlocker: boolean }) => {
     await act(async () => history.push(path, undefined, options));
@@ -279,6 +280,50 @@ describe("Verlassen", () => {
     expect(href()).toBe("/other");
   });
 
+  it.each([{ steps: [-1, -1, -1] }, { steps: [-2, -1] }, { steps: [-1, 1, -1] }])(
+    "führt nach $steps in einem Zug und „Bleiben“ mit dem nächsten „Zurück“ in den Ordner",
+    async ({ steps }) => {
+      const server = { isAccepting: false };
+      const { source } = typedInto(async () => server.isAccepting);
+      const { back, href, question, stay } = await openEditor(source);
+      await act(async () => {
+        for (const step of steps) window.history.go(step);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      // Erst muss die Adresse wieder stimmen: Ein „Zurück“ davor ginge im Berichtigen unter.
+      expect(question()).toBeNull();
+      await passTime(200);
+      expect(question()).toBe("failed");
+      expect(window.location.pathname).toBe("/edit");
+      await stay();
+      server.isAccepting = true;
+      await back();
+      await passTime(200);
+      expect([href(), window.location.pathname]).toEqual(["/folder", "/folder"]);
+    },
+  );
+
+  it("fragt auch bei einem Speichern, das schon zu lange läuft, erst, wenn die Adresse wieder stimmt", async () => {
+    const stored = Promise.withResolvers<boolean>();
+    const { back, go, href, question, stay } = await openEditor(typedInto(() => stored.promise).source);
+    await go("/folder");
+    await passTime(10_000);
+    await stay();
+    await act(async () => {
+      for (const step of [-1, -1, -1]) window.history.go(step);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(question()).toBeNull();
+    await passTime(200);
+    expect(question()).toBe("slow");
+    await stay();
+    await act(async () => stored.resolve(true));
+    await passTime();
+    await back();
+    await passTime(200);
+    expect([href(), window.location.pathname]).toEqual(["/folder", "/folder"]);
+  });
+
   it("hält niemanden auf, der zur Anmeldung muss, und bleibt dann dort", async () => {
     const stored = Promise.withResolvers<boolean>();
     const { go, href } = await openEditor(typedInto(() => stored.promise).source);
@@ -371,6 +416,17 @@ describe("Verlassen, wenn es nicht zu speichern ist", () => {
     const { go, href } = await openEditor(typed.source);
     await go("/folder");
     expect(typed.save).toHaveBeenCalledTimes(2);
+    expect(href()).toBe("/folder");
+  });
+
+  it("geht nach dem zweiten Speichern auch, wenn die Verbindung beim Senden abriss und noch neu versucht wird", async () => {
+    // Bis das Relay antwortet, nennt die Engine das Dokument geändert (word/api.js isDocumentModified).
+    const typed = typedInto(async () => true, { connected: false });
+    typed.save.mockImplementation(async () => true);
+    const { go, href, question } = await openEditor(typed.source);
+    await go("/folder");
+    expect(typed.save).toHaveBeenCalledTimes(2);
+    expect(question()).toBeNull();
     expect(href()).toBe("/folder");
   });
 

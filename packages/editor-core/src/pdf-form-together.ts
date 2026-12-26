@@ -1,5 +1,22 @@
 import type { PdfChange } from "./pdf-form-types";
+import { openTextBox } from "./pdf-typed-text-box";
 import type { PdfDocument, PdfWindow } from "./pdf-types";
+
+/** Merkt, ob gerade ein Doppelklick ein Textfeld öffnet; erst danach gilt es als offen (freeText.js onMouseUp). */
+const openingTextBoxes = ({ AscPDF }: Pick<PdfWindow, "AscPDF">) => {
+  const textBox = AscPDF.CAnnotationFreeText.prototype;
+  const opening = new Set<object>();
+  const onMouseUp = textBox.onMouseUp;
+  textBox.onMouseUp = function (x, y, mouse) {
+    opening.add(this);
+    try {
+      onMouseUp.call(this, x, y, mouse);
+    } finally {
+      opening.delete(this);
+    }
+  };
+  return { has: () => opening.size > 0 };
+};
 
 /**
  * Formularfelder zu zweit ausfüllen, ohne auf das Relay zu warten.
@@ -15,12 +32,16 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
   const { AscCommon, AscDFH } = win;
   // Tippen, Rücktaste und Entf (pdf/api.js asc_enterText, pdf/src/document.js DoAction). Was jemand
   // tippt, bleibt bis zum Verlassen des Felds im eigenen Browser (SetLocalHistory).
+  // Ein Textfeld auf der Seite hält es genauso (#606), schon beim Öffnen: Bis zur Antwort gingen die ersten
+  // Tasten verloren. Enter fragt darin an `IsSelectionLocked` vorbei (pdf/src/GraphicObjects.js
+  // checkSelectedObjectsAndCallback).
   const typing = [AscCommon.changestype_Drawing_Props, AscCommon.changestype_Delete];
-  const isInField = () => doc.activeForm?.IsInForm() === true;
-  const isSelectionLocked = doc.IsSelectionLocked;
-  doc.IsSelectionLocked = function (type, data, dontWait, ignoreCanEdit) {
-    const isTyping = typing.includes(type) && isInField();
-    return isSelectionLocked.call(this, type, data, dontWait || isTyping, ignoreCanEdit);
+  const opening = openingTextBoxes(win);
+  const isInField = () => doc.activeForm?.IsInForm() === true || openTextBox(doc) !== null;
+  const isSelectionLocked = doc.Document_Is_SelectionLocked;
+  doc.Document_Is_SelectionLocked = function (type, data, ignoreCanEdit, objects, dontWait) {
+    const isTyping = typing.includes(type) && (isInField() || opening.has());
+    return isSelectionLocked.call(this, type, data, ignoreCanEdit, objects, dontWait || isTyping);
   };
   // Das Übernehmen (private_CheckActionLock); welchen Wert dann alle haben, regelt `keepRelayOrder`. Auch
   // Einfügen fragte erst danach, und wer das Feld bis zur Antwort verließ, behielt den Text für sich.
@@ -34,7 +55,7 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
 };
 
 /**
- * Füllen zwei Personen dasselbe Feld im selben Moment aus, gilt bei allen der Wert, den das Relay zuletzt
+ * Füllen zwei Personen dasselbe Feld oder Textfeld im selben Moment aus, gilt bei allen der Wert, den das Relay zuletzt
  * bekam. Vor dem Senden spielt die Engine ein, was andere inzwischen gesendet haben (word/api.js
  * _onSaveCallbackInner), und das Relay lässt immer nur eine Person senden (apps/server
  * src/collab/save-lock.ts): Was hier noch nicht gesendet ist, steht im Protokoll also hinter allem, was
@@ -48,8 +69,9 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
  */
 export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History: history } = doc;
-  const isFormValue = (change: PdfChange) =>
-    change instanceof win.AscDFH.CChangesBaseProperty && change.Class?.IsForm?.() === true;
+  const isFieldValue = (change: PdfChange) =>
+    change instanceof win.AscDFH.CChangesBaseProperty &&
+    (change.Class?.IsForm?.() === true || change.Class?.IsFreeText?.() === true);
   /** Was beim nächsten Speichern mitgeht (pdf/src/CollaborativeEditing.js Send_Changes). */
   const unsent = () =>
     history.Points.slice((history.SavedIndex ?? -1) + 1, history.Index + 1).flatMap(({ Items }) =>
@@ -57,7 +79,7 @@ export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
     );
   const applyOthers = together.Apply_OtherChanges;
   together.Apply_OtherChanges = function () {
-    const own = unsent().filter(isFormValue);
+    const own = unsent().filter(isFieldValue);
     this.m_aChanges.push(...own.map((change) => ({ Apply_Data: () => change.Redo() })));
     applyOthers.call(this);
   };
@@ -112,6 +134,12 @@ export const commitOnlyChanges = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void =
     if (this.GetValue() === (this.GetParentValue() ?? "")) this.SetNeedCommit(false);
     else commit.call(this);
   };
+};
+
+/** Beides, was zu zweit am geöffneten PDF gilt. */
+export const fillTogether = (win: PdfWindow, doc: PdfDocument): void => {
+  fillFormsWithoutWaiting(win, doc);
+  keepRelayOrder(win, doc);
 };
 
 /** Was beim Laden der Engine an den Klassen der Felder zu ändern ist, damit alle dieselben Werte haben. */

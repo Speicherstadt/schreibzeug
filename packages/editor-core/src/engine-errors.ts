@@ -1,5 +1,6 @@
-import type { EngineWindow, FontLoader } from "./engine-types";
+import type { CommonEventArgs, EngineApiBase, EngineWindow, FontLoader } from "./engine-types";
 import { EDITING_ERROR } from "./events";
+import { followLocks } from "./lost-locks";
 
 /** common/errorCodes.js `LoadingFontError`: eine Schriftdatei kam auch beim dritten Versuch nicht. */
 const FONT_ERROR = -26;
@@ -23,7 +24,8 @@ const CRITICAL_ERROR_LEVEL = -1;
  * Nimmt beim Ausfall noch auf, was gerade getippt wird, damit die Kopie es enthält. Nur in diesem
  * Moment geht das: `sendUnhandledError` meldet den Fehler, bevor es auf „nur ansehen“ stellt
  * (common/apiBase.js), und danach verwirft die Engine die Eingabe beim Verlassen des Felds
- * (cell/view/CellEditorView.js close, pdf/src/document.js BlurActiveObject). Scheitert es, muss die
+ * (cell/view/CellEditorView.js close, pdf/src/document.js BlurActiveObject). Ebenso, wenn die Verbindung
+ * für immer weg ist: `setViewModeDisconnect` meldet es vor dem Umstellen. Scheitert es, muss die
  * Engine trotzdem weiter umstellen können.
  */
 const keepInput = (endInput: () => void): void => {
@@ -60,7 +62,7 @@ const giveUpFonts = ({ fontFiles, fontInfos, map_font_index }: FontLoader): void
  * eine Schrift, die nicht lädt, geht es weiter. Nicht beim Öffnen: Das ist dann gescheitert, und die Engine
  * zeigte das Dokument trotzdem, zum Tippen, aber ohne „Speichern“.
  */
-export const engineErrorHandler =
+const engineErrorHandler =
   (
     onFailure: (message: string) => void,
     endInput: () => void,
@@ -72,3 +74,27 @@ export const engineErrorHandler =
     if (id === EDITING_ERROR) keepInput(endInput);
     if (id === FONT_ERROR && isOpen()) giveUpFonts(win.AscCommon.g_font_loader);
   };
+
+type InputEnd = {
+  onFailure: (message: string) => void;
+  endInput: () => void;
+  /** Ob das Dokument schon offen ist (document.ts). */
+  isOpen: () => boolean;
+  /** document.ts `EditorBinding`. */
+  binding: { leavesInputWhenLost?: boolean };
+};
+
+/** Übernimmt, was gerade getippt wird, bevor die Engine nichts mehr annimmt: bei Ausfall, Abriss und Ende. */
+export const takeOverInput = (
+  win: Pick<EngineWindow, "Asc" | "AscCommon">,
+  api: EngineApiBase<CommonEventArgs>,
+  { onFailure, endInput, isOpen, binding }: InputEnd,
+): void => {
+  const locks = followLocks(api);
+  const takeOver = () => locks.takeOver(endInput);
+  api.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, takeOver, isOpen, win));
+  api.asc_registerCallback("asc_onCoAuthoringDisconnect", () => keepInput(takeOver));
+  api.asc_registerCallback("asc_onStartAction", (_type, id) => {
+    if (binding.leavesInputWhenLost && id === win.Asc.c_oAscAsyncAction.Disconnect) keepInput(takeOver);
+  });
+};

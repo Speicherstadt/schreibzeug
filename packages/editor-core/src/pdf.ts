@@ -20,8 +20,9 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
+import { keepWholeText } from "./pdf-field-text";
 import { editFieldAfterTab } from "./pdf-fields";
-import { fillFormsWithoutWaiting, keepFormValuesEqual, keepRelayOrder } from "./pdf-form-together";
+import { fillTogether, keepFormValuesEqual } from "./pdf-form-together";
 import { keepPdfHistory } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
@@ -203,8 +204,7 @@ export const createPdfCommands = (
  * Pages: turned, added, removed (pdf/api.js), and moved between files the way pages are copied and
  * pasted in web-apps' thumbnails (pdf/src/document.js GetPagesBinary and, in InsertContent,
  * MergePagesBinary).
- */
-/**
+ *
  * drawingfile.wasm draws the page into pixels (pdf/src/file.js `CFile.getPage`: `getPagePixmap`,
  * white behind it). Page sizes are in pixels at the page's Dpi (viewer.js reads them so).
  */
@@ -298,6 +298,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       finishFailedActions(win, api);
       resetKnownFields(win);
       keepFormValuesEqual(win);
+      keepWholeText(win);
     });
   },
   initialState: initialPdfState,
@@ -353,8 +354,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
   // without it the editor is the form designer, which shows every field's name and moves fields on
-  // a click (pdf/api.js IsEditFieldsMode = canEdit). Comments show on their pages; the page fills
-  // the width.
+  // a click (pdf/api.js IsEditFieldsMode = canEdit). Comments show on their pages.
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
@@ -372,8 +372,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepPagesVisible(api.getDocumentRenderer());
     keepWords(win, api);
     keepPdfHistory(win, api);
-    fillFormsWithoutWaiting(win, api.getPDFDoc());
-    keepRelayOrder(win, api.getPDFDoc());
+    fillTogether(win, api.getPDFDoc());
     undoOwnAppend(win.AscDFH, api.getPDFDoc());
     keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);
@@ -386,6 +385,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
+  leavesInputWhenLost: true,
   inputArrived: textArrived,
   saveFile: savePdf,
   copyBeforeSending: ({ win, api, options, withMedia }) => ({

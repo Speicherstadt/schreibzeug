@@ -185,7 +185,7 @@ returns an error that says what the job did and that open changes are in the doc
 yet: the job must not be repeated, the editor saves them itself as soon as it can. A job
 that changed nothing in a document without open changes keeps its normal answer and stores no version.
 If the engine did not carry the job out, the tool returns an error that says nothing was
-changed: the tab is offline or no longer takes changes because the relay ended its session, the engine
+changed: the tab is offline or no longer takes changes because its session has ended, the engine
 is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
 the outcome is open and how to find out: `outline` waits for a job that is still running, while the
@@ -233,7 +233,7 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
   joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
   someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
-  person who gave it. The channel for editing together gives up after three tries ([Losing the
+  person who gave it. The channel for editing together gives up after some 90 seconds ([Losing the
   connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
   change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because

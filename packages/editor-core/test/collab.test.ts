@@ -22,7 +22,7 @@ const fakeSockets = () => {
   };
   const last = () => opened.at(-1) as (typeof opened)[number];
   const receive = (message: object) => last().onmessage?.({ data: JSON.stringify(message) });
-  const drop = () => last().onclose?.();
+  const drop = (code?: number) => last().onclose?.(code === undefined ? undefined : { code });
   return { opened, create, last, receive, drop };
 };
 
@@ -166,6 +166,95 @@ describe("joinSession", () => {
     timers.runAll();
     sockets.receive({ ...session(3), region: "eu" });
     expect(events.slice(2)).toEqual(["lost", "open"]);
+  });
+
+  it("keeps trying for over a minute once it was in a session, also when joining gives up sooner", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", {
+      createSocket: sockets.create,
+      setTimer: timers.setTimer,
+      maxAttempts: 3,
+    });
+    sockets.receive(session(1));
+    const channel = await joining;
+    const { events, listener } = recorder();
+    channel.listen(listener);
+
+    // Der Server startet neu: jeder Versuch scheitert, bis er wieder da ist.
+    sockets.drop();
+    const waits: number[] = [];
+    while (waits.reduce((sum, ms) => sum + ms, 0) < 60_000) {
+      expect(timers.due).toHaveLength(1);
+      waits.push(timers.due[0]?.ms as number);
+      timers.runAll();
+      sockets.drop();
+    }
+    timers.runAll();
+    sockets.receive(session(1));
+    expect(events).toEqual(["open", "lost", "open"]);
+  });
+
+  it("tells the listener when it stops trying: only opening the document again helps then", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    const { events, listener } = recorder();
+    channel.listen(listener);
+    sockets.drop();
+    while (timers.due.length > 0) {
+      timers.runAll();
+      sockets.drop();
+    }
+    expect(events).toEqual(["open", "lost", "restarted"]);
+  });
+
+  it("stops at once when the relay says why it closed for good (apps/server SOCKET_CLOSE)", async () => {
+    for (const code of [4401, 4403, 4404]) {
+      const sockets = fakeSockets();
+      const timers = manualTimers();
+      const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+      sockets.receive(session(1));
+      const channel = await joining;
+      const { events, listener } = recorder();
+      channel.listen(listener);
+      sockets.drop(1001);
+      timers.runAll();
+      sockets.drop(code);
+      expect(timers.due).toEqual([]);
+      expect(events).toEqual(["open", "lost", "restarted"]);
+    }
+  });
+
+  it("sends nothing while it reconnects: a socket still connecting would throw into the engine", async () => {
+    // Zehn Sekunden nach einer Frage ohne Antwort hält die Engine sich wieder für verbunden und fragt
+    // erneut (sdkjs common/docscoapi.js askSaveChanges, errorTimeOut). WebSocket.send wirft vor `open`
+    // (WHATWG WebSockets, InvalidStateError); für die Engine wäre das ein Ausfall (EditingError).
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    sockets.drop();
+    timers.runAll();
+    sockets.last().send = () => {
+      throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
+    };
+    expect(() => channel.send('{"type":"isSaveLock"}')).not.toThrow();
+  });
+
+  it("opens nothing any more once closed, also when a retry was already due", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    sockets.drop();
+    channel.close();
+    timers.runAll();
+    expect(sockets.opened).toHaveLength(1);
   });
 
   it("fails when the relay cannot be reached", async () => {

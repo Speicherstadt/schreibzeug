@@ -375,7 +375,7 @@ export const collabSessionIds = sqliteTable(
     /**
      * Wie lang das Protokoll war, als die Verbindung ging; leer, solange sie besteht. Bei einem
      * Neustart gehen alle: Ganz ist die Kopie derer, die noch da waren oder nach der letzten
-     * Änderung gingen.
+     * Änderung gingen. -1, wenn sie Gestrichenes hält (journal.ts `HOLDS_CUT`).
      */
     leftAt: integer("left_at"),
   },
