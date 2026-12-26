@@ -132,6 +132,19 @@ const SaveButton = ({ onClick, ...state }: { disabled: boolean; busy: boolean; o
 );
 
 /**
+ * Was die Rückfrage beim Verlassen dazu sagt (leave-dialog.tsx). Hat sich der Zugriff geändert, rät der Fehler vom
+ * letzten Speichern falsch: Zum Ansehen öffnet die Datei neu, sobald die Person bleibt, vor jeder Kopie, und ohne
+ * Zugriff brächte Neuladen sie nicht zurück.
+ */
+const leaveReason = (
+  { onOnlyViewing, noAccess }: Pick<FileActions, "onOnlyViewing" | "noAccess">,
+  saveFailure: string | null,
+): string | null => {
+  if (onOnlyViewing) return m.edit_page_only_viewing();
+  return noAccess ? m.save_status_no_access_unsaved() : saveFailure;
+};
+
+/**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
  * what happens to it, the menus under it, the buttons on the right, then the editor's toolbar.
  * On a phone the document gets the room: one row with back, name, the editor's own buttons and
@@ -257,7 +270,10 @@ export const EditorHeader = ({
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
       {archive?.dialog}
-      <LeaveDialog leaving={leaving} reason={saveFailure} />
+      <LeaveDialog
+        leaving={leaving}
+        reason={document.failed ? saveFailure : leaveReason(file, saveFailure)}
+      />
     </header>
   );
 };
