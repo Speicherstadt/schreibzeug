@@ -168,10 +168,10 @@ document whose [engine has failed](#when-an-engine-fails) is only opened again w
 is [leaving the document](#leaving-the-document), it is only opened again if they decide to stay.
 
 A right that changed while the network was gone shows once the channel is connected again, for the relay then
-lets an editor back in as a viewer without telling the engine. The channel gives up after about four seconds
-though ([#448](https://github.com/Speicherstadt/schreibzeug/issues/448)); after that the change shows
-only on reloading the page. Any other answer, such as a `401` after signing out elsewhere or a proxy's own
-`404` while the server restarts, leaves the document as it is.
+lets an editor back in as a viewer without telling the engine. Once the channel has given up, after some 90
+seconds ([Losing the connection](#losing-the-connection)), the change shows only on reloading the page. Any
+other answer, such as a `401` after signing out elsewhere or a proxy's own `404` while the server restarts,
+leaves the document as it is.
 
 The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
