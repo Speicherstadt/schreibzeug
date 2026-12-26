@@ -7,6 +7,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Longer breaks in the connection**: an open document, sheet, presentation or PDF connects again after a break of up
+  to about 90 seconds, such as a server update, and saves what you typed before. Before, it gave up after a few
+  seconds and went on saying "verbindet neu". If it does give up now, it says so and, if something is not saved,
+  tells you to download a copy before you reload. What stands in an open PDF field or cell is in that copy too.
+  Text sent just as the connection breaks no longer appears twice.
 - **Commenting together**: when two people comment in the same paragraph of a text document at the same moment,
   its text no longer appears twice. The second comment waits briefly until the first one is in. Undoing a comment
   also leaves the text alone if someone else has commented, written or formatted there since.
