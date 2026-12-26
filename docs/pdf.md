@@ -603,7 +603,8 @@ font is there. The engine alone would enter it into whatever field is open by th
   off the front (`pdf/src/forms/text.js` `clipEnterChars`). Line breaks count, as they do when the field is left.
 - **Characters beyond U+FFFF**, such as emoji and rare Chinese characters, stay what they are. The engine puts text
   together with `String.fromCharCode` when it reads it (`word/Editor/Run.js` `Get_Text`) and when a field is left
-  (`UpdateDisplayValue`), which turned U+1F600 into U+F600.
+  (`UpdateDisplayValue`), which turned U+1F600 into U+F600. It also counts the selection in UTF-16 but
+  places it by characters (`CalcDocPos`), so the editor failed on the next key or composed letter behind an emoji.
 
 ## Together { #together }
 

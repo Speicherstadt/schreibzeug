@@ -1,3 +1,4 @@
+import type { PdfTypedField } from "./pdf-form-types";
 import type { PdfWindow } from "./pdf-types";
 
 /** Was in ein Text-Formularfeld kommt, kommt ganz an, und was nicht hineinpasst, fehlt am Ende. */
@@ -24,6 +25,34 @@ export const keepBeginningOfLongText = ({ AscPDF, AscWord }: Pick<PdfWindow, "As
 };
 
 const WIDE = /[\u{10000}-\u{10FFFF}]/u;
+
+/**
+ * Die Engine zählt die Auswahl für das Skript in UTF-16, setzt sie danach aber nach Zeichen (pdf/src/forms/text.js
+ * `CalcDocPos`): Hinter einem Emoji lag sie falsch oder nach dem Ende des Texts, und der Editor fiel aus. Beginnt sie
+ * mitten in einem Zeichen, etwa bei der Rücktaste, gehört es ganz dazu.
+ */
+const placesOf = (text: string, start: number, end: number): [number, number] => {
+  const isInside = /^[\uDC00-\uDFFF]/.test(text.slice(start));
+  return [codesOf(text.slice(0, isInside ? start - 1 : start)).length, codesOf(text.slice(0, end)).length];
+};
+
+/** Vor jeder Eingabe fragt die Engine das Skript des Felds, auch wenn es keines hat (`DoKeystrokeAction`). */
+const checkWideCharacters = (field: PdfTypedField): void => {
+  // Je Hälfte eines Zeichens ein Wert ergibt es im Text für das Skript wieder ganz.
+  const check = field.DoKeystrokeAction;
+  field.DoKeystrokeAction = function (codes, ...rest) {
+    const text = codes?.map((code) => String.fromCodePoint(code)).join("");
+    const halves =
+      text === undefined ? codes : Array.from({ length: text.length }, (_, at) => text.charCodeAt(at));
+    return check.call(this, halves, ...rest);
+  };
+
+  const place = field.CalcDocPos;
+  field.CalcDocPos = function (start, end) {
+    const text = this.content.getAllText();
+    return place.call(this, ...(WIDE.test(text) ? placesOf(text, start, end) : ([start, end] as const)));
+  };
+};
 
 /**
  * Zeichen jenseits von U+FFFF bleiben, was sie sind, etwa Emojis und seltene chinesische Namen (#515). Die Engine
@@ -60,14 +89,8 @@ export const keepWideCharacters = ({ AscPDF, AscWord }: Pick<PdfWindow, "AscPDF"
     }
   };
 
-  // Und für das Skript, das eine Eingabe prüft: Je Hälfte eines Zeichens ein Wert ergibt es wieder ganz.
-  const check = field.DoKeystrokeAction;
-  field.DoKeystrokeAction = function (codes, ...rest) {
-    const text = codes?.map((code) => String.fromCodePoint(code)).join("");
-    const halves =
-      text === undefined ? codes : Array.from({ length: text.length }, (_, at) => text.charCodeAt(at));
-    return check.call(this, halves, ...rest);
-  };
+  // Das Kombifeld hat eigene Kopien der beiden Methoden (pdf/src/forms/combobox.js).
+  for (const { prototype } of [AscPDF.CTextField, AscPDF.CComboBoxField]) checkWideCharacters(prototype);
 };
 
 /** Beides, sobald die Klassen der Engine da sind. */

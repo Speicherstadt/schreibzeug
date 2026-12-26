@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
   openAs,
@@ -145,4 +145,65 @@ for (const field of [FREE, TEN])
     expect(await stored(page, field)).toBe("Hi 😀x𠮷y");
     await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
     for (const who of [page, ben]) await expect.poll(() => textIn(who, field)).toBe("Hi 😀");
+  });
+
+/** Text- und Kombifelder ohne und mit einem Skript, das jede Eingabe prüft (ISO 32000-1, Tabelle 196, K). */
+const checkedForm = async () => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const place = (y: number) => ({ x: 60, y, width: 420, height: 26 });
+  const form = pdf.getForm();
+  form.createTextField("frei").addToPage(sheet, place(760));
+  const checked = form.createTextField("geprüft");
+  checked.addToPage(sheet, place(710));
+  const [, checkedCity] = ["stadt", "geprüfte stadt"].map((name, index) => {
+    const field = form.createDropdown(name);
+    field.setOptions(["Kiel", "Bonn"]);
+    field.enableEditing();
+    field.addToPage(sheet, place(660 - 50 * index));
+    return field;
+  });
+  for (const field of [checked, checkedCity])
+    for (const { dict } of field?.acroField.getWidgets() ?? [])
+      dict.set(
+        PDFName.of("AA"),
+        pdf.context.obj({ K: { S: "JavaScript", JS: PDFString.of("event.rc = true;") } }),
+      );
+  return pdf.save();
+};
+
+for (const [kind, name, y] of [
+  ["text field", "frei", 773],
+  ["text field with a script", "geprüft", 723],
+  ["combo box", "stadt", 673],
+  ["combo box with a script", "geprüfte stadt", 623],
+] as const)
+  test(`behind an emoji one can write, compose and delete in a ${kind}`, async ({ page }, testInfo) => {
+    const field: Field = { name, at: [200, y] };
+    const path = testInfo.outputPath("felder.pdf");
+    await writeFile(path, await checkedForm());
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, path, "felder.pdf");
+    await openDocument(page, "felder.pdf", errors);
+    await copyElsewhere(page, "a😀b");
+    await openField(page, field);
+    await paste(page);
+    expect(await textOf(page, field)).toBe("a😀b");
+    await page.keyboard.press("Backspace");
+    await expect.poll(() => textOf(page, field)).toBe("a😀");
+    await page.keyboard.type("xy");
+    await expect.poll(() => textOf(page, field)).toBe("a😀xy");
+    // Wie ein Akzent oder ein Wort auf dem Handy, das noch nicht bestätigt ist.
+    const input = await page.context().newCDPSession(page);
+    await input.send("Input.imeSetComposition", { text: "é", selectionStart: 1, selectionEnd: 1 });
+    await input.send("Input.insertText", { text: "é" });
+    await expect.poll(() => textOf(page, field)).toBe("a😀xyé");
+    for (const left of ["a😀xy", "a😀x", "a😀", "a"]) {
+      await page.keyboard.press("Backspace");
+      await expect.poll(() => textOf(page, field)).toBe(left);
+    }
+    await page.keyboard.press("Control+z");
+    await click(page, EMPTY);
+    expect(errors.filter((it) => it.includes("[engine]"))).toEqual([]);
   });

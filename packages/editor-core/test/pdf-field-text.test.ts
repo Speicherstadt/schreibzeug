@@ -33,13 +33,16 @@ const engine = (limit = 0) => {
       this.changes.push(entered?.map((code) => String.fromCharCode(code)).join(""));
       return {};
     },
+    CalcDocPos: (start: number, end: number): object => ({ start, end }),
   };
+  /** Das Kombifeld bekommt beim Laden eigene Kopien (pdf/src/forms/combobox.js). */
+  const combo = { ...prototype, changes: [] as unknown[] };
   const GraphemesCounter = {
     GetCount: (list: number[]) => list.length,
     Trim: (list: number[], count: number) => list.slice(0, count),
   };
   const win = {
-    AscPDF: { CTextField: { prototype } },
+    AscPDF: { CTextField: { prototype }, CComboBoxField: { prototype: combo } },
     AscWord: { GraphemesCounter, CRun: { prototype: run } },
   };
   const fill = (text: string) => {
@@ -48,7 +51,7 @@ const engine = (limit = 0) => {
     );
   };
   const field = Object.create(prototype) as typeof prototype;
-  return { win: win as never, field, fill, read };
+  return { win: win as never, field, combo, fill, read };
 };
 
 describe("keepBeginningOfLongText", () => {
@@ -88,6 +91,23 @@ describe("keepWideCharacters", () => {
     field.DoKeystrokeAction();
     field.DoKeystrokeAction(null);
     expect(field.changes).toEqual(["😀x", undefined, undefined]);
+  });
+
+  it("places the selection behind an emoji by characters, in text and combo fields", () => {
+    const { win, field, combo, fill } = engine();
+    keepWideCharacters(win);
+    for (const box of [field, combo]) {
+      fill("a😀b");
+      // Hinter dem b; die Engine zählt das Emoji als zwei.
+      expect(box.CalcDocPos(4, 4)).toEqual({ start: 3, end: 3 });
+      // Die Rücktaste hinter dem Emoji und Entf davor nehmen eine Hälfte.
+      expect(box.CalcDocPos(2, 3)).toEqual({ start: 1, end: 2 });
+      expect(box.CalcDocPos(1, 2)).toEqual({ start: 1, end: 2 });
+      fill("abc");
+      expect(box.CalcDocPos(1, 4)).toEqual({ start: 1, end: 4 });
+    }
+    combo.DoKeystrokeAction(codes("😀"));
+    expect(combo.changes).toEqual(["😀"]);
   });
 
   it("leaves other text to the engine", () => {

@@ -51,8 +51,17 @@ export interface GraphemesCounter {
   Trim(codes: number[], count: number, style: object): number[];
 }
 
+/** Was Text- und Kombifeld gemeinsam haben (pdf/src/forms/text.js, combobox.js). */
+export interface PdfTypedField {
+  /** Die Prüfung der Eingabe; mit dem Text, den ein Skript des Felds daraus macht. */
+  DoKeystrokeAction(codes?: number[] | null, ...rest: unknown[]): object;
+  /** Wo im Text das Zeichen mit dieser Nummer steht, für Anfang und Ende einer Auswahl. */
+  CalcDocPos(start: number, end: number): object;
+  content: { getAllText(): string; GetCalculatedTextPr(): object };
+}
+
 /** Ein Textfeld (pdf/src/forms/text.js). */
-export interface PdfTextField {
+export interface PdfTextField extends PdfTypedField {
   /** Was im Feld steht, auch noch nicht übernommen. */
   GetValue(): string;
   /** Der übernommene Wert, der in die Datei kommt (pdf/src/forms/base/base.js). */
@@ -63,12 +72,9 @@ export interface PdfTextField {
   UpdateDisplayValue(text: string): void;
   /** Kürzt Getipptes oder Eingefügtes auf das Zeichenlimit; der Text steht dabei schon im Feld. */
   clipEnterChars(codes: number[]): number[];
-  /** Die Prüfung der Eingabe; mit dem Text, den ein Skript des Felds daraus macht. */
-  DoKeystrokeAction(codes?: number[] | null, ...rest: unknown[]): object;
   /** 0 ohne Limit. */
   GetCharLimit(): number;
   GetType(): number;
-  content: { getAllText(): string; GetCalculatedTextPr(): object };
 }
 
 /** Das Formularfeld, in das geklickt wurde oder in das man mit Tab kam. */
