@@ -36,6 +36,11 @@ export type SessionProgress = {
    */
   unsentAt?: LogPosition | undefined;
   /**
+   * Wie viele Änderungen des Protokolls die Kopie des letzten eigenen Speicherns enthielt. Anders als `saved`
+   * weiß der Editor das gleich, ohne Nachricht des Relays.
+   */
+  ownSaved?: number;
+  /**
    * Wo im Protokoll die erste Änderung von anderen steht, die die Engine beim Eintreffen der letzten
    * vielleicht noch nicht übernommen hatte (`heldIndex`).
    */
@@ -76,7 +81,7 @@ const storedUpTo = (progress: SessionProgress, index: number): SessionProgress =
  */
 export const ownSaveStored = (progress: SessionProgress, { seen, unsentAt }: OwnSave): SessionProgress => {
   const next = progress.sentAway ? storedUpTo(progress, seen) : progress;
-  return next.unsentAt === unsentAt ? next : { ...next, unsentAt };
+  return next.unsentAt === unsentAt && next.ownSaved === seen ? next : { ...next, unsentAt, ownSaved: seen };
 };
 
 /**

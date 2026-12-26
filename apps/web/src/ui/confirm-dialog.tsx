@@ -3,7 +3,7 @@ import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "./button";
 import { Dialog } from "./dialog";
 
-export type Confirmation = { title: string; text: string; confirm: string };
+export type Confirmation = { title: string; text: string; confirm: string; cancel?: string };
 
 /**
  * Fragt vor einer Aktion mit Folgen; `asked` leer: geschlossen. Der Fokus beginnt auf „Abbrechen“, und
@@ -65,7 +65,7 @@ export const ConfirmDialog = ({
             {/* Passen die Knöpfe nicht nebeneinander (320 px, große Schrift), stehen sie untereinander. */}
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" className={TOUCH_SIZE} onClick={onCancel}>
-                {pending ? m.common_close() : m.common_cancel()}
+                {pending ? m.common_close() : (asked.cancel ?? m.common_cancel())}
               </Button>
               <Button
                 variant="primary"

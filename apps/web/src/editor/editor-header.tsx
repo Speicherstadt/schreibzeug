@@ -23,6 +23,8 @@ import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
+import { LeaveDialog } from "./leave-dialog";
+import type { LeaveSource } from "./leave-source";
 import { PastingNotice } from "./pasting-notice";
 import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
@@ -59,10 +61,8 @@ export type EditorHeaderProps = {
   screenReader?: ScreenReaderSwitch | null;
   /** A short message for the person, e.g. when the browser refused the clipboard. */
   notice?: string | null;
-  /** Jemand will gehen und wartet auf ein Einfügen (use-stay-while-pasting.ts). */
-  leaving?: boolean;
-  /** Jemand will gehen, während ein Speichern läuft (use-leave-after-save.ts). */
-  onLeave?: (() => void) | undefined;
+  /** Was beim Verlassen noch zu speichern ist; null, solange nichts offen ist (use-leave-after-save.ts). */
+  unsaved: LeaveSource | null;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -154,8 +154,7 @@ export const EditorHeader = ({
   shortcuts,
   screenReader = null,
   notice,
-  leaving = false,
-  onLeave,
+  unsaved,
   actions,
   toolbar,
 }: EditorHeaderProps) => {
@@ -167,7 +166,7 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
-  useLeaveAfterSave(saving, onLeave);
+  const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly };
   const menuBar = (
@@ -236,7 +235,7 @@ export const EditorHeader = ({
       <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
       <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
-      <PastingNotice pasting={document.pasting} leaving={leaving} />
+      <PastingNotice pasting={document.pasting} leaving={leaving.isLeaving && document.pasting} />
       {/* Schon vor dem Text da, sonst sagte ein Screenreader ihn oft nicht an (WCAG 4.1.3). */}
       <div role="status" data-testid="editor-notices" className="empty:sr-only">
         {notice && (
@@ -253,6 +252,7 @@ export const EditorHeader = ({
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
       {archive?.dialog}
+      <LeaveDialog leaving={leaving} reason={saveFailure} />
     </header>
   );
 };

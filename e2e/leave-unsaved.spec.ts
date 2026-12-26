@@ -34,9 +34,11 @@ for (const editor of EDITORS)
     await openOwnFolder(page, testInfo);
     await editor.open(page);
     const fileId = openFileId(page);
+    const uploads = countUploads(page);
     await editor.type(page);
     await clickBack(page);
     await expect(inFolder(page)).toBeVisible();
+    expect(uploads).toHaveLength(1);
     // Beim Gehen schon gespeichert, nicht erst danach.
     expect(await editor.stored(page, fileId)).toContain("Neu");
   });

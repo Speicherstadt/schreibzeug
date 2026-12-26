@@ -8,7 +8,7 @@ const DELAY_MS = 700;
 export type PastingNoticeProps = {
   /** Bilder aus eingefügtem oder hineingezogenem Inhalt sind noch unterwegs (editor-core `pasting`). */
   pasting: boolean;
-  /** Jemand will gehen und wartet darauf (use-stay-while-pasting.ts). */
+  /** Jemand will gehen und wartet darauf (use-leave-after-save.ts). */
   leaving: boolean;
 };
 

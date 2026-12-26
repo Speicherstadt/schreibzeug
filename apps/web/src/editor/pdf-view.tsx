@@ -18,6 +18,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { PDF_SHORTCUTS } from "./help-dialogs";
 import { InvoiceCard, useEmbeddedInvoice } from "./invoice-card";
+import { engineLeaving } from "./leave-source";
 import { ScanNotice } from "./ocr-dialog";
 import { fileNameFor, MIME } from "./opened-file";
 import { type PdfMenuContext, pdfContextMenu, pdfMenus } from "./pdf-menus";
@@ -203,7 +204,7 @@ export const PdfView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
-        onLeave={editor?.leave}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}

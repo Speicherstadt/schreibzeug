@@ -21,6 +21,7 @@ import { ConflictDialog } from "./conflict-dialog";
 import { EditorHeader } from "./editor-header";
 import { tableColumnHeading } from "./engine-texts";
 import type { FileActions } from "./file-menu";
+import { textLeaving } from "./leave-source";
 import { LinkDialog } from "./link-dialog";
 import type { DocumentStatus } from "./save-status";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
@@ -206,6 +207,7 @@ export const TextView = ({
         document={textStatus(editor !== null, state.modified || saving.unsure)}
         failure={null}
         saving={saving}
+        unsaved={textLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={readOnly}
         file={fileActions}

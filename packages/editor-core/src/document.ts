@@ -133,6 +133,8 @@ export type OpenedDocument<S extends CoreState> = {
   resize: (options?: ResizeOptions) => void;
   /** Jemand will gehen: Ein Speichern wartet nicht mehr lange auf eben Eingegebenes. */
   leave: () => void;
+  /** Sie bleibt doch: Ein Speichern wartet wieder so lange wie sonst. */
+  stay: () => void;
   close: () => void;
   /**
    * The document in another format, e.g. a spreadsheet as CSV (the active sheet's values, with ";"
@@ -743,6 +745,9 @@ export const openDocument = <
         focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
         leave: () => {
           leaving.since ??= Date.now();
+        },
+        stay: () => {
+          delete leaving.since;
         },
         close: () => {
           shortcuts.stop();
