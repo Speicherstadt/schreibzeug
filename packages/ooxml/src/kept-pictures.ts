@@ -184,7 +184,7 @@ const relatedTo = (path: string, xml: string, places: Map<string, Place>) => {
     if ("ending" in place)
       return retargeted(relation, withEnding(attribute(relation, "Target") ?? "", place.ending));
     linked.add(id);
-    return retargeted(relation, place.link).replace(/\s*(\/?>)$/, ' TargetMode="External"$1');
+    return retargeted(relation, place.link).replace(/\/?>$/, (end) => ` TargetMode="External"${end}`);
   });
   return { xml: changed, linked };
 };
