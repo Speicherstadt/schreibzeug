@@ -22,6 +22,9 @@ export interface PdfClickedAnnotation extends PdfPlaced {
   IsLink(): boolean;
   IsInTextBox?(): boolean;
   GetContents(): string | undefined;
+  GetId(): string;
+  /** Ob ihr Text der Kommentar ist (PdfAnswered). */
+  IsUseContentAsComment(): boolean;
 }
 
 /** Ein Textfeld, das zum Tippen offen ist (pdf/src/annotations/freeText.js). */

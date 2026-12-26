@@ -333,6 +333,13 @@ One refusal stays: in a presentation an answer is lost while someone else delete
 `Document_Is_SelectionLocked`). Whoever deletes a comment also takes an answer with it that someone writes at the
 same moment.
 
+The first comment on a shape or highlight in a PDF is the shape's own text, so there is room for one only. The engine
+sends text, person and time as changes of their own (`pdf/src/document.js` `AddComment`), and of two written at the
+same moment one was lost. `src/pdf-comments.ts` adds it as one change like an answer, and in
+`src/pdf-comment-changes.ts` the later one at the relay becomes an answer to the earlier one, also on a text box.
+Whoever undoes or deletes the earlier one without having seen the later one takes only their own away: the later one
+moves up, with the answers. An undo never takes the later one.
+
 Adding and deleting a comment on a slide needs the same care. The presentation engine sends only the place in the
 slide's list, and the others remove whatever stands there now (`common/Drawings/DrawingsChanges.js`
 `private_RemoveInArrayLoad`): when two people deleted different comments at the same moment, a third one was gone
@@ -960,7 +967,8 @@ restart,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input, an undo
 that comes too early, the shared history after an undo and changes to comments.
 `e2e/comments-together.spec.ts` has two people answer and resolve the same comment in every editor,
-`e2e/comments-undone.spec.ts` undoes an answer meanwhile.
+`e2e/comments-undone.spec.ts` undoes an answer meanwhile. `e2e/pdf-first-comment-together.spec.ts` has two people
+write the first comment on the same shape in a PDF, with undo, deleting and answers.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as

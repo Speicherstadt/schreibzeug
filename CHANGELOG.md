@@ -79,6 +79,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Presentations, comments with several people**: when two people delete different comments of a slide at
   the same moment, the other comments stay in the file. Undoing your own comment no longer removes someone
   else's.
+- **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
+  text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
+  deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
 - **Presentations, moving slides with several people**: a slide that two people move at the same moment is
   there once, where the later one put it, also after undo. Before, it was there twice.
 - **Spreadsheets, short break in the connection**: if the connection broke for a moment just as someone else entered

@@ -1,4 +1,3 @@
-import { mergePdfCommentChanges } from "./comment-changes";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -17,6 +16,7 @@ import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actio
 import { type AppendNotices, createAppendQueue } from "./pdf-append";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { mergePdfCommentChanges } from "./pdf-comment-changes";
 import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";

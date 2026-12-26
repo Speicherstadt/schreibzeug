@@ -31,6 +31,10 @@ export const pdfCommentEvents = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
 };
 
 /**
+ * Der erste Kommentar an einer Form ist ihr Text. Hier entsteht er in einem Schritt wie eine Antwort: Die Engine
+ * überträgt sonst Text, Person und Zeit einzeln (pdf/src/document.js AddComment), und von zwei gleichzeitigen blieb
+ * nur einer (#635, pdf-comment-changes.ts).
+ *
  * Schreibt man zu einer ausgewählten Anmerkung, deren Text leer ist, trägt die Engine ihn dort ein, meldet
  * aber nichts: Das tut sie nur, wenn der Text vorher fehlte (pdf/src/annotations/base.js SetContents).
  * Deshalb meldet sie ihn hier noch einmal, sonst sähe der angenommene Kommentar wie ein abgelehnter aus.
@@ -40,6 +44,13 @@ export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: Comme
   asc_addComment: (data) => {
     const pdf = api.getPDFDoc();
     const annotation = pdf.mouseDownAnnot;
+    if (annotation?.IsUseContentAsComment() && annotation.GetContents() == null) {
+      const id = annotation.GetId();
+      data.asc_putUserData(id);
+      data.asc_putQuoteText("");
+      calls.asc_changeComment(id, data);
+      return undefined;
+    }
     const wasEmpty = annotation?.GetContents() === "";
     const id = calls.asc_addComment(data);
     if (annotation && wasEmpty && annotation.GetContents()) pdf.CheckComment(annotation);

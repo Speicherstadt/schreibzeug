@@ -50,6 +50,9 @@ export interface PdfAnswer extends PdfNote {
 /** word/Editor/Comments.js `CCommentData`: ein Eintrag, wie die Engine ihn überträgt; `m_sUserData` ist die Kennung. */
 export interface PdfCommentData {
   m_sUserData?: string;
+  m_sOOTime?: string;
+  m_sUserId?: string;
+  m_sUserName?: string;
   SetUserData(id: string): void;
 }
 
@@ -66,9 +69,12 @@ export type PdfAnsweredKind =
   | "Stamp";
 
 /** pdf/src/annotations/base.js: eine Anmerkung mit ihren Antworten (pdf-notes.ts, pdf-replies.ts). */
-export interface PdfAnswered {
+export interface PdfAnswered extends Pick<PdfNote, "SetModDate" | "GetModDate"> {
+  Id: string;
   GetContents(): string | null | undefined;
-  SetContents(text: string): void;
+  SetContents(text: string | undefined): void;
+  SetAuthor(name: string | undefined): void;
+  SetUserId(id: string | undefined): void;
   GetReplies(): PdfAnswer[];
   /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort, ihr Text steht auf der Seite. */
   IsUseContentAsComment(): boolean;

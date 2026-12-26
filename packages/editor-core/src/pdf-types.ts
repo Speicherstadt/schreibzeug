@@ -1,4 +1,3 @@
-import type { PdfCommentWindow } from "./comment-changes";
 import type { PdfScriptAction } from "./document-scripts";
 import type {
   CommentApi,
@@ -15,6 +14,7 @@ import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { KnownLocks, MergeLock } from "./pdf-append";
+import type { PdfCommentWindow } from "./pdf-comment-changes";
 import type {
   GraphemesCounter,
   PdfChange,

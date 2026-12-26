@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { mergeCellCommentChanges, mergeCommentChanges, mergePdfCommentChanges } from "../src/comment-changes";
+import { mergeCellCommentChanges, mergeCommentChanges } from "../src/comment-changes";
+import { mergePdfCommentChanges } from "../src/pdf-comment-changes";
 
 type Entry = { user: string; text: string; time?: string; id?: string };
 type Data = ReturnType<typeof question>;
