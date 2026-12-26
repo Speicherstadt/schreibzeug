@@ -592,7 +592,8 @@ open (`textArrived` in `src/pdf-typing.ts`). If it does not come within 30 secon
 the field stays open and still gets its text. A font that fails to load is given up after three attempts, and the text
 is entered without it. Whoever leaves the document meanwhile waits five more seconds; then the rest is saved without the
 text. A paste the engine puts off until the page is drawn counts as well (`postponedPastes`). While text waits,
-the status says that it is not saved, and closing the tab asks first (`followArrivingText`).
+the status says that it is not saved, and closing the tab asks first (`followArrivingText`); whoever leaves waits
+no longer than those five seconds.
 
 Whoever leaves the field during the wait, for example with a click into the next one, still gets pasted text into the
 field they pasted it into: it is entered right before the engine leaves the field (`src/pdf-paste.ts`) and drawn once the

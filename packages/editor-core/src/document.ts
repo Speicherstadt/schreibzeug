@@ -235,6 +235,8 @@ const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
 type OpenedAs = ReturnType<typeof openedAs> & {
   /** Ob gerade Getipptes wartet, das noch nicht im Dokument steht (held-input.ts). */
   onHeld: (isHeld: boolean) => void;
+  /** Seit wann jemand gehen will (OpenedDocument `leave`). */
+  leavingSince: () => number | undefined;
 };
 
 /** What one editor's engine needs on top of the shared opening flow. */
@@ -739,7 +741,8 @@ export const openDocument = <
       const { channel } = options.collaboration ?? {};
       const { inputArrived } = binding;
       const leaving: { since?: number } = {};
-      const arrived = inputArrived && (() => inputArrived(win, api, options, () => leaving.since));
+      const leavingSince = () => leaving.since;
+      const arrived = inputArrived && (() => inputArrived(win, api, options, leavingSince));
       const isFailed = () => store.get().document.failed;
       const lastStep = () => lastStepOf(win);
 
@@ -797,7 +800,7 @@ export const openDocument = <
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
         const onHeld = (value: boolean) => dispatch({ type: "held", value });
-        binding.contentReady(api, win, { ...openedAs(options), onHeld });
+        binding.contentReady(api, win, { ...openedAs(options), onHeld, leavingSince });
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);

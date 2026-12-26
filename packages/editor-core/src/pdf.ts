@@ -355,12 +355,12 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
   // without it the editor is the form designer, which shows every field's name and moves fields on
   // a click (pdf/api.js IsEditFieldsMode = canEdit). Comments show on their pages.
-  contentReady: (api, win, { onHeld }) => {
+  contentReady: (api, win, opened) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     editFieldAfterTab(api);
     listenForPdfKeys(win, api);
-    prepareTyping(win, api, onHeld);
+    prepareTyping(win, api, opened);
     // Die Engine beginnt mit der Hand (pdf/src/viewer.js onDocumentReady, setMouseLockMode), Schreibzeug mit
     // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
     api.asc_setViewerTargetType("select");

@@ -74,24 +74,41 @@ const FONT_POLL_MS = 50;
 const isTextComing = (win: PdfWindow, api: PdfEngineApi): boolean =>
   isTyping(win, api) && (api.FontLoader.isWorking() || postponedPastes.has(api));
 
+/** Ob jemand, der geht, lange genug auf die Schrift gewartet hat. */
+const isLeavingOverdue = (since: number | undefined): boolean =>
+  since !== undefined && Date.now() >= since + LEAVING_LIMIT_MS;
+
+type TextWaiting = { onHeld: (isHeld: boolean) => void; leavingSince: () => number | undefined };
+
 /**
  * Sagt, ob gerade Text auf seine Schrift wartet: Ist er der erste im Feld, weiß die Engine noch von keiner Änderung.
- * Anfang und Ende des Ladens meldet sie, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
+ * Anfang und Ende des Ladens meldet sie, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction). Endet das
+ * Warten anders, etwa weil ein Speichern das Feld verlässt, meldet sie nichts; deshalb sieht es so lange selbst nach.
+ * Wer geht, wartet nicht länger darauf als das Speichern (`textArrived`).
  */
 export const followArrivingText = (
   win: PdfWindow,
   api: PdfEngineApi,
-  onHeld: (isHeld: boolean) => void,
+  { onHeld, leavingSince }: TextWaiting,
 ): void => {
-  const tell = () => queueMicrotask(() => onHeld(isTextComing(win, api)));
+  const state: { isHeld: boolean; timer?: ReturnType<typeof setTimeout> } = { isHeld: false };
+  const look = () => {
+    clearTimeout(state.timer);
+    const isComing = !win.closed && isTextComing(win, api);
+    const isHeld = isComing && !isLeavingOverdue(leavingSince());
+    if (isHeld !== state.isHeld) onHeld(isHeld);
+    state.isHeld = isHeld;
+    if (isComing) state.timer = setTimeout(look, FONT_POLL_MS);
+  };
+  const tell = () => queueMicrotask(look);
   api.asc_registerCallback("asc_onStartAction", tell);
   api.asc_registerCallback("asc_onEndAction", tell);
 };
 
 /** Was beim Öffnen fürs Tippen zu tun ist. */
-export const prepareTyping = (win: PdfWindow, api: PdfEngineApi, onHeld: (isHeld: boolean) => void): void => {
+export const prepareTyping = (win: PdfWindow, api: PdfEngineApi, waiting: TextWaiting): void => {
   preloadTypingFonts(win, api);
-  followArrivingText(win, api, onHeld);
+  followArrivingText(win, api, waiting);
 };
 
 /**
@@ -110,7 +127,7 @@ export const textArrived = async (
 ): Promise<void> => {
   const end = Date.now() + FONT_LIMIT_MS;
   while (!win.closed && isTextComing(win, api)) {
-    if (Date.now() >= (leavingSince() ?? Number.POSITIVE_INFINITY) + LEAVING_LIMIT_MS) return;
+    if (isLeavingOverdue(leavingSince())) return;
     if (Date.now() >= end) throw new Error(textsOf(options).fontStillLoading);
     await new Promise((resolve) => setTimeout(resolve, FONT_POLL_MS));
   }
