@@ -153,6 +153,19 @@ describe("addWithLock", () => {
     expect(askLock).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses at once in Final, Original and a mail merge preview", async () => {
+    const { state, api, add, run } = together();
+    state.isGlobal = true;
+    Object.assign(api.WordControl.m_oLogicDocument, { IsViewModeInReview: () => true });
+    add.mockReturnValue(null as never);
+    const added = Promise.resolve(run());
+    const settled = vi.fn();
+    void added.then(settled);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(settled).toHaveBeenCalledWith(null);
+    expect(followComment(api, () => {})()).toBe(false);
+  });
+
   it("takes a lock the relay granted after the refusal", async () => {
     const { state, relay, lock, common, run } = together();
     state.reply = { error: "1-lock" };

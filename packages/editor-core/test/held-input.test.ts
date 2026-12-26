@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addWithLock } from "../src/comment-lock";
 import { hasUnsavedChanges, initialCoreState, reduceCore } from "../src/core-state";
 import { afterHeldInput, hasHeldInput } from "../src/held-commands";
 import { holdInput, type TextInput } from "../src/held-input";
@@ -183,6 +184,36 @@ const engineOf = (
   };
 };
 
+/** Zu zweit an einem freien Absatz: Die Engine bekommt jede Sperre sofort. */
+const commentIn = ({ api, lock, log }: ReturnType<typeof engineOf>) => {
+  const text = Object.assign(api.WordControl.m_oLogicDocument, {
+    CanAddComment: () => true,
+    IsEditCommentsMode: () => false,
+    Document_Is_SelectionLocked: (
+      _t: number,
+      _d: null,
+      _f: false,
+      _i: boolean,
+      done: (no: boolean) => void,
+    ) => {
+      done(lock.Get_GlobalLock());
+      return true;
+    },
+  });
+  const common = {
+    changestype_Paragraph_Content: 1,
+    c_oAscLockTypes: { kLockTypeMine: 2 },
+    g_oTableId: { Get_ById: () => null },
+    CollaborativeEditing: Object.assign(lock, { isCollaboration: () => true, Add_Unlock2: () => {} }),
+  };
+  const editor = { ...api, WordControl: { m_oLogicDocument: text } };
+  // Dieselbe API wie in holdInput: Daran hängt, wer auf wen wartet.
+  return addWithLock({ AscCommon: common }, Object.assign(api, editor), () => {
+    log.push("Kommentar");
+    return "id";
+  });
+};
+
 describe("holdInput", () => {
   let engine: ReturnType<typeof engineOf>;
   beforeEach(() => {
@@ -225,6 +256,17 @@ describe("holdInput", () => {
     expect(engine.area.get()).toBe("");
     await engine.answer();
     expect(engine.log).toEqual(["Enter", "c", "Text c", "d", "Text d"]);
+  });
+
+  it("takes what was typed before a comment first", async () => {
+    engine.press("Enter");
+    engine.press("ArrowDown");
+    engine.press("c", "c");
+    const added = commentIn(engine);
+    await engine.answer();
+    await expect(added).resolves.toBe("id");
+    await new Promise((done) => setTimeout(done, 20));
+    expect(engine.log).toEqual(["Enter", "ArrowDown", "c", "Text c", "Kommentar"]);
   });
 
   it("waits for the font of a new character, but asks for it only once", async () => {

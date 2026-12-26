@@ -1,3 +1,4 @@
+import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { isTextLocked } from "./locked-text";
 import { createLockAnswers, type LockRelay, type LockWindow } from "./paragraph-locks";
 import type { Answer } from "./relay-lock";
@@ -25,6 +26,10 @@ export type CommentedDocument = {
   /** Ob die Stelle Marken bekommt und die Engine dafür teilt; sonst gilt der Kommentar dem ganzen Dokument. */
   CanAddComment(): boolean;
   IsEditCommentsMode(): boolean;
+  /** „Endgültig“ und „Original“ in der Änderungsverfolgung. */
+  IsViewModeInReview?(): boolean;
+  /** Die Vorschau eines Serienbriefs. */
+  Is_MailMergePreviewResult?(): boolean;
   /** Mit `onAnswer` fragt die Engine erst und meldet dann, ob gesperrt ist. */
   Document_Is_SelectionLocked(
     type: number,
@@ -111,10 +116,14 @@ const askForPlace = (
   }
 };
 
+/** Hier hält die Engine ihre Sperre, solange die Ansicht gilt, nicht nur einen Moment (word/Editor/Document.js). */
+const isPreview = (text: CommentedDocument): boolean =>
+  text.IsViewModeInReview?.() === true || text.Is_MailMergePreviewResult?.() === true;
+
 /**
  * Legt mit `add` einen Kommentar an, zu zweit erst mit der Sperre seiner Stelle. Allein und wo die Engine nichts
- * teilt, geschieht es sofort, ebenso ohne Verbindung: Dann lehnt sie ihn ab wie bisher. Fragt sie gerade selbst nach
- * einer Sperre oder übernimmt etwas, nimmt sie so lange nichts an, und der Kommentar wartet auch darauf.
+ * teilt, geschieht es sofort, ebenso ohne Verbindung und in einer Vorschau: Dort lehnt sie ihn ab. Nimmt sie nur einen
+ * Moment nichts an, etwa gleich nach einem Beitritt, wartet er auch darauf, hinter allem, was davor getippt wurde.
  */
 export const addWithLock = (
   { AscCommon: common }: CommentLockWindow,
@@ -122,12 +131,13 @@ export const addWithLock = (
   add: () => string | null,
 ): string | null | Promise<string | null> => {
   const { CollaborativeEditing: editing } = common;
-  const isClosed = () => api.isViewMode || api.isActionWithRestriction();
+  const text = api.WordControl.m_oLogicDocument;
+  const isClosed = () => api.isViewMode || api.isActionWithRestriction() || isPreview(text);
   if (!editing?.isCollaboration() || isClosed()) return add();
-  if (!api.WordControl.m_oLogicDocument.CanAddComment()) return add();
+  const isHeld = hasHeldInput(api) || editing.Get_GlobalLock();
+  if (!isHeld && !text.CanAddComment()) return add();
 
   const waiting = waitingOf(api);
-  waiting.isWaiting = true;
   return new Promise((resolve, reject) => {
     const state = { isDone: false };
     const finish = (run: () => string | null) => {
@@ -143,17 +153,25 @@ export const addWithLock = (
         queueMicrotask(waiting.onDone);
       }
     };
+    // Ab dem Klick: Ohne Verbindung fällt weg, was in der Schlange steht, und niemand riefe `attempt`.
     const limit = setTimeout(() => finish(() => null), WAIT_LIMIT_MS);
+    const later = () => setTimeout(attempt, FREE_AGAIN_MS);
     const attempt = () => {
       if (state.isDone) return;
       if (isClosed()) return finish(() => null);
+      if (editing.Get_GlobalLock()) return later();
+      if (!text.CanAddComment()) return finish(add);
       askForPlace({ ...common, CollaborativeEditing: editing }, api, (isLocked, isAsked) => {
         // Sonst ist die Stelle selbst gesperrt, etwa ein Inhaltssteuerelement, und Warten hilft nicht.
         const isTemporary = isAsked || editing.Get_GlobalLock() || isTextLocked(api, "text");
-        if (isLocked && isTemporary) setTimeout(attempt, FREE_AGAIN_MS);
+        if (isLocked && isTemporary) later();
         else finish(add);
       });
     };
-    attempt();
+    afterHeldInput(api, () => {
+      if (state.isDone) return;
+      waiting.isWaiting = true;
+      attempt();
+    });
   });
 };
