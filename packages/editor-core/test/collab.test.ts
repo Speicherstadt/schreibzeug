@@ -192,13 +192,13 @@ describe("createFrameSocketIO", () => {
     reportError: (error: unknown) => reported.push(error),
   };
 
-  const connected = async () => {
+  const connected = async (frame: Parameters<typeof createFrameSocketIO>[0] = frameJson) => {
     const sockets = fakeSockets();
     const timers = manualTimers();
     const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
     sockets.receive(session(1));
     const channel = await joining;
-    const io = createFrameSocketIO(frameJson, channel);
+    const io = createFrameSocketIO(frame, channel);
     const socket = io({ auth: { token: "t" } });
     const events: unknown[][] = [];
     for (const name of ["connect", "disconnect", "message"]) {
@@ -250,6 +250,81 @@ describe("createFrameSocketIO", () => {
     sockets.receive({ type: "saveLock" });
     expect(reported).toEqual([error]);
     expect(events.at(-1)?.[0]).toBe("message");
+  });
+
+  describe("an empty save whose answer is lost with the connection (#653)", () => {
+    const EMPTY_SAVE = { type: "unLockDocument", isSave: true };
+    const AUTH = { type: "auth", result: 1 };
+    const answer = ["message", { type: "unSaveLock", index: -1, time: -1, syncChangesIndex: -1 }];
+    const auth = ["message", AUTH];
+
+    const start = async () => {
+      const link = await connected({ JSON, reportError: (error) => reported.push(error) });
+      const back = () => {
+        link.timers.runAll();
+        link.sockets.receive(session(1));
+      };
+      const answers = () => link.events.filter(([, data]) => JSON.stringify(data)?.includes("unSaveLock"));
+      return { ...link, back, answers };
+    };
+
+    it("answers it once the engine is signed in again, and only once", async () => {
+      const { sockets, socket, events, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      expect(answers()).toEqual([]);
+      sockets.receive(AUTH);
+      expect(events.slice(-2)).toEqual([auth, answer]);
+
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("still answers if the connection breaks again before the engine is signed in", async () => {
+      const { sockets, socket, events, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      sockets.drop();
+      back();
+      expect(answers()).toEqual([]);
+      sockets.receive(AUTH);
+      expect(events.slice(-2)).toEqual([auth, answer]);
+    });
+
+    it("leaves the answer to the relay if it has come or still can", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.receive({ type: "unSaveLock", index: -1 });
+      sockets.drop();
+      back();
+      // Über die neue Verbindung gesendet: Das Relay antwortet selbst.
+      socket.emit("message", EMPTY_SAVE);
+      sockets.receive(AUTH);
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("does not answer for a save with changes, which the engine sends again, or for a mere unlock", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", { type: "saveChanges", changes: "[]" });
+      socket.emit("message", { type: "unLockDocument", isSave: false });
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(answers()).toEqual([]);
+    });
+
+    it("does not answer when the relay does not take the engine back", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      sockets.receive({ type: "error", code: 4004 });
+      expect(answers()).toEqual([]);
+    });
   });
 
   it("closes the channel when the engine disconnects", async () => {

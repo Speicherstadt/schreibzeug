@@ -387,6 +387,14 @@ index. The engine prefixes every object it creates with its index
 (`common/editorscommon.js` `CIdCounter`), so two people with one index would create objects with
 the same IDs.
 
+After taking in someone else's changes, a spreadsheet reports a save without changes of its own (`unLockDocument`
+with `isSave`) and sends nothing more until the `unSaveLock` arrives. If the connection breaks in between, the
+engine does not ask again: it repeats only a save with changes (`common/docscoapi.js` `_onServerClose`). The
+relay cannot tell whether its answer arrived, so the stand-in for the socket
+(`packages/editor-core/src/frame-socket.ts`) remembers that one is missing and gives it to the engine itself, right
+after the `auth` that lets it back in. The two kinds of save never wait at the same time, so this answer cannot end
+a save the engine is about to repeat.
+
 ## Typing while the engine is busy { #typing-while-the-engine-is-busy }
 
 In a text document, presentation or spreadsheet the engine repeatedly takes no input for a moment and drops
@@ -856,6 +864,8 @@ what was written before the undo.
 at once, and checks that nothing is lost when someone keeps typing, also into the next PDF field or
 cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the
 save or while a cell is open.
+`e2e/lost-empty-save.spec.ts` breaks the connection right after someone else's entry in a spreadsheet, once and twice,
+and checks that both go on seeing each other's entries and that the file has them.
 `e2e/same-cell.spec.ts` has two people type in one cell at the same moment, also on a slow line.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
