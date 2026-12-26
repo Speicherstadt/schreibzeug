@@ -37,6 +37,13 @@ export interface PdfCheckBox {
   Commit2(): void;
 }
 
+/** Zählt Zeichen, wie man sie sieht (word/Editor/Paragraph/GraphemesCounter.js); `style` ist die Schrift dazu. */
+export interface GraphemesCounter {
+  GetCount(codes: number[], style: object): number;
+  /** Der Anfang mit so vielen Zeichen. */
+  Trim(codes: number[], count: number, style: object): number[];
+}
+
 /** Ein Textfeld (pdf/src/forms/text.js). */
 export interface PdfTextField {
   /** Was im Feld steht, auch noch nicht übernommen. */
@@ -45,6 +52,11 @@ export interface PdfTextField {
   GetParentValue(): string | undefined;
   SetNeedCommit(isNeeded: boolean): void;
   Commit(): void;
+  /** Kürzt Getipptes oder Eingefügtes auf das Zeichenlimit; der Text steht dabei schon im Feld. */
+  clipEnterChars(codes: number[]): number[];
+  /** 0 ohne Limit. */
+  GetCharLimit(): number;
+  content: { getAllText(): string; GetCalculatedTextPr(): object };
 }
 
 /** Das Formularfeld, in das geklickt wurde oder in das man mit Tab kam. */

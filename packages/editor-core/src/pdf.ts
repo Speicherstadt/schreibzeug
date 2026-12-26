@@ -20,6 +20,7 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
+import { keepBeginningOfLongText } from "./pdf-field-text";
 import { editFieldAfterTab } from "./pdf-fields";
 import { fillTogether, keepFormValuesEqual } from "./pdf-form-together";
 import { keepPdfHistory } from "./pdf-history";
@@ -297,6 +298,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       finishFailedActions(win, api);
       resetKnownFields(win);
       keepFormValuesEqual(win);
+      keepBeginningOfLongText(win);
     });
   },
   initialState: initialPdfState,
