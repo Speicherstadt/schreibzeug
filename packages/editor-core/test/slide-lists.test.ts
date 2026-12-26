@@ -8,7 +8,7 @@ type Tracked = { m_pData: { Data: unknown }; m_aPositions: (number | false)[] };
 type Presentation = { Slides: Slide[]; m_oContentChanges: { m_aChanges: Tracked[] } };
 
 /** Wie sdkjs `CChangesDrawingsContentPresentation`; gesendet werden die Stellen aus `m_oContentChanges`. */
-const createChange = () => {
+const createChange = (ran: string[] = []) => {
   class Change implements ListChange {
     UseArray = false;
     PosArray: (number | false)[] = [];
@@ -25,9 +25,15 @@ const createChange = () => {
     private_GetChangedArray() {
       return this.Class.Slides;
     }
-    Load() {}
-    Undo() {}
-    Redo() {}
+    Load() {
+      ran.push("Load");
+    }
+    Undo() {
+      ran.push("Undo");
+    }
+    Redo() {
+      ran.push("Redo");
+    }
     RefreshRecalcData() {}
     Merge(_own: ListChange) {
       return true;
@@ -168,6 +174,21 @@ describe("mergeSlideLists", () => {
     expect([anna.state(), ben.state()]).toEqual(["acb", "acb"]);
     anna.hear(ben.undo(bens));
     expect([anna.state(), ben.state()]).toEqual(["ac", "ac"]);
+  });
+
+  it("leaves the shapes of a slide, which the same class of the engine carries, to the engine", () => {
+    const ran: string[] = [];
+    const Change = createChange(ran);
+    const presentation: Presentation = { Slides: [], m_oContentChanges: { m_aChanges: [] } };
+    const shape = new Change(presentation, 3, 0, [{ name: "shape" }], true);
+    shape.UseArray = true;
+    shape.PosArray = [false];
+    shape.Load();
+    shape.Undo();
+    shape.Redo();
+    expect(ran).toEqual(["Load", "Undo", "Redo"]);
+    expect(presentation.Slides).toEqual([]);
+    expect(shape.ConvertToSimpleActions()).toHaveLength(1);
   });
 
   it("ends up the same for both after any moves and deletions, each slide once", () => {

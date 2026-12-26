@@ -165,6 +165,20 @@ describe("mergeSlideCommentLists", () => {
     expect(anna.state()).toBe("23");
   });
 
+  it("keeps a step that is redone below the change of others", () => {
+    const { person, comments } = setup();
+    const [one, two, three, four] = comments;
+    const [anna, ben] = [person(one, two, three), person(one, two, three)];
+    const own = anna.add(four);
+    own.Undo();
+    own.Redo();
+    const bens = ben.add({ text: "5" });
+    anna.hear([bens], [own]);
+    ben.hear([own]);
+    // Bens kam zuerst am Relay an, Annas danach an dieselbe Stelle.
+    expect([anna.state(), ben.state()]).toEqual(["12345", "12345"]);
+  });
+
   it("does not show a comment again that is deleted here", () => {
     const { person, shown, comments } = setup();
     const [one, two] = comments;
