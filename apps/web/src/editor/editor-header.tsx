@@ -31,6 +31,7 @@ import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
+import { useReopenToView } from "./use-reopen-to-view";
 
 export type EditorHeaderProps = {
   name: string;
@@ -170,11 +171,7 @@ export const EditorHeader = ({
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
   const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
-  // Ist die Engine ausgefallen, steht ungespeicherter Text nur noch hier: Dann öffnet erst „Neu laden“ neu.
-  const { failed } = document;
-  useEffect(() => {
-    if (!failed) onOnlyViewing?.();
-  }, [failed, onOnlyViewing]);
+  useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (

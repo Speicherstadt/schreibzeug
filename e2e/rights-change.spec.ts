@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -16,8 +16,10 @@ import {
 } from "./app";
 import { partXml } from "./docx";
 import { expectFailed, failEngine } from "./engine-failure";
+import { clickBack, leaveDialog, typeWord } from "./leave";
 import { openField, typeIntoField } from "./pdf-page";
 import { formulaBar, goTo } from "./sheet";
+import { test } from "./test";
 
 /** Was Ben sieht, wenn Anna seine Rechte an einer Datei ändert, die er gerade offen hat (#420). */
 
@@ -153,6 +155,59 @@ test("a failed editor keeps its copy to download when one may only look any more
   await expectFailed(ben);
   await ben.getByRole("button", { name: "Neu laden" }).click();
   await expectOnlyViewing(ben);
+});
+
+/** Ben hat getippt, und sein Text kommt in keine Version: Der Server nimmt von ihm keine an. */
+const typeUnsaved = async (ben: Page, fileId: string) => {
+  await ben.route("**/content*", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 500, json: { kind: "storage", message: "Kein Platz mehr." } })
+      : route.fallback(),
+  );
+  await ben.goto(`/edit/${fileId}`);
+  await expectEditorReady(ben, collectErrors(ben));
+  await ben.bringToFront();
+  await typeWord(ben, "Bens Satz.");
+  await expect(statusOf(ben)).toHaveAttribute("data-modified", "true");
+};
+const answerLeaving = (page: Page, name: "Bleiben" | "Ohne Speichern verlassen") =>
+  leaveDialog(page).getByRole("button", { name }).click();
+
+test("who leaves with unsaved text after access ended is asked first, then gets out", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, fileId, mayNothing } = await openTogether(page, browser, testInfo, "hello.docx");
+  await typeUnsaved(ben, fileId);
+  await mayNothing();
+  await expect(statusOf(ben)).toHaveText("Kein Zugriff");
+  await clickBack(ben);
+  await answerLeaving(ben, "Bleiben");
+  expect(await documentText(ben)).toContain("Bens Satz.");
+  await clickBack(ben);
+  await answerLeaving(ben, "Ohne Speichern verlassen");
+  await expect(ben).toHaveURL(/\/shared$/);
+});
+
+test("the question on leaving stays when one may only look any more, and staying opens the file to look at", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, fileId, mayOnlyView } = await openTogether(page, browser, testInfo, "hello.docx");
+  await typeUnsaved(ben, fileId);
+  await clickBack(ben);
+  await expect(leaveDialog(ben)).toBeVisible();
+  const asked = ben.waitForResponse((response) => response.url().endsWith(`/api/nodes/${fileId}`));
+  await mayOnlyView();
+  await asked;
+  await ben.waitForTimeout(1_000);
+  await answerLeaving(ben, "Bleiben");
+  await expect(hint(ben, "Du darfst diese Datei nur noch ansehen.")).toBeVisible();
+  await expectOnlyViewing(ben);
+  await expect(leaveDialog(ben)).toHaveCount(0);
+  await expect.poll(() => documentText(ben)).toContain("Bens Satz.");
+  await clickBack(ben);
+  await expect(ben).toHaveURL(/\/shared$/);
 });
 
 test("signing out elsewhere leaves the open document where it is", async ({ page }, testInfo) => {
