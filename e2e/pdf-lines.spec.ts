@@ -25,7 +25,7 @@ const formWithLines = async (isScrolling = true): Promise<Uint8Array> => {
   lines.addToPage(page, { x: 100, y: 500, width: 300, height: 100 });
   if (!isScrolling) {
     lines.disableScrolling();
-    // Mit automatischer Größe nimmt die Engine in einem Feld, das nicht scrollt, gar keinen Text an.
+    // Ohne sie schreibt pdf-lib 87 pt in die Datei, keine automatische Größe.
     lines.setFontSize(12);
   }
   return pdf.save();

@@ -9,6 +9,7 @@ import {
 import {
   isPictureLost,
   newKeeper,
+  newSvgKeeper,
   prepareComments,
   prepareOdp,
   prepareOds,
@@ -16,13 +17,10 @@ import {
   repairComments,
   repairOdpComments,
   repairOdtComments,
-  type SvgFallbacks,
-  svgFallbacks,
   withoutEmptyFirstPages,
   withoutMarks,
   withoutPreviewKeys,
   withSectionHeaders,
-  withSvgStandIns,
 } from "@schreibzeug/ooxml";
 import { m } from "../paraglide/messages";
 import { withoutBitmaps } from "./bitmaps";
@@ -82,8 +80,7 @@ export const newConverter = (): Converter => {
   const converter = withoutBitmaps(
     createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike),
   );
-  /** Aus der geöffneten Datei; x2t gibt sie nicht heraus, und beim Speichern werden sie gebraucht. */
-  const fallbacks: SvgFallbacks = new Map();
+  const svgs = newSvgKeeper();
   const keeper = newKeeper(async (docx) => (await converter.convert(docx, "docx", "bin")).media);
   const closed = new AbortController();
   const convertAny: Convert = async (bytes, from, to, media, csvDelimiter) => {
@@ -106,14 +103,13 @@ export const newConverter = (): Converter => {
       converter.terminate();
     },
     renderPdf: (document, commands, fonts, media = {}, pdfa) =>
-      converter.renderPdf(document, commands, fonts, withoutPreviewKeys(media), pdfa),
+      converter.renderPdf(document, commands, fonts, svgs.forPdf(withoutPreviewKeys(media)), pdfa),
     convert: async (bytes, from, to, given, csvDelimiter) => {
       const media =
-        given && (OFFICE_FORMATS.includes(to) ? keeper.pictures(given) : withoutPreviewKeys(given));
+        given &&
+        (OFFICE_FORMATS.includes(to) ? keeper.pictures(svgs.originals(given)) : withoutPreviewKeys(given));
       const kept = OFFICE_FORMATS.includes(from) ? await keeper.keep(bytes) : bytes;
-      if (OFFICE_FORMATS.includes(from))
-        for (const [svg, picture] of svgFallbacks(bytes)) fallbacks.set(svg, picture);
-      const standIns = media && OFFICE_FORMATS.includes(to) ? withSvgStandIns(media, fallbacks) : null;
+      const standIns = media && OFFICE_FORMATS.includes(to) ? svgs.standIns(media) : null;
       const converted = await convertAny(
         PREPARATIONS[from]?.(kept) ?? kept,
         from,
@@ -123,7 +119,10 @@ export const newConverter = (): Converter => {
       );
       const withSvgs = standIns ? restored(standIns.restore, converted.bytes) : converted.bytes;
       const whole = OFFICE_FORMATS.includes(to) ? keeper.restore(withSvgs, media ?? {}) : withSvgs;
-      return { ...converted, bytes: REPAIRS[to]?.(whole) ?? whole };
+      return {
+        bytes: REPAIRS[to]?.(whole) ?? whole,
+        media: OFFICE_FORMATS.includes(from) ? svgs.shown(bytes, converted.media) : converted.media,
+      };
     },
   };
 };

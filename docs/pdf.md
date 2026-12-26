@@ -591,13 +591,15 @@ status said "Gespeichert". So saving, downloading and printing first wait for th
 open (`textArrived` in `src/pdf-typing.ts`). If it does not come within 30 seconds, they fail with a message instead:
 the field stays open and still gets its text. A font that fails to load is given up after three attempts, and the text
 is entered without it. Whoever leaves the document meanwhile waits five more seconds; then the rest is saved without the
-text. A paste the engine puts off until the page is drawn counts as well (`postponedPastes`).
+text. A paste the engine puts off until the page is drawn counts as well (`postponedPastes`). While text waits,
+the status says that it is not saved, and closing the tab asks first (`followArrivingText`); whoever leaves waits
+no longer than those five seconds.
 
 Whoever leaves the field during the wait, for example with a click into the next one, still gets pasted text into the
 field they pasted it into: it is entered right before the engine leaves the field (`src/pdf-paste.ts`) and drawn once the
 font is there. The engine alone would enter it into whatever field is open by then.
 
-`src/pdf-field-text.ts` corrects two more things about the text of form fields:
+`src/pdf-field-text.ts` corrects three more things about the text of form fields:
 
 - **A field with a character limit** (`MaxLen`) keeps the beginning of a longer text, as when typing. The engine cuts
   off the front (`pdf/src/forms/text.js` `clipEnterChars`). Line breaks count, as they do when the field is left.
@@ -605,6 +607,9 @@ font is there. The engine alone would enter it into whatever field is open by th
   together with `String.fromCharCode` when it reads it (`word/Editor/Run.js` `Get_Text`) and when a field is left
   (`UpdateDisplayValue`), which turned U+1F600 into U+F600. It also counts the selection in UTF-16 but
   places it by characters (`CalcDocPos`), so the editor failed on the next key or composed letter behind an emoji.
+- **A multi-line field without scrolling** always has room for one line, even if its font is higher than the field. The
+  engine only compares the heights (`IsTextOutOfForm`) and took back every letter. A second line that does not fit is
+  still refused. An automatic font size (0 in the file) gets smaller first, down to about 1 pt.
 
 ## Together { #together }
 
@@ -818,6 +823,7 @@ after the undo of a note.
 text box, alone and with two people, with a font that does not load, and when someone leaves while it hangs.
 `e2e/pdf-paste-leave.spec.ts` leaves the field instead, for another one, a text box or the page.
 `e2e/pdf-field-text.spec.ts` pastes text that is too long, line breaks and emoji.
+`e2e/pdf-field-room.spec.ts` fills in fields without scrolling whose font is too high or automatic.
 `e2e/pdf-text-box-contents.spec.ts` reads the plain text of a text box from the file after another person's
 save, with two lines, and after undo and redo.
 `e2e/pdf-lines.spec.ts` types across the first line break in a field and the

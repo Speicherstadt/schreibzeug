@@ -111,6 +111,8 @@ export type SavedDocument = {
   session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
+  /** Der letzte Schritt im Verlauf der Engine, den die Kopie hat, und wie viele Änderungen davon. */
+  step?: Step | undefined;
   /** Was die Kopie bei offener Zelle hat (cell-saving.ts). */
   position?: Position | undefined;
 };
@@ -233,6 +235,8 @@ const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
 type OpenedAs = ReturnType<typeof openedAs> & {
   /** Ob gerade Getipptes wartet, das noch nicht im Dokument steht (held-input.ts). */
   onHeld: (isHeld: boolean) => void;
+  /** Seit wann jemand gehen will (OpenedDocument `leave`). */
+  leavingSince: () => number | undefined;
 };
 
 /** What one editor's engine needs on top of the shared opening flow. */
@@ -493,16 +497,26 @@ const followPastedImages = (
   return { pasting, onMissing: missing.add, start };
 };
 
+type Step = { point: unknown; size: number | undefined };
+
+/** Auch wie viel darin steht: Einfügen beginnt ihn vor dem Laden der Schrift und füllt ihn danach (word/api.js asc_PasteData). */
+const lastStepOf = ({ AscCommon: { History } }: EngineWindow): Step | undefined => {
+  const point = History.Points?.[History.Index] as { Items?: unknown[] } | undefined;
+  return point && { point, size: point.Items?.length };
+};
+
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
   channel: CollabChannel | undefined,
   progress: SessionProgress,
   api: PendingApi,
+  step: Step | undefined,
 ): Omit<SavedDocument, "bytes"> => {
   const { seen, cuts, member } = progress;
   const index = heldIndex(progress, api._haveOtherChanges());
   return {
     seen,
+    step,
     ...(api._haveChanges() ? { unsentAt: { seen, cuts } } : {}),
     ...(channel
       ? { session: { baseVersion: channel.baseVersion, index, key: channel.key, cuts, member } }
@@ -630,16 +644,20 @@ const savedMarks = (
   dispatch: (event: CoreEvent) => void,
   { readModified, stored, maybeStored }: ReturnType<typeof followModified>,
   api: Pick<PendingApi, "_haveChanges">,
+  lastStep: () => Step | undefined,
   markUnchanged: () => void,
 ): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
-  markSaved: ({ seen, unsentAt, position }) => {
+  markSaved: ({ seen, unsentAt, step, position }) => {
     stored(position);
     markUnchanged();
     dispatch({ type: "stored", seen, unsentAt });
     readModified();
-    // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
-    // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
-    if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
+    // Hielt die Kopie nur Gesendetes, kam danach dazu, was die Engine jetzt noch hat; sonst sagt es ihr Verlauf. Beim
+    // Laden einer Schrift sendet sie nichts, und kommt die während des Hochladens an, fehlt der Kopie der Text dazu.
+    // Ihr Zeichen dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
+    const last = lastStep();
+    const isSameStep = step?.point === last?.point && step?.size === last?.size;
+    if (api._haveChanges() && !(unsentAt && isSameStep)) dispatch({ type: "modified", value: true });
   },
   markMaybeSaved: ({ unsentAt, position }) => {
     maybeStored(position);
@@ -723,21 +741,23 @@ export const openDocument = <
       const { channel } = options.collaboration ?? {};
       const { inputArrived } = binding;
       const leaving: { since?: number } = {};
-      const arrived = inputArrived && (() => inputArrived(win, api, options, () => leaving.since));
+      const leavingSince = () => leaving.since;
+      const arrived = inputArrived && (() => inputArrived(win, api, options, leavingSince));
       const isFailed = () => store.get().document.failed;
+      const lastStep = () => lastStepOf(win);
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
         ...copiesOf(input, {
-          held: () => heldBy(channel, store.get().session, base),
+          held: () => heldBy(channel, store.get().session, base, lastStep()),
           file: () => fileOf(api, binding, options, file, withMedia),
           csv: () => csvOf(api, binding.sheetText, "semicolon"),
           arrived: arrived && (() => unlessItFails(isFailed, arrived)),
           send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
           early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
         }),
-        ...savedMarks(store, dispatch, progress, api, () => binding.markUnchanged(api)),
+        ...savedMarks(store, dispatch, progress, api, lastStep, () => binding.markUnchanged(api)),
         resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,
@@ -780,7 +800,7 @@ export const openDocument = <
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
         const onHeld = (value: boolean) => dispatch({ type: "held", value });
-        binding.contentReady(api, win, { ...openedAs(options), onHeld });
+        binding.contentReady(api, win, { ...openedAs(options), onHeld, leavingSince });
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);

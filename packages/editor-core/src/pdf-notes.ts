@@ -156,6 +156,37 @@ export const shareStateWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscDFH
   };
 };
 
+/** Führt etwas aus, ohne dass der Verlauf es festhält. */
+export const unrecorded = ({ AscCommon }: Pick<PdfWindow, "AscCommon">, run: () => void): void => {
+  const { History } = AscCommon;
+  History.TurnOff();
+  try {
+    run();
+  } finally {
+    History.TurnOn();
+  }
+};
+
+/**
+ * Entfernt mit dem Kommentar auch den Text der Form. Die Engine überträgt das als zweite Änderung
+ * (pdf/src/annotations/base.js RemoveComment); bei den anderen träfe sie den Kommentar, der inzwischen dort steht.
+ */
+export const removeTextWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscPDF">): void => {
+  for (const kind of ANSWERED) {
+    const { prototype } = win.AscPDF[`CAnnotation${kind}`];
+    const edit = prototype.EditCommentData;
+    prototype.EditCommentData = function (data) {
+      edit.call(this, data);
+      if (!this.IsUseContentAsComment()) return;
+      unrecorded(win, () => {
+        if (!data) this.SetContents(undefined);
+        // Ein Kommentar aus der Datei kann ohne Datum sein; nach „Rückgängig“ stünde dort sonst ein ungültiges.
+        else if (Number(this.GetModDate()) === 0) this.SetModDate(undefined);
+      });
+    };
+  }
+};
+
 /** Alles, was die Engine an Notizen, Antworten und Textfeldern anders macht, bevor sie die Datei einliest. */
 export const prepareNotes = (win: PdfWindow): void => {
   reportOpenNotes(win);
@@ -165,6 +196,7 @@ export const prepareNotes = (win: PdfWindow): void => {
   addAnswersLast(win);
   shareAnswerIds(win);
   shareStateWithComment(win);
+  removeTextWithComment(win);
   keepTextOfTextBoxes(win);
 };
 

@@ -15,7 +15,7 @@ export type CommentData = object;
 type Fields = { replies: string; id: string; userId: string; text: string };
 
 /** word/Editor/Comments.js (auch im PDF) und slide/Editor/Format/Comments.js `CCommentData`. */
-const DOCUMENT_FIELDS: Fields = {
+export const DOCUMENT_FIELDS: Fields = {
   replies: "m_aReplies",
   id: "m_sUserData",
   userId: "m_sUserId",
@@ -24,8 +24,9 @@ const DOCUMENT_FIELDS: Fields = {
 /** cell/model/CellComment.js `asc_CCommentData`. */
 const CELL_FIELDS: Fields = { replies: "aReplies", id: "m_sUserData", userId: "sUserId", text: "sText" };
 
-const read = (data: CommentData, field: string): unknown => (data as Record<string, unknown>)[field];
-const repliesOf = (data: CommentData, fields: Fields) => (read(data, fields.replies) ?? []) as CommentData[];
+export const read = (data: CommentData, field: string): unknown => (data as Record<string, unknown>)[field];
+export const repliesOf = (data: CommentData, fields: Fields) =>
+  (read(data, fields.replies) ?? []) as CommentData[];
 
 /**
  * Die Antworten nach dem, woran man sie wiedererkennt: im PDF an ihrer Kennung, sonst an Person und Text, bei
@@ -46,12 +47,20 @@ const repliesByKey = (data: CommentData, fields: Fields): Map<string, CommentDat
   );
 };
 
-/** Ein Schritt mit beiden Ständen. */
-type Step = { from: CommentData; to: CommentData };
-const reversed = ({ from, to }: Step): Step => ({ from: to, to: from });
+/** Ein Kommentar oder keiner. */
+export type State = CommentData | undefined;
+/** Ein Schritt mit beiden Ständen; im PDF fehlt einer, wenn der Kommentar damit entsteht oder verschwindet. */
+export type Step<S extends State = CommentData> = { from: S; to: S };
+/** Wendet einen Schritt auf den heutigen Stand an. */
+export type ApplyStep<S extends State> = (current: S, step: Step<S>) => S;
+const reversed = <S extends State>({ from, to }: Step<S>): Step<S> => ({ from: to, to: from });
+
+/** Dieselbe Art von Objekt mit anderen Werten. */
+export const copyWith = (data: CommentData, values: Record<string, unknown>): CommentData =>
+  Object.assign(Object.create(Object.getPrototypeOf(data)), data, values);
 
 /** `current` mit dem, was sich in dem Schritt geändert hat; neue Antworten kommen ans Ende. */
-const withStep = (current: CommentData, { from, to }: Step, fields: Fields): CommentData => {
+export const withStep = (current: CommentData, { from, to }: Step, fields: Fields): CommentData => {
   const [before, after] = [repliesByKey(from, fields), repliesByKey(to, fields)];
   const now = repliesByKey(current, fields);
   const kept = [...now].filter(([key]) => after.has(key) || !before.has(key));
@@ -59,15 +68,21 @@ const withStep = (current: CommentData, { from, to }: Step, fields: Fields): Com
   const changed = Object.entries(to).filter(
     ([field, value]) => typeof value !== "function" && value !== read(from, field),
   );
-  return Object.assign(Object.create(Object.getPrototypeOf(current)), current, Object.fromEntries(changed), {
+  return copyWith(current, {
+    ...Object.fromEntries(changed),
     [fields.replies]: [...kept, ...added].map(([, reply]) => reply),
   });
 };
 
-/** Wie `withStep`, aber unter den eigenen Schritten, die noch nicht gesendet sind. */
-const withStepBelow = (current: CommentData, step: Step, unsent: Step[], fields: Fields): CommentData => {
-  const sent = unsent.reduceRight((data, own) => withStep(data, reversed(own), fields), current);
-  return unsent.reduce((data, own) => withStep(data, own, fields), withStep(sent, step, fields));
+/** Wendet den Schritt unter den eigenen an, die noch nicht gesendet sind. */
+const withStepBelow = <S extends State>(
+  current: S,
+  step: Step<S>,
+  unsent: Step<S>[],
+  apply: ApplyStep<S>,
+): S => {
+  const sent = unsent.reduceRight((data, own) => apply(data, reversed(own)), current);
+  return unsent.reduce(apply, apply(sent, step));
 };
 
 type ChangeApi = { asc_changeComment(...args: never[]): void };
@@ -117,8 +132,8 @@ type LockWindow = { AscCommon: { CLock: { prototype: { Check(block: unknown): vo
 export type PropertyChange = {
   Type: number;
   Class: object;
-  Old?: CommentData;
-  New?: CommentData;
+  Old?: State;
+  New?: State;
   Undo(): void;
   Redo(): void;
   /** Ob die Änderung von anderen neben einer eigenen, noch nicht gesendeten gilt. */
@@ -130,30 +145,38 @@ export type ChangesFactory = {
   changesFactory: Record<number, { prototype: PropertyChange }>;
 };
 
-const mergeChanges = (
+/** Wie die Änderungen eines Editors an seinen Kommentaren gelten. */
+type Merging = {
+  currentOf: (comment: object) => State;
+  applyTo: (comment: object) => ApplyStep<State>;
+  /** Ob der Schritt hier gilt; sonst bleibt er der Engine. */
+  takes: (step: Step<State>) => boolean;
+  /** Setzt den neuen Stand mit `run` ein. */
+  set?: (comment: object, states: Step<State>, run: () => void) => void;
+};
+
+export const mergeChanges = (
   { changesFactory }: ChangesFactory,
   type: number,
-  currentOf: (comment: object) => CommentData | undefined,
-  /** Läuft, nachdem der Kommentar so eingesetzt ist. */
-  onSet: (comment: object, data: CommentData) => void = () => {},
+  { currentOf, applyTo, takes, set = (_comment, _states, run) => run() }: Merging,
 ): void => {
   const change = changesFactory[type]?.prototype;
   if (!change) return;
   /** Zu einer Änderung von anderen die eigenen am selben Kommentar, die noch nicht gesendet sind. */
-  const unsent = new WeakMap<PropertyChange, Step[]>();
+  const unsent = new WeakMap<PropertyChange, Step<State>[]>();
   /** Die eigenen, die gerade zurückgenommen sind. */
   const undone = new WeakSet<PropertyChange>();
   const merge = change.Merge;
   // Damit fragt die Engine vor dem Einspielen für jede eigene, ob die fremde daneben gilt; am selben Kommentar
   // behielte sie nur die eigene (common/CollaborativeEditingBase.js private_AddOverallChange). In der
-  // Präsentation steht die Klasse auch für andere Arten von Änderungen. Ohne `New` ist es im PDF ein Löschen: Das
-  // fremde gilt, nach dem eigenen gilt keine fremde Änderung mehr. Zu zweit nennt die Engine auch die
+  // Präsentation steht die Klasse auch für andere Arten von Änderungen. Zu zweit nennt die Engine auch die
   // zurückgenommenen (private_CollectOwnChanges); als ungesendet gezählt, kämen sie hier wieder.
   change.Merge = function (own) {
     if (undone.has(own)) return true;
     const isSame = this.Type === type && own.Type === type && this.Class === own.Class;
-    if (!isSame || !this.Old || !own.Old || !own.New) return merge.call(this, own);
-    unsent.set(this, [...(unsent.get(this) ?? []), { from: own.Old, to: own.New }]);
+    const step = { from: own.Old, to: own.New };
+    if (!isSame || !takes(step)) return merge.call(this, own);
+    unsent.set(this, [...(unsent.get(this) ?? []), step]);
     return true;
   };
   for (const [method, from, to] of [
@@ -164,21 +187,19 @@ const mergeChanges = (
     change[method] = function () {
       if (method === "Undo") undone.add(this);
       else undone.delete(this);
-      const [before, after] = [this[from], this[to]];
-      if (this.Type !== type || !before || !after) return run.call(this);
+      const step = { from: this[from], to: this[to] };
+      if (this.Type !== type || !takes(step)) return run.call(this);
       const current = currentOf(this.Class);
-      // Inzwischen gelöscht; im PDF legte die Engine den Kommentar sonst neu an.
-      if (!current) return;
-      const step = { from: before, to: after };
-      const merged = withStepBelow(current, step, unsent.get(this) ?? [], DOCUMENT_FIELDS);
+      const merged = withStepBelow(current, step, unsent.get(this) ?? [], applyTo(this.Class));
       unsent.delete(this);
+      // Inzwischen gelöscht; im PDF legte die Engine den Kommentar sonst neu an.
+      if (!current && !merged) return;
       this[to] = merged;
       try {
-        run.call(this);
+        set(this.Class, { from: current, to: merged }, () => run.call(this));
       } finally {
-        this[to] = after;
+        this[to] = step.to;
       }
-      onSet(this.Class, merged);
     };
   }
 };
@@ -188,52 +209,18 @@ export type CommentWindow = LockWindow & {
   AscDFH: ChangesFactory & { historyitem_Comment_Change: number };
 };
 
+/** Ändert einen Kommentar, den es noch gibt. */
+const changeOnly: ApplyStep<State> = (current, { from, to }) =>
+  current && from && to ? withStep(current, { from, to }, DOCUMENT_FIELDS) : current;
+
 /** Text und Präsentation: `CComment` hält seinen Stand in `Data` (word/Editor/CommentsChanges.js). */
 export const mergeCommentChanges = ({ AscDFH, AscCommon }: CommentWindow, api: ChangeApi): void => {
   changeWithoutLock(api, AscCommon.CLock.prototype, "Check", () => {});
-  mergeChanges(
-    AscDFH,
-    AscDFH.historyitem_Comment_Change,
-    (comment) => (comment as { Data?: CommentData }).Data,
-  );
-};
-
-type AnsweredAnnotation = {
-  GetAscCommentData(): object | undefined;
-  GetReplies(): { Id: string }[];
-};
-
-export type PdfCommentWindow = {
-  AscDFH: ChangesFactory & { historyitem_Pdf_Annot_Comment_Data: number };
-  AscCommon: { CCommentData: new () => { Read_FromAscCommentData(data: object): void } };
-};
-
-/**
- * PDF: Der Stand ergibt sich aus der Anmerkung und ihren Antworten (pdf/src/history/annotsChanges.js). Nach der
- * Sperre fragt die Engine hier nicht: Sie sucht die Anmerkung zu jedem Zeichen der Kennung und findet keine
- * (pdf/api.js asc_changeComment, pdf/src/document.js Document_Is_SelectionLocked).
- */
-export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow): void => {
-  mergeChanges(
-    AscDFH,
-    AscDFH.historyitem_Pdf_Annot_Comment_Data,
-    (annotation) => {
-      const data = (annotation as AnsweredAnnotation).GetAscCommentData();
-      if (!data) return undefined;
-      const current = new AscCommon.CCommentData();
-      current.Read_FromAscCommentData(data);
-      return current;
-    },
-    (annotation, data) => {
-      // Eine Antwort für ganz vorn hängt die Engine hinten an (pdf/src/annotations/base.js AddReplyByCommentData).
-      // Am Textfeld ist die erste der Kommentar selbst; er steht nicht in der Liste und bleibt vorn.
-      const places = new Map(
-        repliesOf(data, DOCUMENT_FIELDS).map((reply, index) => [read(reply, DOCUMENT_FIELDS.id), index]),
-      );
-      const placeOf = ({ Id }: { Id: string }) => places.get(Id) ?? -1;
-      (annotation as AnsweredAnnotation).GetReplies().sort((a, b) => placeOf(a) - placeOf(b));
-    },
-  );
+  mergeChanges(AscDFH, AscDFH.historyitem_Comment_Change, {
+    currentOf: (comment) => (comment as { Data?: CommentData }).Data,
+    applyTo: () => changeOnly,
+    takes: ({ from, to }) => Boolean(from && to),
+  });
 };
 
 /** cell/model/UndoRedo.js `UndoRedoData_FromTo`. */
@@ -308,7 +295,9 @@ export const mergeCellCommentChanges = (win: CellCommentWindow, api: CellApi): v
       const current = isChange ? this.findComment(id) : null;
       if (!before || !after || !current) return run.call(this, type, data);
       const unsent = unsentInCell(this.model.workbook, win, id);
-      const merged = withStepBelow(current, { from: before, to: after }, unsent, CELL_FIELDS);
+      const merged = withStepBelow(current, { from: before, to: after }, unsent, (data, step) =>
+        withStep(data, step, CELL_FIELDS),
+      );
       run.call(this, type, { ...data, [to]: merged });
     };
   }

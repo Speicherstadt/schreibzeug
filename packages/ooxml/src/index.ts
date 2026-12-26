@@ -22,6 +22,7 @@ export { prepareOds } from "./prepare-odf";
 export { prepareOdt } from "./prepare-odt";
 export { replaceStartingWith } from "./replace";
 export { type SvgFallbacks, svgFallbacks } from "./svg-fallbacks";
+export { newSvgKeeper } from "./svg-keeper";
 export { isPictureLost, withSvgStandIns } from "./svg-pictures";
 export { TEMPLATES, type Template, type TemplateFormat } from "./templates";
 export { boundedUnzip, isArchiveTooLarge, MAX_UNZIPPED_BYTES } from "./unzip";

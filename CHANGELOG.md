@@ -7,6 +7,25 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **SVG pictures**: icons and other SVG pictures of an opened document, sheet or presentation now show in the
+  editor, in the PDF and in print. Before, they were missing in the editor and a black area in the PDF. You see the
+  PNG that Office stores beside the SVG; both stay in the file unchanged.
+- **Text documents and presentations, saving while a font loads**: when the font for text you typed or pasted arrives
+  during a save, the editor no longer says "Gespeichert" before that text is in the file. Before, closing
+  the tab right then lost it without a warning. In a PDF form field, the first character counts as not saved
+  while its font loads, too.
+- **PDFs, umlauts from other programs**: saving no longer garbles umlauts in the title and author of a PDF, in
+  the names on notes, in page labels and in the hints of form fields ("Cärl" became "CÃ¤rl", and worse with
+  every save). Some encrypted PDFs no longer opened after saving; they do now. Files that are already
+  garbled stay as they are.
+- **PDFs, low form fields**: you can type into a multi-line field that does not scroll even if its font is
+  higher than the field. Before, it stayed empty. What needs a second line that does not fit is still refused.
+- **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
+  text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
+  deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+
+## 0.1.41 – 2026-12-26
+
 - **Longer breaks in the connection**: an open document, sheet, presentation or PDF connects again after a break of up
   to about 90 seconds, such as a server update, and saves what you typed before. Before, it gave up after a few
   seconds and went on saying "verbindet neu". If it does give up now, it says so and, if something is not saved,

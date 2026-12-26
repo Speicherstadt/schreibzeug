@@ -44,7 +44,7 @@ export type DocumentState = {
   pasting: boolean;
   /**
    * Ob Getipptes darauf wartet, dass die Engine es annimmt (held-input.ts), etwa in einem Absatz, der gerade jemand
-   * anderem gehört: Es steht noch nicht im Dokument.
+   * anderem gehört, oder auf seine Schrift, im PDF (pdf-typing.ts): Es steht noch nicht im Dokument.
    */
   held: boolean;
 };

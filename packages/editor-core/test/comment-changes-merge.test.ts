@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mergeCellCommentChanges, mergeCommentChanges, mergePdfCommentChanges } from "../src/comment-changes";
+import { mergeCellCommentChanges, mergeCommentChanges } from "../src/comment-changes";
+import { mergePdfCommentChanges } from "../src/pdf-comment-changes";
 
 /** Was `comment-changes.test.ts` offen lässt: Zeilen, ohne die dort alles grün blieb (Gegenprobe zu #511). */
 
@@ -176,15 +177,10 @@ describe("mergePdfCommentChanges", () => {
     expect(threadOf(annotation)).toEqual(["Anna: Ja", "Anna: Ja"]);
   });
 
-  it("leaves the first and the last state of a comment on an annotation to the engine", () => {
+  it("puts in the first state of a comment and takes away the last one", () => {
     const Change = setupPdf();
-    const annotation = annotationWith(question(BEN));
-    const [added, changed] = [
-      new Change(annotation, undefined, question(ANNA)),
-      new Change(annotation, question(), question(BEN)),
-    ];
-    expect([added.Merge(changed), changed.Merge(added)]).toEqual([false, false]);
-    added.Redo();
+    const annotation = annotationWith(undefined);
+    new Change(annotation, undefined, question(ANNA)).Redo();
     expect(threadOf(annotation)).toEqual(["Anna: Ja"]);
     new Change(annotation, question(ANNA), undefined).Redo();
     expect(annotation.Data).toBeUndefined();

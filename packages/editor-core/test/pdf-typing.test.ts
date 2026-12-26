@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENGLISH_TEXTS } from "../src/engine-texts";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
-import { postponedPastes, textArrived } from "../src/pdf-typing";
+import { followArrivingText, postponedPastes, textArrived } from "../src/pdf-typing";
 
 const TEXT_FIELD = 30;
 
@@ -27,7 +27,14 @@ const engine = () => {
         outcome.is = error.message;
       },
     );
-  return { state, start, outcome, leaving, api: api as unknown as PdfEngineApi };
+  return {
+    state,
+    start,
+    outcome,
+    leaving,
+    win: win as unknown as PdfWindow,
+    api: api as unknown as PdfEngineApi,
+  };
 };
 
 describe("textArrived", () => {
@@ -83,5 +90,75 @@ describe("textArrived", () => {
     expect(outcome.is).toBe("waiting");
     await vi.advanceTimersByTimeAsync(1_100);
     expect(outcome.is).toBe(ENGLISH_TEXTS.fontStillLoading);
+  });
+});
+
+describe("followArrivingText", () => {
+  it("says that text waits from the start of loading its font to the end", async () => {
+    const { state, win, api } = engine();
+    const actions = new Map<string, () => void>();
+    const told: boolean[] = [];
+    Object.assign(api, {
+      asc_registerCallback: (name: string, callback: () => void) => actions.set(name, callback),
+    });
+    followArrivingText(win, api, { onHeld: (isHeld) => told.push(isHeld), leavingSince: () => undefined });
+    const emit = async (name: string) => {
+      actions.get(name)?.();
+      await Promise.resolve();
+    };
+    await emit("asc_onStartAction");
+    expect(told).toEqual([true]);
+    state.loading = false;
+    await emit("asc_onEndAction");
+    expect(told).toEqual([true, false]);
+    // Ohne offenes Feld wartet kein Text.
+    Object.assign(state, { loading: true, open: false });
+    await emit("asc_onStartAction");
+    expect(told.at(-1)).toBe(false);
+  });
+
+  describe("without another action of the engine", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    const waiting = async () => {
+      const { state, win, api, leaving } = engine();
+      const actions = new Map<string, () => void>();
+      const told: boolean[] = [];
+      Object.assign(api, {
+        asc_registerCallback: (name: string, callback: () => void) => actions.set(name, callback),
+      });
+      followArrivingText(win, api, {
+        onHeld: (isHeld) => told.push(isHeld),
+        leavingSince: () => leaving.since,
+      });
+      actions.get("asc_onStartAction")?.();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(told).toEqual([true]);
+      return { state, leaving, told };
+    };
+
+    it.each([
+      ["the field is left", { open: false }],
+      ["what waited needs no font after all", { loading: false }],
+    ])("ends once %s", async (_, change) => {
+      const { state, told } = await waiting();
+      Object.assign(state, change);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(told).toEqual([true, false]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("holds up whoever leaves no longer than saving does, and counts again for whoever stays", async () => {
+      const { leaving, told } = await waiting();
+      leaving.since = Date.now();
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(told).toEqual([true]);
+      await vi.advanceTimersByTimeAsync(150);
+      expect(told).toEqual([true, false]);
+      delete leaving.since;
+      await vi.advanceTimersByTimeAsync(50);
+      expect(told).toEqual([true, false, true]);
+    });
   });
 });

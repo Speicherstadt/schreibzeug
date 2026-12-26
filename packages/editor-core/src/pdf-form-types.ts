@@ -74,7 +74,15 @@ export interface PdfTextField extends PdfTypedField {
   clipEnterChars(codes: number[]): number[];
   /** 0 ohne Limit. */
   GetCharLimit(): number;
+  /** Ob der Text breiter oder höher ist als das Feld; danach ist sein Umbruch berechnet. */
+  IsTextOutOfForm(content: PdfFieldContent): { hor: boolean; ver: boolean };
   GetType(): number;
+}
+
+/** Der Text eines Felds, ein einziger Absatz (pdf/src/forms/textBoxContent.js). */
+export interface PdfFieldContent {
+  /** Die Zahl der Zeilen; 0, solange der Umbruch nicht berechnet ist (word/Editor/Paragraph.js). */
+  GetElement(at: 0): { GetLinesCount(): number };
 }
 
 /** Die Felder, in die man tippt; das Kombifeld hat eigene Kopien vieler Methoden des Textfelds. */
