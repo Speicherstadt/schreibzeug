@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { collectErrors, expectEditorReady, openAs } from "./app";
 import { withEmbeddedSheet } from "./office-objects";
@@ -6,6 +6,7 @@ import { changeAndSave, fileWith, openMade, type Parts, savedParts } from "./off
 import { allowClipboard, frame, paste } from "./pasted-pictures";
 import { pixelsNear } from "./pixels";
 import { solidBmp } from "./png";
+import { test } from "./test";
 import { solidTiff } from "./tiff";
 
 /**
