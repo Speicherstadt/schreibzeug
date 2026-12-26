@@ -6,6 +6,7 @@ import {
   openDocument,
   openFileId,
   openOwnFolder,
+  rename,
   save,
   signUp,
   upload,
@@ -48,13 +49,8 @@ test("a folder that does not open is not called after one's own files", async ({
   await expect(page).toHaveTitle("Ordner – Schreibzeug");
 });
 
-test("a folder opened from a list has its name before it has loaded", async ({ page }, testInfo) => {
-  const folder = await openOwnFolder(page, testInfo);
-  const folderId = new URL(page.url()).pathname.split("/").at(-1);
-  await page.goto("/");
-  const link = page.getByRole("link", { name: folder, exact: true });
-  await expect(link).toBeVisible();
-  // Der Ordner bleibt beim Laden stehen, bis der Titel geprüft ist.
+/** Hält die Antwort zu einem Ordner zurück, bis der Titel davor geprüft ist. */
+const holdFolder = async (page: Page, folderId: string) => {
   const answer = Promise.withResolvers<void>();
   await page.route(
     (url) => url.pathname === "/api/nodes" && url.searchParams.get("parent") === folderId,
@@ -63,13 +59,40 @@ test("a folder opened from a list has its name before it has loaded", async ({ p
       await route.continue();
     },
   );
+  return answer.resolve;
+};
+const openFolderId = (page: Page) => new URL(page.url()).pathname.split("/").at(-1) ?? "";
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+
+test("a folder opened from a list has its name before it has loaded", async ({ page }, testInfo) => {
+  const folder = await openOwnFolder(page, testInfo);
+  const folderId = openFolderId(page);
+  await page.goto("/");
+  const link = page.getByRole("link", { name: folder, exact: true });
+  await expect(link).toBeVisible();
+  const release = await holdFolder(page, folderId);
   await link.click();
   await expect(page.getByText("Lädt …").first()).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder);
+  await expect(heading(page)).toHaveText(folder);
   await expect(page).toHaveTitle(`${folder} – Schreibzeug`);
-  answer.resolve();
+  release();
   await expect(page.getByRole("button", { name: "Hochladen" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder);
+  await expect(heading(page)).toHaveText(folder);
+});
+
+test("a folder renamed since it was last open has its new name at once", async ({ page }, testInfo) => {
+  const folder = await openOwnFolder(page, testInfo);
+  const folderId = openFolderId(page);
+  await area(page, "Meine Dateien");
+  const renamed = `${folder} neu`;
+  await rename(page, folder, renamed);
+  const link = page.getByRole("link", { name: renamed, exact: true });
+  await expect(link).toBeVisible();
+  const release = await holdFolder(page, folderId);
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(folderId));
+  await expect(heading(page)).toHaveText(renamed);
+  release();
 });
 
 test("an editor has the file's name, also after renaming, an older version its number", async ({
