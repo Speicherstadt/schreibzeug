@@ -158,7 +158,8 @@ again as a viewer, with a short message why. Changes the relay already had are i
 the last moment, or a cell not yet confirmed, may be missing, and the message says so. Someone who may no
 longer open it reads “No access” in the status line and why below it; the document stays on the screen
 without anything to edit it with, because what was not saved exists only there. For the same reason a
-document whose [engine has failed](#when-an-engine-fails) is only opened again with “Reload”.
+document whose [engine has failed](#when-an-engine-fails) is only opened again with “Reload”, and while someone
+is [leaving the document](#leaving-the-document), it is only opened again if they decide to stay.
 
 A right that changed while the network was gone shows once the channel is connected again, for the relay then
 lets an editor back in as a viewer without telling the engine. The channel gives up after about four seconds
@@ -759,8 +760,9 @@ the log, and they save it.
   paste began during the save.
 - A dialog (`leave-dialog.tsx`) asks whether to stay or to leave without saving only if the save fails, takes
   longer than ten seconds, or is not possible: after [an engine failure](#when-an-engine-fails), once the engine is
-  disconnected for good, or when a text file has been [saved by someone else](text.md#saving). If a slow save
-  arrives while the dialog is open, the person leaves without answering.
+  disconnected for good, also because the person may no longer edit or open the file, or when a text file has
+  been [saved by someone else](text.md#saving). If a slow save arrives while the dialog is open, the person
+  leaves without answering.
 - The way to the sign-in page is always free: without a session nothing could be saved.
 - Closing the tab cannot wait for a save; there the browser asks (`save-status.tsx`).
 - If the relay has not answered within the two seconds a save waits for it (above), the version holds text the

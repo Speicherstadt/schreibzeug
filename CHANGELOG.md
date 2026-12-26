@@ -20,6 +20,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Leaving right after typing**: what you typed last is no longer lost when you leave a document, sheet,
   presentation, PDF or text file at once, also with the browser's back button. The editor saves first and asks
   only if that fails or takes long.
+- **Access changed while a file is open**: if you may now only view a document, spreadsheet, presentation or PDF
+  you have open, it opens again for viewing by itself and says why. If you may no longer open it, it stays on
+  the screen so you can download a copy, without the buttons for editing. Before, it only asked you to reload.
 - **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
   the document. Before, the whole table became about half as wide, and a row with much text several times as
   high.
