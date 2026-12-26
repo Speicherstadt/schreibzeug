@@ -80,6 +80,15 @@ describe("keepCommentSplits", () => {
     expect(left).toEqual([{ Position: 0, Length: 1 }]);
   });
 
+  // Enter am Rand eines Laufs teilt ihn, ohne etwas herauszunehmen, und nimmt den nächsten aus dem Absatz.
+  it.each([
+    ["taken a run out of the paragraph", { Type: OTHER, Items: ["neu"] }],
+    ["split a run at its edge", { Type: START, run: "alt", NextRun: "anderer" }],
+    ["formatted a run", { Type: OTHER, run: "neu" }],
+  ])("leaves the run split when someone has %s since", (_what, later) => {
+    expect(undone(comment(), [change({ name: "fremd", ...later })]).names).toEqual(["Marke", "Kommentar"]);
+  });
+
   it("still takes back a split that was not for a comment", () => {
     const later = change({ name: "fremd", Type: OTHER, run: "neu", Items: ["x"] });
     const own = comment().slice(0, -1);

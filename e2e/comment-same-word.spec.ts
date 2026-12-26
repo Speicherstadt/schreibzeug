@@ -78,7 +78,7 @@ const together = async (page: Page, browser: Browser, testInfo: TestInfo, delay 
     if (count > 0) expect(storedPlaces(docx)).toEqual(places);
     expect(errors.flat().filter((line) => line.includes("[engine]"))).toEqual([]);
   };
-  return { ben, expectForAll };
+  return { ben, fileId, expectForAll };
 };
 
 for (const delay of [0, 300])
@@ -120,6 +120,56 @@ test("undoing a comment keeps what the other person wrote and commented there si
   await expect.poll(async () => (await paragraphs(page))[0]).toBe(`${TEXT}!`);
   await undo(page);
   await expectForAll(`${TEXT}!`, { "Von Ben": "Schreibzeug!" });
+});
+
+// Enter vor oder hinter dem Wort teilt den Lauf, ohne etwas herauszunehmen, und nimmt den nächsten aus dem Absatz.
+for (const [edge, word, steps] of [
+  ["before", "Schreibzeug", "Hallo ".length],
+  ["behind", "Hallo", "Hallo".length],
+] as const)
+  test(`undoing a comment keeps the text once after the other person pressed Enter ${edge} it (#502)`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.slow();
+    const { ben } = await together(page, browser, testInfo);
+    await begin(page, word, "Von Anna");
+    await submit(page);
+    await expect(cards(ben)).toHaveCount(1);
+    await ben.bringToFront();
+    await intoText(ben);
+    await ben.keyboard.press("Control+Home");
+    for (const _ of Array.from({ length: steps })) await ben.keyboard.press("ArrowRight");
+    await ben.keyboard.press("Enter");
+    await expect.poll(async () => (await paragraphs(page))[0]).toBe("Hallo");
+    const split = await paragraphs(page);
+    await undo(page);
+    await expect(cards(ben)).toHaveCount(0, SETTLED);
+    await page.waitForTimeout(1500);
+    for (const each of [page, ben]) expect(await paragraphs(each)).toEqual(split);
+  });
+
+test("undoing a comment leaves only the word bold that the other person made bold (#502)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.slow();
+  const { ben, fileId, expectForAll } = await together(page, browser, testInfo);
+  await begin(page, "Hallo", "Von Anna");
+  await submit(page);
+  await expect(cards(ben)).toHaveCount(1);
+  await ben.bringToFront();
+  await intoText(ben);
+  await ben.keyboard.press("Control+Home");
+  for (const _ of "Hallo") await ben.keyboard.press("Shift+ArrowRight");
+  await ben.keyboard.press("Control+b");
+  await expectForAll(TEXT, { "Von Anna": "Hallo" });
+  await undo(page);
+  await expectForAll(TEXT, {});
+  const [first = ""] = partXml(await storedDocx(page, fileId), "word/document.xml").split("</w:p>");
+  const bold = first.split("<w:r>").filter((run) => /<w:b ?\/>/.test(run));
+  expect(bold.join("")).toContain(">Hallo<");
+  expect(bold.join("")).not.toContain("Schreibzeug");
 });
 
 test("undoing a comment and the text typed before it takes back both when nobody else wrote there (#502)", async ({
