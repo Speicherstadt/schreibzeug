@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
 import { isPictureLost, withSvgStandIns } from "../src";
+import { growth } from "./growth";
 import {
   beside,
   blip,
@@ -318,23 +319,26 @@ describe("withSvgStandIns", () => {
     expect(withSvgStandIns(media, beside())).toBeNull();
   });
 
-  it("finds the pictures of many alike SVG in linear time", () => {
-    const names = Array.from({ length: 300 }, (_, index) => `image${index}.svg`);
-    const alike = (name: string) => strToU8(`<svg>${" ".repeat(20_000)}${name}</svg>`);
-    const media = Object.fromEntries(names.map((name) => [name, alike(name)]));
-    const fallbacks = beside(...names.map((name): [Uint8Array, Uint8Array] => [alike(name), png(1)]));
-    const start = performance.now();
-    saved(
-      media,
-      (standIns) =>
+  // Ein Vergleich aller SVG miteinander wüchse quadratisch.
+  it("finds the pictures of many alike SVG in linear time", { timeout: 120_000 }, () => {
+    const make = (n: number) => {
+      const names = Array.from({ length: n }, (_, index) => `image${index}.svg`);
+      const alike = (name: string) => strToU8(`<svg>${" ".repeat(20_000)}${name}</svg>`);
+      const standIns = withSvgStandIns(
+        Object.fromEntries(names.map((name) => [name, alike(name)])),
+        beside(...names.map((name): [Uint8Array, Uint8Array] => [alike(name), png(1)])),
+      );
+      if (!standIns) throw new Error("No SVG.");
+      const file = pack(
         Object.fromEntries(
           names.flatMap((name, index) => [
-            [`word/media/image${index}.svg`, at(standIns, name)],
-            [`word/media/media${index}.svg`, at(standIns, name)],
+            [`word/media/image${index}.svg`, at(standIns.media, name)],
+            [`word/media/media${index}.svg`, at(standIns.media, name)],
           ]),
         ),
-      fallbacks,
-    );
-    expect(performance.now() - start).toBeLessThan(2000);
+      );
+      return () => standIns.restore(file);
+    };
+    expect(growth((restore) => restore(), make, 100)).toBeLessThan(30);
   });
 });
