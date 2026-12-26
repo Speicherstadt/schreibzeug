@@ -943,6 +943,31 @@ describe("holdInput", () => {
     });
   });
 
+  it("presses a refused Enter again before the comment that came after it", async () => {
+    const answers: ((result: unknown) => void)[] = [];
+    engine = engineOf(undefined, (_ids, answer) => {
+      if (answer) answers.push(answer);
+    });
+    const { api, lock, history } = engine;
+    const { askLock } = api.CoAuthoringApi;
+    api.CoAuthoringApi.askLock = function (ids) {
+      askLock.call(this, ids, (result) => {
+        lock.Set_GlobalLock(false);
+        if ((result as { error?: string }).error) history.Index -= 1;
+      });
+      history.Points.push("Enter");
+      history.Index += 1;
+    };
+    engine.press("Enter");
+    const added = commentIn(engine);
+    answers.shift()?.({ error: "Already locked by Ben" });
+    await new Promise((done) => setTimeout(done, 100));
+    answers.shift()?.({ lock: {} });
+    await expect(added).resolves.toBe("id");
+    await new Promise((done) => setTimeout(done, 20));
+    expect(engine.log).toEqual(["Enter", "Enter", "Kommentar"]);
+  });
+
   describe("when the relay refuses a lock", () => {
     let refuseNext: (error: string) => void = () => {};
     const refusedWith = async (error: string, undoes: boolean) => {

@@ -1,4 +1,4 @@
-import { afterHeldInput, hasHeldInput } from "./held-commands";
+import { behindHeldInput, hasHeldInput } from "./held-commands";
 import { isTextLocked } from "./locked-text";
 import { createLockAnswers, type LockRelay, type LockWindow } from "./paragraph-locks";
 import type { Answer } from "./relay-lock";
@@ -168,7 +168,7 @@ export const addWithLock = (
         else finish(add);
       });
     };
-    afterHeldInput(api, () => {
+    behindHeldInput(api, editing.Get_GlobalLock(), () => {
       if (state.isDone) return;
       waiting.isWaiting = true;
       attempt();

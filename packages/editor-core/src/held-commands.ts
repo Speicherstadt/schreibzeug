@@ -57,6 +57,13 @@ export const afterHeldInput = (api: object, run: () => void): void => {
   else run();
 };
 
+/** Wie `afterHeldInput`, `isLocked` aber auch hinter einer Taste, deren Sperre noch läuft: Abgelehnt kommt sie wieder. */
+export const behindHeldInput = (api: object, isLocked: boolean, run: () => void): void => {
+  const holding = holdingIn.get(api);
+  if (holding && (isLocked || holding.hasWaiting())) holding.later(run);
+  else run();
+};
+
 /**
  * Lässt Suche und Befehle warten, bis da ist, was davor getippt wurde (held-input.ts): Sie versetzen
  * die Auswahl, und der Text ersetzte sonst die Fundstelle oder gleich das ganze Dokument.
