@@ -51,9 +51,12 @@ type ViewedApi = Pick<HeaderFooterApi, "asc_CancelHdrFtrEditing"> & {
 /**
  * The mobile view shows no headers and footers (word/Editor/Layout/ReadView.js IsHeaders), but Undo, a search or a
  * comment still puts the cursor there: whoever types would not see it, and Enter breaks the engine (#580).
+ * It leaves once the engine is done: replacing a search hit still needs it selected.
  */
 export const leaveHiddenHeaderFooter = (api: ViewedApi): void => {
-  if (api.WordControl.IsReaderMode()) api.asc_CancelHdrFtrEditing();
+  queueMicrotask(() => {
+    if (api.WordControl.IsReaderMode()) api.asc_CancelHdrFtrEditing();
+  });
 };
 
 type SearchedApi = Pick<FindApi, "asc_findText"> & {
@@ -68,6 +71,7 @@ type SearchedApi = Pick<FindApi, "asc_findText"> & {
 /**
  * The engine searches on from the cursor (word/Editor/Document.js GetSearchElementId). After a match in a header or
  * footer the mobile view has put it back into the text, and the search would find that same match again and again.
+ * Goes before holdInput, so that a search that waits for typed text moves the cursor only when it runs.
  */
 export const searchOnFromHiddenHeaderFooter = (api: SearchedApi): void => {
   const find = api.asc_findText;

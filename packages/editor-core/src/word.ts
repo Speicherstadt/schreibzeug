@@ -271,8 +271,7 @@ const wordBinding: EditorBinding<
       dispatch({ type: "inTable", value: has(Table) });
       // word/api.js sync_HeadersAndFootersPropCallback: a header or footer is being edited.
       dispatch({ type: "inHeaderFooter", value: has(Header) });
-      // Once the engine is done: replacing a search hit still needs it selected.
-      if (has(Header)) queueMicrotask(() => leaveHiddenHeaderFooter(api));
+      if (has(Header)) leaveHiddenHeaderFooter(api);
       const link = objects.find((object) => object.asc_getObjectType() === Hyperlink);
       dispatch({ type: "link", value: link ? readLink(link.get_ObjectValue?.() as HyperlinkProps) : null });
     });
@@ -367,7 +366,6 @@ const wordBinding: EditorBinding<
     typeBehindPictures(api.WordControl.m_oLogicDocument, api);
     updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
     forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
-    // Before holdInput, so that a search that waits for typed text moves the cursor only when it runs.
     searchOnFromHiddenHeaderFooter(api);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
