@@ -20,10 +20,9 @@ import type {
   PdfChange,
   PdfCheckBox,
   PdfCollaborativeEditing,
+  PdfFieldClasses,
   PdfFormDocument,
   PdfHistory,
-  PdfTextField,
-  PdfTypedField,
   TextRun,
 } from "./pdf-form-types";
 import type { NoteChangeTypes, PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
@@ -378,13 +377,11 @@ export interface PdfWindow extends EngineWindow {
   AscFormat: { Geometry: new () => object };
   AscWord: { GraphemesCounter: GraphemesCounter; CRun: { prototype: TextRun } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
-  AscPDF: PdfAnnotationClasses & {
+  AscPDF: PdfAnnotationClasses & PdfFieldClasses & {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     /** pdf/src/forms/base/basecheckbox.js: Kästchen und Optionsfeld, je eines auf der Seite. */
     CBaseCheckBoxField: { prototype: PdfCheckBox };
-    CTextField: { prototype: PdfTextField };
-    CComboBoxField: { prototype: PdfTypedField };
     /** pdf/src/document.js: ein Punkt einer Seite, ab der Ecke der Ansicht. */
     GetGlobalCoordsByPageCoords(x: number, y: number, page: number): { X: number; Y: number };
     CPDFDoc: {

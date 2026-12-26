@@ -77,6 +77,12 @@ export interface PdfTextField extends PdfTypedField {
   GetType(): number;
 }
 
+/** Die Felder, in die man tippt; das Kombifeld hat eigene Kopien vieler Methoden des Textfelds. */
+export interface PdfFieldClasses {
+  CTextField: { prototype: PdfTextField };
+  CComboBoxField: { prototype: PdfTypedField };
+}
+
 /** Das Formularfeld, in das geklickt wurde oder in das man mit Tab kam. */
 export interface PdfOpenForm extends PdfPlaced {
   /** Ob es gerade ausgefüllt wird (pdf/src/forms/base/base.js). */
