@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { RESTORE_CODE } from "../src/collab/session";
-import { ANNA, BEN, change, last, startJournaled } from "./journal-harness";
+import { ANNA, BEN, CARLA, change, last, NOW, startJournaled } from "./journal-harness";
 
 /*
  * Ben ist getrennt, seine Kopie hat „alt“ von Anna. Sie ist allein und nimmt es zurück: Ihre Engine kürzt dann
@@ -62,4 +62,43 @@ it("lässt weiter zu zweit arbeiten, wenn das Speichern unterwegs nichts zurück
     expect(texts()).toEqual(["alt", "neu"]);
     expect(last(back.messages, "error")).toBeUndefined();
     expect(last(back.messages, "saveChanges")?.changes).toHaveLength(1);
+  }));
+
+it("lässt niemanden mit Zurückgenommenem in die nächste Sitzung, wenn die andere Person schon gegangen ist", () =>
+  withServer(async (server) => {
+    const { file, anna, ben } = await benAway(server);
+    ask(server, file, anna.id);
+    server.hub.message(anna.id, UNDO);
+    server.hub.close(anna.id);
+    expect(server.hub.session(file)).toBeUndefined();
+    const { key } = await server.open(file, ANNA);
+    const back = await server.comeBack(file, BEN, ben.id, { lastOtherSaveTime: NOW });
+    expect(last(back.messages, "auth")).toBeUndefined();
+    expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+    // Auch als letztes Speichern kommt das Zurückgenommene nicht wieder in die Datei.
+    expect(server.hub.begin(file, { baseVersion: 5, key, index: 1, cuts: 0, member: ben.id })).toBe(false);
+  }));
+
+it("lässt ihn auch nicht hinein, wenn das Rückgängig erst ankam, als jemand Drittes dazukam", () =>
+  withServer(async (server) => {
+    const { file, anna, ben, texts } = await benAway(server);
+    const carla = await server.open(file, CARLA);
+    server.hub.message(carla.id, { type: "auth", user: { id: "carla" }, openCmd: { url: "blob:carla" } });
+    // Annas Engine stellt um und kürzt dabei, ohne zu speichern (common/apiBase.js _unlockDocument).
+    server.hub.message(anna.id, { type: "unLockDocument", isSave: false, unlock: true, deleteIndex: 0 });
+    expect(texts()).toEqual([]);
+    server.hub.close(carla.id);
+    server.hub.close(anna.id);
+    const back = await server.comeBack(file, BEN, ben.id, { lastOtherSaveTime: NOW });
+    expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+  }));
+
+it("lässt nach einem Rückgängig weiter zurück, wer bis zum Ende da war", () =>
+  withServer(async (server) => {
+    const { file, anna } = await benAway(server);
+    ask(server, file, anna.id);
+    server.hub.message(anna.id, UNDO);
+    server.hub.close(anna.id);
+    const back = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
+    expect(last(back.messages, "auth")?.result).toBe(1);
   }));
