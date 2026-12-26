@@ -317,6 +317,41 @@ describe("createFrameSocketIO", () => {
       expect(answers()).toEqual([]);
     });
 
+    it("does not answer an engine that fails while it is signed in again (#658)", async () => {
+      const { sockets, socket, back, answers } = await start();
+      const failure = new Error("sdkjs");
+      socket.on("message", () => {
+        throw failure;
+      });
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(reported.at(-1)).toBe(failure);
+      expect(answers()).toEqual([]);
+    });
+
+    // Sonst gälte ein eigenes Speichern als angekommen, das die Engine gerade erst wiederholt.
+    it("does not answer for a save with changes that follows an answered empty one", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.receive({ type: "unSaveLock", index: -1 });
+      socket.emit("message", { type: "saveChanges", changes: "[]" });
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("answers an empty save sent while the connection is gone", async () => {
+      const { sockets, socket, events, back } = await start();
+      sockets.drop();
+      socket.emit("message", EMPTY_SAVE);
+      back();
+      sockets.receive(AUTH);
+      expect(events.slice(-2)).toEqual([auth, answer]);
+    });
+
     it("does not answer when the relay does not take the engine back", async () => {
       const { sockets, socket, back, answers } = await start();
       socket.emit("message", EMPTY_SAVE);
