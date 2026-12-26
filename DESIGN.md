@@ -126,6 +126,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   langen Inhalt läse er am Stück.
   Heißt Abbrechen etwas Bestimmtes, sagt der Knopf es (`cancel`): „Bleiben“ neben „Ohne Speichern verlassen“
   (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt.
+  Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
+  verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`).
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).

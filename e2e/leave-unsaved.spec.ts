@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { collectErrors, createFile, expectEditorReady, openFileId, openOwnFolder, save } from "./app";
+import { collectErrors, createFile, expectEditorReady, openAs, openFileId, openOwnFolder, save } from "./app";
 import { partXml } from "./docx";
 import { E2E_KONTEXT_URL } from "./kontext";
 import {
@@ -164,4 +164,26 @@ test("Wer nichts geändert hat, geht ohne zu warten, und es gibt keine neue Vers
     await expect(inFolder(page)).toBeVisible();
     expect(uploads).toEqual([]);
   }
+});
+
+test("Hat nur jemand anderes etwas geändert, geht man ohne zu warten und ohne neue Version", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await WORD.open(page);
+  const { page: other } = await openAs(browser, page.url(), testInfo);
+  await expectEditorReady(other, collectErrors(other));
+  // Die andere Person kann nicht speichern, damit ihre Änderung offen bleibt.
+  await other.route("**/content*", (route) =>
+    route.request().method() === "PUT" ? route.fulfill({ status: 500 }) : route.fallback(),
+  );
+  await other.bringToFront();
+  await typeWord(other);
+  await page.bringToFront();
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
+  const uploads = countUploads(page);
+  await clickBack(page);
+  await expect(inFolder(page)).toBeVisible();
+  expect(uploads).toEqual([]);
 });

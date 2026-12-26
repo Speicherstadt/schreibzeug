@@ -63,7 +63,7 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
 /** So lange wartet ein Speichern höchstens auf die Schrift; 9 MB brauchen bei 16 Mbit/s etwa 5 s. */
 const FONT_LIMIT_MS = 30_000;
 
-/** Will jemand gehen, wartet es nur noch so lange: Nach zehn Sekunden ist der Editor zu (use-leave-after-save.ts). */
+/** Will jemand gehen, wartet es nur noch so lange: Nach zehn Sekunden fragt sonst ein Dialog (use-leave-after-save.ts). */
 const LEAVING_LIMIT_MS = 5_000;
 
 /** Wo ein Einfügen zurückgestellt ist, bis die Seite gezeichnet ist (pdf-paste.ts); Schriften lädt es erst danach. */

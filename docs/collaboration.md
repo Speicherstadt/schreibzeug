@@ -738,9 +738,11 @@ or the copy may lack a change. And what no copy holds yet, such as the last word
 So every way out within the app first saves what is open and then leads where the person last wanted to go
 (`apps/web/src/editor/use-leave-after-save.ts`, for every editor, text files included): the buttons, the
 browser's back and forward, an older version, a page Kontext asks for. The router's history asks before each
-of them. With nothing unsaved it goes at once and makes no version.
+of them. With nothing of one's own unsaved it goes at once and makes no version: what only others changed stays in
+the log, and they save it.
 
-- The status says “Speichert …” meanwhile. Pasted pictures still on their way are waited for first.
+- The status says “Speichert …” meanwhile. Pasted pictures still on their way are waited for first, also if the
+  paste began during the save.
 - A dialog (`leave-dialog.tsx`) asks whether to stay or to leave without saving only if the save fails, takes
   longer than ten seconds, or is not possible: after [an engine failure](#when-an-engine-fails), once the engine is
   disconnected for good, or when a text file has been [saved by someone else](text.md#saving). If a slow save

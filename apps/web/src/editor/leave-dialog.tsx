@@ -18,6 +18,7 @@ export const LeaveDialog = ({ leaving, reason }: { leaving: Leaving; reason: str
           text: TEXT[question](),
           confirm: m.leave_dialog_leave(),
           cancel: m.leave_dialog_stay(),
+          primary: "cancel",
         }
       }
       failure={question === "failed" ? (reason ?? undefined) : undefined}

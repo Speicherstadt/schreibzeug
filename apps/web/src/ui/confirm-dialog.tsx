@@ -3,7 +3,17 @@ import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "./button";
 import { Dialog } from "./dialog";
 
-export type Confirmation = { title: string; text: string; confirm: string; cancel?: string };
+export type Confirmation = {
+  title: string;
+  text: string;
+  confirm: string;
+  cancel?: string;
+  /** Welche Antwort der Hauptknopf ist; ohne Angabe die, nach der die Person gefragt hat (DESIGN.md, „Bausteine“). */
+  primary?: "confirm" | "cancel";
+};
+
+/** Umbricht in großer Schrift, statt aus dem Dialog zu ragen. */
+const WRAPPING = "h-auto! min-h-9 max-sm:min-h-11";
 
 /**
  * Fragt vor einer Aktion mit Folgen; `asked` leer: geschlossen. Der Fokus beginnt auf „Abbrechen“, und
@@ -34,6 +44,7 @@ export const ConfirmDialog = ({
   onConfirm: () => void;
 }) => {
   const textId = useId();
+  const isCancelPrimary = asked?.primary === "cancel";
   return (
     <Dialog
       open={asked !== null}
@@ -64,12 +75,16 @@ export const ConfirmDialog = ({
             )}
             {/* Passen die Knöpfe nicht nebeneinander (320 px, große Schrift), stehen sie untereinander. */}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="ghost" className={TOUCH_SIZE} onClick={onCancel}>
+              <Button
+                variant={isCancelPrimary ? "primary" : "ghost"}
+                className={isCancelPrimary ? WRAPPING : TOUCH_SIZE}
+                onClick={onCancel}
+              >
                 {pending ? m.common_close() : (asked.cancel ?? m.common_cancel())}
               </Button>
               <Button
-                variant="primary"
-                className="h-auto! min-h-9 max-sm:min-h-11 aria-disabled:opacity-40"
+                variant={isCancelPrimary ? "outline" : "primary"}
+                className={`${WRAPPING} aria-disabled:opacity-40`}
                 aria-disabled={!ready || undefined}
                 // Der zweite Klick eines Doppelklicks und ein gehaltenes Enter bestätigen nicht noch einmal: Nach einer
                 // schnellen Ablehnung stünde da schon etwas anderes, das noch niemand gelesen hat.
