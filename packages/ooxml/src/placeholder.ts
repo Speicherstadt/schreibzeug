@@ -34,7 +34,7 @@ const concat = (...parts: ArrayLike<number>[]): Uint8Array => {
 };
 
 /** Die CRC-32 steht am Ende jeder gzip-Datei (RFC 1952, 2.3.1), dort mit dem kleinsten Byte zuerst. */
-const crc32 = (bytes: Uint8Array) => gzipSync(bytes, { level: 0 }).slice(-8, -4).reverse();
+export const crc32 = (bytes: Uint8Array) => gzipSync(bytes, { level: 0 }).slice(-8, -4).reverse();
 
 const chunk = (type: string, data: Uint8Array): Uint8Array => {
   const typed = concat(strToU8(type), data);
@@ -89,11 +89,15 @@ const boxOf = (size: Size): Uint8Array => {
   return box;
 };
 
+/** Ein PNG oder JPEG und dahinter, wofür es steht; x2t kopiert beides unverändert. */
+export const standingFor = (picture: Uint8Array, original: Uint8Array): Uint8Array =>
+  concat(picture, original, uint32(original.length), MARK);
+
 /** Das Feld mit Kreuz und dahinter das Original. */
 export const placeholderFor = (original: Uint8Array, size: Size = USUAL): Uint8Array =>
-  concat(boxOf(size), original, uint32(original.length), MARK);
+  standingFor(boxOf(size), original);
 
-const isSame = (one: Uint8Array, other: Uint8Array) =>
+export const isSame = (one: Uint8Array, other: Uint8Array) =>
   one.length === other.length && one.every((byte, index) => other[index] === byte);
 
 /** Das Original hinter einem Platzhalter, sonst undefined. Schnell bei jedem anderen Bild. */

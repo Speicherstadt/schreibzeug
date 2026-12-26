@@ -1,14 +1,20 @@
 import { strFromU8, strToU8, type Unzipped } from "fflate";
-import { METAFILE_TYPES, type MetafileKind, metafileKind, metafileSize } from "./metafile";
+import { changedEmbedded, changeEmbedded } from "./embedded-files";
+import { metafileKind, metafileSize } from "./metafile";
+import { isBitmap, PICTURE_TYPES, type PictureKind, rareKind } from "./picture-formats";
+import { isPreview, type Previews, previewOf } from "./picture-previews";
 import { isPlaceholderFor, originalBehind, placeholderFor } from "./placeholder";
+import { rarePictures } from "./rare-pictures";
+import { isExternal, isOfType, pointedOutside, RELATIONSHIP, relationsOf, retargeted } from "./relations";
 import { repacked } from "./repack";
 import { withReplaced } from "./replace";
 import { attribute, partOf, targetsOf } from "./svg-fallbacks";
-import { boundedUnzip, selectEntries } from "./unzip";
+import { boundedUnzip, MAX_UNZIPPED_BYTES, selectEntries } from "./unzip";
 
 /*
- * Zwei Arten von Bildern kommen nicht durch x2t. An einem EMF oder WMF stürzt es ab, je nachdem, wie sein Speicher
- * gerade belegt ist: Es macht beim Öffnen ein SVG daraus. Ein Bild, das nur als Adresse im Dokument steht, will x2t beim Öffnen selbst laden und wartet dann für immer (core
+ * Drei Arten von Bildern kommen nicht durch x2t. An einem EMF oder WMF stürzt es ab, je nachdem, wie sein Speicher
+ * gerade belegt ist: Es macht beim Öffnen ein SVG daraus. Seltene Formate wie PICT verliert es, oder es bricht daran ab
+ * (picture-formats.ts). Ein Bild, das nur als Adresse im Dokument steht, will x2t beim Öffnen selbst laden und wartet dann für immer (core
  * v9.3.2, OOXML/Binary/Presentation/imagemanager.cpp GenerateImageID, WriteImage). Geladen wird es auch hier nicht:
  * Sonst erführe ein fremder Server, wer die Datei wann öffnet. x2t bekommt an ihrer Stelle einen Platzhalter mit dem
  * Bild oder der Adresse darin (placeholder.ts), und beim Speichern kommt beides unverändert zurück.
@@ -19,12 +25,8 @@ type MediaFiles = Record<string, Uint8Array>;
 /** Was der Browser vor x2t aus der Datei macht, und die Adressen, die dabei verschwinden. */
 export type Kept = { file: Uint8Array; links: string[] };
 
-/** Mehr Text als das hat keine echte Datei an Beziehungen; eine präparierte hielte den Tab an. */
-const MAX_RELATIONS = 8 * 1024 * 1024;
-const RELATIONSHIP = /<(?:\w+:)?Relationship\s[^<>]*>/g;
-
 /** Was hinter einem Platzhalter steht: die Art, ein Doppelpunkt und das Bild oder die Adresse. */
-const packed = (kind: MetafileKind | "link", content: Uint8Array): Uint8Array => {
+const packed = (kind: PictureKind | "link", content: Uint8Array): Uint8Array => {
   const start = strToU8(`${kind}:`);
   const whole = new Uint8Array(start.length + content.length);
   whole.set(start);
@@ -32,37 +34,29 @@ const packed = (kind: MetafileKind | "link", content: Uint8Array): Uint8Array =>
   return whole;
 };
 
-const isPictureLink = (relation: string) =>
-  attribute(relation, "TargetMode") === "External" &&
-  /\/relationships\/image$/.test(attribute(relation, "Type") ?? "");
+const isPictureLink = (relation: string) => isExternal(relation) && isOfType(relation, ["image"]);
 
-/** Die Beziehung mit anderem Ziel; `target` ist schon so geschrieben, wie es im XML steht. */
-const retargeted = (relation: string, target: string) =>
-  relation.replace(
-    /(\sTarget\s*=\s*)(?:"[^"]*"|'[^']*')/,
-    (_all, before: string) => `${before}"${target.replaceAll('"', "&quot;")}"`,
-  );
-
-/** Die Beziehungen jedes Teils, der ein Bild nur als Adresse kennt. */
-const relationsWithLinks = (file: Uint8Array): [path: string, xml: string][] => {
-  const relations = Object.entries(boundedUnzip(file, (name) => name.endsWith(".rels")));
-  if (relations.reduce((sum, [, { length }]) => sum + length, 0) > MAX_RELATIONS) return [];
-  return relations
-    .map(([path, bytes]): [string, string] => [path, strFromU8(bytes)])
-    .filter(([, xml]) => (xml.match(RELATIONSHIP) ?? []).some(isPictureLink));
-};
-
-/** Die Platzhalter für jedes EMF und WMF, nach dem Teil, in dem es liegt; ausgepackt wird nur, was eins ist. */
-const metafilePlaceholders = (file: Uint8Array): Record<string, Uint8Array> => {
-  const { found } = selectEntries(
+/**
+ * Die Platzhalter für jedes Bild, das x2t nicht verträgt, nach dem Teil, in dem es liegt; ausgepackt wird nur, was eins
+ * ist. Ein BMP gehört nur in einer eingebetteten Datei dazu, sonst wandelt es der Browser (`rareKind`).
+ */
+const picturePlaceholders = (
+  file: Uint8Array,
+  isInside: boolean,
+  limit: number,
+): Record<string, Uint8Array> => {
+  const metafiles = selectEntries(
     file,
     (name, beginning) => /(?:^|\/)media\/[^/]+$/.test(name) && metafileKind(name, beginning()) !== undefined,
-  );
-  if (found.length === 0) return {};
-  const names = new Set(found.map(({ name }) => name));
+  ).found.map(({ name }) => name);
+  const names = new Set([
+    ...metafiles,
+    ...rarePictures(file, (beginning) => isInside || !isBitmap(beginning)),
+  ]);
+  if (names.size === 0) return {};
   return Object.fromEntries(
-    Object.entries(boundedUnzip(file, (name) => names.has(name))).flatMap(([name, bytes]) => {
-      const kind = metafileKind(name, bytes);
+    Object.entries(boundedUnzip(file, (name) => names.has(name), limit)).flatMap(([name, bytes]) => {
+      const kind = rareKind(name, bytes);
       return kind ? [[name, placeholderFor(packed(kind, bytes), metafileSize(bytes))]] : [];
     }),
   );
@@ -77,7 +71,8 @@ const linkPlaceholders = (file: Uint8Array): { parts: Record<string, Uint8Array>
     places.set(link, place);
     return place;
   };
-  const changed = relationsWithLinks(file).map(([path, xml]) => [
+  const linking = relationsOf(file).filter(([, xml]) => (xml.match(RELATIONSHIP) ?? []).some(isPictureLink));
+  const changed = linking.map(([path, xml]) => [
     path,
     strToU8(
       xml.replace(RELATIONSHIP, (relation) => {
@@ -91,31 +86,54 @@ const linkPlaceholders = (file: Uint8Array): { parts: Record<string, Uint8Array>
   return { parts: Object.fromEntries([...changed, ...pictures]), links: [...places.keys()] };
 };
 
-/**
- * Eine .docx, .xlsx oder .pptx, in der ein Platzhalter für jedes Bild steht, an dem x2t abstürzt oder hängen
- * bleibt; dieselben Bytes, wenn keins darin ist oder sie sich hier nicht lesen lässt.
- */
-export const keepPictures = (file: Uint8Array): Kept => {
+/** `keepPictures` für eine Datei; `isInside`: sie liegt in einer anderen, und in ihr sucht niemand weiter. */
+const keepIn = (file: Uint8Array, isInside: boolean, limit: number): Kept => {
   try {
     const { parts, links } = linkPlaceholders(file);
-    const all = { ...parts, ...metafilePlaceholders(file) };
-    return { file: Object.keys(all).length === 0 ? file : withReplaced(file, all), links };
+    const inner: string[] = [];
+    const embedded = isInside
+      ? {}
+      : changedEmbedded(file, (one, share) => {
+          const kept = keepIn(one, true, share);
+          inner.push(...kept.links);
+          return kept.file;
+        });
+    const all = { ...parts, ...embedded, ...picturePlaceholders(file, isInside, limit) };
+    return {
+      file: Object.keys(all).length === 0 ? file : withReplaced(file, all),
+      links: [...links, ...inner],
+    };
   } catch (error) {
     console.warn("The pictures of the file could not be looked through.", error);
     return { file, links: [] };
   }
 };
 
-/** Ob eins dieser Bilder ein Platzhalter ist. */
+/**
+ * Eine .docx, .xlsx oder .pptx, in der ein Platzhalter für jedes Bild steht, das x2t verliert oder an dem es abstürzt
+ * oder hängen bleibt, auch in den Dateien, die darin eingebettet sind; dieselben Bytes, wenn keins darin ist oder sie
+ * sich hier nicht lesen lässt.
+ */
+export const keepPictures = (file: Uint8Array): Kept => keepIn(file, false, MAX_UNZIPPED_BYTES);
+
+/** Ob eins dieser Bilder ein Platzhalter ist; eine Vorschau ist keiner, denn sie zeigt das Bild. */
 export const hasPlaceholder = (media: MediaFiles): boolean =>
-  Object.values(media).some((picture) => originalBehind(picture) !== undefined);
+  Object.values(media).some((picture) => {
+    const behind = originalBehind(picture);
+    return behind !== undefined && !isPreview(behind);
+  });
 
-type Original = { kind: "link"; link: string } | { kind: MetafileKind; bytes: Uint8Array };
+/** Woher ein Original kommen darf: die Adressen der geöffneten Datei und ihre Bilder, von denen es Vorschauen gibt. */
+export type Known = { links: ReadonlySet<string>; previews: Previews };
 
-/** Was an die Stelle dieses Bilds gehört, wenn es ein Platzhalter ist; eine Adresse nur aus `links`. */
-const originalOf = (picture: Uint8Array, links: ReadonlySet<string>): Original | undefined => {
+type Original = { kind: "link"; link: string } | { kind: PictureKind; bytes: Uint8Array };
+
+/** Was an die Stelle dieses Bilds gehört, wenn es ein Platzhalter oder eine Vorschau ist; eine Adresse nur aus `links`. */
+const originalOf = (picture: Uint8Array, { links, previews }: Known): Original | undefined => {
   const behind = originalBehind(picture);
   if (!behind) return undefined;
+  const preview = previewOf(picture, previews);
+  if (preview) return { kind: preview.kind, bytes: preview.original };
   const colon = behind.indexOf(":".charCodeAt(0));
   const kind = strFromU8(behind.subarray(0, Math.max(0, Math.min(colon, 8))));
   const bytes = behind.subarray(colon + 1);
@@ -124,8 +142,8 @@ const originalOf = (picture: Uint8Array, links: ReadonlySet<string>): Original |
     const link = strFromU8(bytes);
     return links.has(link) ? { kind, link } : undefined;
   }
-  const metafile = metafileKind(`.${kind}`, bytes);
-  return metafile === kind ? { kind: metafile, bytes } : undefined;
+  const rare = rareKind(`.${kind}`, bytes);
+  return rare === kind ? { kind: rare, bytes } : undefined;
 };
 
 /** Jedes Bild mit einer dieser Kennungen als Verweis nach außen (ECMA-376 Teil 1, 20.1.8.13: `link` statt `embed`). */
@@ -137,15 +155,15 @@ const withLinkedBlips = (xml: string, ids: ReadonlySet<string>): string =>
   );
 
 /** Was aus dem Ziel eines Platzhalters wird: eine Adresse, oder derselbe Name mit der Endung des Originals. */
-type Place = { link: string } | { ending: MetafileKind };
+type Place = { link: string } | { ending: PictureKind };
 
 const withEnding = (path: string, ending: string) => path.replace(/[^./]*$/, ending);
 
 /** Legt die Originale in die Datei und nennt je Platzhalter, wo sie jetzt liegen. */
-const putBack = (parts: Unzipped, links: ReadonlySet<string>): Map<string, Place> => {
+const putBack = (parts: Unzipped, known: Known): Map<string, Place> => {
   const places = new Map<string, Place>();
   for (const [path, picture] of Object.entries(parts)) {
-    const original = originalOf(picture, links);
+    const original = originalOf(picture, known);
     if (!original) continue;
     delete parts[path];
     if (original.kind === "link") {
@@ -161,9 +179,9 @@ const putBack = (parts: Unzipped, links: ReadonlySet<string>): Map<string, Place
 
 const CONTENT_TYPES = "[Content_Types].xml";
 
-/** Die Liste der Typen mit denen der Metafiles; x2t trägt selbst nur WMF ein (core, OOXML/DocxFormat/ContentTypes.cpp). */
-const withMetafileTypes = (xml: string, paths: string[]): string => {
-  const missing = Object.entries(METAFILE_TYPES).filter(
+/** Die Liste der Typen mit denen der Originale; x2t trägt von ihnen selbst nur WMF ein (core, OOXML/DocxFormat/ContentTypes.cpp). */
+const withPictureTypes = (xml: string, paths: string[]): string => {
+  const missing = Object.entries(PICTURE_TYPES).filter(
     ([extension]) =>
       paths.some((path) => path.endsWith(`.${extension}`)) && !xml.includes(`Extension="${extension}"`),
   );
@@ -184,26 +202,46 @@ const relatedTo = (path: string, xml: string, places: Map<string, Place>) => {
     if ("ending" in place)
       return retargeted(relation, withEnding(attribute(relation, "Target") ?? "", place.ending));
     linked.add(id);
-    return retargeted(relation, place.link).replace(/\/?>$/, (end) => ` TargetMode="External"${end}`);
+    return pointedOutside(relation, place.link);
   });
   return { xml: changed, linked };
 };
 
+const restoreIn = (parts: Unzipped, known: Known): void => {
+  const places = putBack(parts, known);
+  if (places.size === 0) return;
+  for (const [path, bytes] of Object.entries(parts).filter(([name]) => name.endsWith(".rels"))) {
+    const { xml, linked } = relatedTo(path, strFromU8(bytes), places);
+    parts[path] = strToU8(xml);
+    const owner = partOf(path);
+    const part = parts[owner];
+    if (part && linked.size > 0) parts[owner] = strToU8(withLinkedBlips(strFromU8(part), linked));
+  }
+  const types = parts[CONTENT_TYPES];
+  if (types) parts[CONTENT_TYPES] = strToU8(withPictureTypes(strFromU8(types), Object.keys(parts)));
+};
+
+/** Eine eingebettete Datei mit ihren Originalen; dieselben Bytes, wenn keins fehlt oder sie sich nicht lesen lässt. */
+const restoredInside = (file: Uint8Array, limit: number, known: Known): Uint8Array => {
+  try {
+    const parts = boundedUnzip(file, () => true, limit);
+    return hasPlaceholder(parts) ? repacked(file, (all) => restoreIn(all, known), parts) : file;
+  } catch (error) {
+    console.warn("A file inside the document could not be read.", error);
+    return file;
+  }
+};
+
 /**
- * Die Datei aus x2t mit den Originalen an der Stelle ihrer Platzhalter. Eine Adresse kommt nur zurück, wenn sie in
- * `links` steht: Ein eingefügtes Bild könnte sonst eine mitbringen, und Word riefe sie beim Öffnen ab.
+ * Die Datei aus x2t mit den Originalen an der Stelle ihrer Platzhalter und Vorschauen. Eine Adresse kommt nur zurück,
+ * wenn sie in `links` steht: Ein eingefügtes Bild könnte sonst eine mitbringen, und Word riefe sie beim Öffnen ab.
  */
-export const restorePictures = (file: Uint8Array, links: ReadonlySet<string>): Uint8Array =>
+export const restorePictures = (
+  file: Uint8Array,
+  links: ReadonlySet<string>,
+  previews: Previews = new Map(),
+): Uint8Array =>
   repacked(file, (parts) => {
-    const places = putBack(parts, links);
-    if (places.size === 0) return;
-    for (const [path, bytes] of Object.entries(parts).filter(([name]) => name.endsWith(".rels"))) {
-      const { xml, linked } = relatedTo(path, strFromU8(bytes), places);
-      parts[path] = strToU8(xml);
-      const owner = partOf(path);
-      const part = parts[owner];
-      if (part && linked.size > 0) parts[owner] = strToU8(withLinkedBlips(strFromU8(part), linked));
-    }
-    const types = parts[CONTENT_TYPES];
-    if (types) parts[CONTENT_TYPES] = strToU8(withMetafileTypes(strFromU8(types), Object.keys(parts)));
+    changeEmbedded(parts, (one, limit) => restoredInside(one, limit, { links, previews }));
+    restoreIn(parts, { links, previews });
   });

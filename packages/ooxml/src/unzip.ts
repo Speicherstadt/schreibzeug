@@ -238,14 +238,18 @@ export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) =>
 
 /**
  * `unzipSync` with a budget: the entries `keep` accepts, inflated only when their declared sizes
- * fit into MAX_UNZIPPED_BYTES together, and each stopped as soon as it inflates past what it
+ * fit into `limit` together, and each stopped as soon as it inflates past what it
  * declared. Throws like `unzipSync` on a broken archive; `isArchiveTooLarge` tells the budget apart.
  */
-export const boundedUnzip = (data: Uint8Array, keep: (name: string) => boolean = () => true): Unzipped => {
+export const boundedUnzip = (
+  data: Uint8Array,
+  keep: (name: string) => boolean = () => true,
+  limit = MAX_UNZIPPED_BYTES,
+): Unzipped => {
   const read = reader(data);
   const entries = entriesOf(data, read).entries.filter(({ name }) => keep(name));
   const declared = entries.reduce((sum, { originalSize }) => sum + originalSize, 0);
-  if (declared > MAX_UNZIPPED_BYTES) throw tooLarge();
+  if (declared > limit) throw tooLarge();
   const files: Unzipped = {};
   for (const entry of entries) {
     files[entry.name] = inflateCounted(compressedOf(read, entry), entry);

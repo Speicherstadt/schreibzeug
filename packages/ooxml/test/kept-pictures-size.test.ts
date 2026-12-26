@@ -1,5 +1,5 @@
 import { strToU8, unzipSync } from "fflate";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { keepPictures, restorePictures } from "../src";
 import { growth } from "./growth";
 import { pack, relationship, relationships } from "./svg-parts";
@@ -53,3 +53,37 @@ it("keeps an address with every character XML and a replacement could trip over"
     strToU8(relationships(relationship("rId0", link, ' TargetMode="External"'))),
   );
 });
+
+it("puts thousands of rare pictures back in linear time, also in the files inside", () => {
+  const make = (count: number) => {
+    const names = Array.from({ length: count }, (_, index) => `bild${index}.pict`);
+    const inside = pack({
+      "xl/_rels/a.xml.rels": relationships(
+        ...names.map((name, index) => relationship(`rId${index}`, `media/${name}`)),
+      ),
+      ...Object.fromEntries(names.map((name) => [`xl/media/${name}`, new Uint8Array(20)])),
+    });
+    return pack(Object.fromEntries([1, 2, 3].map((index) => [`word/embeddings/${index}.xlsx`, inside])));
+  };
+  const trip = (file: Uint8Array) => {
+    const kept = keepPictures(file);
+    expect(kept.file).not.toBe(file);
+    return restorePictures(kept.file, new Set());
+  };
+  expect(growth(trip, make, 60)).toBeLessThan(24);
+}, 60_000);
+
+it("does not look through more files inside than it can in a moment", () => {
+  const bomb = pack({
+    "xl/_rels/a.xml.rels": relationships(relationship("rId1", "media/a.pict")),
+    "xl/media/a.pict": new Uint8Array(20 * 1024 * 1024),
+  });
+  const file = pack(
+    Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`word/embeddings/${index}.xlsx`, bomb])),
+  );
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const start = process.cpuUsage().user;
+  expect(keepPictures(file).file).toBe(file);
+  expect((process.cpuUsage().user - start) / 1000).toBeLessThan(2000);
+  warn.mockRestore();
+}, 60_000);

@@ -14,7 +14,7 @@ import {
 } from "./app";
 import { solidPng } from "./png";
 
-/* Eine .docx, .xlsx oder .pptx mit einem Bild, wie Office sie schreibt, für die Tests zu SVG, EMF, WMF und Links. */
+/* Eine .docx, .xlsx oder .pptx mit einem Bild, wie Office sie schreibt, für die Tests zu SVG, EMF, WMF, TIFF und Links. */
 
 export type Parts = Record<string, Uint8Array>;
 
@@ -104,7 +104,16 @@ export const fileWith = async (kind: Kind, pictures: Pictures): Promise<Uint8Arr
     if (!xml.includes(from)) throw new Error(`No ${from} in ${part}`);
     parts[part] = strToU8(xml.replace(from, to));
   };
-  const types = { png: "image/png", svg: "image/svg+xml", emf: "image/x-emf", wmf: "image/x-wmf" };
+  const types = {
+    png: "image/png",
+    svg: "image/svg+xml",
+    emf: "image/x-emf",
+    wmf: "image/x-wmf",
+    tiff: "image/tiff",
+    pict: "image/pict",
+    svm: "image/x-svm",
+    bmp: "image/bmp",
+  };
   for (const [name, type] of Object.entries(types))
     if (!strFromU8(parts["[Content_Types].xml"] ?? new Uint8Array()).includes(`Extension="${name}"`))
       edit("[Content_Types].xml", "</Types>", `<Default Extension="${name}" ContentType="${type}"/></Types>`);

@@ -3,6 +3,7 @@ export { repairComments } from "./comment-parts";
 export { blankDocx, type DocxExtras, docx, paragraphXml, type Run } from "./docx";
 export { blocksOf, type DocxBlock, type DocxContent, docxContent, headingStyles } from "./docx-text";
 export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
+export { newKeeper } from "./keeper";
 export { hasPlaceholder, type Kept, keepPictures, restorePictures } from "./kept-pictures";
 export { type MarkdownParagraph, markdownDocx, markdownParagraphs } from "./markdown-docx";
 export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";

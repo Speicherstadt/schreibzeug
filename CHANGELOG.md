@@ -49,6 +49,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   longer saw their entries. Now both go on.
 - **Designs of presentations**: the pictures of "Klassisch", "Grünes Blatt", "Linien" and "Safari" are saved
   with the presentation and shown in a PDF. Before, they were gone when it was opened again.
+- **TIFF and other rare pictures**: they stay in documents, sheets and presentations as they are, also in a sheet
+  inside a document. Before, a TIFF was saved as a smaller JPEG, a PICT was lost, and a file with a HEIC or
+  Photoshop picture did not open. The editor shows a TIFF, and a grey box for formats it cannot read.
 
 ## 0.1.40 – 2026-12-25
 
