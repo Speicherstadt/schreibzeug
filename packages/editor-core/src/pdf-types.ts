@@ -23,6 +23,7 @@ import type {
   PdfFormDocument,
   PdfHistory,
   PdfTextField,
+  TextRun,
 } from "./pdf-form-types";
 import type { NoteChangeTypes, PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PageLockTypes } from "./pdf-page-locks";
@@ -374,7 +375,7 @@ export interface PdfWindow extends EngineWindow {
   };
   /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
   AscFormat: { Geometry: new () => object };
-  AscWord: { GraphemesCounter: GraphemesCounter };
+  AscWord: { GraphemesCounter: GraphemesCounter; CRun: { prototype: TextRun } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: PdfAnnotationClasses & {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */

@@ -1,13 +1,22 @@
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import {
+  collectErrors,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
 import { copyElsewhere } from "./clipboard";
 import { click, type Field, fieldState, openField, textIn, typeIntoField } from "./pdf-page";
 import { test } from "./test";
 
 /**
- * Was in einem Formularfeld ankommt: zu langer eingefügter Text (#630)
+ * Was in einem Formularfeld ankommt: zu langer eingefügter Text (#630) und Zeichen jenseits von U+FFFF (#515)
  * (packages/editor-core/src/pdf-field-text.ts).
  */
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
@@ -33,6 +42,12 @@ const openFields = async (page: Page, testInfo: TestInfo) => {
   await openOwnFolder(page, testInfo);
   await upload(page, path, "felder.pdf");
   await openDocument(page, "felder.pdf", collectErrors(page));
+};
+
+const withBen = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  return ben.page;
 };
 
 const stored = async (page: Page, { name }: Field) =>
@@ -78,7 +93,7 @@ test("text too long for a field keeps its beginning when pasted, as when typed",
 
 test("pasted text at the limit or below it arrives whole", async ({ page }, testInfo) => {
   await openFields(page, testInfo);
-  for (const text of ["0123456789", "012345678"]) {
+  for (const text of ["0123456789", "012345678", "👍345678901"]) {
     await copyElsewhere(page, text);
     await openField(page, TEN);
     await page.keyboard.press("Control+a");
@@ -101,3 +116,33 @@ test("line breaks count towards the length of a field, as when the field is left
   expect(await lines()).toEqual(["01234", "5678"]);
   expect((await stored(page, LINES))?.split(/\r\n|\r|\n/)).toEqual(["01234", "5678"]);
 });
+
+for (const field of [FREE, TEN])
+  test(`an emoji in the field “${field.name}” stays when someone types on`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openFields(page, testInfo);
+    const ben = await withBen(page, browser, testInfo);
+    await copyElsewhere(page, "Hi 😀");
+    await openField(page, field);
+    await paste(page);
+    await click(page, EMPTY);
+    for (const who of [page, ben]) await expect.poll(() => textIn(who, field)).toBe("Hi 😀");
+    await openField(page, field);
+    await page.keyboard.press("End");
+    await page.keyboard.type("x𠮷");
+    await expect.poll(() => textOf(page, field)).toBe("Hi 😀x𠮷");
+    await click(page, EMPTY);
+    for (const who of [page, ben]) await expect.poll(() => textIn(who, field)).toBe("Hi 😀x𠮷");
+    // Auch wenn die andere Person weiterschreibt.
+    await openField(ben, field);
+    await ben.keyboard.press("End");
+    await ben.keyboard.type("y");
+    await click(ben, EMPTY);
+    for (const who of [page, ben]) await expect.poll(() => textIn(who, field)).toBe("Hi 😀x𠮷y");
+    await save(page);
+    expect(await stored(page, field)).toBe("Hi 😀x𠮷y");
+    await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+    for (const who of [page, ben]) await expect.poll(() => textIn(who, field)).toBe("Hi 😀");
+  });

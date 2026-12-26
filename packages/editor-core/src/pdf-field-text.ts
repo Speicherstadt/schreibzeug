@@ -22,3 +22,56 @@ export const keepBeginningOfLongText = ({ AscPDF, AscWord }: Pick<PdfWindow, "As
     return counter.Trim(codes, Math.max(0, counter.GetCount(codes, style) - surplus), style);
   };
 };
+
+const WIDE = /[\u{10000}-\u{10FFFF}]/u;
+
+/**
+ * Zeichen jenseits von U+FFFF bleiben, was sie sind, etwa Emojis und seltene chinesische Namen (#515). Die Engine
+ * setzt Text an drei Stellen mit `String.fromCharCode` aus ganzen Codepunkten zusammen und schneidet sie dabei ab: Aus
+ * U+1F600 wurde U+F600.
+ */
+export const keepWideCharacters = ({ AscPDF, AscWord }: Pick<PdfWindow, "AscPDF" | "AscWord">): void => {
+  // Beim Lesen des Texts (word/Editor/Run.js `Get_Text`), auch in einem Textfeld auf der Seite. Alles andere liest
+  // sie weiter selbst, Stück für Stück.
+  const run = AscWord.CRun.prototype;
+  const read = run.Get_Text;
+  const isWide = (item: { GetCodePoint?(): number }) => (item.GetCodePoint?.() ?? 0) > 0xffff;
+  run.Get_Text = function (into) {
+    if (!this.Content.some(isWide)) return read.call(this, into);
+    for (const item of this.Content) {
+      if (into.Text === null) return;
+      if (isWide(item)) into.Text += String.fromCodePoint(item.GetCodePoint?.() ?? 0);
+      else read.call(Object.create(this, { Content: { value: [item] } }), into);
+    }
+  };
+
+  // Beim Übernehmen (pdf/src/forms/text.js `UpdateDisplayValue`), nur bei Textfeldern und nur, um auf das Zeichenlimit
+  // zu kürzen. Das gilt schon beim Eingeben und danach noch einmal (textBoxContent.js `replaceAllText`); ist es für
+  // sie kein Textfeld, überspringt sie die Stelle.
+  const field = AscPDF.CTextField.prototype;
+  const show = field.UpdateDisplayValue;
+  field.UpdateDisplayValue = function (text) {
+    if (typeof text !== "string" || !WIDE.test(text)) return show.call(this, text);
+    this.GetType = () => Number.NaN;
+    try {
+      show.call(this, text);
+    } finally {
+      Reflect.deleteProperty(this, "GetType");
+    }
+  };
+
+  // Und für das Skript, das eine Eingabe prüft: Je Hälfte eines Zeichens ein Wert ergibt es wieder ganz.
+  const check = field.DoKeystrokeAction;
+  field.DoKeystrokeAction = function (codes, ...rest) {
+    const text = codes?.map((code) => String.fromCodePoint(code)).join("");
+    const halves =
+      text === undefined ? codes : Array.from({ length: text.length }, (_, at) => text.charCodeAt(at));
+    return check.call(this, halves, ...rest);
+  };
+};
+
+/** Beides, sobald die Klassen der Engine da sind. */
+export const keepWholeText = (win: PdfWindow): void => {
+  keepBeginningOfLongText(win);
+  keepWideCharacters(win);
+};

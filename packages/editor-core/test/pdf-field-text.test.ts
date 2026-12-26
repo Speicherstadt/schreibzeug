@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepBeginningOfLongText } from "../src/pdf-field-text";
+import { keepBeginningOfLongText, keepWideCharacters } from "../src/pdf-field-text";
 
 const codes = (text: string) => Array.from(text, (character) => character.codePointAt(0) ?? 0);
 const TEXT_FIELD = 30;
@@ -71,5 +71,31 @@ describe("keepBeginningOfLongText", () => {
     keepBeginningOfLongText(win);
     fill("0123456789ABC");
     expect(field.clipEnterChars([65])).toEqual([65]);
+  });
+});
+
+describe("keepWideCharacters", () => {
+  const TEXT = "Hi 😀\r𠮷x";
+  it("keeps characters beyond U+FFFF when text is read, taken over and checked by a script", () => {
+    const { win, field, fill, read } = engine();
+    keepWideCharacters(win);
+    fill(TEXT);
+    expect(read()).toBe(TEXT);
+    field.UpdateDisplayValue(TEXT);
+    expect(field.shown).toBe(TEXT);
+    expect(field.GetType()).toBe(TEXT_FIELD);
+    field.DoKeystrokeAction(codes("😀x"));
+    field.DoKeystrokeAction();
+    field.DoKeystrokeAction(null);
+    expect(field.changes).toEqual(["😀x", undefined, undefined]);
+  });
+
+  it("leaves other text to the engine", () => {
+    const { win, field, fill, read } = engine();
+    keepWideCharacters(win);
+    fill("Grüße\r");
+    expect(read()).toBe("Grüße\r");
+    field.UpdateDisplayValue("Grüße");
+    expect(field.shown).toBe("Grüße");
   });
 });

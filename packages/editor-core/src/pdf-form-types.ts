@@ -37,6 +37,13 @@ export interface PdfCheckBox {
   Commit2(): void;
 }
 
+/** Ein Stück Text mit einer Formatierung (word/Editor/Run.js). */
+export interface TextRun {
+  Content: { GetCodePoint?(): number }[];
+  /** Hängt den Text an; null, wenn er abbricht. */
+  Get_Text(into: { Text: string | null }): void;
+}
+
 /** Zählt Zeichen, wie man sie sieht (word/Editor/Paragraph/GraphemesCounter.js); `style` ist die Schrift dazu. */
 export interface GraphemesCounter {
   GetCount(codes: number[], style: object): number;
@@ -52,10 +59,15 @@ export interface PdfTextField {
   GetParentValue(): string | undefined;
   SetNeedCommit(isNeeded: boolean): void;
   Commit(): void;
+  /** Zeigt diesen Text, etwa nach dem Übernehmen oder von anderen. */
+  UpdateDisplayValue(text: string): void;
   /** Kürzt Getipptes oder Eingefügtes auf das Zeichenlimit; der Text steht dabei schon im Feld. */
   clipEnterChars(codes: number[]): number[];
+  /** Die Prüfung der Eingabe; mit dem Text, den ein Skript des Felds daraus macht. */
+  DoKeystrokeAction(codes?: number[] | null, ...rest: unknown[]): object;
   /** 0 ohne Limit. */
   GetCharLimit(): number;
+  GetType(): number;
   content: { getAllText(): string; GetCalculatedTextPr(): object };
 }
 
