@@ -20,14 +20,13 @@ export const accepts = (journal: Journal, before: Session, after: Session, store
 
 /**
  * Wie eine Sitzung mit ganz gespeichertem Protokoll endet: mit den Kennungen, deren Kopie die
- * gespeicherte `version` ist. Ohne Änderung ist das jede, mit einer nur, wer bis zum Ende da war
- * (`left`: wer nach der letzten Änderung ging). Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`).
+ * gespeicherte `version` ist: Das hat nur, wer nach der letzten Änderung am Protokoll ging (`left`). Ist es
+ * leer, kann es gekürzt sein, und wer vorher ging, hält das Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`).
  */
 export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
   const { refused } = session.saveLock;
   const whole = session.issued.filter(
-    ({ sessionId, account, indexUser }) =>
-      !(`${account}${indexUser}` in refused) && (session.changes.length === 0 || left.includes(sessionId)),
+    ({ sessionId, account, indexUser }) => !(`${account}${indexUser}` in refused) && left.includes(sessionId),
   );
   const { baseVersion, key, cuts } = session;
   return { ids: whole.slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
@@ -105,12 +104,14 @@ const indexOf = ({ issued }: Session, member: string): number | undefined =>
  * anderen seither geschrieben haben, verdrängte sie, und er selbst holt es nicht mehr nach. Ist niemand
  * mehr da, der bearbeiten darf, zählt nur, was schon eine Version hält: Mit dem Rest wartet die Sitzung,
  * und kommt niemand, ist die Kopie die einzige, die bleibt. Der Index aus einer Sitzung mit einem
- * anderen Schlüssel sagt über dieses Protokoll nichts.
+ * anderen Schlüssel sagt über dieses Protokoll nichts. Kennt die Sitzung mit demselben Schlüssel die Kennung
+ * nicht, setzt sie eine fort, an deren Ende die Kopie nicht mehr passte (`endedOf`): Sie hält Zurückgenommenes.
  */
 const isLeftBehind = (session: Session, { member, index, key, cuts }: SessionSave): boolean => {
   const { participants, changes, savedIndex } = session;
   if (member === undefined || (key !== undefined && key !== session.key)) return false;
   const indexUser = indexOf(session, member);
+  if (indexUser === undefined && key !== undefined) return true;
   if (participants.some((participant) => participant.indexUser === indexUser)) return false;
   const needed = participants.some(({ view }) => !view) ? changes.length : savedIndex;
   // Seit der Kopie ist das Protokoll gekürzt (saved-log.ts `cuts`): Ihre Länge sagt nicht, was ihr fehlt.

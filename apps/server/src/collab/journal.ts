@@ -11,7 +11,7 @@
  * übrigen bleiben in der Datenbank, bis ihre Wartezeit abläuft, und ihre Editoren öffnen das Dokument
  * neu. Sperren schreibt der Hub nicht mit: Wer zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
  */
-import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { collabChanges, collabSessionIds, collabSessions } from "../db/schema";
 import { LOAD_BUDGET, type LoadBudget } from "./limits";
@@ -238,13 +238,22 @@ type Writes = ReturnType<typeof prepareWrites>;
 /** Was `record` schreibt: die Zeile, das Protokoll ab `from` (vorher gekürzt, wenn `cut`), neue Kennungen. */
 type Step = { row: Row; from: number; cut: boolean; changes: readonly StoredChange[]; ids: Issued[] };
 
+/** `leftAt` einer Kopie, die Gestrichenes hält: kürzer als jedes Protokoll. */
+const HOLDS_CUT = -1;
+
 const writeStep = (db: Queryable, writes: Writes, { row, from, cut, changes, ids }: Step) => {
   // Immer die Zeile der Sitzung: Ist ihr Anlegen gescheitert, legt dies sie an.
   writes.writeRow.run(row);
-  if (cut)
+  if (cut) {
     db.delete(collabChanges)
       .where(and(eq(collabChanges.fileId, row.fileId), gte(collabChanges.idx, from)))
       .run();
+    // Wer mit mehr ging, hält Gestrichenes und ist nie wieder ganz (`restoredOf`), so kurz das Protokoll auch wird.
+    db.update(collabSessionIds)
+      .set({ leftAt: HOLDS_CUT })
+      .where(and(eq(collabSessionIds.fileId, row.fileId), gt(collabSessionIds.leftAt, from)))
+      .run();
+  }
   for (let idx = from; idx < changes.length; idx++) {
     const { change, time, user, useridoriginal } = changes[idx] as StoredChange;
     writes.insertChange.run({ fileId: row.fileId, idx, change, time, user, userOriginal: useridoriginal });

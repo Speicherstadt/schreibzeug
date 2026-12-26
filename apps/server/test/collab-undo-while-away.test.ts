@@ -102,3 +102,17 @@ it("lässt nach einem Rückgängig weiter zurück, wer bis zum Ende da war", () 
     const back = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
     expect(last(back.messages, "auth")?.result).toBe(1);
   }));
+
+it("merkt sich das auch über einen Neustart des Servers", () =>
+  withServer(async (server) => {
+    const { file, anna, ben } = await benAway(server);
+    ask(server, file, anna.id);
+    server.hub.message(anna.id, UNDO);
+    server.restart();
+    server.fire(); // Niemand kam zurück: Die Sitzung endet.
+    expect(server.hub.session(file)).toBeUndefined();
+    const back = await server.comeBack(file, BEN, ben.id, { lastOtherSaveTime: NOW });
+    expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+    const again = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
+    expect(last(again.messages, "auth")?.result).toBe(1);
+  }));
