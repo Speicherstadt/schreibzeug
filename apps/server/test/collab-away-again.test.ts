@@ -29,19 +29,28 @@ const typeAndStore = (server: Server, file: string, id: string, version: number)
   server.setAccess(() => ({ version, role: "edit" }));
 };
 
-it("lässt auch nach dem zweiten Abriss zurück, wer dazwischen getippt und gespeichert hat", () =>
-  withServer(async (server) => {
-    const file = server.addFile();
-    const anna = await server.join(file, ANNA);
-    server.hub.close(anna.id);
-    const back = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
-    typeAndStore(server, file, back.id, 6);
-    server.hub.close(back.id);
-    expect(server.hub.session(file)).toBeUndefined();
-    const again = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
-    expect(last(again.messages, "error")).toBeUndefined();
-    expect(last(again.messages, "auth")?.result).toBe(1);
-  }));
+it.each([
+  ["die Sitzung endet gleich", false],
+  ["der Server startet neu, und die Sitzung endet dann", true],
+])(
+  "lässt auch nach dem zweiten Abriss zurück, wer dazwischen getippt und gespeichert hat: %s",
+  (_name, restarts) =>
+    withServer(async (server) => {
+      const file = server.addFile();
+      const anna = await server.join(file, ANNA);
+      server.hub.close(anna.id);
+      const back = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
+      typeAndStore(server, file, back.id, 6);
+      if (restarts) {
+        server.restart();
+        server.fire();
+      } else server.hub.close(back.id);
+      expect(server.hub.session(file)).toBeUndefined();
+      const again = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
+      expect(last(again.messages, "error")).toBeUndefined();
+      expect(last(again.messages, "auth")?.result).toBe(1);
+    }),
+);
 
 it("lässt auch nach vielen Abrissen noch zurück", () =>
   withServer(async (server) => {

@@ -5,9 +5,9 @@
  */
 import type { SessionSave } from "@schreibzeug/files-api";
 import type { Ended, Journal, Loaded } from "./journal";
-import { asHeld, createSession, hasUnsavedChanges, type Session } from "./session";
+import { asHeld, createSession, hasUnsavedChanges, type Issued, type Session } from "./session";
 
-/** How many session ids of an ended session stay valid for a restore: the latest connections. */
+/** How many session ids of an ended session stay valid for a restore: the latest ones (`firstAndLast`). */
 const ENDED_IDS_KEPT = 50;
 
 /**
@@ -19,17 +19,31 @@ export const accepts = (journal: Journal, before: Session, after: Session, store
   journal.record(before, after, storedVersion) || after.changes === before.changes;
 
 /**
+ * Von jeder Engine die erste und die letzte Kennung: Mit der ersten kommt sie nach jedem Abriss zurück (sdkjs
+ * common/docscoapi.js `_onAuth` setzt `_id` nur einmal), die letzte nennt ihr Editor beim Speichern.
+ */
+const firstAndLast = (ids: readonly Issued[]): Issued[] =>
+  ids.filter(({ indexUser }, at) => {
+    const isSame = (other: Issued) => other.indexUser === indexUser;
+    return ids.findIndex(isSame) === at || ids.findLastIndex(isSame) === at;
+  });
+
+/**
  * Wie eine Sitzung mit ganz gespeichertem Protokoll endet: mit den Kennungen, deren Kopie die
- * gespeicherte `version` ist: Das hat nur, wer nach der letzten Änderung am Protokoll ging (`left`). Ist es
- * leer, kann es gekürzt sein, und wer vorher ging, hält das Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`).
+ * gespeicherte `version` ist: Das hat nur, wer nach der letzten Änderung am Protokoll ging (`left`), mit jeder
+ * Kennung, die er bis dahin hatte. Ist es leer, kann es gekürzt sein, und wer vorher ging, hält das
+ * Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`).
  */
 export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
   const { refused } = session.saveLock;
+  const stayed = new Set(
+    session.issued.filter(({ sessionId }) => left.includes(sessionId)).map(({ indexUser }) => indexUser),
+  );
   const whole = session.issued.filter(
-    ({ sessionId, account, indexUser }) => !(`${account}${indexUser}` in refused) && left.includes(sessionId),
+    ({ account, indexUser }) => !(`${account}${indexUser}` in refused) && stayed.has(indexUser),
   );
   const { baseVersion, key, cuts } = session;
-  return { ids: whole.slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
+  return { ids: firstAndLast(whole).slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
 };
 
 /** Was der Hub über seine Sitzungen weiß und ein Neustart aus dem Journal füllt (`restoreLoaded`). */
