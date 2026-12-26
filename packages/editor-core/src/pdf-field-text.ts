@@ -93,8 +93,23 @@ export const keepWideCharacters = ({ AscPDF, AscWord }: Pick<PdfWindow, "AscPDF"
   for (const { prototype } of [AscPDF.CTextField, AscPDF.CComboBoxField]) checkWideCharacters(prototype);
 };
 
-/** Beides, sobald die Klassen der Engine da sind. */
+/**
+ * In ein mehrzeiliges Feld ohne Scrollen passt immer eine Zeile, auch wenn ihre Schrift höher ist als das Feld (#628).
+ * So steht es auch über `IsTextOutOfForm` der Engine (pdf/src/forms/text.js), sie misst aber nur die Höhe: Mit 12 pt in
+ * einem 14 pt hohen Feld nahm `EnterText` jeden Buchstaben zurück. Eine automatische Größe passt sie vorher an.
+ */
+export const alwaysFitFirstLine = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+  const field = AscPDF.CTextField.prototype;
+  const measure = field.IsTextOutOfForm;
+  field.IsTextOutOfForm = function (content) {
+    const out = measure.call(this, content);
+    return content.GetElement(0).GetLinesCount() === 1 ? { ...out, ver: false } : out;
+  };
+};
+
+/** Alles davon, sobald die Klassen der Engine da sind. */
 export const keepWholeText = (win: PdfWindow): void => {
   keepBeginningOfLongText(win);
   keepWideCharacters(win);
+  alwaysFitFirstLine(win);
 };

@@ -68,6 +68,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   typing. Before, the beginning was cut off.
 - **PDFs, emoji in form fields**: emoji and rare Chinese characters stay what they are when you leave the
   field, also in the file. Before, each turned into a wrong character.
+- **PDFs, low form fields**: you can type into a multi-line field that does not scroll even if its font is
+  higher than the field. Before, it stayed empty. What needs a second line that does not fit is still refused.
 - **E-invoice from a document**: "§ 19 Abs. 1 UStG" is recognized as a small business, so the dialog no
   longer starts with 19 % VAT. A note that § 19 UStG does not apply is no longer taken for one.
   A VAT amount under "U.St.-Betrag", "VAT-Betrag" or "zzgl. USt-Betrag" is no longer taken as the price.
