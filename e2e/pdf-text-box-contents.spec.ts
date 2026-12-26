@@ -47,12 +47,12 @@ const storedTexts = async (page: Page) => {
     }));
 };
 
-/** Öffnet ein Textfeld und schreibt hinein; langsam, denn zu zweit gehen schnelle Tasten verloren (#606). */
+/** Öffnet ein Textfeld und schreibt hinein. */
 const writeTextBox = async (page: Page, lines: string[]) => {
   await pdfTool(page, "Textfeld").click();
   for (const [index, line] of lines.entries()) {
     if (index > 0) await page.keyboard.press("Enter");
-    await page.keyboard.type(line, { delay: 250 });
+    await page.keyboard.type(line, { delay: 60 });
   }
   await page.waitForTimeout(1_000);
   await page.keyboard.press("Escape");

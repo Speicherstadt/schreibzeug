@@ -2,13 +2,11 @@
 
 import { type EngineTexts, textsOf } from "./engine-texts";
 import type { PdfTool } from "./pdf-state";
+import { openTextBox } from "./pdf-typed-text-box";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 
-/** Ob ein Textfeld zum Anmerken offen ist (pdf/src/annotations/freeText.js). */
-const isInTextBox = (api: PdfEngineApi): boolean => {
-  const { mouseDownAnnot } = api.getPDFDoc();
-  return mouseDownAnnot?.IsFreeText() === true && mouseDownAnnot.IsInTextBox?.() === true;
-};
+/** Ob ein Textfeld zum Anmerken offen ist. */
+const isInTextBox = (api: PdfEngineApi): boolean => openTextBox(api.getPDFDoc()) !== null;
 
 /**
  * Ob gerade ein Text- oder Kombifeld ausgefüllt oder in ein Textfeld zum Anmerken getippt wird.

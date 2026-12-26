@@ -43,6 +43,15 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
   comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
   together.
+- **PDFs, typing into a text box together**: every key counts, also on a slow connection. Before, letters went
+  missing while someone else had the PDF open. When someone else changes or deletes the text box meanwhile,
+  what you are typing stays.
+- **PDFs, clicking on right after pasting**: text in a script whose font still loads goes into the field you
+  pasted it into, no longer into the one you clicked next.
+- **PDFs, pasting into a field with a character limit**: text that is too long keeps its beginning, as when
+  typing. Before, the beginning was cut off.
+- **PDFs, emoji in form fields**: emoji and rare Chinese characters stay what they are when you leave the
+  field, also in the file. Before, each turned into a wrong character.
 - **E-invoice from a document**: "§ 19 Abs. 1 UStG" is recognized as a small business, so the dialog no
   longer starts with 19 % VAT. A note that § 19 UStG does not apply is no longer taken for one.
   A VAT amount under "U.St.-Betrag", "VAT-Betrag" or "zzgl. USt-Betrag" is no longer taken as the price.
