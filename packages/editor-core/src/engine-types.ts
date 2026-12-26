@@ -4,7 +4,9 @@ import type { FontLoadingApi } from "./cell-fonts";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { ChartClass } from "./chart-font-size";
 import type { CommentWindow } from "./comment-changes";
+import type { CommentedDocument, CommentLockWindow } from "./comment-lock";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
+import type { CommentUndoWindow, UndoneHistory } from "./comment-undo";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
@@ -437,6 +439,7 @@ export interface WordEngineApi
       LaidOutDocument &
       ChangingDocument &
       CommentDocument &
+      CommentedDocument &
       PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
@@ -586,7 +589,7 @@ export interface EngineWindow extends Window {
      * common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts), and
      * whether the engine waits for an answer about locks (pasting.ts; the spreadsheet always says no).
      */
-    CollaborativeEditing?: ForeignCursors & CollaborativeUndo & { CoHistory: SharedHistory };
+    CollaborativeEditing?: ForeignCursors & CollaborativeUndo & { CoHistory: SharedHistory & UndoneHistory };
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
     History: SendingHistory & StepHistory;
     align_Right: number;
@@ -631,7 +634,7 @@ export interface EngineWindow extends Window {
 /** The text editor's frame (engine/frame/editor/word/main). */
 export interface WordWindow extends EngineWindow {
   AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
-  AscDFH: CommentWindow["AscDFH"];
+  AscDFH: CommentWindow["AscDFH"] & CommentUndoWindow["AscDFH"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => WordEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -667,7 +670,8 @@ export interface WordWindow extends EngineWindow {
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
   AscCommon: EngineWindow["AscCommon"] &
     CommentWindow["AscCommon"] &
-    JoinWindow["AscCommon"] & {
+    JoinWindow["AscCommon"] &
+    CommentLockWindow["AscCommon"] & {
       CMobileDelegateEditor?: MobileScrollDelegate;
       ParaComment: CommentMarkConstructor;
     };

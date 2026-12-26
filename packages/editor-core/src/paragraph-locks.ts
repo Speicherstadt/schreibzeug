@@ -22,47 +22,42 @@ type Lockable = { Lock?: { Is_Locked(): boolean; Set_Type(type: number, redraw: 
 const ACQUIRED = 2;
 
 /** Aus dem Rahmen des Texteditors (WordWindow). */
-export type JoinWindow = {
+export type LockWindow = {
   AscCommon: {
-    changestype_Remove: number;
-    changestype_Delete: number;
     /** common/commonDefines.js */
     c_oAscLockTypes: { kLockTypeMine: number };
     /** common/TableId.js */
     g_oTableId: { Get_ById(id: unknown): Lockable | null };
     /** common/CollaborativeEditingBase.js: Was hier steht, gibt die Engine mit dem nächsten Speichern zurück. */
     CollaborativeEditing: { Add_Unlock2(item: Lockable): void };
-    History: StepHistory;
   };
+};
+
+export type JoinWindow = LockWindow & {
+  AscCommon: { changestype_Remove: number; changestype_Delete: number; History: StepHistory };
+};
+
+export type LockRelay = RelayApi["CoAuthoringApi"] & {
+  _CoAuthoringApi?: { _locks: Record<string, { state: number } | undefined> };
 };
 
 export type JoiningDocument = { Document_Is_SelectionLocked: CheckLocked };
 
 type JoinApi = LockedTextApi & {
-  CoAuthoringApi: RelayApi["CoAuthoringApi"] & {
-    _CoAuthoringApi?: { _locks: Record<string, { state: number } | undefined> };
-  };
+  CoAuthoringApi: LockRelay;
   WordControl: { m_oLogicDocument: JoiningDocument };
 };
 
-export const lockJoinedParagraphs = ({ AscCommon: common }: JoinWindow, api: JoinApi): void => {
-  const { CoAuthoringApi: relay } = api;
-  const text = api.WordControl.m_oLogicDocument;
-  const { askLock } = relay;
-  const { Document_Is_SelectionLocked: checkLocked } = text;
-  const keys = new Map([
-    [common.changestype_Remove, "Backspace"],
-    [common.changestype_Delete, "Delete"],
-  ] as const);
-  const state = { joining: false };
+/** Was an einer Antwort des Relays zu den Sperren fehlt, wenn die Engine sie sich selbst ansieht. */
+export const createLockAnswers = (common: LockWindow["AscCommon"], relay: LockRelay) => ({
   /**
    * Das Relay sagt auch dann zu, wenn die andere Person den Absatz schon geändert und die Sperre mit ihrem Speichern
    * zurückgegeben hat. Hier gilt er aber noch als ihrer, bis ihre Änderung übernommen ist (word/api.js
    * onLocksReleased). Und bei mehreren Absätzen sieht die Engine nur nach, wer den ersten hält (common/docscoapi.js
    * _onGetLock).
    */
-  const holdsOther = (ids: unknown) =>
-    Array.isArray(ids) && ids.some((id) => common.g_oTableId.Get_ById(id)?.Lock?.Is_Locked());
+  holdsOther: (ids: unknown): boolean =>
+    Array.isArray(ids) && ids.some((id) => common.g_oTableId.Get_ById(id)?.Lock?.Is_Locked()),
 
   /**
    * Das Relay gibt von mehreren Absätzen die freien auch dann, wenn einer jemand anderem gehört. Nach einer Absage
@@ -70,7 +65,7 @@ export const lockJoinedParagraphs = ({ AscCommon: common }: JoinWindow, api: Joi
    * (common/docscoapi.js askLock). So merkt sie sie sich wie nach einer Zusage (word/Editor/CollaborativeEditing.js
    * private_LockByMe) und gibt sie zurück, auch wenn sie nichts zu senden hat.
    */
-  const keepGranted = (ids: unknown) => {
+  keepGranted: (ids: unknown): void => {
     for (const id of Array.isArray(ids) ? ids : []) {
       const item = common.g_oTableId.Get_ById(id);
       if (!item?.Lock || relay._CoAuthoringApi?._locks[id]?.state !== ACQUIRED) continue;
@@ -78,7 +73,20 @@ export const lockJoinedParagraphs = ({ AscCommon: common }: JoinWindow, api: Joi
       if (!item.Lock.Is_Locked()) item.Lock.Set_Type(common.c_oAscLockTypes.kLockTypeMine, true);
       common.CollaborativeEditing.Add_Unlock2(item);
     }
-  };
+  },
+});
+
+export const lockJoinedParagraphs = ({ AscCommon: common }: JoinWindow, api: JoinApi): void => {
+  const { CoAuthoringApi: relay } = api;
+  const text = api.WordControl.m_oLogicDocument;
+  const { askLock } = relay;
+  const { Document_Is_SelectionLocked: checkLocked } = text;
+  const { holdsOther, keepGranted } = createLockAnswers(common, relay);
+  const keys = new Map([
+    [common.changestype_Remove, "Backspace"],
+    [common.changestype_Delete, "Delete"],
+  ] as const);
+  const state = { joining: false };
 
   relay.askLock = (ids, answer) => {
     if (!state.joining) {

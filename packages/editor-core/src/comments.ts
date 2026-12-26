@@ -76,9 +76,10 @@ export type CommentAuthor = { id: string; name: string };
 export type CommentCommands = {
   /**
    * Ein Kommentar zur Auswahl oder am Cursor. Gibt seine ID zurück, "" wenn die Engine sie nicht nennt, und
-   * null, wenn sie ihn ablehnt: Der Text steht dann nirgends.
+   * null, wenn sie ihn ablehnt: Der Text steht dann nirgends. Zu zweit kommt das im Textdokument erst, wenn der
+   * Absatz frei ist (comment-lock.ts).
    */
-  add: (text: string) => string | null;
+  add: (text: string) => string | null | Promise<string | null>;
   /** Der Kommentar, der den Platz schon hat, wo es nur einen gibt (Tabelle: an der aktiven Zelle), sonst null. */
   existing: () => string | null;
   reply: (id: string, text: string) => void;
@@ -127,7 +128,7 @@ export const createCommentCommands = (
   onAdded: () => void = () => {},
   /** Führt aus, was an einem Kommentar geschieht, sobald die Engine es annimmt (comment-wait.ts). */
   whenUnlocked: (run: () => void) => void = (run) => run(),
-): CommentCommands => {
+): Omit<CommentCommands, "add"> & { add: (text: string) => string | null } => {
   const entry = (text: string): CommentEntry => ({
     authorId: author.id,
     author: author.name,

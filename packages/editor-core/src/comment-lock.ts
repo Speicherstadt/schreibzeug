@@ -1,0 +1,150 @@
+import { createLockAnswers, type LockRelay, type LockWindow } from "./paragraph-locks";
+import type { Answer } from "./relay-lock";
+
+/*
+ * Kommentare auf einem Wort, zu zweit (#502).
+ *
+ * Für die Marken teilt die Engine den Lauf am Wort: Sie fügt eine Kopie von allem dahinter ein und nimmt es aus dem
+ * Lauf heraus (word/Editor/Run.js Split2). Auf die Sperre des Absatzes wartet sie dabei nicht (word/api.js
+ * asc_addComment, `DontLockInFastMode`). Teilen zwei zugleich, kommen zwei Kopien ins Dokument, heraus geht der
+ * Text aber nur einmal.
+ *
+ * Deshalb holt der Editor hier zuerst die Sperre und kommentiert danach. Das Relay gibt sie in derselben Nachricht
+ * frei, in der es die Änderung weitergibt; wer als Zweites kommentiert, teilt also, was schon geteilt ist.
+ */
+
+/** Wie oft nachgesehen wird, ob der Absatz wieder frei ist; die Engine meldet es nicht immer. */
+const FREE_AGAIN_MS = 40;
+
+/** So lange wartet ein Kommentar höchstens, wie Getipptes (locked-text.ts); danach bleibt sein Text im Feld. */
+const WAIT_LIMIT_MS = 10_000;
+
+/** word/Editor/Document.js `CDocument`, so weit es diese Datei braucht. */
+export type CommentedDocument = {
+  /** Ob die Stelle Marken bekommt und die Engine dafür teilt; sonst gilt der Kommentar dem ganzen Dokument. */
+  CanAddComment(): boolean;
+  IsEditCommentsMode(): boolean;
+  /** Mit `onAnswer` fragt die Engine erst und meldet dann, ob gesperrt ist. */
+  Document_Is_SelectionLocked(
+    type: number,
+    data: null,
+    isFreeInFastMode: false,
+    ignoreCanEdit: boolean,
+    onAnswer: (isLocked: boolean) => void,
+  ): boolean;
+};
+
+type CommentedApi = {
+  isViewMode: boolean;
+  /** Ob die Verbindung zum Relay fehlt. */
+  isActionWithRestriction(): boolean;
+  CoAuthoringApi: LockRelay;
+  WordControl: { m_oLogicDocument: CommentedDocument };
+};
+
+/** Aus dem Rahmen des Texteditors (WordWindow). */
+export type CommentLockWindow = {
+  AscCommon: Omit<LockWindow["AscCommon"], "CollaborativeEditing"> & {
+    changestype_Paragraph_Content: number;
+    CollaborativeEditing?: LockWindow["AscCommon"]["CollaborativeEditing"] & {
+      /** common/CollaborativeEditingBase.js: ob gerade mehrere daran arbeiten. */
+      isCollaboration(): boolean;
+      Get_GlobalLock(): boolean;
+    };
+  };
+};
+
+/** Je Editor: ob ein Kommentar auf seine Sperre wartet, und was danach geschieht. */
+const waitingIn = new WeakMap<object, { isWaiting: boolean; onDone: () => void }>();
+const waitingOf = (api: object) => {
+  const waiting = waitingIn.get(api) ?? { isWaiting: false, onDone: () => {} };
+  waitingIn.set(api, waiting);
+  return waiting;
+};
+
+/**
+ * Ob gerade ein Kommentar wartet. Eingaben und Klicks warten dann mit (held-input.ts), sonst säße er dort, wo der
+ * Cursor inzwischen ist; `onDone` holt sie nach.
+ */
+export const followComment = (api: object, onDone: () => void): (() => boolean) => {
+  const waiting = waitingOf(api);
+  waiting.onDone = onDone;
+  return () => waiting.isWaiting;
+};
+
+/** Fragt nach der Sperre an der Auswahl; `onAnswer` kommt auch sofort, wenn die Engine sie schon kennt. */
+const askForPlace = (
+  common: CommentLockWindow["AscCommon"] & LockWindow["AscCommon"],
+  api: CommentedApi,
+  onAnswer: (isLocked: boolean) => void,
+): void => {
+  const { CoAuthoringApi: relay } = api;
+  const text = api.WordControl.m_oLogicDocument;
+  const { holdsOther, keepGranted } = createLockAnswers(common, relay);
+  const { askLock } = relay;
+  relay.askLock = (ids, answer) => {
+    const onReply: Answer = (result) => {
+      const { error } = (result ?? {}) as { error?: unknown };
+      const refusal = error ? result : holdsOther(ids) && { error: "comment-lock" };
+      // Die weiteren Absätze derselben Antwort liest die Engine erst danach.
+      if (refusal) queueMicrotask(() => keepGranted(ids));
+      answer?.(refusal || result);
+    };
+    askLock.call(relay, ids, onReply);
+  };
+  try {
+    text.Document_Is_SelectionLocked(
+      common.changestype_Paragraph_Content,
+      null,
+      false,
+      text.IsEditCommentsMode(),
+      onAnswer,
+    );
+  } finally {
+    relay.askLock = askLock;
+  }
+};
+
+/**
+ * Legt mit `add` einen Kommentar an, zu zweit erst mit der Sperre seiner Stelle. Allein und wo die Engine nichts
+ * teilt, geschieht es sofort, ebenso, wo sie gerade gar nichts annimmt: Dann lehnt sie ihn ab wie bisher.
+ */
+export const addWithLock = (
+  { AscCommon: common }: CommentLockWindow,
+  api: CommentedApi,
+  add: () => string | null,
+): string | null | Promise<string | null> => {
+  const { CollaborativeEditing: editing } = common;
+  const isClosed = () => api.isViewMode || api.isActionWithRestriction();
+  if (!editing?.isCollaboration() || isClosed() || editing.Get_GlobalLock()) return add();
+  if (!api.WordControl.m_oLogicDocument.CanAddComment()) return add();
+
+  const waiting = waitingOf(api);
+  waiting.isWaiting = true;
+  return new Promise((resolve, reject) => {
+    const state = { isDone: false };
+    const finish = (run: () => string | null) => {
+      if (state.isDone) return;
+      state.isDone = true;
+      clearTimeout(limit);
+      try {
+        resolve(run());
+      } catch (error) {
+        reject(error);
+      } finally {
+        waiting.isWaiting = false;
+        queueMicrotask(waiting.onDone);
+      }
+    };
+    const limit = setTimeout(() => finish(() => null), WAIT_LIMIT_MS);
+    const attempt = () => {
+      if (state.isDone) return;
+      if (isClosed()) return finish(() => null);
+      askForPlace({ ...common, CollaborativeEditing: editing }, api, (isLocked) => {
+        if (isLocked) setTimeout(attempt, FREE_AGAIN_MS);
+        else finish(add);
+      });
+    };
+    attempt();
+  });
+};

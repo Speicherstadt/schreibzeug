@@ -329,8 +329,8 @@ document in “Final”, “Original” and the preview of a mail merge: there t
 closes the document before loses it. The command waits, not the call to the engine: the call carries the whole comment
 and would take away an answer that came in meanwhile. A spreadsheet refuses no change to a comment then, but while an
 undo waits for the relay the commands wait too: afterwards the engine sends only the undo and clears its history
-(`cell/model/CollaborativeEditing.js` `sendChanges`). A new comment does not wait: when the engine refuses it, the panel
-says so and keeps the text.
+(`cell/model/CollaborativeEditing.js` `sendChanges`). A new comment does not wait for that: when the engine refuses
+it, the panel says so and keeps the text.
 
 A cell holds one comment, but two people can comment on the same empty cell at the same moment. The first to send
 keeps the comment, and the text of the second becomes an answer to it (`src/comment-same-cell.ts`). The second does
@@ -340,9 +340,26 @@ unless the others' changes need a font not loaded yet: then the others see two f
 or sorted onto the cell at that moment is treated the same way. In merged cells two comments can still meet, if one
 person merges them while the other comments.
 
-Adding and deleting a comment do not wait for the relay's lock either. For a new one the engine asks for one on its own
-new ID, which nobody else can hold: without an answer the text was lost, and with a late one a second try made a
-second comment. A deletion that waited came too late when the comment had become an answer meanwhile.
+A new comment on text in a text document waits for the paragraph when several people have it open. For its marks the
+engine splits the run at the word: it puts a copy of everything behind it into a new run and takes that out of the old
+one (`word/Editor/Run.js` `Split2`), without waiting for the relay (`word/api.js` `asc_addComment`). When two people
+commented in the same paragraph at the same moment, both copies went in, and the text was there twice. So
+`src/comment-lock.ts` first asks for the lock and comments once the relay has granted it; after a refusal it asks again
+as soon as the paragraph is free. The relay gives the lock back with the change itself, so the second person splits what
+is split already. That takes one round trip, for the second person a few more. Meanwhile the panel's button is busy, and
+typing and clicks [wait](#typing-while-the-engine-is-busy), or the comment would end up elsewhere. After 10 seconds, or
+when the connection is lost, the panel says that the comment was not added and keeps the text. Whoever types in the
+paragraph meanwhile waits as after someone else's Enter. Someone working alone does not wait.
+
+Undoing such a comment joined the run again: the engine put the text back into the old run and removed the new one, with
+whatever others had written in it, and if they had commented there too, their copy stayed as well. So
+`src/comment-undo.ts` leaves the run split if someone else has changed it since and takes back only the comment and its
+marks. What the person had typed into that run before the comment can then no longer be undone.
+
+In a spreadsheet and a presentation a new comment does not wait for the relay's lock, nor does deleting one
+anywhere. For a new one the engine asks for one on its own new ID, which nobody else can hold: without an answer the
+text was lost, and with a late one a second try made a second comment. A deletion that waited came too late when the
+comment had become an answer meanwhile.
 
 ## Losing the connection { #losing-the-connection }
 

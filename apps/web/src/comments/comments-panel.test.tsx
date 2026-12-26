@@ -118,6 +118,28 @@ describe("CommentsPanel", () => {
     expect(onComposed).toHaveBeenCalledOnce();
   });
 
+  it("keeps the text while a new comment waits for the paragraph, and sends it only once", async () => {
+    const { promise, resolve } = Promise.withResolvers<string | null>();
+    commands.add.mockReturnValueOnce(promise).mockReturnValueOnce(Promise.resolve("comment-1"));
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    const button = host.querySelector('button[type="submit"]');
+    expect(button?.getAttribute("aria-disabled")).toBe("true");
+    expect(field.readOnly).toBe(true);
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect(commands.add).toHaveBeenCalledOnce();
+
+    await act(async () => resolve(null));
+    expect(field.value).toBe("Bitte prüfen");
+    expect(field.readOnly).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("nicht angelegt");
+    expect(onComposed).not.toHaveBeenCalled();
+
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(onComposed).toHaveBeenCalledOnce();
+  });
+
   // Ein Screenreader liest role="alert" nur vor, wenn der Knoten neu ist; derselbe Text am selben Knoten bleibt stumm.
   it("shows the message anew each time the engine refuses again", async () => {
     commands.add.mockReturnValue(null);

@@ -1,100 +1,13 @@
 import type { Comment, CommentCommands, CommentEntry } from "@schreibzeug/editor-core";
 import { ArrowRight, Check, MessageSquare, RotateCcw, Trash2, X } from "lucide-react";
-import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, useId, useState } from "react";
 import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { FOCUS_RING } from "../ui/focus-ring";
-import { Textarea } from "../ui/input";
 import { useClickFocus } from "../ui/return-focus";
-import { focusAfterSend, useFocusAfterRemove } from "./comment-focus";
-
-/** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
-const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
-
-/** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
-const Composer = ({
-  label,
-  submit,
-  onSubmit,
-  refusal = m.comments_panel_refused(),
-  locked,
-  autoFocus = false,
-  request = 0,
-}: {
-  label: string;
-  submit: string;
-  /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
-  onSubmit: (text: string) => boolean;
-  /** Was nach einer Ablehnung unter dem Feld steht; null, wenn ihr Grund weggefallen ist. */
-  refusal?: string | null;
-  locked: boolean;
-  autoFocus?: boolean;
-  /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
-  request?: number;
-}) => {
-  const [text, setText] = useState("");
-  /** Wie oft der Text hintereinander abgelehnt wurde, damit die Meldung jedes Mal vorgelesen wird. */
-  const [refusals, setRefusals] = useState(0);
-  const field = useRef<HTMLTextAreaElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
-  useEffect(() => {
-    if (autoFocus) field.current?.focus();
-    // Ein neuer Aufruf kann eine andere Stelle meinen, für die die Meldung nicht gilt.
-    setRefusals(0);
-  }, [autoFocus, request]);
-  const send = () => {
-    if (locked || !text.trim()) return;
-    if (!onSubmit(text)) {
-      setRefusals(refusals + 1);
-      // Nach einem Mausklick ginge der Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
-      field.current?.focus();
-      return;
-    }
-    setRefusals(0);
-    setText("");
-  };
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        send();
-      }}
-    >
-      <Textarea
-        ref={field}
-        aria-label={label}
-        placeholder={label}
-        value={text}
-        readOnly={locked}
-        rows={2}
-        onChange={(event) => {
-          setText(event.target.value);
-          setRefusals(0);
-        }}
-        onKeyDown={(event) => {
-          if (!event.repeat && event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
-        }}
-        className="resize-none"
-      />
-      {refusals > 0 && refusal !== null && !locked && (
-        <p key={refusals} ref={bringIntoView} role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {refusal}
-        </p>
-      )}
-      <Button
-        variant="primary"
-        type="submit"
-        disabled={locked || !text.trim()}
-        className="self-end"
-        onClick={(event) => focusAfterSend(event, field.current)}
-      >
-        {submit}
-      </Button>
-    </form>
-  );
-};
+import { Composer } from "./comment-composer";
+import { useFocusAfterRemove } from "./comment-focus";
 
 const Entry = ({ entry, textId }: { entry: CommentEntry; textId?: string }) => (
   <div className="flex flex-col gap-0.5">
@@ -353,11 +266,15 @@ export const CommentsPanel = ({
               isPointedAt ? occupiedText(isAnswered ? undefined : pointedAt) : m.comments_panel_refused()
             }
             onSubmit={(text) => {
-              const isAccepted = commands.add(text) !== null;
-              const id = isAccepted ? null : commands.existing();
-              setOccupied(id === null ? null : { id, request });
-              if (isAccepted) onComposed();
-              return isAccepted;
+              const settle = (added: string | null) => {
+                const isAccepted = added !== null;
+                const id = isAccepted ? null : commands.existing();
+                setOccupied(id === null ? null : { id, request });
+                if (isAccepted) onComposed();
+                return isAccepted;
+              };
+              const added = commands.add(text);
+              return added instanceof Promise ? added.then(settle) : settle(added);
             }}
           />
         </div>

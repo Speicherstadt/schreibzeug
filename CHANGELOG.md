@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Commenting together**: when two people comment in the same paragraph of a text document at the same moment,
+  its text no longer appears twice. The second comment waits briefly until the first one is in. Undoing a comment
+  also leaves the text alone if someone else has commented or written there since.
 - **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
   the document. Before, the whole table became about half as wide, and a row with much text several times as
   high.

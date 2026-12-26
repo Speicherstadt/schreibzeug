@@ -23,6 +23,7 @@
  * Bildschirmtastaturen wie sonst.
  */
 
+import { followComment } from "./comment-lock";
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { type HeldSearchApi, holdCommands, type MovingApi } from "./held-commands";
 import { type FocusApi, holdPress, isField, keepingFocus } from "./held-focus";
@@ -104,7 +105,7 @@ export type Queue = {
   pressing: (event: KeyboardEvent) => void;
   /** Ob die Engine gerade alles annimmt. */
   isOpen: () => boolean;
-  /** Ob etwas wartet, das noch an die Engine geht; nicht mehr, während es das tut. */
+  /** Ob etwas wartet, das noch an die Engine geht, auch ein Kommentar; nicht mehr, während es das tut. */
   hasWaiting: () => boolean;
   /** Ob etwas wartet, auch ohne Verbindung. */
   isPending: () => boolean;
@@ -249,7 +250,8 @@ const createQueue = (
     history: () => win.AscCommon.History,
     isRefused: (ids) => isOnlyFreedHere(api, ids),
   });
-  const isBlocked = () => api.isLongAction() || isWaiting();
+  const isCommenting = followComment(api, flush);
+  const isBlocked = () => api.isLongAction() || isWaiting() || isCommenting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
   api.asc_registerCallback("asc_onStartAction", () => queueMicrotask(dropWhileClosed));
   api.asc_registerCallback("asc_onEndAction", () => {
@@ -265,7 +267,7 @@ const createQueue = (
       !isClosed() &&
       (queue.length > 0 || isBlocked() || (input !== undefined && isTextLocked(api, input))),
     pressing: (event) => refused.pressing(event, !(state.replaying && state.retrying)),
-    hasWaiting: () => !state.replaying && queue.length > 0 && !isClosed(),
+    hasWaiting: () => !state.replaying && (isCommenting() || (queue.length > 0 && !isClosed())),
     isPending: () => queue.length > 0,
     composed: () => queue.find((held) => held.type === "composed")?.value ?? null,
     push: (held) => {

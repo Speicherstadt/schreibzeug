@@ -71,6 +71,14 @@ export const slowRelay = (page: Page) =>
     server.onMessage((message) => setTimeout(() => socket.send(message), 500));
   });
 
+/** Eine langsame Leitung in beide Richtungen: Jede Nachricht kommt so viele Millisekunden später an. */
+export const slowBothWays = (delayMs: number) => (page: Page) =>
+  page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => setTimeout(() => server.send(message), delayMs));
+    server.onMessage((message) => setTimeout(() => socket.send(message), delayMs));
+  });
+
 /** Hält Nachrichten zwischen dieser Seite und dem Relay je nach Art zurück, bis `release` sie freigibt. */
 export const holdMessages = async (page: Page) => {
   const held = new Map<string, (() => void)[]>();

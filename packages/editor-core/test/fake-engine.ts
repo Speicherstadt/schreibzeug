@@ -351,6 +351,7 @@ export const createFakeEngine = (): FakeEngine => {
             getCompositeInput: () => ({ begin: () => true }),
             IsViewMode: () => false,
             Document_Is_SelectionLocked: () => false,
+            IsEditCommentsMode: () => false,
             GetAllDrawingObjects: () => [],
             Endnotes: { GetAllDrawingObjects: () => [] },
             IsDrawingSelected: () => false,

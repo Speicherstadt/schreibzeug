@@ -1,7 +1,9 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
 import { mergeCommentChanges } from "./comment-changes";
+import { addWithLock } from "./comment-lock";
 import { addAtPlace } from "./comment-place";
+import { keepCommentSplits } from "./comment-undo";
 import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
@@ -190,7 +192,11 @@ const createWordComments = (
   return {
     ...commands,
     // Auch dort, wo kein Text steht, behält er seine Stelle (comment-place.ts).
-    add: (text) => addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+    // Zu zweit wartet er auf die Sperre des Absatzes (comment-lock.ts).
+    add: (text) =>
+      addWithLock(win, api, () =>
+        addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+      ),
   };
 };
 
@@ -362,6 +368,7 @@ const wordBinding: EditorBinding<
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
       lockJoinedParagraphs(win, api);
+      keepCommentSplits(win);
       holdInput(win, api, null, onHeld);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
