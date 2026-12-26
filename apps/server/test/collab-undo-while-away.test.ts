@@ -1,0 +1,65 @@
+import { expect, it } from "vitest";
+import { RESTORE_CODE } from "../src/collab/session";
+import { ANNA, BEN, change, last, startJournaled } from "./journal-harness";
+
+/*
+ * Ben ist getrennt, seine Kopie hat „alt“ von Anna. Sie ist allein und nimmt es zurück: Ihre Engine kürzt dann
+ * das Protokoll (`deleteIndex`, sdkjs word/Editor/CollaborativeEditing.js Send_Changes). Seine Kopie passt nicht
+ * mehr, egal ob die Kürzung vor oder nach ihm ankommt.
+ */
+
+type Server = Awaited<ReturnType<typeof startJournaled>>;
+
+const withServer = async (run: (server: Server) => Promise<void>) => {
+  const server = await startJournaled();
+  try {
+    await run(server);
+  } finally {
+    await server.stop();
+  }
+};
+
+const ask = (server: Server, file: string, id: string) =>
+  server.hub.message(id, { type: "isSaveLock", syncChangesIndex: server.hub.session(file)?.changes.length });
+
+/** Anna schrieb „alt“, Ben bekam es und ist getrennt. */
+const benAway = async (server: Server) => {
+  const file = server.addFile();
+  const anna = await server.join(file, ANNA);
+  const ben = await server.join(file, BEN);
+  ask(server, file, anna.id);
+  server.hub.message(anna.id, change(["alt"]));
+  server.hub.close(ben.id);
+  const texts = () => server.hub.session(file)?.changes.map(({ change: text }) => JSON.parse(text));
+  return { file, anna, ben, texts };
+};
+
+const UNDO = { ...change([]), deleteIndex: 0, unlock: true };
+
+it("lässt niemanden mit Zurückgenommenem weiterarbeiten, der zurückkommt, während das Rückgängig unterwegs ist", () =>
+  withServer(async (server) => {
+    const { file, anna, ben, texts } = await benAway(server);
+    // Sie fragt und sendet, bevor sie von Ben hört.
+    ask(server, file, anna.id);
+    const back = await server.comeBack(file, BEN, ben.id);
+    server.hub.message(anna.id, { ...UNDO, changes: JSON.stringify(["neu"]) });
+    expect(texts()).toEqual(["neu"]);
+    expect(last(anna.messages, "error")).toBeUndefined();
+    expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+    // Seine Kopie zählt nicht mit, wenn sein Editor den Rest noch speichert.
+    const key = server.hub.session(file)?.key ?? "";
+    server.hub.message(back.id, { type: "close" });
+    const save = { baseVersion: 5, key, index: 1, cuts: 0, member: back.id };
+    expect(server.hub.begin(file, save)).toBe(false);
+  }));
+
+it("lässt weiter zu zweit arbeiten, wenn das Speichern unterwegs nichts zurücknimmt", () =>
+  withServer(async (server) => {
+    const { file, anna, ben, texts } = await benAway(server);
+    ask(server, file, anna.id);
+    const back = await server.comeBack(file, BEN, ben.id);
+    server.hub.message(anna.id, { ...change(["neu"]), deleteIndex: 1, unlock: true });
+    expect(texts()).toEqual(["alt", "neu"]);
+    expect(last(back.messages, "error")).toBeUndefined();
+    expect(last(back.messages, "saveChanges")?.changes).toHaveLength(1);
+  }));
