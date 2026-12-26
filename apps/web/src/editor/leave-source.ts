@@ -1,11 +1,11 @@
-import { type CoreState, hasUnsavedChanges, type OpenedDocument, waitFor } from "@schreibzeug/editor-core";
+import { type CoreState, hasOwnUnsavedChanges, type OpenedDocument, waitFor } from "@schreibzeug/editor-core";
 import type { TextEditor } from "@schreibzeug/text-editor";
 import type { useDocumentSave } from "./use-document-save";
 import type { SaveOutcome, TextSave } from "./use-text-save";
 
 /** Was das Verlassen von einem offenen Dokument wissen muss (use-leave-after-save.ts). */
 export type LeaveSource = {
-  /** Ob beim Gehen etwas verloren ginge: gefragt im Augenblick, nicht beim letzten Rendern. */
+  /** Ob beim Gehen etwas Eigenes verloren ginge: gefragt im Augenblick, nicht beim letzten Rendern. */
   isUnsaved: () => boolean;
   /** Ob nach einem gelungenen Speichern noch Eigenes offen ist: Jemand hat inzwischen weitergetippt. */
   isTypedOn: () => boolean;
@@ -44,7 +44,7 @@ export const engineLeaving = (
     const { document } = state;
     // Was beim Ausfall noch nicht eingefügt war, kommt nicht mehr und hält niemanden auf.
     const pasting = document.pasting && !document.failed;
-    return !finished && hasUnsavedChanges({ ...state, document: { ...document, pasting } });
+    return !finished && hasOwnUnsavedChanges({ ...state, document: { ...document, pasting } });
   };
   return {
     isUnsaved,
@@ -55,13 +55,14 @@ export const engineLeaving = (
       const { document, session } = store.get();
       const isSentSince =
         session.lastAuthor === "me" && !session.unsentAt && session.seen !== session.ownSaved;
-      return document.modified || document.typing || document.held || isSentSince;
+      const isPasting = document.pasting && !document.failed;
+      return document.modified || document.typing || document.held || isPasting || isSentSince;
     },
     // Schweigt das Relay, nennt die Engine das Dokument auch nach dem Speichern geändert (docs/collaboration.md
     // „Saving“). Ein Text, den keine Kopie aufnahm, bleibt dagegen sicher offen.
     isUnsure: () => {
       const { document, session } = store.get();
-      return Boolean(session.silent) && !document.typing && !document.held;
+      return Boolean(session.silent) && !document.typing && !document.held && !document.pasting;
     },
     canSave: () => {
       const { failed, ended } = store.get().document;

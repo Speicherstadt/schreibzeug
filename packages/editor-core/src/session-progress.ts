@@ -40,6 +40,8 @@ export type SessionProgress = {
    * weiß der Editor das gleich, ohne Nachricht des Relays.
    */
   ownSaved?: number;
+  /** Bis wohin im Protokoll Eigenes steht: so lang, wie es nach der letzten eigenen Änderung war. */
+  ownUpTo?: number;
   /**
    * Wo im Protokoll die erste Änderung von anderen steht, die die Engine beim Eintreffen der letzten
    * vielleicht noch nicht übernommen hatte (`heldIndex`).
@@ -134,7 +136,7 @@ export const readProgress = (
     case "unSaveLock":
     case "savePartChanges": {
       const seen = count(message.syncChangesIndex);
-      return seen === null ? progress : { ...progress, seen, lastAuthor: "me" };
+      return seen === null ? progress : { ...progress, seen, ownUpTo: seen, lastAuthor: "me" };
     }
     default:
       return progress;
@@ -152,6 +154,14 @@ const holdsCut = ({ seen, cuts, unsentAt }: SessionProgress): boolean =>
 /** Whether the session holds changes no stored version has, or lacks some the newest one has. */
 export const isAhead = (progress: SessionProgress): boolean =>
   progress.seen > progress.saved || holdsCut(progress);
+
+/**
+ * Ob davon etwas von hier ist. Fremdes behält das Relay und speichern die anderen; im Zweifel, etwa nach
+ * einem Rückgängig der anderen, gilt es als eigen.
+ */
+export const isOwnAhead = (progress: SessionProgress): boolean =>
+  holdsCut(progress) ||
+  (isAhead(progress) && progress.ownUpTo !== undefined && progress.ownUpTo > progress.saved);
 
 /**
  * Whether the log has not moved since a version was stored from here with changes it does not have.

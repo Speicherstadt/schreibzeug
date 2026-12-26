@@ -2,6 +2,7 @@ import type { ScreenReaderEvent } from "./screen-reader";
 import {
   initialProgress,
   isAhead,
+  isOwnAhead,
   type OwnSave,
   ownSaveStored,
   readProgress,
@@ -203,7 +204,11 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
  * Changes that are not in a stored version yet: the engine's own, the session's, a paste under way, or typed text:
  * what stands in an open cell, or what the engine does not take yet.
  */
-export const hasUnsavedChanges = ({ document, session }: CoreState): boolean => {
+export const hasUnsavedChanges = (state: CoreState): boolean =>
+  hasOwnUnsavedChanges(state) || isAhead(state.session);
+
+/** Dasselbe ohne das, was nur andere geändert haben: Das geht nicht verloren, wenn diese Person geht. */
+export const hasOwnUnsavedChanges = ({ document, session }: CoreState): boolean => {
   const { modified, typing, pasting, held } = document;
-  return modified || typing || pasting || held || isAhead(session);
+  return modified || typing || pasting || held || isOwnAhead(session);
 };

@@ -79,16 +79,17 @@ const useRunningSave = (saving: boolean) => {
 const saveAll = async (
   source: () => LeaveSource | null,
   isCurrent: () => boolean,
-  hasArrived: boolean,
   rounds = 2,
 ): Promise<SaveOutcome> => {
+  // Jedes Mal: Auch während des Speicherns kann ein Einfügen begonnen haben.
+  const hasArrived = (await source()?.arrived?.()) ?? false;
   const current = source();
   if (!current || !isCurrent() || !(hasArrived || current.isUnsaved())) return "stored";
   if (rounds === 0 || !current.canSave()) return "failed";
   const outcome = await current.save();
   if (outcome !== "stored" || !source()?.isTypedOn()) return outcome;
   if (rounds === 1 && source()?.isUnsure?.()) return "stored";
-  return saveAll(source, isCurrent, false, rounds - 1);
+  return saveAll(source, isCurrent, rounds - 1);
 };
 
 /**
@@ -143,9 +144,8 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
         setQuestion("slow");
       };
       const timer = setTimeout(ask, isOverdue.current ? 0 : LEAVE_TIMEOUT_MS);
-      const hasArrived = (await latest.current?.arrived?.()) ?? false;
       await saved();
-      const outcome = await saveAll(() => latest.current, isCurrent, hasArrived);
+      const outcome = await saveAll(() => latest.current, isCurrent);
       clearTimeout(timer);
       isOverdue.current = false;
       if (!isCurrent()) return;
