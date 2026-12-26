@@ -966,7 +966,7 @@ before, and keeps editing; one cannot go on after a restart and is told so; a ch
 anyone pressing “Save”; two people fill a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/ended-open-input.spec.ts` breaks the connection while a PDF field or a cell is open, for a moment and for good,
-alone and with two people.
+alone and with two people. `e2e/leave-reconnecting.spec.ts` leaves a document while the editor still tries to reconnect.
 `e2e/undo-while-loading.spec.ts` undoes in a text, a presentation and a spreadsheet while fonts load for someone
 else's change, and types on; in a text also when that person leaves meanwhile; in a spreadsheet it also types
 right after the undo, and deletes a row and makes a cell bold while the undo waits.

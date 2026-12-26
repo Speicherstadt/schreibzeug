@@ -22,7 +22,7 @@ import { test } from "./test";
 /*
  * Reißt die Verbindung ab, während noch in ein Feld getippt wird (#448): Das Getippte steht zu lesen da,
  * also muss es nach der Rückkehr gespeichert werden, und gibt der Editor auf, in der Kopie stehen. Die
- * Statuszeile darf dann nicht zum Neuladen raten, ohne die Kopie zu nennen.
+ * Meldung darf dann nicht zum Neuladen raten, ohne die Kopie zu nennen.
  */
 
 const NAME = { name: "name", at: [240, 716] } as const;
@@ -104,7 +104,9 @@ for (const together of [false, true]) {
     await openField(page, NAME);
     await typeIntoField(page, "name", "Anna");
     await line.cutForGood();
-    await expect(status(page)).toContainText("Lade eine Kopie herunter", { timeout: 15_000 });
+    await expect(page.getByTestId("save-notice")).toContainText("Lade eine Kopie herunter", {
+      timeout: 15_000,
+    });
     await expect(status(page)).toHaveAttribute("data-modified", "true");
     // Länger, als die Engine auf eine Sperre wartet: Danach nähme sie das Übernommene zurück.
     await page.waitForTimeout(12_000);
@@ -124,14 +126,16 @@ for (const together of [false, true]) {
     await goTo(page, "A1");
     await page.keyboard.type("Anna Berger", { delay: 60 });
     await line.cutForGood();
-    await expect(status(page)).toContainText("Lade eine Kopie herunter", { timeout: 15_000 });
+    await expect(page.getByTestId("save-notice")).toContainText("Lade eine Kopie herunter", {
+      timeout: 15_000,
+    });
     await page.waitForTimeout(12_000);
     expect(partXml(await copyOf(page), "xl/sharedStrings.xml")).toContain("Anna Berger");
   });
 }
 
 for (const silent of [false, true]) {
-  test(`PDF zu zweit, was beim Abriss in einem offenen Feld steht, ist nach der Rückkehr gespeichert${silent ? ", auch wenn die letzte Taste noch auf das Relay wartet" : ""}`, async ({
+  test(`PDF zu zweit, was beim Abriss in einem offenen Feld steht, ist nach der Rückkehr gespeichert${silent ? ", auch wenn das Relay schon vor der letzten Taste schwieg" : ""}`, async ({
     page,
     browser,
   }, testInfo) => {
@@ -146,8 +150,9 @@ for (const silent of [false, true]) {
     await openField(page, NAME);
     await page.keyboard.press("End");
     if (silent) line.silence();
+    // Eine Taste im Feld wartet nicht auf das Relay (editor-core pdf-form-together.ts).
     await page.keyboard.type("B");
-    await expect.poll(() => fieldState(page, "name")).toMatchObject({ text: "AnnaB", waiting: silent });
+    await expect.poll(() => fieldState(page, "name")).toMatchObject({ text: "AnnaB", waiting: false });
     await line.cut();
     await expect(status(page)).toHaveAttribute("data-connected", "false");
     await expect(status(page)).toHaveAttribute("data-connected", "true", { timeout: 15_000 });
@@ -158,7 +163,7 @@ for (const silent of [false, true]) {
   });
 }
 
-test("PDF zu zweit, nach einem Abriss mit wartender Taste geht es im Feld gleich weiter", async ({
+test("PDF zu zweit, nach einem Abriss, vor dem das Relay schon schwieg, geht es im Feld gleich weiter", async ({
   page,
   browser,
 }, testInfo) => {
@@ -168,19 +173,18 @@ test("PDF zu zweit, nach einem Abriss mit wartender Taste geht es im Feld gleich
   await openField(page, NAME);
   await typeIntoField(page, "name", "Anna");
   await click(page, BESIDE);
-  // Mit dem Speichern gibt die Engine die Sperre des Felds zurück; die nächste Taste fragt wieder.
   await expect.poll(async () => nameIn(await storedDocx(page, fileId)), { timeout: 30_000 }).toBe("Anna");
 
   await openField(page, NAME);
   await page.keyboard.press("End");
   line.silence();
   await page.keyboard.type("B");
-  await expect.poll(() => fieldState(page, "name")).toMatchObject({ text: "AnnaB", waiting: true });
+  await expect.poll(() => fieldState(page, "name")).toMatchObject({ text: "AnnaB", waiting: false });
   await line.cut();
   await expect(status(page)).toHaveAttribute("data-connected", "false");
   await expect(status(page)).toHaveAttribute("data-connected", "true", { timeout: 15_000 });
 
-  // Die Engine wartet noch bis zu zehn Sekunden auf die Antwort von vorher und fragt dasselbe Feld so lange nicht noch einmal.
+  // Fragte die Engine beim Abriss nach dem Feld, wartet sie noch bis zu zehn Sekunden auf die Antwort von vorher.
   await openField(page, NAME);
   await page.keyboard.press("End");
   await page.keyboard.type("C");
