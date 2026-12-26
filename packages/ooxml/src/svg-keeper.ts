@@ -1,5 +1,6 @@
 import { type SvgFallbacks, svgFallbacks, svgKey } from "./svg-fallbacks";
 import { EMPTY_PNG, extensionOf, withSvgStandIns } from "./svg-pictures";
+import { MAX_UNZIPPED_BYTES } from "./unzip";
 
 type MediaFiles = Record<string, Uint8Array>;
 
@@ -21,11 +22,14 @@ export const newSvgKeeper = () => {
     /** Die Bilder der geöffneten Datei `file`, wie der Editor sie zeigt. */
     shown: (file: Uint8Array, media: MediaFiles): MediaFiles => {
       for (const [svg, picture] of svgFallbacks(file)) fallbacks.set(svg, picture);
+      /** Dasselbe Bild kann neben Tausenden SVG liegen, und der Browser hält es für jeden Namen einmal. */
+      const room = { left: MAX_UNZIPPED_BYTES };
       return Object.fromEntries(
         Object.entries(media).map(([name, bytes]) => {
           const beside = isSvgName(name) ? fallbacks.get(svgKey(bytes)) : undefined;
           // Neben einem SVG kann in einer präparierten Datei alles liegen, auch noch ein SVG.
-          if (!beside || !extensionOf(beside)) return [name, bytes];
+          if (!beside || !extensionOf(beside) || beside.length > room.left) return [name, bytes];
+          room.left -= beside.length;
           hidden.set(name, bytes);
           return [name, beside];
         }),

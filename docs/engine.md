@@ -963,7 +963,8 @@ such picture beside the SVG, or if the pictures or the parts naming them are too
 
 The editor, a PDF and printing show the picture beside the SVG, under the SVG's name (`newSvgKeeper` in
 `packages/ooxml/src/svg-keeper.ts`, `e2e/svg-pictures.spec.ts`). The browser never gets the SVG itself: with an address of
-its own it could run scripts, and a prepared one of 2 KB would freeze the tab. Without a PNG or JPEG beside it, an SVG
+its own it could run scripts, and a prepared one of 2 KB would freeze the tab. A picture beside many SVG counts once for
+each, and beyond 128 MB together the remaining SVG stay invisible (`packages/ooxml/test/svg-keeper.test.ts`). Without a PNG or JPEG beside it, an SVG
 stays invisible in the editor and in the PDF, but it stays in the file. Copied into another document, the picture is only
 the PNG or JPEG.
 
