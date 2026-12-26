@@ -723,10 +723,6 @@ Making the copy of a PDF ends typing into a field. So a save also makes one befo
 that one, with what it held then, if someone is typing into a field again afterwards
 (`copyAfterSending`).
 
-Once its editor has left, the server may refuse a copy that is still waiting: its session may have ended,
-or the copy may lack a change. So every way out within the app, the browser's back button included, waits
-for a running save, ten seconds at most (`use-leave-after-save.ts`).
-
 What others change meanwhile is in the log before the engine has applied it. So the save also waits
 until it has (`_haveOtherChanges`), and then names in `x-schreibzeug-session-save` only the changes its
 copy surely holds (`heldIndex` in `session-progress.ts`); with a cell open for typing that can be fewer
@@ -734,6 +730,26 @@ than the log has. Then the log stays ahead, and someone saves again. All of this
 most. If the relay does not answer by then, it saves anyway and goes on saving, but slowly, after
 fifteen seconds: until the relay answers, the engine does not always tell whether something new came
 after the copy.
+
+#### Leaving the document { #leaving-the-document }
+
+Once its editor has left, the server may refuse a copy that is still waiting: its session may have ended,
+or the copy may lack a change. And what no copy holds yet, such as the last words typed, would be gone.
+So every way out within the app first saves what is open and then leads where the person last wanted to go
+(`apps/web/src/editor/use-leave-after-save.ts`, for every editor, text files included): the buttons, the
+browser's back and forward, an older version, a page Kontext asks for. The router's history asks before each
+of them. With nothing unsaved it goes at once and makes no version.
+
+- The status says “Speichert …” meanwhile. Pasted pictures still on their way are waited for first.
+- A dialog (`leave-dialog.tsx`) asks whether to stay or to leave without saving only if the save fails, takes
+  longer than ten seconds, or is not possible: after [an engine failure](#when-an-engine-fails), once the engine is
+  disconnected for good, or when a text file has been [saved by someone else](text.md#saving). If a slow save
+  arrives while the dialog is open, the person leaves without answering.
+- The way to the sign-in page is always free: without a session nothing could be saved.
+- Closing the tab cannot wait for a save; there the browser asks (`save-status.tsx`).
+- If the relay has not answered within the two seconds a save waits for it (above), the version holds text the
+  relay does not have. If its author leaves then, the next save of someone else, whose copy never got that text,
+  becomes the latest version without it. It is then only in the older version (#545).
 
 #### Saving with an open cell { #saving-with-an-open-cell }
 

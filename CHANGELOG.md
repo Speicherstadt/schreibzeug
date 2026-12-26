@@ -17,6 +17,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Fonts that never arrive**: if the request for a font gets no answer, documents, spreadsheets, presentations
   and PDFs take your typing again after about 25 seconds, with everything you typed meanwhile. Before, they took
   no more keys until you reloaded, and that text was lost. A font that is only slow still loads.
+- **Leaving right after typing**: what you typed last is no longer lost when you leave a document, sheet,
+  presentation, PDF or text file at once, also with the browser's back button. The editor saves first and asks
+  only if that fails or takes long.
 - **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
   the document. Before, the whole table became about half as wide, and a row with much text several times as
   high.

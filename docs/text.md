@@ -72,6 +72,10 @@ asks:
   the header, and in the question when it opens again, says that the copy lacks the latest changes.
   Whoever has left the file is not taken to the copy (`apps/web/src/editor/use-text-copy.ts`).
 
+Whoever leaves the file right after typing loses nothing: the editor saves first, and asks only if that does
+not work ([Leaving the document](collaboration.md#leaving-the-document)). If someone else has saved the file,
+the question above comes instead; whoever closes it and leaves again is asked whether to leave without saving.
+
 If the answer to a save is lost, the editor does not know whether its copy is in the file. The text then
 counts as not saved, even after an undo, and the next try saves over the version before or over that copy,
 whichever is the latest (`storeOver` in `apps/web/src/editor/use-text-save.ts`).

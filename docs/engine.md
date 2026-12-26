@@ -1063,8 +1063,8 @@ longer. Meanwhile:
   content into the one before, which may already be sent, so the others would never get it.
 - “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
 - Leaving the editor within the app waits as well, says so, then saves
-  (`apps/web/src/editor/use-stay-while-pasting.ts`). If saving fails, the editor stays open and says why; the next
-  attempt leaves without saving. If the engine has failed, nobody has to wait. Closing the tab warns.
+  ([Leaving the document](collaboration.md#leaving-the-document)). If that takes too long or fails, a dialog
+  asks. If the engine has failed, nobody has to wait for the pictures. Closing the tab warns.
 - When the connection is lost, the spreadsheet editor would drop the whole paste, text included
   (`cell/view/WorksheetView.js` `setSelectionInfo`). So its paste waits for the connection, for up to another
   30 seconds; after that the editor says that nothing was pasted.
