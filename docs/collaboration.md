@@ -312,6 +312,14 @@ slide's list, and the others remove whatever stands there now (`common/Drawings/
 from the file. `src/list-changes.ts` removes the comment that is meant, also for undo, and puts a change of others
 below the own ones not sent yet.
 
+The slides themselves are such a list, and moving one means taking it out and putting it in. When two people moved
+the same slide at the same moment, the engine left out one of the removals and put the slide in twice; so did undo
+after one person had moved a slide and another had deleted it. With `src/list-changes.ts` a slide that is there
+already changes its place instead: it ends up where the last move at the relay put it. Undoing a deletion leaves a slide that is back already
+where it is. If someone deletes a slide
+while someone else moves it, the later one counts too; a slide that comes back this way has lost its comments until
+the deletion is undone.
+
 In a PDF the engine also sends whether a note is resolved a second time on its own, so an answer could reopen it for
 some; `src/pdf-notes.ts` leaves that out.
 

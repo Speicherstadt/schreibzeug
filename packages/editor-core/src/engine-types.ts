@@ -13,7 +13,7 @@ import type { HeldInputApi, TextInput } from "./held-input";
 import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
-import type { SlideCommentWindow } from "./list-changes";
+import type { SlideCommentWindow, SlideListWindow } from "./list-changes";
 import type { EngineHighlight, MarkingApi } from "./marking";
 import type { SendingRelay, SharedHistory } from "./own-changes";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
@@ -1240,7 +1240,7 @@ export interface SlideEngineApi
 /** The presentation editor's frame (engine/frame/editor/slide/main). */
 export interface SlideWindow extends EngineWindow {
   AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
-  AscDFH: CommentWindow["AscDFH"] & SlideCommentWindow["AscDFH"];
+  AscDFH: CommentWindow["AscDFH"] & SlideCommentWindow["AscDFH"] & SlideListWindow["AscDFH"];
   AscFormat: { CChartSpace: ChartClass };
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;

@@ -4,12 +4,14 @@ import { type ListChange, mergeSlideCommentLists } from "../src/list-changes";
 const [ADD, REMOVE] = [1, 2];
 
 type Comment = { text: string };
-type Slide = { comments: Comment[] };
+type Slide = { comments: Comment[]; m_oContentChanges: { m_aChanges: never[] } };
 
 /** Wie sdkjs common/Drawings/DrawingsChanges.js: Es zählt nur die Stelle. `shown` ist die Spalte mit den Kommentaren. */
 const setup = () => {
   const shown = new Set<string>();
   class Change implements ListChange {
+    readonly UseArray = false;
+    readonly PosArray = [];
     constructor(
       readonly Class: Slide,
       readonly Type: number,
@@ -61,7 +63,7 @@ const setup = () => {
   ];
   /** Eine Person mit ihrem Stand der Folie. Die Kommentare selbst sind bei allen dieselben. */
   const person = (...comments: Comment[]) => {
-    const slide: Slide = { comments };
+    const slide: Slide = { comments, m_oContentChanges: { m_aChanges: [] } };
     const make = (type: number, place: number, comment: Comment) => new Change(slide, type, place, [comment]);
     return {
       state: () => slide.comments.map(({ text }) => text).join(""),

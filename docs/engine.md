@@ -1546,6 +1546,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/odf-characters.spec.ts` | emoji and rare characters in the text of an .odt, .ods and .odp through two saves |
 | `e2e/odp-comments.spec.ts` | the comments on slides of an .odp from LibreOffice and from an earlier version through two saves, and on slides that are moved or deleted |
 | `e2e/slide-comments-together.spec.ts` | comments of one slide that two people add, delete and undo, also with a late change, for both and in the file |
+| `e2e/slide-move-together.spec.ts` | slides that two people move at the same moment, or one moves and the other deletes, with undo, for both and in the file |
 | `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
