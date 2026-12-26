@@ -69,20 +69,29 @@ const pixelsOf = ({ width, height }: Size): Size => {
   return { width: side(width), height: side(height) };
 };
 
-/** Das Feld mit Kreuz (PNG, 3. Ausgabe: 1 Bit mit Farbtabelle) und dahinter das Original. */
-export const placeholderFor = (original: Uint8Array, size: Size = USUAL): Uint8Array => {
+/** Je Größe das fertige Feld; eine präparierte Datei von 80 KB nennt mehr als zehntausend Bilder und hielte sonst den Tab an. */
+const boxes = new Map<string, Uint8Array>();
+
+/** Das Feld mit Kreuz (PNG, 3. Ausgabe: 1 Bit mit Farbtabelle). */
+const boxOf = (size: Size): Uint8Array => {
   const { width, height } = pixelsOf(size);
-  return concat(
-    PNG_START,
-    chunk("IHDR", concat(uint32(width), uint32(height), [1, 3, 0, 0, 0])),
-    chunk("PLTE", concat(GREY, DARK)),
-    chunk("IDAT", zlibSync(crossed(width, height))),
-    chunk("IEND", new Uint8Array()),
-    original,
-    uint32(original.length),
-    MARK,
-  );
+  const key = `${width}x${height}`;
+  const box =
+    boxes.get(key) ??
+    concat(
+      PNG_START,
+      chunk("IHDR", concat(uint32(width), uint32(height), [1, 3, 0, 0, 0])),
+      chunk("PLTE", concat(GREY, DARK)),
+      chunk("IDAT", zlibSync(crossed(width, height))),
+      chunk("IEND", new Uint8Array()),
+    );
+  boxes.set(key, box);
+  return box;
 };
+
+/** Das Feld mit Kreuz und dahinter das Original. */
+export const placeholderFor = (original: Uint8Array, size: Size = USUAL): Uint8Array =>
+  concat(boxOf(size), original, uint32(original.length), MARK);
 
 const isSame = (one: Uint8Array, other: Uint8Array) =>
   one.length === other.length && one.every((byte, index) => other[index] === byte);
