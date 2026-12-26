@@ -348,7 +348,8 @@ commented in the same paragraph at the same moment, both copies went in, and the
 as soon as the paragraph is free. The relay gives the lock back with the change itself, so the second person splits what
 is split already. That takes one round trip, for the second person a few more. Meanwhile the panel's button is busy, and
 typing and clicks [wait](#typing-while-the-engine-is-busy), or the comment would end up elsewhere. After 10 seconds, or
-when the connection is lost, the panel says that the comment was not added and keeps the text. Whoever types in the
+when the connection is lost, the panel says that the comment was not added and keeps the text; in a content control
+locked against editing it says so at once. Whoever types in the
 paragraph meanwhile waits as after someone else's Enter. Someone working alone does not wait.
 
 Undoing such a comment joined the run again: the engine put the text back into the old run and removed the new one, with
