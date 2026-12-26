@@ -9,7 +9,7 @@ import { attribute, partOf, type SvgFallbacks, svgKey, targetsOf } from "./svg-f
  * für das SVG daneben (`svgBlip`). Es bekommt also ein leeres PNG, und danach kommen hier die Originale an ihren Platz:
  * das SVG und das Bild, das in der geöffneten Datei daneben lag, meist ein PNG, manchmal ein JPEG.
  *
- * Gezeichnet wird keins: Ein präpariertes SVG von 2 KB hielte den Tab dabei beliebig lange an.
+ * Gezeichnet wird keins (svg-keeper.ts).
  */
 
 type MediaFiles = Record<string, Uint8Array>;
@@ -22,7 +22,7 @@ export const isPictureLost = (error: unknown): boolean =>
   error instanceof Error && error.name === PICTURE_LOST;
 
 /** Ein durchsichtiger Bildpunkt. Er bleibt in der Datei, wenn neben dem SVG kein Bild lag. */
-const EMPTY_PNG = Uint8Array.from(
+export const EMPTY_PNG = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="),
   (character) => character.charCodeAt(0),
 );
@@ -32,7 +32,7 @@ const KINDS = [
   { extension: "png", start: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
   { extension: "jpeg", start: [0xff, 0xd8, 0xff] },
 ];
-const extensionOf = (bytes: Uint8Array) =>
+export const extensionOf = (bytes: Uint8Array) =>
   KINDS.find(({ start }) => start.every((byte, index) => bytes[index] === byte))?.extension;
 
 /** Länger ist kein Name, den x2t beim Öffnen vergibt („image1.svg“). */

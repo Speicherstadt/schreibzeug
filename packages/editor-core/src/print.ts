@@ -56,7 +56,8 @@ export const fontsForPdf = async (
  * `drawImage` schreibt ihn, wie er ist, wenn das letzte Argument `true` ist.
  *
  * Ein Bild ohne Namen bleibt eine schwarze Fläche; als Aufzählungszeichen fehlt es, weil x2t nach einem
- * Befehl ohne Code nichts mehr liest. Das gilt immer für ein SVG: x2t stürzt beim Zeichnen daran ab.
+ * Befehl ohne Code nichts mehr liest. Unter dem Namen eines SVG darf keins liegen, x2t stürzt beim Zeichnen
+ * daran ab; `renderPdf` der App legt dort ein PNG oder JPEG hin.
  *
  * `draw` zeichnet die Seiten; danach ist die Engine wieder, wie sie war.
  */
@@ -66,10 +67,7 @@ export const namePicturesInCommands = <T>(
   draw: () => T,
 ): T => {
   const { put_brushTexture, drawImage } = page;
-  const nameOf = (url: string) => {
-    const name = url.startsWith("blob:") ? urls.getLocal(url) : undefined;
-    return name?.endsWith(".svg") ? url : (name ?? url);
-  };
+  const nameOf = (url: string) => (url.startsWith("blob:") ? urls.getLocal(url) : undefined) ?? url;
   page.put_brushTexture = function (url, mode) {
     put_brushTexture.call(this, nameOf(url), mode);
   };

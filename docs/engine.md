@@ -883,8 +883,8 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
   URL, which every picture of an opened file has ([Images](#images)) and in the
   [demo](development.md#the-demo) an inserted one too, the engine would write the URL itself: the picture
   became a black area, and at one used as a bullet the PDF broke off. So `namePicturesInCommands`
-  (`src/print.ts`) gives it the name first. Not an SVG, which crashes x2t: it stays black, and as a bullet it is
-  left out. If x2t still stops although every picture loaded, at a damaged one for instance, the pages are
+  (`src/print.ts`) gives it the name first. An SVG crashes x2t, so under its name lies the picture beside it, or an
+  empty one if there is none ([Images](#images)). If x2t still stops although every picture loaded, at a damaged one for instance, the pages are
   drawn once more without these names, so the PDF comes with black areas; if that fails too, the first error is told;
 - the fonts the document was drawn with, in `m_sFontDir`: the font files the
   engine loaded (`AscCommon.g_font_loader`, status 0), fetched again from its font folder
@@ -959,8 +959,13 @@ a tiny empty PNG in the SVG's place and only copies it (`withSvgStandIns`). Then
 back into the file, with the reference to the SVG where x2t leaves it out: when the picture is there again, as a fill,
 as a background, as a bullet or in a chart (`e2e/svg-save.spec.ts`, `packages/ooxml/test/svg-pictures.test.ts`). If the
 same SVG has different pictures beside it in one file, only one of them is kept. The empty PNG stays if there was no
-such picture beside the SVG, or if the pictures or the parts naming them are too large to read (128 MB of pictures). The
-browser draws none, because a prepared SVG of 2 KB would freeze the tab.
+such picture beside the SVG, or if the pictures or the parts naming them are too large to read (128 MB of pictures).
+
+The editor, a PDF and printing show the picture beside the SVG, under the SVG's name (`newSvgKeeper` in
+`packages/ooxml/src/svg-keeper.ts`, `e2e/svg-pictures.spec.ts`). The browser never gets the SVG itself: with an address of
+its own it could run scripts, and a prepared one of 2 KB would freeze the tab. Without a PNG or JPEG beside it, an SVG
+stays invisible in the editor and in the PDF, but it stays in the file. Copied into another document, the picture is only
+the PNG or JPEG.
 
 Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG beside it (with one, x2t keeps only the
 PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x2t leaves out when opening, or with a
