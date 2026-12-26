@@ -39,6 +39,13 @@ describe("applyToAnnotation", () => {
     expect(textsOf(play(add(ANNA), add(BEN), add(BEN), add(ANNA)))).toEqual(["Anna", "Ben"]);
   });
 
+  // Dieselbe Person in zwei Fenstern.
+  it("keeps two texts one person writes in the same millisecond", () => {
+    const again = { ...ANNA, m_sText: "Anna, zweites Fenster" };
+    expect(textsOf(play(add(ANNA), add(again)))).toEqual(["Anna", "Anna, zweites Fenster"]);
+    expect(textsOf(play(add(ANNA), add(again), remove(ANNA)))).toEqual(["Anna, zweites Fenster"]);
+  });
+
   it("puts the second one in place of the first when only that is taken away", () => {
     const left = play(add(ANNA), add(BEN), remove(ANNA));
     expect(left).toMatchObject({ m_sText: "Ben", m_sUserId: "Ben", m_sUserData: SHAPE, m_aReplies: [] });
@@ -62,6 +69,30 @@ describe("applyToAnnotation", () => {
     expect(play(add(ANNA), answered(ANNA, "Ja"), remove(ANNA))).toBeUndefined();
     const left = play(add(ANNA), add(BEN), answered(BEN, "Nein"), remove(ANNA));
     expect(textsOf(left)).toEqual(["Ben", "Nein"]);
+  });
+
+  it("takes the answers to the first one with it, not those that came after the second one", () => {
+    const answered = (first: Data, text: string) => ({
+      from: first,
+      to: entry(first.m_sText, SHAPE, entry(text, text)),
+    });
+    const left = play(add(ANNA), answered(ANNA, "An Anna"), add(BEN), answered(BEN, "An Ben"), remove(ANNA));
+    expect(textsOf(left)).toEqual(["Ben", "An Ben"]);
+  });
+
+  it("brings the answers of a deleted comment back, even if the comment itself is there again", () => {
+    const thread = entry("Anna", SHAPE, entry("Ja", "ja"));
+    expect(textsOf(play(add(ANNA), add(thread)))).toEqual(["Anna", "Ja"]);
+    const both = play(add(ANNA), add(BEN)) as Data;
+    expect(textsOf(play(add(BEN), add(both)))).toEqual(["Ben", "Anna"]);
+  });
+
+  // In einer Datei aus einem anderen Programm; die erste Antwort schreibt die fehlende Zeit als "0" (comments.ts).
+  it("recognises a comment without a time after it was answered", () => {
+    const undated = { ...ANNA, m_sOOTime: "" };
+    const answer = { from: undated, to: { ...entry("Anna", SHAPE, entry("Ja", "ja")), m_sOOTime: "0" } };
+    expect(play(add(undated), answer, remove(undated))).toBeUndefined();
+    expect(play(add(BEN), answer)).toMatchObject({ m_sText: "Ben", m_sOOTime: BEN.m_sOOTime });
   });
 
   it("brings a deleted comment back beside a new one", () => {
@@ -138,12 +169,12 @@ const randomFrom = (seed: number) => {
 };
 
 describe("mergePdfCommentChanges", () => {
-  it("shows two people the same, whatever they do to a shape at the same moment", () => {
+  it("shows three people the same, whatever they do to a shape at the same moment", () => {
     for (let seed = 0; seed < 2_000; seed++) {
       const Change = setup();
       const random = randomFrom(seed);
       const log: { by: number; step: Step<State> }[] = [];
-      const people = ["Anna", "Ben"].map((name) => ({
+      const people = ["Anna", "Ben", "Cara"].map((name) => ({
         name,
         shape: shape(),
         unsent: [] as InstanceType<typeof Change>[],
@@ -177,15 +208,15 @@ describe("mergePdfCommentChanges", () => {
         log.push(...person.unsent.splice(0).map(({ Old, New }) => ({ by, step: { from: Old, to: New } })));
         person.read = log.length;
       };
-      for (let count = 0; count < 12; count++) {
-        const by = random() < 0.5 ? 0 : 1;
+      for (let count = 0; count < 16; count++) {
+        const by = Math.floor(random() * people.length);
         const person = people[by] as (typeof people)[number];
         if (random() < 0.7) act(person, count);
         else sync(person, by);
       }
-      for (const by of [0, 1, 0]) sync(people[by] as (typeof people)[number], by);
-      const [anna, ben] = people.map((person) => textsOf(person.shape.data));
-      expect(anna, `seed ${seed}`).toEqual(ben);
+      for (const by of [0, 1, 2, 0, 1]) sync(people[by] as (typeof people)[number], by);
+      const [anna, ben, cara] = people.map((person) => textsOf(person.shape.data));
+      expect([ben, cara], `seed ${seed}`).toEqual([anna, anna]);
       // Auch wer dazukommt und alles noch einmal abspielt.
       expect(textsOf(play(...log.map(({ step }) => step))), `replay ${seed}`).toEqual(anna);
     }
@@ -193,12 +224,13 @@ describe("mergePdfCommentChanges", () => {
 });
 
 describe("the first comment on a shape", () => {
-  const pressed = (contents: string | undefined, isComment = true) => {
+  const pressed = (contents: string | undefined, isComment = true, isLink = false) => {
     const called: string[] = [];
     const annotation = {
       GetId: () => SHAPE,
       GetContents: () => contents,
       IsUseContentAsComment: () => isComment,
+      IsLink: () => isLink,
     };
     const calls = {
       asc_addComment: () => void called.push("add"),
@@ -212,6 +244,11 @@ describe("the first comment on a shape", () => {
 
   it("is one change with the ID of the shape", () => {
     expect(pressed(undefined)).toEqual([`change ${SHAPE} ${SHAPE}`]);
+  });
+
+  // Ein Text im Link stünde nicht in der Datei (pdf-note-page.ts).
+  it("does not go into a link that was clicked last", () => {
+    expect(pressed(undefined, true, true)).toEqual(["add"]);
   });
 
   it("stays with the engine where a text is there or belongs to the page", () => {

@@ -210,6 +210,55 @@ test("answers to one of two first comments stay with both", async ({ page: anna,
   await expectForAll(["Von Ben", "Ben dazu", "Von Anna", "Anna dazu"]);
 });
 
+test("someone who joins later sees both first comments, and the undo of one", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const { ben, line, expectForAll } = await crossing(anna, browser, testInfo, RECTANGLE);
+  line.release();
+  await expect(texts(anna)).toHaveText(["Von Ben", "Von Anna"]);
+  const { page: cara, errors } = await openAs(browser, anna.url(), testInfo);
+  await cara.getByRole("button", { name: "Kommentare", exact: true }).click();
+  await expect(texts(cara)).toHaveText(["Von Ben", "Von Anna"]);
+  await undo(ben);
+  for (const page of [anna, ben, cara]) await expect(texts(page)).toHaveText(["Von Anna"]);
+  await undo(anna);
+  for (const page of [anna, ben, cara]) await expect(texts(page)).toHaveCount(0);
+  await cara.goto("/");
+  expect(errors.filter((entry) => entry.includes("[engine]"))).toEqual([]);
+  await begin(ben, RECTANGLE, "Noch einmal");
+  await comment(ben);
+  await expectForAll(["Noch einmal"]);
+});
+
+test("a comment begun on a shape someone else then deletes becomes a note on the page", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const { ben } = await openTogether(anna, browser, testInfo, RECTANGLE);
+  const errors = collectErrors(anna);
+  await begin(anna, RECTANGLE, "Zu spät");
+  await ben.bringToFront();
+  const point = await pagePoint(ben, ...RECTANGLE.at);
+  await ben.mouse.click(point.x, point.y);
+  await ben.keyboard.press("Delete");
+  const shapes = (page: Page) =>
+    page
+      .frames()
+      .at(-1)
+      ?.evaluate(
+        () =>
+          (
+            window as unknown as { Asc: { editor: { getPDFDoc(): { annots: unknown[] } } } }
+          ).Asc.editor.getPDFDoc().annots.length,
+      );
+  await expect.poll(() => shapes(anna)).toBe(0);
+  await anna.bringToFront();
+  await comment(anna);
+  for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Zu spät"]);
+  expect(errors.filter((entry) => entry.includes("[engine]"))).toEqual([]);
+});
+
 test("a first comment alone goes with undo, comes back with redo and can be deleted", async ({
   page,
 }, testInfo) => {
