@@ -374,6 +374,17 @@ describe("Verlassen, wenn es nicht zu speichern ist", () => {
     expect(href()).toBe("/folder");
   });
 
+  it("geht nach dem zweiten Speichern auch, wenn die Verbindung beim Senden abriss und noch neu versucht wird", async () => {
+    // Bis das Relay antwortet, nennt die Engine das Dokument geändert (word/api.js isDocumentModified).
+    const typed = typedInto(async () => true, { connected: false });
+    typed.save.mockImplementation(async () => true);
+    const { go, href, question } = await openEditor(typed.source);
+    await go("/folder");
+    expect(typed.save).toHaveBeenCalledTimes(2);
+    expect(question()).toBeNull();
+    expect(href()).toBe("/folder");
+  });
+
   it("fragt, statt immer weiter zu speichern, wenn etwas offen bleibt", async () => {
     // Etwa eine angefangene Formel: Die Kopie gelingt, aber ohne sie.
     const { source, save } = typedInto(async () => true, { typing: true });
