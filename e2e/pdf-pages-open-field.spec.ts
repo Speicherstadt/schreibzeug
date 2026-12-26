@@ -237,8 +237,7 @@ test("a page is gone for everyone although its text box is still open", async ({
   const { ben, errors } = await openTogether(page, browser, testInfo);
   await ben.bringToFront();
   await pdfTool(ben, "Textfeld").click();
-  // Langsam, denn zu zweit gehen dort schnelle Tasten verloren (#606).
-  await ben.keyboard.type("Ort", { delay: 250 });
+  await ben.keyboard.type("Ort", { delay: 60 });
   await button(ben, "Seite löschen");
   await expectSame([page, ben], ["zwei 0"], undefined);
   await button(ben, "Rückgängig");

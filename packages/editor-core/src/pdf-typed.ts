@@ -1,4 +1,5 @@
 import type { PdfOpenForm } from "./pdf-form-types";
+import { keepTypedInTextBox } from "./pdf-typed-text-box";
 import type { PdfDocument } from "./pdf-types";
 
 /** Setzt den Wert des Felds in seinen Text und den Cursor dorthin, wo weitergeschrieben wird. */
@@ -53,7 +54,7 @@ const commitRemoved = (doc: PdfDocument, field: PdfOpenForm): void => {
  * Escape und sobald nichts Getipptes (mehr) darin steht. Sonst gilt beim Verlassen das Getippte, denn es
  * kommt zuletzt beim Relay an.
  */
-export const keepTyped = (doc: PdfDocument): void => {
+const keepTypedInForm = (doc: PdfDocument): void => {
   const { CollaborativeEditing: together } = doc;
   /** Das Feld, in dem noch etwas anderes steht als sein Wert. */
   const state: { overtaken: PdfDocument["activeForm"] } = { overtaken: null };
@@ -148,4 +149,10 @@ export const keepTyped = (doc: PdfDocument): void => {
     // Ist das Feld nicht mehr im Dokument, ließ die Engine dessen Verlauf offen: Was danach kam, bekam niemand.
     doc.SetGlobalHistory();
   };
+};
+
+/** Was jemand tippt, bleibt stehen, im Formularfeld wie im Textfeld auf der Seite. */
+export const keepTyped = (doc: PdfDocument): void => {
+  keepTypedInForm(doc);
+  keepTypedInTextBox(doc);
 };

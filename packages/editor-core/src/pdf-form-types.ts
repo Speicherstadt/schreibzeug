@@ -13,6 +13,7 @@ export interface PdfChange {
   /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js) oder eine Anmerkung (annotations/base.js). */
   Class?: {
     IsForm?(): boolean;
+    IsFreeText?(): boolean;
     GetAllWidgets?(): Array<Partial<PdfCheckBox>>;
     /** Falsch bei Textfeld und beschrifteter Linie: Ihr Text steht auf der Seite. */
     IsUseContentAsComment?(): boolean;

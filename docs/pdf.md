@@ -603,9 +603,9 @@ markups, form values and page operations of one person appear for the others.
 
 Filling in a form does not wait for the relay (`src/pdf-form-together.ts`). The PDF editor would fetch the
 field's lock for every key in a field that was clicked, when a field is left and for every click on a box, and
-drop keys and clicks until the answer (`pdf/src/document.js` `IsSelectionLocked`, `private_CheckActionLock`). It
+drop keys and clicks until the answer (`pdf/src/document.js` `Document_Is_SelectionLocked`, `private_CheckActionLock`). It
 does not use the exception the engine has for fast mode (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`),
-so `editor-core` passes it on. Nothing typed is shared before the field is left. What is entered in a field someone
+so `editor-core` passes it on, also for a text box on the page that is open or being opened. Nothing typed is shared before the field is left. What is entered in a field someone
 else holds, for example because they are removing its page, is still refused, at the latest when the field is
 left.
 
@@ -681,7 +681,9 @@ When someone appends a PDF, the engine sets every empty field to its value again
 replace what is being typed either.
 A word the input method has not confirmed yet counts as typed. When everything in the field is selected, it stays
 so, and the next key replaces the other value too. A list box holds nothing typed and shows the other choice at once.
-A text box on the page is not covered yet (#606).
+The same goes for a text box on the page (`src/pdf-typed-text-box.ts`): what is being typed stays when someone else
+changes or deletes it, and counts when the text box is left. If it is gone by then, the text is back in it as soon as
+someone undoes the deletion.
 
 A text box has its text in the file three times: formatted (`RC`), drawn (`AP`) and plain (`Contents`). Schreibzeug
 shows the first two; other programs read `Contents`, for example for a list of comments. When the engine plays in,
@@ -690,9 +692,6 @@ of the annotation (`pdf/src/history/annotsChanges.js` `CChangesPDFAnnotContents`
 and after an undo it was still there. `src/pdf-text-box.ts` sets it on the annotation. It also separates the paragraphs
 with a carriage return (ISO 32000-1, 12.5.6.2), where the engine joins them without anything
 (`pdf/src/annotations/freeText.js` `Blur`).
-
-In a text box on the page, unlike in a form field, every key still fetches the lock, and keys that come before
-the answer are lost.
 
 ## Tests { #tests }
 
@@ -790,7 +789,9 @@ key and click counts, also taps on a phone, a pasted value whose field is left r
 while the other one clicks; after filling in the same field at once or clearing an option both and the file have
 the same value, and both see the same after undo, Escape or leaving a field unchanged.
 Without a delay, a rating arrives as it was chosen. `e2e/pdf-lost-lock.spec.ts` cuts the connection while
-someone types on in a field that is already saved: the field keeps its text. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+someone types on in a field that is already saved: the field keeps its text. `e2e/pdf-text-box-together.spec.ts`
+delays the relay while someone types into a text box: every key counts, also a word of an input method, and the text
+stays when the other person changes, moves or deletes the text box. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
 two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
 `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows

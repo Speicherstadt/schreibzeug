@@ -168,10 +168,10 @@ export interface PdfDocument extends PdfFormDocument {
   CollaborativeEditing: PdfCollaborativeEditing;
   /**
    * Ob die Aktion `type` (changestype_…, historydescription_…) gerade nicht geht, weil jemand anderes die
-   * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` im
-   * schnellen Modus nicht.
+   * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` (dem letzten
+   * Argument) im schnellen Modus nicht.
    */
-  IsSelectionLocked(type: number, data?: unknown, dontWait?: boolean, ignoreCanEdit?: boolean): boolean;
+  Document_Is_SelectionLocked(type: number, ...rest: [unknown?, boolean?, unknown?, boolean?]): boolean;
   /** Dasselbe am Ende einer Aktion für alles, was sie geändert hat; `true` nimmt die Aktion zurück. */
   EndSelectionLockCheck(dontWait?: boolean): boolean;
   /** Meldet, ob es etwas zum Zurücknehmen und zum Wiederholen gibt. */

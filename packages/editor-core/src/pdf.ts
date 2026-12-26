@@ -21,7 +21,7 @@ import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
 import { editFieldAfterTab } from "./pdf-fields";
-import { fillFormsWithoutWaiting, keepFormValuesEqual, keepRelayOrder } from "./pdf-form-together";
+import { fillTogether, keepFormValuesEqual } from "./pdf-form-together";
 import { keepPdfHistory } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
@@ -203,8 +203,7 @@ export const createPdfCommands = (
  * Pages: turned, added, removed (pdf/api.js), and moved between files the way pages are copied and
  * pasted in web-apps' thumbnails (pdf/src/document.js GetPagesBinary and, in InsertContent,
  * MergePagesBinary).
- */
-/**
+ *
  * drawingfile.wasm draws the page into pixels (pdf/src/file.js `CFile.getPage`: `getPagePixmap`,
  * white behind it). Page sizes are in pixels at the page's Dpi (viewer.js reads them so).
  */
@@ -372,8 +371,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepPagesVisible(api.getDocumentRenderer());
     keepWords(win, api);
     keepPdfHistory(win, api);
-    fillFormsWithoutWaiting(win, api.getPDFDoc());
-    keepRelayOrder(win, api.getPDFDoc());
+    fillTogether(win, api.getPDFDoc());
     undoOwnAppend(win.AscDFH, api.getPDFDoc());
     keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);
