@@ -69,6 +69,8 @@ export const keepCommentSplits = (win: CommentUndoWindow): void => {
   const history = win.AscCommon.CollaborativeEditing?.CoHistory;
   if (!history) return;
   const { GetReverseOwnChanges: reverse } = history;
+  /** Eigenes, das schon zurückgenommen ist; die Engine merkt es sich nur bei Eingefügtem und Herausgenommenem. */
+  const undone = new WeakSet<Change>();
   history.GetReverseOwnChanges = () => {
     const range = history.OwnRanges.at(-1);
     if (!range) return reverse.call(history);
@@ -77,10 +79,19 @@ export const keepCommentSplits = (win: CommentUndoWindow): void => {
     const to = from + range.Length;
     const splits = splitsForMarks(win, changes, from, to);
     const runs = new Set(splits.flatMap((split) => split.runs));
+    // Auch wer einen Lauf nur am Rand teilt oder aus dem Absatz nimmt, etwa mit Enter, hat ihn geändert.
+    const touchesRuns = (change: Change) =>
+      runs.has(change.GetClass()) ||
+      (change.IsContentChange() && change.Items?.some((item) => runs.has(item)) === true);
     // Eigenes danach ist schon zurückgenommen: Was noch gilt, ist von anderen.
     const isChangedSince = changes
       .slice(to)
-      .some((change) => change?.IsContentChange() && !change.IsReverted() && runs.has(change.GetClass()));
+      .some((change) => change && !change.IsReverted() && !undone.has(change) && touchesRuns(change));
+    const kept = isChangedSince ? splits : [];
+    changes.slice(from, to).forEach((change, index) => {
+      const isKept = kept.some(({ start, end }) => from + index >= start && from + index < end);
+      if (change && !isKept) undone.add(change);
+    });
     if (!isChangedSince) return reverse.call(history);
     // Was dazwischen liegt, nimmt die Engine Stück für Stück zurück und rechnet dabei ein, was stehen bleibt.
     const starts = [from, ...splits.map(({ end }) => end)];
