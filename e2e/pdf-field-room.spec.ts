@@ -25,7 +25,8 @@ type Sized = Field & { height: number; size: number };
 const LOW: Sized = { name: "niedrig", at: [200, 757], height: 14, size: 12 };
 const LARGE: Sized = { name: "gross", at: [200, 650], height: 100, size: 87 };
 const AUTO: Sized = { name: "automatisch", at: [200, 550], height: 20, size: 0 };
-const EMPTY = [500, 300] as const;
+/** Weiter unten läge der Punkt unter dem Rand des Fensters, und das Feld bliebe offen. */
+const EMPTY = [500, 500] as const;
 
 const openFields = async (page: Page, testInfo: TestInfo) => {
   const pdf = await PDFDocument.create();
@@ -89,6 +90,7 @@ for (const field of [LOW, LARGE])
     await input.send("Input.insertText", { text: "é" });
     await expect.poll(() => textOf(page, field)).toBe("Halloé");
     await click(page, EMPTY);
+    // Erst wer das Feld verlässt, gibt den Wert an die anderen weiter.
     for (const who of [page, ben]) await expect.poll(() => textIn(who, field)).toBe("Halloé");
     await save(page);
     expect(await stored(page, field)).toEqual({ text: "Halloé", size: field.size });
@@ -117,4 +119,35 @@ test("an automatic font gets smaller with more text and stays automatic in the f
   await click(page, EMPTY);
   await save(page);
   expect(await stored(page, AUTO)).toEqual({ text: `Hallo${long}`, size: 0 });
+});
+
+test("text that does not fit in the smallest automatic size either is refused and changes nothing", async ({
+  page,
+}, testInfo) => {
+  await openFields(page, testInfo);
+  await copyElsewhere(page, "Lorem ipsum dolor sit amet ".repeat(400));
+  await openField(page, AUTO);
+  await typeIntoField(page, AUTO.name, "Hallo");
+  const before = await shownSize(page);
+  await page.keyboard.press("Control+v");
+  // Dass nichts ankommt, ist nirgends zu sehen; ausgemessen hat die Engine den Text danach.
+  await page.waitForTimeout(3_000);
+  await expect
+    .poll(() => fieldState(page, AUTO.name))
+    .toMatchObject({ text: "Hallo", waiting: false, clickable: true });
+  expect(await shownSize(page)).toBe(before);
+  await typeIntoField(page, AUTO.name, "!", "Hallo");
+});
+
+test("a composed word that needs a second line is refused, what is there stays", async ({
+  page,
+}, testInfo) => {
+  await openFields(page, testInfo);
+  await openField(page, LARGE);
+  await typeIntoField(page, LARGE.name, "Hallo");
+  const input = await page.context().newCDPSession(page);
+  await input.send("Input.imeSetComposition", { text: "mmmmm", selectionStart: 5, selectionEnd: 5 });
+  await expect.poll(() => textOf(page, LARGE)).toBe("Hallommmmm");
+  await input.send("Input.insertText", { text: "mmmmm" });
+  await expect.poll(() => textOf(page, LARGE)).toBe("Hallo");
 });
