@@ -982,6 +982,16 @@ among them there. Not covered: OpenDocument and RTF files, and files with more t
 `newKeeper` (`packages/ooxml/src/keeper.ts`, called in `apps/web/src/editor/engine.ts`) puts these steps together for
 an open document. A file with nothing of this kind goes to x2t byte by byte as it is.
 
+### Linked sheets, films and sounds { #linked-files }
+
+Of a film or sound that is only linked, x2t saves the last part of the address (`film.mp4`), and of a linked sheet it
+drops the address when opening. So before opening, the app appends a key where x2t and the engine keep it: to the
+film's address, and to the sheet's `ProgID` (`packages/ooxml/src/kept-sources.ts`). After saving, the address stands
+in place of the key, and the sheet is a link again; the engine writes every object as embedded. Nobody asks for the
+address. As with pictures, only an address from the opened file comes back, so a film copied into another
+presentation keeps only its file name. Not covered: linked objects in a .xlsx, linked objects without a preview picture, which x2t
+drops, and PowerPoint's second reference to a film (`p14:media`), which x2t leaves out.
+
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
 then `AddImageUrl([url])` (`common/apiBase.js`) finds the URL there and passes it on to the editor's
@@ -1542,6 +1552,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a file with a format x2t does not know opens and keeps it |
 | `e2e/metafile-pictures.spec.ts` | EMF and WMF: the file opens and holds them unchanged after saving several times, also copied into another document |
 | `e2e/rare-pictures.spec.ts` | TIFF, PICT and other rare formats: the file opens and holds them unchanged after saving, also in a sheet inside a document; a TIFF is shown |
+| `e2e/linked-objects.spec.ts` | linked sheets, films and sounds: nobody asks for the address, and it is still there after saving twice |
 | `e2e/slide-design-pictures.spec.ts` | the built-in designs of presentations: their pictures are in the saved file, also when another person saves |
 | `e2e/linked-pictures.spec.ts` | pictures that are only an address: the file opens, nobody asks for the address, and it is still there after saving, copying and opening again |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |

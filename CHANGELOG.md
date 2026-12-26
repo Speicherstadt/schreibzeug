@@ -52,6 +52,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **TIFF and other rare pictures**: they stay in documents, sheets and presentations as they are, also in a sheet
   inside a document. Before, a TIFF was saved as a smaller JPEG, a PICT was lost, and a file with a HEIC or
   Photoshop picture did not open. The editor shows a TIFF, and a grey box for formats it cannot read.
+- **Linked sheets, films and sounds**: the address of the file stays in documents and presentations when you save.
+  Before, only the file name was left of it, or nothing. Schreibzeug never contacts that address.
 
 ## 0.1.40 – 2026-12-25
 
