@@ -69,6 +69,9 @@ get the log (`src/collab/joining.ts`).
 - When it switches, an engine that is not late can also take back something of its own that another editor already has,
   for example if both had lost the connection and it came back first. Then it has to open the document again
   ([One saves at a time](#one-saves-at-a-time)): whoever edits ignores a cut.
+- The other way round, someone comes back while a save of the engine that was alone is still on its way and cuts the
+  log. That save may bring new text, so it counts, and whoever holds what it cut has to open the document again
+  (`src/collab/struck.ts` `holdersOf`).
 - If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
   first editor's leaving would let them in, and they would get the log.
 

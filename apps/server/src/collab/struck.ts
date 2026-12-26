@@ -1,3 +1,4 @@
+import { knownLength } from "./joining";
 import { cutLog } from "./saved-log";
 import type { Session, StoredChange } from "./session";
 
@@ -20,3 +21,14 @@ export const strike = (session: Session, deleteIndex: unknown): Session => {
   const other = byTime.find(({ user }) => user !== first?.user);
   return { ...cut, struck: byTime.filter((entry) => entry === first || entry === other) };
 };
+
+/**
+ * Wer außer `saver` bearbeitet und hat, was eine Kürzung bei `at` streicht: Er kam zurück, während sie
+ * unterwegs war, und seine Engine übergeht sie (word/api.js onChangesIndex).
+ */
+export const holdersOf = ({ participants, overdue, changes }: Session, saver: string, at: number) =>
+  participants.filter(({ view, id, connectionId }) => {
+    if (view || id === saver) return false;
+    const late = overdue.find((entry) => entry.connectionId === connectionId);
+    return (late ? knownLength(changes, late, id) : changes.length) > at;
+  });

@@ -39,7 +39,6 @@ const together = async (between: "getrennt" | "verbunden", annaFirst: boolean) =
   try {
     const file = server.addFile();
     const anna = await server.join(file, ANNA);
-    const ben = await server.join(file, BEN);
     const save = (id: string, message: object) => {
       server.hub.message(id, {
         type: "isSaveLock",
@@ -51,6 +50,8 @@ const together = async (between: "getrennt" | "verbunden", annaFirst: boolean) =
       save(anna.id, change(["eigenes"]));
       save(anna.id, { ...change([]), deleteIndex: 0 });
     }
+    // Erst jetzt: Ihre Engine kürzt nur, solange sie allein bearbeitet.
+    const ben = await server.join(file, BEN);
     server.advance(5000);
     save(ben.id, change(["fremdes"]));
     if (between === "getrennt") server.hub.close(anna.id);

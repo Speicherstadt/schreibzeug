@@ -36,7 +36,7 @@ import {
   takeSaveLock,
 } from "./save-lock";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
-import { holdsStruck, type Struck, strike } from "./struck";
+import { holdersOf, holdsStruck, type Struck, strike } from "./struck";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
@@ -705,6 +705,20 @@ const acknowledged = (
 };
 
 /**
+ * `holder` hat, was ein Speichern gerade strich, und muss neu öffnen; wer speichert, macht weiter, denn dessen
+ * neuer Text steht sonst nirgends. Seine Kopie zählt als leer, und er nimmt gleich nicht mehr teil:
+ * Zählte sein Editor die Kürzung mit, speicherte er das Gestrichene als aktuell.
+ */
+const reopen = (step: Step, holder: Participant, now: number): Step => {
+  const { session, out } = disconnect(step.session, holder.connectionId, now);
+  const gone = out.map(({ message }): Outgoing => ({ to: "all", message }));
+  return {
+    session: { ...session, saveLock: refuseSave(session.saveLock, holder.id, 0) },
+    out: [{ to: "one", id: holder.connectionId, message: MODIFIED }, ...step.out, ...gone],
+  };
+};
+
+/**
  * `saveChanges` unter der Speichersperre. Kommt es zu spät, wird es abgelehnt, und die Engine muss das
  * Dokument neu öffnen: In ihrer Kopie stünden die Änderungen in anderer Reihenfolge als bei allen
  * anderen. Eines, das nichts ändert und nichts kürzt (`deleteIndex`, ein Rückgängig), gilt immer; so
@@ -727,10 +741,10 @@ const saveInTurn = (session: Session, connectionId: string, data: Incoming, now:
   const step = saveChanges(session, connectionId, data, now);
   // Ein volles Protokoll nimmt nichts an und lässt die Sitzung, wie sie war: Das Speichern ist zu Ende.
   const last = Boolean(data.endSaveChanges) || step.session === session;
-  return {
-    ...step,
-    session: { ...step.session, saveLock: afterSave(answerSave(session.saveLock, user), user, last, now) },
-  };
+  const saveLock = afterSave(answerSave(session.saveLock, user), user, last, now);
+  const saved = { ...step, session: { ...step.session, saveLock } };
+  const holders = cuts && step.session !== session ? holdersOf(session, user, cutsAt(data)) : [];
+  return holders.reduce((next, holder) => reopen(next, holder, now), saved);
 };
 
 /** Where someone's cursor is, for everyone else (DocsCoServer `sendDataCursor`). */
