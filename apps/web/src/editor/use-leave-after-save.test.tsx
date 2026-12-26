@@ -228,6 +228,46 @@ describe("Verlassen", () => {
     expect(href()).toBe("/folder");
   });
 
+  it("speichert auch ein Einfügen, das erst während des Speicherns begann", async () => {
+    const answers = [Promise.withResolvers<boolean>(), Promise.withResolvers<boolean>()];
+    const typed = typedInto(
+      () => answers[typed.save.mock.calls.length - 1]?.promise ?? Promise.resolve(true),
+    );
+    const { go, href } = await openEditor(typed.source);
+    await go("/folder");
+    typed.set({ pasting: true });
+    await act(async () => answers[0]?.resolve(true));
+    await passTime();
+    expect(href()).toBe("/edit");
+    await act(async () => typed.set({ pasting: false }));
+    await passTime();
+    expect(typed.save).toHaveBeenCalledTimes(2);
+    await act(async () => answers[1]?.resolve(true));
+    await passTime();
+    expect(href()).toBe("/folder");
+  });
+
+  it.each([{}, { failed: true }, { ended: true }])(
+    "geht sofort und speichert nichts, wenn nur andere etwas geändert haben, bei %o",
+    async (state) => {
+      const { source, save, setSession } = typedInto(async () => false, { modified: false, ...state });
+      setSession({ seen: 5, saved: 3, ownUpTo: 2, lastAuthor: "other" });
+      const { go, href, question } = await openEditor(source);
+      await go("/folder");
+      expect([href(), question()]).toEqual(["/folder", null]);
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("speichert das Eigene auch, wenn danach noch jemand anderes etwas geändert hat", async () => {
+    const { source, save, setSession } = typedInto(async () => true, { modified: false });
+    setSession({ seen: 5, saved: 3, ownUpTo: 4, lastAuthor: "other" });
+    const { go, href } = await openEditor(source);
+    await go("/folder");
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(href()).toBe("/folder");
+  });
+
   it("führt aus dem nächsten Editor nicht weg, wenn dieser vor dem Speichern zu ihm gewechselt hat", async () => {
     const stored = Promise.withResolvers<boolean>();
     const { go, href } = await openEditor(typedInto(() => stored.promise).source);
