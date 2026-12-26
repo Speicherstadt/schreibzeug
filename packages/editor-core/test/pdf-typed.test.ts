@@ -35,7 +35,7 @@ const typingInto = ({
     IsInForm = () => this.isOpen;
     IsUseInDocument = () => this.isUsed;
     GetFullName = () => "name";
-    GetParentPage = () => ({ fields: [this, { GetFullName: () => "ort" }] });
+    GetAllWidgets = () => [this, { GetFullName: () => "ort" }];
     GetValue = () => this.text;
     GetParentValue = () => this.value;
     IsNeedCommit = () => this.needCommit;

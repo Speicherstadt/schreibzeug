@@ -258,3 +258,41 @@ test("alone, undo right after turning a page turns it back and leaves the typed 
   await expectSame([page], BOTH, "Anna");
   expect(errors.filter((it) => it.includes("[engine]"))).toEqual([]);
 });
+
+/** Drei Seiten, auf jeder dasselbe Feld „eins“. */
+const sameFieldOnEveryPage = async () => {
+  const pdf = await PDFDocument.create();
+  const field = pdf.getForm().createTextField(FIRST.name);
+  for (const page of [1, 2, 3].map(() => pdf.addPage([595, 842])))
+    field.addToPage(page, { x: 60, y: 760, width: 420, height: 26 });
+  return pdf.save();
+};
+
+/** Was das Feld auf jeder Seite zeigt. */
+const textOnPages = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    type Pages = { fields: { GetValue(): string | undefined }[] }[];
+    type Doc = { Viewer: { pagesInfo: { pages: Pages } } };
+    return (window as unknown as { editor: { getPDFDoc(): Doc } }).editor
+      .getPDFDoc()
+      .Viewer.pagesInfo.pages.map(({ fields }) => fields[0]?.GetValue() ?? "");
+  });
+
+test("a field on several removed pages has the typed text on each when they come back", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo, sameFieldOnEveryPage());
+  await page.bringToFront();
+  await openField(page, FIRST);
+  await typeIntoField(page, FIRST.name, "Anna");
+  await (await engineFrame(ben)).evaluate(() =>
+    (window as unknown as { editor: { asc_RemovePage(pages: number[]): void } }).editor.asc_RemovePage([
+      0, 1,
+    ]),
+  );
+  for (const who of [page, ben]) await expect.poll(() => textOnPages(who)).toEqual(["Anna"]);
+  await button(ben, "Rückgängig");
+  for (const who of [page, ben]) await expect.poll(() => textOnPages(who)).toEqual(["Anna", "Anna", "Anna"]);
+  expect(errors()).toEqual([]);
+});

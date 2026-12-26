@@ -52,8 +52,8 @@ export interface PdfOpenForm extends PdfPlaced {
   IsInForm(): boolean;
   /** Ob es auf einer Seite des Dokuments steht; nicht, wenn sie entfernt ist. */
   IsUseInDocument(): boolean;
-  /** Seine Seite, auch wenn sie entfernt ist (pdf/src/viewer.js CPageInfo). */
-  GetParentPage(): { fields: ReadonlyArray<{ GetFullName(): string }> } | null | undefined;
+  /** Die Felder mit demselben Elternfeld und es selbst, auch auf entfernten Seiten. */
+  GetAllWidgets(): ReadonlyArray<{ GetFullName(): string }>;
   GetType(): number;
   /** Nur bei Textfeldern (pdf/src/forms/text.js). */
   IsPassword?(): boolean;

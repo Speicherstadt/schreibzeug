@@ -674,7 +674,7 @@ being typed into here, even another one, and the others would never get what was
 It does the same when someone removes a page. If the field is on that page, what was typed is taken over as when
 the field is left: when the page comes back, everyone and the file have it. Right after the removal is played in,
 `editor-core` first releases the locks that came free with it, or the engine would take the value back, and it
-sets the text in the fields of the removed page too, which the engine skips (`pdf/src/document.js`
+sets the text on removed pages too, on each that has the field, which the engine skips (`pdf/src/document.js`
 `GetAllWidgets`).
 When someone appends a PDF, the engine sets every empty field to its value again, for the others too; that does not
 replace what is being typed either.

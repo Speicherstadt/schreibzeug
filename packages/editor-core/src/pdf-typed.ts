@@ -30,10 +30,11 @@ const hasTyped = ({ LocalHistory }: PdfDocument, field: PdfOpenForm): boolean =>
  * Feld bliebe bei ihnen leer.
  */
 const commitRemoved = (doc: PdfDocument, field: PdfOpenForm): void => {
-  const removed = field.GetParentPage()?.fields ?? [];
+  // Dasselbe Feld kann auf mehreren Seiten stehen (pdf/src/forms/base/base.js).
+  const everywhere = field.GetAllWidgets();
   const inDocument = doc.GetAllWidgets;
   doc.GetAllWidgets = (name) => {
-    const sameName = removed.filter((widget) => widget.GetFullName() === name);
+    const sameName = everywhere.filter((widget) => widget.GetFullName() === name);
     return [...new Set([...inDocument.call(doc, name), ...sameName])];
   };
   try {
