@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { collectErrors, expectEditorReady, openAs } from "./app";
+import { collectErrors, createFile, expectEditorReady, openAs } from "./app";
 import {
   blip,
   changeAndSave,
@@ -24,6 +24,7 @@ import { test } from "./test";
  */
 
 const BLUE = [0, 0, 200] as const;
+const RED = [200, 0, 0] as const;
 const svgWith = (inside: string, size = 'width="96" height="96"') =>
   strToU8(
     `<svg viewBox="0 0 96 96" ${size} xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="96" height="96" fill="#c80000"/>${inside}</svg>`,
@@ -31,8 +32,9 @@ const svgWith = (inside: string, size = 'width="96" height="96"') =>
 const PNG = solidPng(96, 96, [...BLUE]);
 const PICTURES = { main: ["png", PNG], svg: svgWith("") } satisfies Pictures;
 
-const bluePixels = async (page: Page) =>
-  pixelsNear(page, await page.getByTestId("engine-frame").screenshot(), [...BLUE]);
+const pixelsOf = async (page: Page, colour: readonly [number, number, number]) =>
+  pixelsNear(page, await page.getByTestId("engine-frame").screenshot(), [...colour]);
+const bluePixels = (page: Page) => pixelsOf(page, BLUE);
 
 const base64 = (bytes: Uint8Array | undefined) => Buffer.from(bytes ?? []).toString("base64");
 
@@ -115,28 +117,61 @@ for (const [place, { least, put }] of Object.entries(PLACES))
     expect(storedIn(await changeAndSave(page))).toEqual(unchanged(PICTURES.svg));
   });
 
-test("a copied SVG shows for both and stays one both times, also when the other person saves", async ({
+/** Wo das Bild liegt und wo Platz für ein zweites ist, relativ zum Rahmen der Engine. */
+const COPIES = {
+  docx: { picture: { x: 260, y: 250 }, free: { x: 640, y: 560 } },
+  xlsx: { picture: { x: 100, y: 260 }, free: { x: 700, y: 300 } },
+  pptx: { picture: { x: 330, y: 130 }, free: { x: 640, y: 400 } },
+};
+
+for (const [kind, { picture, free }] of Object.entries(COPIES) as [
+  keyof typeof COPIES,
+  (typeof COPIES)["docx"],
+][])
+  test(`a copied SVG in a .${kind} shows for both and stays one both times, whoever saves`, async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    await allowClipboard(context);
+    await openMade(page, testInfo, `symbol.${kind}`, await fileWith(kind, PICTURES));
+    const other = await openAs(browser, page.url(), testInfo);
+    await expect.poll(() => bluePixels(other.page)).toBeGreaterThan(2000);
+    const one = await bluePixels(other.page);
+    await frame(page).click({ position: picture });
+    await page.keyboard.press("Control+c");
+    await paste(page, free);
+    for (const each of [page, other.page])
+      await expect.poll(() => bluePixels(each)).toBeGreaterThan(one * 1.5);
+    await expect(other.page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+    for (const saving of [other.page, page]) {
+      const saved = saving === page ? await changeAndSave(saving) : await savedParts(saving);
+      expect(storedIn(saved)).toEqual(unchanged(PICTURES.svg));
+      const xml = Object.entries(saved).filter(([name]) => name.endsWith(".xml"));
+      expect(
+        xml
+          .map(([, bytes]) => strFromU8(bytes))
+          .join("")
+          .split("svgBlip ").length - 1,
+      ).toBe(2);
+    }
+  });
+
+test("an SVG copied into another document shows there and is its PNG", async ({
   page,
   context,
-  browser,
 }, testInfo) => {
   await allowClipboard(context);
   await openMade(page, testInfo, "symbol.docx", await fileWith("docx", PICTURES));
-  const other = await openAs(browser, page.url(), testInfo);
-  await expect.poll(() => bluePixels(other.page)).toBeGreaterThan(2000);
-  const one = await bluePixels(other.page);
-  // Das Bild steht oben auf der Seite, darunter der Text.
-  await frame(page).click({ position: { x: 260, y: 250 } });
+  await expect.poll(() => bluePixels(page)).toBeGreaterThan(2000);
+  await frame(page).click({ position: COPIES.docx.picture });
   await page.keyboard.press("Control+c");
-  await paste(page, { x: 640, y: 560 });
-  for (const each of [page, other.page]) await expect.poll(() => bluePixels(each)).toBeGreaterThan(one * 1.5);
-  await expect(other.page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
-  for (const saving of [other.page, page]) {
-    const saved = saving === page ? await changeAndSave(saving) : await savedParts(saving);
-    expect(storedIn(saved)).toEqual(unchanged(PICTURES.svg));
-    const xml = strFromU8(saved["word/document.xml"] ?? new Uint8Array());
-    expect(xml.split("svgBlip ").length - 1).toBe(2);
-  }
+  await page.getByRole("button", { name: "Zurück" }).click();
+  await createFile(page, "Dokument", "Zweites");
+  await expectEditorReady(page, collectErrors(page));
+  await paste(page, { x: 640, y: 300 });
+  await expect.poll(() => bluePixels(page)).toBeGreaterThan(2000);
+  expect(storedIn(await savedParts(page))).toEqual({ svgs: [], hasPng: true });
 });
 
 /** Neun Ebenen, die jede die vorige zehnmal zeigen: Eine Milliarde Rechtecke in 1 KB. */
@@ -175,6 +210,7 @@ for (const [title, svg] of Object.entries(HOSTILE))
       const pictures = least > 0 ? { main, svg } : { main };
       await openMade(page, testInfo, "fremd.docx", await fileWith("docx", pictures));
       if (least > 0) await expect.poll(() => bluePixels(page)).toBeGreaterThan(2000);
+      expect(await pixelsOf(page, RED)).toBe(0);
       const { blue, black } = await printed(page);
       expect(blue).toBeGreaterThanOrEqual(least);
       expect(black).toBeLessThan(1);
