@@ -13,8 +13,9 @@ const isEmbedded = (name: string) => /(?:^|\/)embeddings\/[^/]+$/.test(name);
 
 /** Ob sich an einer eingebetteten Datei etwas ändern muss, und dann, wie; ausgepackt wird sie erst beim Aufruf. */
 type Plan = (file: Uint8Array) => (() => Uint8Array) | undefined;
-type Limit = { relations: number; content: number };
-type Planned = { name: string; size: number; make: () => Uint8Array };
+/** `needsAll`: Passt eine nicht hinein, sieht niemand die übrigen mehr durch. */
+type Limit = { relations: number; content: number; needsAll: boolean };
+type Planned = { name: string; make: () => Uint8Array };
 
 const orNothing = <T>(run: () => T): T | undefined => {
   try {
@@ -31,19 +32,24 @@ const orNothing = <T>(run: () => T): T | undefined => {
  */
 const plannedIn = (files: Unzipped, plan: Plan, limit: Limit): { planned: Planned[]; isAll: boolean } => {
   const planned: Planned[] = [];
-  const left = Object.entries(files)
+  const { isAll } = Object.entries(files)
     .filter(([name, bytes]) => isEmbedded(name) && isZip(bytes))
-    .reduce((before, [name, bytes]) => {
-      if (before.content < 0) return before;
-      const relations = before.relations - (orNothing(() => relationsSize(bytes)) ?? 0);
-      if (relations < 0) return before;
-      const make = orNothing(() => plan(bytes));
-      if (!make) return { relations, content: before.content };
-      const size = unzippedSize(bytes);
-      planned.push({ name, size, make });
-      return { relations, content: before.content - size };
-    }, limit);
-  return { planned: left.content < 0 ? planned.slice(0, -1) : planned, isAll: left.content >= 0 };
+    .reduce(
+      (before, [name, bytes]) => {
+        if (limit.needsAll && !before.isAll) return before;
+        const relations = before.relations - (orNothing(() => relationsSize(bytes)) ?? 0);
+        if (relations < 0) return before;
+        const make = orNothing(() => plan(bytes));
+        if (!make) return { relations, content: before.content, isAll: before.isAll };
+        const content = before.content - unzippedSize(bytes);
+        if (content < 0) return { relations, content: before.content, isAll: false };
+        planned.push({ name, make });
+        return { relations, content, isAll: before.isAll };
+      },
+      { relations: limit.relations, content: limit.content, isAll: true },
+    );
+  if (!isAll) console.warn("The files inside the document are too large to look through.");
+  return { planned, isAll };
 };
 
 const made = (planned: Planned[]): Record<string, Uint8Array> =>
@@ -62,9 +68,8 @@ export const changedEmbedded = (file: Uint8Array, plan: Plan): Record<string, Ui
   const { planned, isAll } = plannedIn(
     boundedUnzip(file, (name) => names.has(name)),
     plan,
-    { relations: MAX_RELATIONS, content: MAX_UNZIPPED_BYTES },
+    { relations: MAX_RELATIONS, content: MAX_UNZIPPED_BYTES, needsAll: true },
   );
-  if (!isAll) console.warn("The files inside the document are too large to look through.");
   return isAll ? made(planned) : {};
 };
 
@@ -73,7 +78,7 @@ export const changedEmbedded = (file: Uint8Array, plan: Plan): Record<string, Ui
  * Objekte kommen dazu. Was hier nicht mehr hineinpasst, behielte seine Platzhalter.
  */
 export const changeEmbedded = (parts: Unzipped, plan: Plan): void => {
-  const limit = { relations: Number.POSITIVE_INFINITY, content: 3 * MAX_UNZIPPED_BYTES };
+  const limit = { relations: Number.POSITIVE_INFINITY, content: 3 * MAX_UNZIPPED_BYTES, needsAll: false };
   for (const [name, bytes] of Object.entries(made(plannedIn(parts, plan, limit).planned)))
     parts[name] = bytes.slice();
 };

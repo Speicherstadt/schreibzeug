@@ -247,14 +247,16 @@ const restoreIn = (parts: Unzipped, known: Known): void => {
   if (types) parts[CONTENT_TYPES] = strToU8(withPictureTypes(strFromU8(types), Object.keys(parts)));
 };
 
-/** Wie in eine eingebettete Datei ihre Originale kommen, wenn eins fehlen kann. */
+/** Wie in eine eingebettete Datei ihre Originale kommen, wenn darin ein Platzhalter liegt und nicht nur ein PNG wie er. */
 const planRestoring = (file: Uint8Array, known: Known) => {
   const { found } = selectEntries(file, (name, beginning) => isMedia(name) && mayBePlaceholder(beginning()));
-  if (found.length === 0) return undefined;
-  return () => {
-    const parts = boundedUnzip(file, () => true, Number.POSITIVE_INFINITY);
-    return hasPlaceholder(parts) ? repacked(file, (all) => restoreIn(all, known), parts) : file;
-  };
+  if (!found.some(({ name, bytes }) => hasPlaceholder({ [name]: bytes() }))) return undefined;
+  return () =>
+    repacked(
+      file,
+      (parts) => restoreIn(parts, known),
+      boundedUnzip(file, () => true, Number.POSITIVE_INFINITY),
+    );
 };
 
 /**

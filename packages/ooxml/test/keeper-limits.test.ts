@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
 import { hasPlaceholder, newKeeper } from "../src";
+import { placeholderFor } from "../src/placeholder";
 import { pack, relationship, relationships } from "./svg-parts";
 
 /* Was große, viele oder präparierte Dateien nicht verlieren und nicht anhalten dürfen (#552, #584). */
@@ -51,6 +52,28 @@ describe("files inside the document", () => {
     const kept = await keeper.keep(sheets([large, holding({}), holding({})]));
     expect(inside(keeper.restore(kept, {}))).toEqual([pict]);
     warn.mockRestore();
+  }, 60_000);
+
+  it("get their pictures back beside large ones with an ordinary black and white PNG", async () => {
+    const keeper = newKeeper(failing);
+    const logo = placeholderFor(strToU8("x")).slice(0, -30);
+    const plain = holding({ "a.png": logo }, { "xl/sheet.xml": new Uint8Array(100 * MB) });
+    const { "word/embeddings/0.xlsx": kept = plain } = unzipSync(
+      await keeper.keep(sheets([holding({ "a.pict": pict })])),
+    );
+    const saved = keeper.restore(sheets([...Array(4).fill(plain), kept]), {});
+    expect(inside(saved).at(-1)).toEqual(pict);
+  }, 60_000);
+
+  it("get their pictures back beside copies that are too large to unpack", async () => {
+    const keeper = newKeeper(failing);
+    const large = holding({ "a.pict": pict }, { "xl/sheet.xml": new Uint8Array(100 * MB) });
+    const { "word/embeddings/0.xlsx": first = large } = unzipSync(await keeper.keep(sheets([large])));
+    const { "word/embeddings/0.xlsx": small = large } = unzipSync(
+      await keeper.keep(sheets([holding({ "a.pict": pict })])),
+    );
+    const saved = keeper.restore(sheets([...Array(4).fill(first), small]), {});
+    expect(inside(saved).at(-1)).toEqual(pict);
   }, 60_000);
 
   it("cannot unpack endless relations", async () => {
