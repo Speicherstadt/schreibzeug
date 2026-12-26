@@ -1,3 +1,4 @@
+import { isTextLocked } from "./locked-text";
 import { createLockAnswers, type LockRelay, type LockWindow } from "./paragraph-locks";
 import type { Answer } from "./relay-lock";
 
@@ -72,17 +73,22 @@ export const followComment = (api: object, onDone: () => void): (() => boolean) 
   return () => waiting.isWaiting;
 };
 
-/** Fragt nach der Sperre an der Auswahl; `onAnswer` kommt auch sofort, wenn die Engine sie schon kennt. */
+/**
+ * Fragt nach der Sperre an der Auswahl; `onAnswer` kommt auch sofort, wenn die Engine sie schon kennt. `isAsked`: ob
+ * sie dafür das Relay gefragt hat.
+ */
 const askForPlace = (
   common: CommentLockWindow["AscCommon"] & LockWindow["AscCommon"],
   api: CommentedApi,
-  onAnswer: (isLocked: boolean) => void,
+  onAnswer: (isLocked: boolean, isAsked: boolean) => void,
 ): void => {
+  const state = { isAsked: false };
   const { CoAuthoringApi: relay } = api;
   const text = api.WordControl.m_oLogicDocument;
   const { holdsOther, keepGranted } = createLockAnswers(common, relay);
   const { askLock } = relay;
   relay.askLock = (ids, answer) => {
+    state.isAsked = true;
     const onReply: Answer = (result) => {
       const { error } = (result ?? {}) as { error?: unknown };
       const refusal = error ? result : holdsOther(ids) && { error: "comment-lock" };
@@ -98,7 +104,7 @@ const askForPlace = (
       null,
       false,
       text.IsEditCommentsMode(),
-      onAnswer,
+      (isLocked) => onAnswer(isLocked, state.isAsked),
     );
   } finally {
     relay.askLock = askLock;
@@ -140,8 +146,10 @@ export const addWithLock = (
     const attempt = () => {
       if (state.isDone) return;
       if (isClosed()) return finish(() => null);
-      askForPlace({ ...common, CollaborativeEditing: editing }, api, (isLocked) => {
-        if (isLocked) setTimeout(attempt, FREE_AGAIN_MS);
+      askForPlace({ ...common, CollaborativeEditing: editing }, api, (isLocked, isAsked) => {
+        // Sonst ist die Stelle selbst gesperrt, etwa ein Inhaltssteuerelement, und Warten hilft nicht.
+        const isTemporary = isAsked || editing.Get_GlobalLock() || isTextLocked(api, "text");
+        if (isLocked && isTemporary) setTimeout(attempt, FREE_AGAIN_MS);
         else finish(add);
       });
     };
