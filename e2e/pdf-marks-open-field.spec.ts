@@ -1,7 +1,17 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { inflateSync } from "node:zlib";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import { collectErrors, openAs, openDocument, openOwnFolder, upload } from "./app";
+import {
+  collectErrors,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
 import { pdfTool } from "./clipboard";
 import { engineFrame } from "./engine-failure";
 import { type Field, openField, pagePoint, textIn, typeIntoField } from "./pdf-page";
@@ -14,13 +24,16 @@ import { test } from "./test";
 
 const NAME: Field = { name: "name", at: [270, 773] };
 
-/** Anna (`page`) und Ben haben ein PDF mit einem Feld und einem Satz offen. */
+const pathOf = (testInfo: TestInfo) => testInfo.outputPath("vertrag.pdf");
+
+/** Anna (`page`) und Ben haben ein PDF mit einem Feld und zwei Sätzen offen. */
 const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo) => {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([595, 842]);
   pdf.getForm().createTextField(NAME.name).addToPage(sheet, { x: 60, y: 760, width: 420, height: 26 });
   sheet.drawText("Streng geheim", { x: 100, y: 600, size: 24 });
-  const path = testInfo.outputPath("vertrag.pdf");
+  sheet.drawText("Darf jeder lesen", { x: 100, y: 400, size: 24 });
+  const path = pathOf(testInfo);
   await writeFile(path, await pdf.save());
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
@@ -44,6 +57,22 @@ const marks = async (page: Page) =>
       redacted: doc.appliedRedactsData.length,
     };
   });
+
+/** Jeder Text im PDF, auch in Teilen, die keine Seite mehr nennt: Dort stünde das Geschwärzte sonst noch. */
+const everyText = (pdf: Uint8Array) => {
+  const bytes = Buffer.from(pdf);
+  const streams = [...bytes.toString("latin1").matchAll(/stream\r?\n/g)].flatMap(({ index, 0: start }) => {
+    try {
+      return [inflateSync(bytes.subarray(index + start.length), { finishFlush: 2 }).toString("latin1")];
+    } catch {
+      return [];
+    }
+  });
+  return [bytes.toString("latin1"), ...streams]
+    .flatMap((part) => [...part.matchAll(/<([0-9A-Fa-f\s]+)>|\(([^()]*)\)/g)])
+    .map(([, hex, plain]) => (hex ? Buffer.from(hex.replace(/\s/g, ""), "hex").toString("latin1") : plain))
+    .join("");
+};
 
 const drag = async (page: Page, points: { x: number; y: number }[]) => {
   const [from, ...rest] = points;
@@ -87,5 +116,13 @@ test("redactions applied with a field open reach the others", async ({ page, bro
   await ben.getByRole("menuitem", { name: "Schwärzungen anwenden" }).click();
   await expect.poll(async () => (await marks(ben)).redacted).toBe(1);
   await expect.poll(async () => (await marks(page)).redacted, { timeout: 15_000 }).toBe(1);
+  expect(everyText(await readFile(pathOf(testInfo)))).toContain("Streng geheim");
+  for (const who of [page, ben]) {
+    await who.bringToFront();
+    await save(who);
+    const text = everyText(await storedDocx(who, openFileId(who)));
+    expect(text).toContain("Darf jeder lesen");
+    expect(text).not.toContain("geheim");
+  }
   expect(errors()).toEqual([]);
 });
