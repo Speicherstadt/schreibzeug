@@ -111,6 +111,24 @@ describe("something pasted from another document", () => {
     expect(text).toContain('progId="Excel.Sheet.12"');
     expect(text).not.toContain("schreibzeug");
   });
+
+  it("leaves no mark in a workbook", () => {
+    const sheet = (mark: string) =>
+      `<oleObjects><oleObject progId="Excel.Sheet.12${mark}" shapeId="1" r:id="rId2"><objectPr/></oleObject></oleObjects>`;
+    const workbook = (mark: string) =>
+      pack({
+        "xl/worksheets/sheet1.xml": sheet(mark),
+        "xl/worksheets/_rels/sheet1.xml.rels": relationships(outside("rId2", "oleObject", "")),
+      });
+    const restored = newKeeper(async () => ({})).restore(workbook("#schreibzeug-1-57142600a"), {});
+    expect(unzipSync(restored)).toEqual(unzipSync(workbook("")));
+  });
+
+  it("names no film inside the presentation that is not there", () => {
+    const inside = relationship("rId3", `../media/${film}`).replace("/image", "/media");
+    const restored = newKeeper(async () => ({})).restore(file(SLIDE, "", inside), {});
+    expect(read(restored, SLIDE[1])).toBe(relationships(outside("rId3", "media", "film.mp4")));
+  });
 });
 
 it("leaves no mark of a pasted film in an .odp, and any other as it is", () => {

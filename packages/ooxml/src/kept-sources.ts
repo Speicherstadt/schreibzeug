@@ -103,6 +103,11 @@ const linked = (object: string, how: string, isAutomatic: boolean): string => {
   return plain.replace(/\/?>$/, (end) => ` Type="Link" UpdateMode="${mode}"${end}`) + how;
 };
 
+/** Ein Objekt in Excel; verknüpfte liest hier niemand, aber eins aus Word oder PowerPoint kann eingefügt sein. */
+const SHEET_OBJECTS = /<(?:\w+:)?oleObject\s[^<>]*>/g;
+const withoutMark = (object: string) =>
+  MARKED.test(program(object)) ? withProgram(object, (name) => name.replace(MARKED, "")) : object;
+
 /** Die Objekte eines Teils ohne Kennung, und die Adressen dazu nach ihrer Beziehung. */
 const restoredObjects = (xml: string, sources: Sources) => {
   const addresses = new Map<string, string>();
@@ -115,7 +120,7 @@ const restoredObjects = (xml: string, sources: Sources) => {
     addresses.set(attribute(object, "id") ?? "", address);
     return linked(plain, how, automatic === "a");
   });
-  return { xml: restored, addresses };
+  return { xml: restored.replace(SHEET_OBJECTS, withoutMark), addresses };
 };
 
 const CONTENT = "content.xml";
@@ -165,10 +170,9 @@ export const restoreSources = (file: Uint8Array, sources: Sources): Uint8Array =
         const target = attribute(relation, "Target") ?? "";
         const [mark, key = ""] = (isOfType(relation, MEDIA) && MARKED.exec(target)) || [];
         if (!mark) return relation;
-        const source = sources.get(key);
-        if (source === undefined) return retargeted(relation, target.slice(0, -mark.length));
-        // Zu einem Film nennt x2t auch eine Datei in der Präsentation, die es nicht gibt; auch dort steht die Adresse.
-        return pointedOutside(relation, source);
+        // Zu einem Film nennt x2t auch eine Datei in der Präsentation, die es nicht gibt; auch die liegt außerhalb.
+        const name = target.slice(0, -mark.length).replace(/^.*\//, "");
+        return pointedOutside(relation, sources.get(key) ?? name);
       });
       if (changed !== xml) parts[path] = strToU8(changed);
     }

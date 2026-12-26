@@ -978,8 +978,9 @@ x2t also reads an Office file **inside** another one, such as a sheet in a lette
 app keeps the pictures in it the same way, one level deep (`packages/ooxml/src/embedded-files.ts`), always with grey
 boxes; they show only in the inner file's editor. A BMP is among them there. Not covered: OpenDocument and RTF files.
 Nor is what would take too much memory, each counted for itself and unpacked: more than 128 MB of EMF and WMF, of
-rare pictures, or of inner files with such pictures. A TIFF whose list of pages never ends becomes a grey box, because
-x2t would follow it forever (`packages/ooxml/src/tiff-pages.ts`).
+rare pictures, or of inner files with such pictures. When saving, up to 384 MB
+of inner files get their pictures back; in copies beyond that the grey boxes stay, with the pictures behind them. A
+TIFF whose list of pages never ends becomes a grey box, because x2t would follow it forever (`packages/ooxml/src/tiff-pages.ts`).
 
 `newKeeper` (`packages/ooxml/src/keeper.ts`, called in `apps/web/src/editor/engine.ts`) puts these steps together for
 an open document. A file with nothing of this kind goes to x2t byte by byte as it is.
@@ -995,7 +996,8 @@ presentation keeps only its file name, and no key (`e2e/pasted-objects.spec.ts`)
 .xlsx, and linked objects without a preview picture, which x2t drops.
 
 PowerPoint knows a film by two references. Of the second one (`p14:media`) x2t writes only the relationship, to a file in
-the presentation that is not there, so it gets the address, too.
+the presentation that is not there, so it gets the address, too, or in another presentation
+the file name as a link.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { strFromU8 } from "fflate";
 import { collectErrors, expectEditorReady } from "./app";
-import { withLinkedMedia, withLinkedSheet } from "./office-objects";
+import { missingIn, withLinkedMedia, withLinkedSheet } from "./office-objects";
 import { changeAndSave, openMade, type Parts } from "./office-picture";
 
 /**
@@ -27,16 +27,6 @@ const sourcesIn = (parts: Parts) =>
         };
       }),
     );
-
-/** Verweise auf Filme und Töne in der Datei selbst, die es dort nicht gibt; PowerPoint hielte sie für beschädigt. */
-const missingIn = (parts: Parts) =>
-  Object.entries(parts)
-    .filter(([name]) => name.endsWith(".rels"))
-    .flatMap(
-      ([, bytes]) => strFromU8(bytes).match(/<Relationship\s[^>]*\/(?:media|video|audio)"[^>]*>/g) ?? [],
-    )
-    .filter((relation) => !relation.includes('TargetMode="External"'))
-    .filter((relation) => !parts[`ppt/media/${/\sTarget="[^"]*\/([^"/]*)"/.exec(relation)?.[1]}`]);
 
 const HTTPS = "https://quelle.example/ordner/umsatz.xlsx?a=1&amp;b=%C3%BC";
 const CASES = [

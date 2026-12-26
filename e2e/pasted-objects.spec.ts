@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { strFromU8 } from "fflate";
 import { collectErrors, createFile, expectEditorReady } from "./app";
-import { withLinkedMedia, withLinkedSheet } from "./office-objects";
+import { missingIn, withLinkedMedia, withLinkedSheet } from "./office-objects";
 import { openMade, type Parts, savedParts } from "./office-picture";
 import { allowClipboard, frame, paste } from "./pasted-pictures";
 
@@ -18,6 +18,13 @@ const CASES = [
     trace: 'ProgID="Excel.Sheet.12"',
   },
   {
+    kind: "docx",
+    create: "Tabelle",
+    made: () => withLinkedSheet("docx", "https://quelle.example/a.xlsx"),
+    at: { x: 260, y: 250 },
+    trace: 'progId="Excel.Sheet.12"',
+  },
+  {
     kind: "pptx",
     create: "Präsentation",
     made: () => withLinkedMedia("video", "https://quelle.example/film.mp4"),
@@ -26,8 +33,10 @@ const CASES = [
   },
 ] as const;
 
+const NAMES = { Dokument: "document", Tabelle: "workbook", Präsentation: "presentation" };
+
 for (const { kind, create, made, at, trace } of CASES)
-  test(`something linked and pasted from a .${kind} leaves no mark in another document`, async ({
+  test(`something linked and pasted from a .${kind} leaves no mark in another ${NAMES[create]}`, async ({
     page,
     context,
   }, testInfo) => {
@@ -49,6 +58,7 @@ for (const { kind, create, made, at, trace } of CASES)
     expect(text).toContain(trace);
     expect(text).not.toContain("schreibzeug-");
     expect(text).not.toContain("quelle.example");
+    expect(missingIn(parts)).toEqual([]);
   });
 
 /** Die Verweise auf den Film, und ob sie nach außen zeigen. */

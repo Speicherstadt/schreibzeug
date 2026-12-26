@@ -69,3 +69,13 @@ export const withLinkedMedia = (type: "video" | "audio", target: string): Promis
       `<p:nvPr><a:${type}File r:link="quelle" xmlns:a="${DRAWING}" xmlns:r="${OFFICE}"/></p:nvPr>`,
     ),
   );
+
+/** Verweise auf Filme und Töne in der Datei selbst, die es dort nicht gibt; PowerPoint hielte sie für beschädigt. */
+export const missingIn = (parts: Parts) =>
+  Object.entries(parts)
+    .filter(([name]) => name.endsWith(".rels"))
+    .flatMap(
+      ([, bytes]) => strFromU8(bytes).match(/<Relationship\s[^>]*\/(?:media|video|audio)"[^>]*>/g) ?? [],
+    )
+    .filter((relation) => !relation.includes('TargetMode="External"'))
+    .filter((relation) => !parts[`ppt/media/${/\sTarget="[^"]*\/([^"/]*)"/.exec(relation)?.[1]}`]);
