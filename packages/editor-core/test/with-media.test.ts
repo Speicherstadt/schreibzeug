@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withMediaOf } from "../src/media";
+import { themePictures, withMediaOf } from "../src/media";
 
 const media = (name: string) => {
   const given: unknown[] = [];
@@ -27,4 +27,31 @@ describe("withMediaOf", () => {
     await expect(run).rejects.toThrow("HTTP 404");
     expect(given).toEqual([]);
   });
+
+  it("adds the pictures of the design chosen by now, by the name the document has for them", async () => {
+    const base = "https://app.example/sdkjs/slide/themes/";
+    const images: Record<string, { Status: number }> = { "blob:foto": { Status: 1 } };
+    const asked: string[] = [];
+    const withMedia = withMediaOf(
+      { getUrls: () => ({ "media/image1.png": "blob:foto" }) } as never,
+      {
+        fetch: async (url: string) => {
+          asked.push(url);
+          return new Response(new Uint8Array([asked.length]));
+        },
+      } as never,
+      undefined,
+      () => themePictures({ ThemeLoader: { ThemesUrlAbs: base }, ImageLoader: { map_image_index: images } }),
+    );
+    images[`${base}theme5/media/image1.jpg`] = { Status: 1 };
+    expect(await withMedia(async (files) => files)).toEqual({
+      "image1.png": new Uint8Array([1]),
+      "theme5/media/image1.jpg": new Uint8Array([2]),
+    });
+    expect(asked).toEqual(["blob:foto", `${base}theme5/media/image1.jpg`]);
+  });
+});
+
+it("knows no pictures of designs in the other editors", () => {
+  expect(themePictures({ ImageLoader: { map_image_index: { "blob:foto": { Status: 1 } } } })).toEqual({});
 });

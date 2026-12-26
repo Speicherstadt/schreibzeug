@@ -1,5 +1,5 @@
 import type { MediaFiles } from "./converter";
-import type { DocumentUrls, EngineWindow } from "./engine-types";
+import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 
 /** common/editorscommon.js DocumentUrls.mediaPrefix */
 const MEDIA_PREFIX = "media/";
@@ -64,6 +64,25 @@ export type ImageStore = {
 export const addImage = (urls: DocumentUrls, name: string, url: string): void =>
   urls.addUrls({ [`${MEDIA_PREFIX}${name}`]: url });
 
+/**
+ * The pictures of the designs the presentation editor ships with, as far as the engine has loaded them, by the name it
+ * gives them in the document ("theme5/media/image1.jpg": common/Shapes/Serialize.js IsThemeLoader). They never go into
+ * DocumentUrls, except on the screen of someone who got the design from another person (CollaborativeEditingBase.js
+ * CollectImagesFromChanges). A design tried and taken back is among them; x2t only takes what the document names.
+ */
+export const themePictures = ({
+  ThemeLoader,
+  ImageLoader,
+}: Pick<EngineApiBase<CommonEventArgs>, "ThemeLoader" | "ImageLoader">): Record<string, string> => {
+  const base = ThemeLoader?.ThemesUrlAbs;
+  if (!base || !ImageLoader) return {};
+  return Object.fromEntries(
+    Object.keys(ImageLoader.map_image_index)
+      .filter((url) => url.startsWith(base))
+      .map((url) => [url.slice(base.length), url]),
+  );
+};
+
 /** Throws what an answer that is not ok says: The app knows the server's errors and their words. */
 export type ExpectReply = (reply: Response) => Promise<void>;
 
@@ -97,20 +116,30 @@ const SERVER_IMAGE = /\.(png|jpe?g|gif|bmp)$/i;
  *
  * In "media/" liegen auch eingebettete Objekte, Videos und Töne der Datei. Die schreibt x2t ohne ein Wort leer
  * in die Datei; lässt sich eines nicht lesen, wird deshalb gar nicht umgewandelt.
+ *
+ * `ofThemes` nennt die Bilder der mitgelieferten Designs (`themePictures`), bei jedem Aufruf neu.
  */
 export const withMediaOf =
-  (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>
+  (
+    urls: DocumentUrls,
+    win: Pick<EngineWindow, "fetch">,
+    expectReply?: ExpectReply,
+    ofThemes: () => Record<string, string> = () => ({}),
+  ): WithMedia =>
   async (convert, again) => {
-    const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
+    const ofDocument = Object.entries(urls.getUrls())
+      .filter(([path]) => path.startsWith(MEDIA_PREFIX))
+      .map(([path, url]) => [path.slice(MEDIA_PREFIX.length), url] as const);
+    const images = [...ofDocument, ...Object.entries(ofThemes())];
     const refusals: unknown[] = [];
     const files = await Promise.all(
-      images.map(async ([path, url]) => {
+      images.map(async ([name, url]) => {
         const bytes = await readImage(win, url, expectReply).catch((error: unknown) => {
-          if (!SERVER_IMAGE.test(path)) throw error;
+          if (!SERVER_IMAGE.test(name)) throw error;
           refusals.push(error);
           return new Uint8Array(0);
         });
-        return [path.slice(MEDIA_PREFIX.length), bytes] as const;
+        return [name, bytes] as const;
       }),
     );
     const media = Object.fromEntries(files);

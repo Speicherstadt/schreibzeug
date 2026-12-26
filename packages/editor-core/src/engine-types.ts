@@ -372,6 +372,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   FontLoader: { isWorking(): boolean };
   /** common/GlobalLoaders.js `CGlobalImageLoader`: every image by its URL; Status is 0 while it loads. */
   ImageLoader?: { map_image_index: Record<string, { Status: number } | undefined> };
+  /** slide/Drawing/ThemeLoader.js: loads the designs the editor ships with; presentations only. */
+  ThemeLoader?: { ThemesUrlAbs: string };
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
   sync_StartAction(type: number, id: number): void;
   sync_EndAction(type: number, id: number): void;

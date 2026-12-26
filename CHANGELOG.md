@@ -47,6 +47,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Spreadsheets, short break in the connection**: if the connection broke for a moment just as someone else entered
   something, nothing you typed afterwards reached the others or the file, although it said "Gespeichert", and you no
   longer saw their entries. Now both go on.
+- **Designs of presentations**: the pictures of "Klassisch", "Grünes Blatt", "Linien" and "Safari" are saved
+  with the presentation and shown in a PDF. Before, they were gone when it was opened again.
 
 ## 0.1.40 – 2026-12-25
 

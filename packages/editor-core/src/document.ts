@@ -27,6 +27,7 @@ import {
   createMediaUrls,
   type ExpectReply,
   type ImageStore,
+  themePictures,
   type WithMedia,
   withMediaOf,
 } from "./media";
@@ -694,8 +695,8 @@ export const openDocument = <
       const pictures = holdPictures(win);
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
-      const withMedia = withMediaOf(urls, win, options.expectReply);
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
+      const withMedia = withMediaOf(urls, win, options.expectReply, () => themePictures(base));
       const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
       subscribe(api, binding.events(win, api), dispatch);

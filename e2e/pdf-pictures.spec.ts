@@ -104,6 +104,25 @@ for (const kind of ["Dokument", "Tabelle", "Präsentation"] as const)
     expect(pdf.match(/\/Subtype \/Image/g) ?? []).toHaveLength(2);
   });
 
+// Das Design „Safari“ hat ein helles Holz als Hintergrund, und das Bild davon liegt bei der Engine (#553).
+test("the picture behind a built-in design shows when printed, also after opening the file again", async ({
+  page,
+}, testInfo) => {
+  await measurePrint(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Präsentation", "Design");
+  await expectEditorReady(page, collectErrors(page));
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Design", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Safari" }).click();
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  const chosen = await printed(page);
+  expect(chosen.black).toBeLessThan(5);
+  await save(page);
+  await page.reload();
+  await expectEditorReady(page, collectErrors(page));
+  expect((await printed(page)).black).toBeCloseTo(chosen.black, 1);
+});
+
 type Picture = { type: string; mime: string; bytes: Uint8Array };
 
 const PNG: Picture = { type: "png", mime: "image/png", bytes: solidPng(60, 60, [0, 0, 200]) };

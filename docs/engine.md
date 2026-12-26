@@ -915,6 +915,12 @@ x2t skips a missing image. `media/` also holds the file's embedded objects, vide
 without an error. If one of those, or a picture in another format (SVG, EMF, WMF, WebP), cannot be read, nothing is
 saved.
 
+The pictures of the built-in **designs** of the presentation editor are not in DocumentUrls. The engine loads them from
+its own folder and the presentation names them `theme5/media/image1.jpg` (`common/Shapes/Serialize.js`,
+`IsThemeLoader`). `themePictures` in `src/media.ts` hands over those the engine has loaded, and the worker puts them
+where x2t looks for such names, below `m_sThemeDir`. Without them the saved file names pictures it does not hold
+(`e2e/slide-design-pictures.spec.ts`).
+
 x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
 opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
 `OOXML/Binary/Presentation/imagemanager.cpp` `SaveImage` and `c_nMaxImageSize`; for a text document `imagemanager.h`
@@ -1521,6 +1527,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a format x2t does not know is refused |
 | `e2e/metafile-pictures.spec.ts` | EMF and WMF: the file opens and holds them unchanged after saving several times, also copied into another document |
+| `e2e/slide-design-pictures.spec.ts` | the built-in designs of presentations: their pictures are in the saved file, also when another person saves |
 | `e2e/linked-pictures.spec.ts` | pictures that are only an address: the file opens, nobody asks for the address, and it is still there after saving, copying and opening again |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
