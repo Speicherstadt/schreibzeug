@@ -591,7 +591,11 @@ status said "Gespeichert". So saving, downloading and printing first wait for th
 open (`textArrived` in `src/pdf-typing.ts`). If it does not come within 30 seconds, they fail with a message instead:
 the field stays open and still gets its text. A font that fails to load is given up after three attempts, and the text
 is entered without it. Whoever leaves the document meanwhile waits five more seconds; then the rest is saved without the
-text. A paste the engine puts off until the page is drawn counts as well (`postponedPastes`). Clicking into another field during the wait still puts the text there (#631).
+text. A paste the engine puts off until the page is drawn counts as well (`postponedPastes`).
+
+Whoever leaves the field during the wait, for example with a click into the next one, still gets pasted text into the
+field they pasted it into: it is entered right before the engine leaves the field (`src/pdf-paste.ts`) and drawn once the
+font is there. The engine alone would enter it into whatever field is open by then.
 
 ## Together { #together }
 
@@ -803,6 +807,7 @@ value with such a word, exceeds the length of a field, cancels the word, and wri
 after the undo of a note.
 `e2e/pdf-save-fonts.spec.ts` saves while the font of typed or pasted text still loads, in a form field and a
 text box, alone and with two people, with a font that does not load, and when someone leaves while it hangs.
+`e2e/pdf-paste-leave.spec.ts` leaves the field instead, for another one, a text box or the page.
 `e2e/pdf-text-box-contents.spec.ts` reads the plain text of a text box from the file after another person's
 save, with two lines, and after undo and redo.
 `e2e/pdf-lines.spec.ts` types across the first line break in a field and the

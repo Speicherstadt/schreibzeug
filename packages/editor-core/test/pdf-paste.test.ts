@@ -41,14 +41,16 @@ const setUp = (
   };
   // Wie zu zweit: Das erste asc_enterText fragt nach der Sperre, bis zur Antwort geht kein weiteres.
   const lock = { asked: false };
+  const doc = { BlurActiveObject: () => void steps.push("leave") };
   const api = {
-    getPDFDoc: () => ({
-      Viewer: { canInteract: () => !painting, thumbnails: { isInFocus: pages } },
-      activeForm: field === undefined ? null : activeForm,
-      mouseDownAnnot: { IsFreeText: () => true, IsInTextBox: () => textBox },
-      StartAction: (description: number) => steps.push(`start ${description}`),
-      FinalizeAction: () => steps.push("end"),
-    }),
+    getPDFDoc: () =>
+      Object.assign(doc, {
+        Viewer: { canInteract: () => !painting, thumbnails: { isInFocus: pages } },
+        activeForm: field === undefined ? null : activeForm,
+        mouseDownAnnot: { IsFreeText: () => true, IsInTextBox: () => textBox },
+        StartAction: (description: number) => steps.push(`start ${description}`),
+        FinalizeAction: () => steps.push("end"),
+      }),
     asc_PasteData: (...given: unknown[]) => pasted.push(given),
     pre_Paste: (_: string[], __: string[], loaded: () => void) => waiting.push(loaded),
     asc_enterText: (codes: number[]) => {
@@ -78,7 +80,10 @@ const setUp = (
       loaded();
     }
   };
-  return { api, paste, entered, pasted, steps, fontsFor, restored, selection };
+  const fontsArrive = () => {
+    for (const loaded of waiting.splice(0)) loaded();
+  };
+  return { api, doc, fontsArrive, paste, entered, pasted, steps, fontsFor, restored, selection };
 };
 
 const html = (innerText: string) => ({ innerText }) as HTMLElement;
@@ -155,5 +160,16 @@ describe("pasteTextIntoFields", () => {
     paste(TEXT, "eins\nzwei");
     expect(pasted).toEqual([[TEXT, "eins\nzwei", undefined, undefined]]);
     expect(entered).toEqual([]);
+  });
+
+  it("enters text whose font still loads when the field is left, and only once", () => {
+    const { api, doc, fontsArrive, entered, steps } = setUp(FIELD);
+    api.asc_PasteData(TEXT, "日本");
+    doc.BlurActiveObject();
+    expect(entered).toEqual(["日本"]);
+    expect(steps).toEqual(["start 159", "end", "leave"]);
+    fontsArrive();
+    doc.BlurActiveObject();
+    expect(entered).toEqual(["日本"]);
   });
 });

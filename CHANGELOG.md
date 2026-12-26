@@ -39,6 +39,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, typing into a text box together**: every key counts, also on a slow connection. Before, letters went
   missing while someone else had the PDF open. When someone else changes or deletes the text box meanwhile,
   what you are typing stays.
+- **PDFs, clicking on right after pasting**: text in a script whose font still loads goes into the field you
+  pasted it into, no longer into the one you clicked next.
 - **E-invoice from a document**: "§ 19 Abs. 1 UStG" is recognized as a small business, so the dialog no
   longer starts with 19 % VAT. A note that § 19 UStG does not apply is no longer taken for one.
   A VAT amount under "U.St.-Betrag", "VAT-Betrag" or "zzgl. USt-Betrag" is no longer taken as the price.

@@ -62,9 +62,34 @@ const restartStep = ({ AscCommon: { History } }: PdfWindow, step: number): void 
   History.Create_NewPoint(step);
 };
 
+/**
+ * Der Text, dessen Schrift noch lädt (#631). Verlässt jemand vorher das Feld, etwa mit einem Klick ins nächste, kommt
+ * er noch hinein; die Engine schriebe ihn danach in das Feld, das dann offen ist (word/api.js `pre_Paste`). Ohne die
+ * Schrift einzutragen, tut sie auch selbst, wenn sie nicht lädt.
+ */
+const createWaitingPaste = (api: PdfEngineApi) => {
+  const waiting = new Set<() => void>();
+  const doc = api.getPDFDoc();
+  const leave = doc.BlurActiveObject;
+  doc.BlurActiveObject = () => {
+    for (const enter of waiting) {
+      waiting.delete(enter);
+      enter();
+    }
+    leave.call(doc);
+  };
+  return (enter: () => void): void => {
+    waiting.add(enter);
+    api.pre_Paste([], [], () => {
+      if (waiting.delete(enter)) enter();
+    });
+  };
+};
+
 /** Umhüllt das Einfügen; die Zwischenablage der Engine ruft es an diesem Objekt auf. */
 export const pasteTextIntoFields = (win: PdfWindow, api: PdfEngineApi): void => {
   const paste = api.asc_PasteData.bind(api);
+  const enterWithFonts = createWaitingPaste(api);
   const { Text, HtmlElement } = win.AscCommon.c_oAscClipboardDataFormat;
 
   /**
@@ -107,6 +132,6 @@ export const pasteTextIntoFields = (win: PdfWindow, api: PdfEngineApi): void => 
     }
     // Lädt fehlende Schriften und nimmt so lange keine Taste an, sonst käme der Text nach Tab ins nächste Feld.
     win.AscFonts.FontPickerByCharacter.getFontsByString(lines);
-    api.pre_Paste([], [], () => enter(lines));
+    enterWithFonts(() => enter(lines));
   };
 };
