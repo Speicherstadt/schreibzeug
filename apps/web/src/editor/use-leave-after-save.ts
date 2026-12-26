@@ -9,6 +9,12 @@ const LEAVE_TIMEOUT_MS = 10_000;
 /** Länger braucht der Browser nicht, um ein aufgehaltenes „Zurück“ zurückzunehmen. */
 const ROLLBACK_LIMIT_MS = 500;
 
+/** So lange nach dem letzten Schritt im Verlauf kommt keiner mehr, der schon unterwegs war. */
+const QUIET_MS = 50;
+
+/** So oft wird die Adresse höchstens berichtigt. */
+const MAX_CORRECTIONS = 5;
+
 type Navigation = Parameters<Parameters<RouterHistory["block"]>[0]["blockerFn"]>[0];
 type Place = Navigation["nextLocation"];
 
@@ -29,28 +35,47 @@ const isSamePage = (one: Place, other: Place) =>
 
 const indexOf = ({ state }: Place) => state.__TSR_index;
 
+/** Wartet auf den nächsten Schritt im Verlauf des Browsers und dann, bis keiner mehr kommt. */
+const quietHistory = () =>
+  new Promise<void>((resolve) => {
+    const finish = () => {
+      window.removeEventListener("popstate", onStep);
+      resolve();
+    };
+    const timer = { id: setTimeout(finish, ROLLBACK_LIMIT_MS) };
+    const onStep = () => {
+      clearTimeout(timer.id);
+      timer.id = setTimeout(finish, QUIET_MS);
+    };
+    window.addEventListener("popstate", onStep);
+  });
+
 /**
- * Führt später dorthin, wohin jemand wollte. Vor und zurück im Browser hat dieser schon ausgeführt, wenn der
- * Router fragt; er nimmt es zurück (@tanstack/history `onPushPopEvent`), und erst danach geht es wieder dorthin.
+ * Vor und zurück im Browser hat dieser schon ausgeführt, wenn der Router fragt; er nimmt es zurück
+ * (@tanstack/history `onPushPopEvent`). Kommen mehrere Schritte schneller, als er das kann, hält er den nächsten
+ * für seinen eigenen, und die Adresse bliebe bei einer anderen Seite stehen: Dann geht es von hier aus zurück.
  */
+const addressReturned = async (history: RouterHistory, corrections = MAX_CORRECTIONS): Promise<void> => {
+  await quietHistory();
+  const steps = indexOf(history.location) - window.history.state?.__TSR_index;
+  if (!steps || corrections === 0) return;
+  window.history.go(steps);
+  return addressReturned(history, corrections - 1);
+};
+
+/** Führt dorthin, wohin jemand wollte. */
 const wayTo = (
   history: RouterHistory,
   { action, currentLocation, nextLocation }: Navigation,
-): (() => Promise<void>) => {
+): (() => void) => {
   const { href, state } = nextLocation;
   const onward = { ignoreBlocker: true };
-  if (action === "PUSH") return async () => history.push(href, state, onward);
-  if (action === "REPLACE") return async () => history.replace(href, state, onward);
-  const steps = indexOf(nextLocation) - indexOf(currentLocation);
-  const rolledBack = new Promise<void>((resolve) => {
-    window.addEventListener("popstate", () => resolve(), { once: true });
-    setTimeout(resolve, ROLLBACK_LIMIT_MS);
-  });
-  return async () => {
-    await rolledBack;
-    history.go(steps, onward);
-  };
+  if (action === "PUSH") return () => history.push(href, state, onward);
+  if (action === "REPLACE") return () => history.replace(href, state, onward);
+  return () => history.go(indexOf(nextLocation) - indexOf(currentLocation), onward);
 };
+
+const isStep = ({ action }: Navigation) => action !== "PUSH" && action !== "REPLACE";
 
 /** Ob gerade ein Speichern läuft, und eine Funktion, die auf sein Ende wartet. */
 const useRunningSave = (saving: boolean) => {
@@ -109,7 +134,9 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
   latest.current = source;
   const { isSaving, saved } = useRunningSave(saving);
   /** Der laufende Versuch zu gehen; ein anderer oder keiner, sobald die Person bleibt oder fort ist. */
-  const attempt = useRef<{ go: () => Promise<void> } | null>(null);
+  const attempt = useRef<{ go: () => void } | null>(null);
+  /** Der Browser nimmt gerade ein „Zurück“ oder „Vorwärts“ zurück; vorher führt nichts richtig weiter. */
+  const returning = useRef<Promise<void> | null>(null);
   /** Ein Speichern, auf das schon einmal zu lange gewartet wurde, läuft noch: Beim nächsten Mal wird gleich gefragt. */
   const isOverdue = useRef(false);
   const [isLeaving, setIsLeaving] = useState(false);
@@ -125,14 +152,15 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
     end();
     latest.current?.onStay?.();
   }, [end]);
-  const leave = useCallback(() => {
+  const leave = useCallback(async () => {
     const go = attempt.current?.go;
     end();
-    void go?.();
+    await returning.current;
+    go?.();
   }, [end]);
 
   const start = useCallback(
-    async (go: () => Promise<void>) => {
+    async (go: () => void) => {
       const own = { go };
       attempt.current = own;
       const isCurrent = () => attempt.current === own;
@@ -149,7 +177,7 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
       clearTimeout(timer);
       isOverdue.current = false;
       if (!isCurrent()) return;
-      if (outcome === "stored") leave();
+      if (outcome === "stored") void leave();
       else if (outcome === "asked") stay();
       else setQuestion("failed");
     },
@@ -165,6 +193,10 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
       if (isFree(navigation)) return false;
       // Die Sitzung ist vorbei und die Anmeldung schon auf dem Weg: Sie gilt, nicht ein Klick von davor.
       if (navigation.currentLocation.pathname === "/login") return true;
+      if (isStep(navigation))
+        returning.current ??= addressReturned(history).finally(() => {
+          returning.current = null;
+        });
       const go = wayTo(history, navigation);
       if (attempt.current) attempt.current.go = go;
       else void start(go);
