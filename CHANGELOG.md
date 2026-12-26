@@ -26,6 +26,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **E-invoice from a document**: "§ 19 Abs. 1 UStG" is recognized as a small business, so the dialog no
   longer starts with 19 % VAT. A note that § 19 UStG does not apply is no longer taken for one.
   A VAT amount under "U.St.-Betrag", "VAT-Betrag" or "zzgl. USt-Betrag" is no longer taken as the price.
+- **Text files and notes, session ended**: text that is not saved yet is no longer lost when you have to sign in
+  again. It is back in the editor after you sign in in the same tab, and is saved then. It is dropped if
+  someone else signs in or you sign out yourself.
 
 ## 0.1.40 – 2026-12-25
 

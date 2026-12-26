@@ -2,10 +2,12 @@ import { copyName, type FileNode } from "@schreibzeug/files-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
+import { useUser } from "../account/context";
 import { isApiFailure } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { kindOf } from "../lib/format";
+import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { withoutCopy } from "./file-menu";
 import { Failure, Loading } from "./page-states";
@@ -36,7 +38,10 @@ export const TextPage = ({
   const navigate = useNavigate();
   const [generation, setGeneration] = useState(0);
   const reload = () => setGeneration((current) => current + 1);
-  const opened = useTextFile(fileId, generation, version);
+  const user = useUser();
+  // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
+  const readOnly = node.role === "view" || version !== undefined;
+  const opened = useTextFile(fileId, generation, version, () => (readOnly ? null : textDrafts.take(fileId)));
   const toCurrent = () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true });
   const page = useEditorPage({
     name: node.name,
@@ -78,8 +83,7 @@ export const TextPage = ({
         file={opened.file}
         name={node.name}
         markdown={kindOf(node) === "md"}
-        // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
-        readOnly={node.role === "view" || version !== undefined}
+        readOnly={readOnly}
         onStore={store}
         fileActions={version === undefined ? page.actions : withoutCopy(page.actions)}
         onRename={page.onRename}
@@ -88,6 +92,7 @@ export const TextPage = ({
         // Ohne auf ein laufendes Speichern zu warten (use-leave-after-save.ts): Die Kopie hat alles, und was
         // bis dahin noch getippt würde, fehlte ihr.
         onOpenCopy={(id) => navigate({ to: "/edit/$fileId", params: { fileId: id }, ignoreBlocker: true })}
+        onSignedOut={(unsaved) => textDrafts.keep({ ...unsaved, userId: user.id, fileId })}
       />
     );
   };

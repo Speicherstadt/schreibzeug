@@ -2,11 +2,22 @@ import { type DecodedText, decodeText, sha256Hex } from "@schreibzeug/text-edito
 import { useEffect, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import type { UnsavedText } from "../lib/text-drafts";
 
 /** A text file as the text editor opens it: its text and form, and the version it was made from. */
 export type TextFile = DecodedText & {
   /** The SHA-256 of the bytes opened; a save is made over it (files-api ifMatchOf). */
   sha256: string;
+  /** Text von vor einer neuen Anmeldung: was stattdessen in der Datei steht, und verlorene eigene Kopien. */
+  unsaved?: { stored: string; lostSha256: string[] };
+};
+
+/** Der ungespeicherte Text über der Version, von der er ausging: Hat sie jemand ersetzt, fragt das Speichern nach. */
+const withUnsaved = (file: TextFile, unsaved: UnsavedText | null): TextFile => {
+  if (!unsaved) return file;
+  const { text, form, bases } = unsaved;
+  const [sha256 = file.sha256, ...lostSha256] = bases;
+  return { text, form, sha256, unsaved: { stored: file.text, lostSha256 } };
 };
 
 export type TextFileState =
@@ -17,9 +28,15 @@ export type TextFileState =
 /**
  * Loads the newest version of a text file (mit `version` diese ältere, zum Ansehen), without an editing
  * session: the text editor saves the whole file, made over the version it opened. `generation`
- * loads it anew, e.g. after a conflict or a restored version.
+ * loads it anew, e.g. after a conflict or a restored version. `takeUnsaved` gives, once, the text that
+ * a sign-in interrupted.
  */
-export const useTextFile = (fileId: string, generation: number, version?: number): TextFileState => {
+export const useTextFile = (
+  fileId: string,
+  generation: number,
+  version: number | undefined,
+  takeUnsaved: () => UnsavedText | null,
+): TextFileState => {
   const { commands } = useFiles();
   const [state, setState] = useState<TextFileState>({ status: "loading" });
 
@@ -30,7 +47,7 @@ export const useTextFile = (fileId: string, generation: number, version?: number
     const load = async () => {
       const bytes = await commands.content(fileId, version);
       const file = { ...decodeText(bytes), sha256: await sha256Hex(bytes) };
-      if (!cancelled) setState({ status: "ready", file });
+      if (!cancelled) setState({ status: "ready", file: withUnsaved(file, takeUnsaved()) });
     };
     load().catch((error: unknown) => {
       if (!cancelled) setState({ status: "error", message: messageOf(error) });

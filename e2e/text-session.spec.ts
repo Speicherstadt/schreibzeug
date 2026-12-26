@@ -1,0 +1,154 @@
+import { expect, type Page } from "@playwright/test";
+import {
+  type Credentials,
+  createFile,
+  credentialsFor,
+  openFileId,
+  openOwnFolder,
+  signUp,
+  storedDocx,
+} from "./app";
+import { runSql } from "./database";
+import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL } from "./kontext";
+import { test } from "./test";
+
+/** Ungespeicherter Text übersteht die Anmeldung im selben Tab, aber nur für dasselbe Konto (#421, docs/text.md). */
+
+const text = (page: Page) => page.getByTestId("text-editor").locator(".cm-content");
+const status = (page: Page) => page.getByTestId("editor-status");
+
+/** Tippt nach dem Ende der Sitzung weiter und kehrt in den Tab zurück, was zur Anmeldung führt. */
+const typeWithoutSession = async (page: Page, endSession: () => unknown) => {
+  await createFile(page, "Textdatei", "Notiz");
+  await expect(text(page)).toBeVisible();
+  const fileId = openFileId(page);
+  // Danach gilt die Datei als veraltet (main.tsx staleTime): Zurück im Fenster fragt die App neu nach ihr.
+  await page.waitForTimeout(10_500);
+  await endSession();
+  await text(page).click();
+  await page.keyboard.type("nur hier");
+  await expect(page.getByTestId("save-notice")).toContainText("melde dich an");
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page).toHaveURL(/\/login/, { timeout: 20_000 });
+  return fileId;
+};
+
+const endSessions = (email: string) =>
+  runSql([
+    { sql: "delete from session where user_id = (select id from user where email = ?)", params: [email] },
+  ]);
+
+const signInAgain = async (page: Page, { email, password }: Credentials) => {
+  await page.getByLabel("E-Mail").fill(email);
+  await page.getByLabel("Passwort").fill(password);
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+};
+
+/** Was der Browser für den Tab und die Seite aufbewahrt, womöglich auf der Platte. */
+const kept = (page: Page) =>
+  page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]));
+
+const stored = async (page: Page, fileId: string) => new TextDecoder().decode(await storedDocx(page, fileId));
+
+test("unsaved text is there again and saved after signing in again in the same tab", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  expect(await kept(page)).not.toContain("nur hier");
+
+  await signInAgain(page, person);
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveText("nur hier");
+  await expect(status(page)).toHaveText("Gespeichert");
+  expect(await stored(page, fileId)).toBe("nur hier");
+});
+
+test("asks when someone saved the file before the person signed in again", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  const elsewhere = await browser.newPage();
+  const origin = new URL(page.url()).origin;
+  const signedIn = await elsewhere.request.post(`${origin}/api/auth/sign-in/email`, {
+    data: { email: person.email, password: person.password },
+    headers: { origin },
+  });
+  expect(signedIn.ok()).toBe(true);
+  const saved = await elsewhere.request.put(`${origin}/api/files/${fileId}/content`, { data: "Von nebenan" });
+  expect(saved.ok()).toBe(true);
+  await elsewhere.close();
+
+  await signInAgain(page, person);
+  const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+  await expect(dialog).toBeVisible();
+  await expect(text(page)).toHaveText("nur hier");
+  expect(await stored(page, fileId)).toBe("Von nebenan");
+  await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+  await expect(page).not.toHaveURL(new RegExp(fileId));
+  await expect(text(page)).toHaveText("nur hier");
+  expect(await stored(page, fileId)).toBe("Von nebenan");
+});
+
+test("whoever signs in instead gets none of the unsaved text, nor does it wait for later", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  const ben = { ...anna, name: "Ben", email: `ben-${anna.email}` };
+  const other = await browser.newPage();
+  await signUp(other, ben);
+  await other.close();
+  await openOwnFolder(page, testInfo);
+  // Ben darf die Datei auch bearbeiten: Der Server allein hielte ihm den Text nicht vor.
+  const fileId = await typeWithoutSession(page, async () => {
+    const share = await page.request.put(`/api/nodes/${openFileId(page)}/shares`, {
+      data: { email: ben.email, role: "edit" },
+      headers: { origin: new URL(page.url()).origin },
+    });
+    expect(share.ok()).toBe(true);
+    endSessions(anna.email);
+  });
+
+  await signInAgain(page, ben);
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toBeVisible();
+  await expect(text(page)).not.toContainText("nur hier");
+  await page.waitForTimeout(3_000);
+  expect(await stored(page, fileId)).toBe("");
+
+  await page.evaluate(() =>
+    fetch("/api/auth/sign-out", {
+      method: "POST",
+      body: "{}",
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  await page.goto(`/edit/${fileId}`);
+  await signInAgain(page, anna);
+  await expect(text(page)).toBeVisible();
+  await expect(text(page)).not.toContainText("nur hier");
+});
+
+test("unsaved text survives the way through Kontext's sign-in and leaves nothing in the browser", async ({
+  page,
+}) => {
+  await page.goto(`${E2E_KONTEXT_URL}/login?return=/health`);
+  await page.getByLabel("E-Mail bei Kontext").fill(`text-${Date.now()}@weber.test`);
+  await page.getByRole("button", { name: "Bei Kontext anmelden" }).click();
+  const withKontext = page.getByRole("button", { name: "Anmelden mit Kontext" });
+  await page.goto(`${E2E_EMBEDDED_URL}/login`);
+  await withKontext.click();
+  await expect(page.getByRole("heading", { name: "Meine Dateien" })).toBeVisible();
+  await typeWithoutSession(page, () => page.context().clearCookies({ name: /^schreibzeug\./ }));
+
+  await withKontext.click();
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveText("nur hier");
+  await expect(status(page)).toHaveText("Gespeichert");
+  expect(await kept(page)).not.toContain("nur hier");
+});

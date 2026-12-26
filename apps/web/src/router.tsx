@@ -27,6 +27,7 @@ import { SearchPage } from "./files/search-page";
 import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
 import { versionParamOf } from "./files/version-view";
+import { textDrafts } from "./lib/text-drafts";
 import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
 import { Shell } from "./shell";
@@ -55,11 +56,14 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
   // Back without the parameter: coming back with it would allow another try (embed/embed.ts).
   const back = withoutEmbedParam(target);
   try {
-    await account.signInWithProvider({
-      callbackURL: back,
-      errorCallbackURL: `/login?redirect=${encodeURIComponent(back)}`,
-      silent: true,
-    });
+    // Von der Anmeldung zurück zur Datei kommt man auch hierher: Der Text wartet dann schon (text-drafts.ts).
+    await textDrafts.across(() =>
+      account.signInWithProvider({
+        callbackURL: back,
+        errorCallbackURL: `/login?redirect=${encodeURIComponent(back)}`,
+        silent: true,
+      }),
+    );
   } catch {
     return;
   }
@@ -101,6 +105,7 @@ const signedInRoute = createRoute({
       throw redirect({ to: "/login", search: { redirect: location.href } });
     }
     context.embed.signedIn();
+    textDrafts.keepOnlyFor(user.id);
     return { user };
   },
   component: () => {
@@ -127,6 +132,7 @@ const loginRoute = createRoute({
     if (await context.queryClient.ensureQueryData(context.account.session)) throw redirect({ to: "/" });
     // Hierher führt jedes Ende einer Sitzung, auch ohne Abmelden; die Seite lädt dabei nicht neu.
     forgetCopiedImages();
+    textDrafts.pickUp();
   },
   component: () => {
     const { redirect, invite, mode, error } = loginRoute.useSearch();

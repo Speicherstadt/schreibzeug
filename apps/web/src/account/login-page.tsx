@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
+import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { usePageTitle } from "../ui/document-title";
@@ -47,10 +48,12 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
     setBusy(true);
     setError(null);
     try {
-      await account.signInWithProvider({
-        callbackURL: target,
-        errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
-      });
+      await textDrafts.across(() =>
+        account.signInWithProvider({
+          callbackURL: target,
+          errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
+        }),
+      );
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setBusy(false);
@@ -74,6 +77,16 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
     </div>
   );
 };
+
+/** Warnt vor dem Schließen des Tabs, solange ungespeicherter Text auf die Anmeldung wartet. */
+const useWarnOfUnsavedText = () =>
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (textDrafts.isWaiting()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
 
 /**
  * Signing in and creating an account on one page. After either, the session is read again and
@@ -110,10 +123,12 @@ export const LoginPage = ({
         );
       const target = redirect?.startsWith("/") ? redirect : "/";
       if (connect) {
-        await account.linkProvider({
-          callbackURL: target,
-          errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
-        });
+        await textDrafts.across(() =>
+          account.linkProvider({
+            callbackURL: target,
+            errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
+          }),
+        );
         return;
       }
       // Everything the ended session loaded or still asks for: someone else may sign in now, and its late
@@ -126,6 +141,8 @@ export const LoginPage = ({
       setBusy(false);
     }
   };
+
+  useWarnOfUnsavedText();
 
   const signingUp = mode === "signUp";
   const title = signingUp ? m.login_page_sign_up() : m.login_page_sign_in();
