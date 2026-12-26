@@ -29,6 +29,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Text files and notes, session ended**: text that is not saved yet is no longer lost when you have to sign in
   again. It is back in the editor after you sign in in the same tab, and is saved then. It is dropped if
   someone else signs in or you sign out yourself.
+- **EMF and WMF pictures**: documents, sheets and presentations with such a picture, often drawings, logos
+  and formulas from older versions of Office, open and can be saved. The editor shows a grey box in its
+  place; the picture stays in the file unchanged.
 - **Linked pictures**: documents, sheets and presentations with a picture that is only linked from the web
   open. The editor shows a grey box in its place and never contacts the other server; the link stays in the
   file when you save.

@@ -1,4 +1,4 @@
-import { strFromU8, unzipSync } from "fflate";
+import { gzipSync, strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { hasPlaceholder, keepPictures, restorePictures } from "../src";
 import { originalBehind, placeholderFor } from "../src/placeholder";
@@ -87,6 +87,77 @@ describe("restorePictures", () => {
     const disguised = new Uint8Array([...png(9), ...placeholder.subarray(placeholder.length - 200)]);
     const file = written(disguised);
     expect(texts(restorePictures(file, new Set([LINK])))).toEqual(texts(file));
+  });
+});
+
+/** Der Kopf eines EMF von 30 × 10 mm (MS-EMF 2.2.9) und der eines WMF ohne Größe (MS-WMF 2.3.2.2), sonst nichts. */
+const emf = ((): Uint8Array => {
+  const view = new DataView(new ArrayBuffer(108));
+  view.setUint32(0, 1, true);
+  view.setInt32(32, 3000, true);
+  view.setInt32(36, 1000, true);
+  view.setUint32(40, 0x464d4520, true);
+  return new Uint8Array(view.buffer);
+})();
+const wmf = new Uint8Array([1, 0, 9, 0, 0, 3, 0, 0]);
+
+describe("metafiles", () => {
+  const media = {
+    "word/media/image1.emf": emf,
+    "word/media/image2.tmp": wmf,
+    "word/media/image3.EMZ": gzipSync(emf),
+    "word/media/image4.wmz": gzipSync(wmf),
+  };
+  const kept = unzipSync(keepPictures(pack({ ...media, "docProps/thumbnail.wmf": wmf })).file);
+
+  it("become placeholders of their shape, but not the preview of the whole file", () => {
+    const { "docProps/thumbnail.wmf": thumbnail, ...pictures } = kept;
+    expect(thumbnail).toEqual(wmf);
+    const sizes = Object.values(pictures).map((picture) => {
+      expect(hasPlaceholder({ picture })).toBe(true);
+      const view = new DataView(picture.buffer, picture.byteOffset);
+      return [view.getUint32(16), view.getUint32(20)];
+    });
+    expect(sizes).toEqual([
+      [240, 80],
+      [240, 180],
+      [240, 180],
+      [240, 180],
+    ]);
+  });
+
+  it("come back byte by byte, under their own ending and with their type", () => {
+    const names = Object.keys(media);
+    const file = pack({
+      "[Content_Types].xml":
+        '<Types xmlns="x"><Default  Extension="png" ContentType="image/png"/><Default  Extension="wmf" ContentType="image/x-wmf"/></Types>',
+      [RELATIONS]: relationships(
+        ...names.map((_, index) => relationship(`rId${index}`, `media/image${index}.png`)),
+      ),
+      ...Object.fromEntries(
+        names.map((name, index) => [`word/media/image${index}.png`, kept[name] ?? new Uint8Array()]),
+      ),
+    });
+    const parts = unzipSync(restorePictures(file, new Set()));
+    const endings = ["emf", "wmf", "emz", "wmz"];
+    expect(Object.fromEntries(Object.entries(parts).filter(([name]) => name.includes("media/")))).toEqual(
+      Object.fromEntries(
+        Object.values(media).map((bytes, index) => [`word/media/image${index}.${endings[index]}`, bytes]),
+      ),
+    );
+    expect(strFromU8(parts[RELATIONS] ?? new Uint8Array())).toBe(
+      relationships(
+        ...endings.map((ending, index) => relationship(`rId${index}`, `media/image${index}.${ending}`)),
+      ),
+    );
+    const types = strFromU8(parts["[Content_Types].xml"] ?? new Uint8Array());
+    expect([...types.matchAll(/Extension="([^"]*)"/g)].map(([, ending]) => ending).sort()).toEqual([
+      "emf",
+      "emz",
+      "png",
+      "wmf",
+      "wmz",
+    ]);
   });
 });
 

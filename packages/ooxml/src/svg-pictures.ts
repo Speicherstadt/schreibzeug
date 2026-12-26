@@ -199,8 +199,9 @@ const withOriginalPictures = (
 
 /**
  * Ob x2t dieses SVG beim Öffnen aus einem EMF oder WMF gemacht hat; das liegt dann daneben („display2image1.emf“).
- * Dafür gibt es keinen Ersatz, das Speichern scheitert weiter: An einem EMF stürzt x2t auch beim Öffnen ab, je nach
- * Datei (#528). Mit jedem Speichern entsteht eine neue, und die ginge womöglich nie wieder auf.
+ * Aus einer .docx, .xlsx oder .pptx kommt keins mehr hierher (kept-pictures.ts), außer sie ließ sich dort nicht lesen.
+ * Dann scheitert das Speichern weiter: An einem EMF stürzt x2t auch beim Öffnen ab, je nach Datei (#528). Mit jedem
+ * Speichern entsteht eine neue, und die ginge womöglich nie wieder auf.
  */
 const isFromMetafile = (name: string, media: MediaFiles) =>
   ["emf", "wmf"].some((extension) => Object.hasOwn(media, name.replace(/svg$/, extension)));

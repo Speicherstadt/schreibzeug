@@ -942,20 +942,25 @@ browser draws none, because a prepared SVG of 2 KB would freeze the tab.
 
 Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG beside it (with one, x2t keeps only the
 PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x2t leaves out when opening, or with a
-linked sound or film whose icon is an SVG, because x2t loses the link, and files with an EMF or WMF, which x2t turns
-into an SVG when opening. Whether it survives that depends on the file, so a saved copy might never open again.
+linked sound or film whose icon is an SVG, because x2t loses the link.
 
 ### Pictures the editor cannot show { #hidden-pictures }
 
-A picture that a .docx, .xlsx or .pptx holds only as an **address** (Word's “Link to File”) makes x2t wait forever: it
-wants to download it (core v9.3.2, `OOXML/Binary/Presentation/imagemanager.cpp` `WriteImage`). Nobody downloads it here
-either, because the other server would learn who opens the file, and when. Before x2t reads the file, the app points the
-reference to a placeholder, a grey box with a cross (`packages/ooxml/src/kept-pictures.ts`, called in
-`apps/web/src/editor/engine.ts`), and a notice says that some pictures cannot be shown. Behind the end of the placeholder's
-PNG stands what it replaces (`packages/ooxml/src/placeholder.ts`). x2t copies a PNG as it is, so after saving, the app
-finds it in the file, also when the picture was copied, and puts the reference back. It does so only for addresses that
-were in the opened file: a pasted picture must not bring one in, because Word would load it. So a linked picture copied
-into another document stays the grey box there, and so it does in a PDF. Not covered: OpenDocument files.
+Two kinds of pictures in a .docx, .xlsx or .pptx do not get through x2t. It turns an **EMF or WMF** into an SVG
+when opening, and whether it crashes at that depends on how its memory happens to be used, so on the single file
+(`OOXML/Binary/Presentation/imagemanager.cpp` `GenerateImageID`). A picture the file holds only as an **address**
+(Word's “Link to File”) makes x2t wait forever: it wants to download it (core v9.3.2, `WriteImage` in the same
+file). Nobody downloads it here either, because the other server would learn who opens the file, and when. Before
+x2t reads the file, the app puts a placeholder in the place of both, a grey box with a cross in the shape of the
+picture (`packages/ooxml/src/kept-pictures.ts`, called in `apps/web/src/editor/engine.ts`), and a notice says that
+some pictures cannot be shown. Behind the end of the placeholder's PNG stands what it replaces
+(`packages/ooxml/src/placeholder.ts`). x2t copies a PNG as it is, so after saving, the app finds it in the file,
+also when the picture was copied, and puts back the EMF or WMF, byte by byte, or the reference. It takes only a
+picture that looks exactly like the placeholder for what it carries, so a prepared one cannot show something else
+in the editor than in the saved file. An address comes back only if it was in the opened file: a pasted picture
+must not bring one in, because Word would load it. So a linked picture copied into another document stays the grey
+box there. A PDF shows the grey box, too. Not covered: OpenDocument files, and files with more than 128 MB of EMF
+and WMF.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
@@ -1515,6 +1520,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-picture.spec.ts`, `e2e/word-picture-input.spec.ts` | typing next to a selected picture, input methods and pasting there |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a format x2t does not know is refused |
+| `e2e/metafile-pictures.spec.ts` | EMF and WMF: the file opens and holds them unchanged after saving several times, also copied into another document |
 | `e2e/linked-pictures.spec.ts` | pictures that are only an address: the file opens, nobody asks for the address, and it is still there after saving, copying and opening again |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
