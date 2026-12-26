@@ -88,3 +88,22 @@ test("finding text of the header in the mobile view does not let it be overwritt
   await expectRunning(page, errors);
   expect(await storedText(page)).toEqual({ text: ["weiter"], margins: "Rand" });
 });
+
+test("the search goes on past text of the header in the mobile view, back and forth", async ({
+  page,
+}, testInfo) => {
+  const errors = await openWith(page, testInfo, "Kopfzeile bearbeiten");
+  await choose(page, "Ansicht", "Mobilansicht");
+  await page.keyboard.type("Rand im Text");
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("Rand");
+  const result = page.getByTestId("search-result");
+  // Vom Cursor am Ende des Textes aus kommt zuerst die Kopfzeile.
+  await expect(result).toHaveText("2 von 2");
+  for (const key of ["Enter", "Shift+Enter"])
+    for (const position of ["1 von 2", "2 von 2", "1 von 2", "2 von 2"]) {
+      await page.keyboard.press(key);
+      await expect(result).toHaveText(position);
+    }
+  await expectRunning(page, errors);
+});
