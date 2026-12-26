@@ -7,6 +7,25 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **SVG pictures**: icons and other SVG pictures of an opened document, sheet or presentation now show in the
+  editor, in the PDF and in print. Before, they were missing in the editor and a black area in the PDF. You see the
+  PNG that Office stores beside the SVG; both stay in the file unchanged.
+- **Text documents and presentations, saving while a font loads**: when the font for a character you typed arrives
+  during a save, the editor no longer says "Gespeichert" before that text is in the file. Before, closing
+  the tab right then lost it without a warning. In a PDF form field, the first character counts as not saved
+  while its font loads, too.
+- **PDFs, umlauts from other programs**: saving no longer garbles umlauts in the title and author of a PDF, in
+  the names on notes, in page labels and in the hints of form fields ("Cärl" became "CÃ¤rl", and worse with
+  every save). Some encrypted PDFs no longer opened after saving; they do now. Files that are already
+  garbled stay as they are.
+- **PDFs, low form fields**: you can type into a multi-line field that does not scroll even if its font is
+  higher than the field. Before, it stayed empty. What needs a second line that does not fit is still refused.
+- **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
+  text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
+  deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+
+## 0.1.41 – 2026-12-26
+
 - **Longer breaks in the connection**: an open document, sheet, presentation or PDF connects again after a break of up
   to about 90 seconds, such as a server update, and saves what you typed before. Before, it gave up after a few
   seconds and went on saying "verbindet neu". If it does give up now, it says so and, if something is not saved,
@@ -19,9 +38,6 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Saving a file again while unused bytes are cleaned up**: When the server removed unused bytes (every six
   hours) just as the same bytes were uploaded or saved again, the new version could lose its content and
   open with an error. The cleanup now leaves bytes that were stored again in the meantime.
-- **SVG pictures**: icons and other SVG pictures of an opened document, sheet or presentation now show in the
-  editor, in the PDF and in print. Before, they were missing in the editor and a black area in the PDF. You see the
-  PNG that Office stores beside the SVG; both stay in the file unchanged.
 - **Commenting together**: when two people comment in the same paragraph of a text document at the same moment,
   its text no longer appears twice. The second comment waits briefly until the first one is in. Undoing a comment
   also leaves the text alone if someone else has commented, written or formatted there since.
@@ -51,14 +67,6 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, saving right after typing**: text you type or paste in a script whose font still loads, such as
   Chinese, Japanese or Korean, is no longer lost when you save at once. Saving waits for it; if the font
   does not come within half a minute, the editor says that the file is not saved.
-- **Text documents and presentations, saving while a font loads**: when the font for a character you typed arrives
-  during a save, the editor no longer says "Gespeichert" before that text is in the file. Before, closing
-  the tab right then lost it without a warning. In a PDF form field, the first character counts as not saved
-  while its font loads, too.
-- **PDFs, umlauts from other programs**: saving no longer garbles umlauts in the title and author of a PDF, in
-  the names on notes, in page labels and in the hints of form fields ("Cärl" became "CÃ¤rl", and worse with
-  every save). Some encrypted PDFs no longer opened after saving; they do now. Files that are already
-  garbled stay as they are.
 - **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
   comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
   together.
@@ -71,8 +79,6 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   typing. Before, the beginning was cut off.
 - **PDFs, emoji in form fields**: emoji and rare Chinese characters stay what they are when you leave the
   field, also in the file. Before, each turned into a wrong character.
-- **PDFs, low form fields**: you can type into a multi-line field that does not scroll even if its font is
-  higher than the field. Before, it stayed empty. What needs a second line that does not fit is still refused.
 - **E-invoice from a document**: "§ 19 Abs. 1 UStG" is recognized as a small business, so the dialog no
   longer starts with 19 % VAT. A note that § 19 UStG does not apply is no longer taken for one.
   A VAT amount under "U.St.-Betrag", "VAT-Betrag" or "zzgl. USt-Betrag" is no longer taken as the price.
@@ -92,9 +98,6 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Presentations, comments with several people**: when two people delete different comments of a slide at
   the same moment, the other comments stay in the file. Undoing your own comment no longer removes someone
   else's.
-- **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
-  text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
-  deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
 - **Presentations, moving slides with several people**: a slide that two people move at the same moment is
   there once, where the later one put it, also after undo. Before, it was there twice.
 - **Spreadsheets, short break in the connection**: if the connection broke for a moment just as someone else entered
