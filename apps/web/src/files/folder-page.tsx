@@ -205,12 +205,15 @@ const CreateDialogs = ({
   );
 };
 
-/** Der Name des Ordners, beim Laden aus der Liste davor; kennt ihn keine, „Ordner“, nicht die eigenen Dateien. */
-const useFolderTitle = (folderId: string | null, loaded: string | undefined): string => {
+/**
+ * Der Name des Ordners aus der neuesten Liste, die ihn zeigt, auch wenn er noch lädt oder nicht aufgeht: Seine
+ * eigene Antwort im Cache kann älter sein als ein Umbenennen. Kennt ihn keine, „Ordner“, nicht die eigenen Dateien.
+ */
+const useFolderTitle = (folderId: string | null): string => {
   const { info } = useFiles();
   const client = useQueryClient();
   if (folderId === null) return rootLabel(info);
-  return loaded ?? knownFolderName(client, folderId) ?? m.file_badge_folder();
+  return knownFolderName(client, folderId) ?? m.file_badge_folder();
 };
 
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
@@ -224,7 +227,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
 
   const uploading = useFolderStatus(listing, state.running);
 
-  const title = useFolderTitle(folderId, listing.data?.folder?.name);
+  const title = useFolderTitle(folderId);
   const role = listing.data?.folder?.role ?? "owner";
   // Someone who may only look adds nothing; the buttons wait for the listing to know.
   const canAdd = listing.data !== undefined && role !== "view";
