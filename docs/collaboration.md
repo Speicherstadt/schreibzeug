@@ -797,8 +797,9 @@ after the copy.
 
 While the engine loads a font it sends nothing, so a copy made then holds changes the log does not count. If the font
 arrives during the upload, the text that waited for it is in the document but not in that copy. The engine's undo
-history tells: if its last step is no longer the one the copy had, the document stays “not saved yet”
-(`document.ts` `savedMarks`) and is saved again on its own.
+history tells: if its last step is no longer the one the copy had, or holds more (a paste starts its step before the font
+loads and fills it afterwards), the document stays “not saved yet” (`document.ts` `savedMarks`) and is saved again on
+its own.
 
 #### Leaving the document { #leaving-the-document }
 

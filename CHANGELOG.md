@@ -10,7 +10,7 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **SVG pictures**: icons and other SVG pictures of an opened document, sheet or presentation now show in the
   editor, in the PDF and in print. Before, they were missing in the editor and a black area in the PDF. You see the
   PNG that Office stores beside the SVG; both stay in the file unchanged.
-- **Text documents and presentations, saving while a font loads**: when the font for a character you typed arrives
+- **Text documents and presentations, saving while a font loads**: when the font for text you typed or pasted arrives
   during a save, the editor no longer says "Gespeichert" before that text is in the file. Before, closing
   the tab right then lost it without a warning. In a PDF form field, the first character counts as not saved
   while its font loads, too.

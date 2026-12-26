@@ -111,8 +111,8 @@ export type SavedDocument = {
   session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
-  /** Der letzte Schritt im Verlauf der Engine, den die Kopie hat. */
-  step?: unknown;
+  /** Der letzte Schritt im Verlauf der Engine, den die Kopie hat, und wie viele Änderungen davon. */
+  step?: Step | undefined;
   /** Was die Kopie bei offener Zelle hat (cell-saving.ts). */
   position?: Position | undefined;
 };
@@ -495,12 +495,20 @@ const followPastedImages = (
   return { pasting, onMissing: missing.add, start };
 };
 
+type Step = { point: unknown; size: number | undefined };
+
+/** Auch wie viel darin steht: Einfügen beginnt ihn vor dem Laden der Schrift und füllt ihn danach (word/api.js asc_PasteData). */
+const lastStepOf = ({ AscCommon: { History } }: EngineWindow): Step | undefined => {
+  const point = History.Points?.[History.Index] as { Items?: unknown[] } | undefined;
+  return point && { point, size: point.Items?.length };
+};
+
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
   channel: CollabChannel | undefined,
   progress: SessionProgress,
   api: PendingApi,
-  step: unknown,
+  step: Step | undefined,
 ): Omit<SavedDocument, "bytes"> => {
   const { seen, cuts, member } = progress;
   const index = heldIndex(progress, api._haveOtherChanges());
@@ -634,7 +642,7 @@ const savedMarks = (
   dispatch: (event: CoreEvent) => void,
   { readModified, stored, maybeStored }: ReturnType<typeof followModified>,
   api: Pick<PendingApi, "_haveChanges">,
-  lastStep: () => unknown,
+  lastStep: () => Step | undefined,
   markUnchanged: () => void,
 ): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
   markSaved: ({ seen, unsentAt, step, position }) => {
@@ -645,7 +653,9 @@ const savedMarks = (
     // Hielt die Kopie nur Gesendetes, kam danach dazu, was die Engine jetzt noch hat; sonst sagt es ihr Verlauf. Beim
     // Laden einer Schrift sendet sie nichts, und kommt die während des Hochladens an, fehlt der Kopie der Text dazu.
     // Ihr Zeichen dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
-    if (api._haveChanges() && (!unsentAt || step !== lastStep())) dispatch({ type: "modified", value: true });
+    const last = lastStep();
+    const isSameStep = step?.point === last?.point && step?.size === last?.size;
+    if (api._haveChanges() && !(unsentAt && isSameStep)) dispatch({ type: "modified", value: true });
   },
   markMaybeSaved: ({ unsentAt, position }) => {
     maybeStored(position);
@@ -731,7 +741,7 @@ export const openDocument = <
       const leaving: { since?: number } = {};
       const arrived = inputArrived && (() => inputArrived(win, api, options, () => leaving.since));
       const isFailed = () => store.get().document.failed;
-      const lastStep = () => win.AscCommon.History.Points?.[win.AscCommon.History.Index];
+      const lastStep = () => lastStepOf(win);
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
