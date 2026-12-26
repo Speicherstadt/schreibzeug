@@ -134,25 +134,40 @@ test("a font that does not load neither keeps the text out of the file nor the s
   expect(await storedName(page)).toBe("日本");
 });
 
-test("whoever leaves while a font hangs keeps what the field already held", async ({ page }, testInfo) => {
-  await openFormular(page, testInfo);
-  const fileId = openFileId(page);
-  await openField(page, NAME);
-  await page.keyboard.type("Ort ", { delay: 60 });
-  // Diese Schriften kommen nie.
-  await page.route(/fonts/, () => {});
-  const font = page.waitForRequest(/fonts/);
-  await type(page);
-  await font;
-  await withKeys(page);
-  await page.getByRole("button", { name: "Zurück", exact: true }).click();
-  await expect(page).not.toHaveURL(/\/edit\//, { timeout: 40_000 });
-  await expect
-    .poll(async () =>
-      (await PDFDocument.load(await storedDocx(page, fileId))).getForm().getTextField(NAME.name).getText(),
-    )
-    .toBe("Ort ");
-});
+for (const [how, savesFirst] of [
+  ["", true],
+  [" without saving first", false],
+] as const)
+  test(`whoever leaves${how} while a font hangs keeps what the field already held`, async ({
+    page,
+  }, testInfo) => {
+    await openFormular(page, testInfo);
+    const fileId = openFileId(page);
+    await openField(page, NAME);
+    await page.keyboard.type("Ort ", { delay: 60 });
+    // Diese Schriften kommen nie.
+    await page.route(/fonts/, () => {});
+    const font = page.waitForRequest(/fonts/);
+    await type(page);
+    await font;
+    if (savesFirst) await withKeys(page);
+    await page.getByRole("button", { name: "Zurück", exact: true }).click();
+    // Ohne Rückfrage: Die käme nach zehn Sekunden, das Speichern wartet nur noch fünf.
+    const question = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    const outcome = await Promise.race([
+      question.waitFor({ timeout: 40_000 }).then(
+        () => "asked",
+        () => "no question",
+      ),
+      page.waitForURL((url) => !url.pathname.includes("/edit/"), { timeout: 40_000 }).then(() => "left"),
+    ]);
+    expect(outcome).toBe("left");
+    await expect
+      .poll(async () =>
+        (await PDFDocument.load(await storedDocx(page, fileId))).getForm().getTextField(NAME.name).getText(),
+      )
+      .toBe("Ort ");
+  });
 
 test("text pasted while the page is still being drawn reaches the file although its font still loads", async ({
   page,

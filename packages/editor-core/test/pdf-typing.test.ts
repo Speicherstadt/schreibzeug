@@ -101,7 +101,7 @@ describe("followArrivingText", () => {
     Object.assign(api, {
       asc_registerCallback: (name: string, callback: () => void) => actions.set(name, callback),
     });
-    followArrivingText(win, api, (isHeld) => told.push(isHeld));
+    followArrivingText(win, api, { onHeld: (isHeld) => told.push(isHeld), leavingSince: () => undefined });
     const emit = async (name: string) => {
       actions.get(name)?.();
       await Promise.resolve();
@@ -115,5 +115,50 @@ describe("followArrivingText", () => {
     Object.assign(state, { loading: true, open: false });
     await emit("asc_onStartAction");
     expect(told.at(-1)).toBe(false);
+  });
+
+  describe("without another action of the engine", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    const waiting = async () => {
+      const { state, win, api, leaving } = engine();
+      const actions = new Map<string, () => void>();
+      const told: boolean[] = [];
+      Object.assign(api, {
+        asc_registerCallback: (name: string, callback: () => void) => actions.set(name, callback),
+      });
+      followArrivingText(win, api, {
+        onHeld: (isHeld) => told.push(isHeld),
+        leavingSince: () => leaving.since,
+      });
+      actions.get("asc_onStartAction")?.();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(told).toEqual([true]);
+      return { state, leaving, told };
+    };
+
+    it.each([
+      ["the field is left", { open: false }],
+      ["what waited needs no font after all", { loading: false }],
+    ])("ends once %s", async (_, change) => {
+      const { state, told } = await waiting();
+      Object.assign(state, change);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(told).toEqual([true, false]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("holds up whoever leaves no longer than saving does, and counts again for whoever stays", async () => {
+      const { leaving, told } = await waiting();
+      leaving.since = Date.now();
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(told).toEqual([true]);
+      await vi.advanceTimersByTimeAsync(150);
+      expect(told).toEqual([true, false]);
+      delete leaving.since;
+      await vi.advanceTimersByTimeAsync(50);
+      expect(told).toEqual([true, false, true]);
+    });
   });
 });
