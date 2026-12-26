@@ -97,13 +97,17 @@ describe("pictures in the print commands", () => {
     ]);
   });
 
-  it("does not name an SVG, and draws no bullet without a name", () => {
+  // Unter dem Namen eines SVG liegt für das PDF ein PNG (apps/web/src/editor/engine.ts renderPdf).
+  it("names an SVG too, and draws no bullet without a name", () => {
     const calls = commandsOf((page) => {
       page.put_brushTexture("blob:https://app/2", 0);
       page.drawImage("blob:https://app/2", 1, 2, 3, 4);
       page.drawImage("blob:https://app/unknown", 1, 2, 3, 4);
     });
-    expect(calls).toEqual([["texture", "blob:https://app/2", 0]]);
+    expect(calls).toEqual([
+      ["texture", "media/image2.svg", 0],
+      ["image", "media/image2.svg", 1, 2, 3, 4, true],
+    ]);
   });
 
   it("leaves the engine as it was when drawing fails", () => {
