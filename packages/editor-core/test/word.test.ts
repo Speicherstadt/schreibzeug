@@ -275,6 +275,20 @@ describe("openWordDocument in a shared session", () => {
     expect(unsaved()).toBe(false);
   });
 
+  it("does not count as saved what a paste added to its step after the copy", async () => {
+    // Die Engine beginnt den Schritt vor dem Laden der Schrift und füllt ihn danach (word/api.js asc_PasteData).
+    const { engine, editor } = await openShared();
+    const step = { Items: [] as unknown[] };
+    Object.assign(engine.window.AscCommon.History, { Points: [step], Index: 0 });
+    Object.assign(engine.api(), { unsent: true, modified: true });
+    const copy = await editor.save();
+    step.Items.push({});
+    editor.markSaved(copy);
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    editor.markSaved(await editor.save());
+    expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+  });
+
   it("does not wait for a relay it has lost, nor in a document of one's own", async () => {
     const shared = await openShared();
     shared.engine.api().unsent = true;

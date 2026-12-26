@@ -11,6 +11,7 @@ import {
   storedXml,
   upload,
 } from "./app";
+import { copyElsewhere } from "./clipboard";
 import { paragraphTexts, partXml } from "./docx";
 import { type Field, fieldState, openField } from "./pdf-page";
 import { test } from "./test";
@@ -19,6 +20,10 @@ import { test } from "./test";
  * Kommt die Schrift für Getipptes, während eine Kopie von vorher noch hochlädt, steht der Text im Dokument, aber
  * nicht in der Datei. „Gespeichert“ darf erst dastehen, wenn er auch dort ist (document.ts savedMarks).
  */
+
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+const TEXT = "Tag 日 neu";
 
 /** Hält Anfragen an, bis `release` sie freigibt; `asked` wartet auf die erste. */
 const holdBack = async (page: Page, url: string | RegExp, method: string) => {
@@ -44,6 +49,7 @@ const openNew = async (page: Page, testInfo: TestInfo, kind: "Dokument" | "Präs
   await openOwnFolder(page, testInfo);
   await createFile(page, kind, "Neu");
   await expectEditorReady(page, collectErrors(page));
+  await copyElsewhere(page, TEXT);
   const frame = page.getByTestId("engine-frame");
   const box = await frame.boundingBox();
   if (!box) throw new Error("The engine frame is not visible.");
@@ -58,17 +64,23 @@ const slideText = async (page: Page) => {
   return [...slide.matchAll(/<a:t>([^<]*)/g)].map(([, part]) => part).join("");
 };
 
-for (const [kind, storedText] of [
-  ["Dokument", documentText],
-  ["Präsentation", slideText],
+const type = (page: Page) => page.keyboard.type(TEXT);
+/** Den Schritt dafür beginnt die Engine vor dem Laden und füllt ihn erst danach (word/api.js asc_PasteData). */
+const paste = (page: Page) => page.keyboard.press("Control+v");
+
+for (const [kind, storedText, way, enter] of [
+  ["Dokument", documentText, "typed", type],
+  ["Präsentation", slideText, "typed", type],
+  ["Dokument", documentText, "pasted", paste],
+  ["Präsentation", slideText, "pasted", paste],
 ] as const)
-  test(`${kind}, text whose font arrives during a save is not called saved before it is in the file`, async ({
+  test(`${kind}, ${way} text whose font arrives during a save is not called saved before it is in the file`, async ({
     page,
   }, testInfo) => {
     await openNew(page, testInfo, kind);
     const font = await holdBack(page, /\/fonts\//, "GET");
     const upload = await holdBack(page, "**/content", "PUT");
-    await page.keyboard.type("Tag 日 neu");
+    await enter(page);
     await font.asked;
     await page.keyboard.press("Control+s");
     await upload.asked;
@@ -79,7 +91,7 @@ for (const [kind, storedText] of [
     await page.waitForFunction(
       () => document.querySelector('[data-testid="editor-status"]')?.textContent === "Gespeichert",
     );
-    expect(await storedText(page)).toBe("Tag 日 neu");
+    expect(await storedText(page)).toBe(TEXT);
   });
 
 test("PDF, a first character that waits for its font counts as not saved", async ({ page }, testInfo) => {
