@@ -353,6 +353,7 @@ export interface PdfWindow extends EngineWindow {
       historydescription_Pdf_MovePage: number;
       historydescription_Pdf_RotatePage: number;
       historydescription_Pdf_AddAnnot: number;
+      historydescription_Pdf_Apply_Redact: number;
       historydescription_Pdf_RemoveComment: number;
       historydescription_Document_PasteHotKey: number;
       /** Der Inhalt eines Felds gilt, etwa beim Verlassen. */

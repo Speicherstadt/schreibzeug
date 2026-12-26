@@ -218,7 +218,7 @@ describe("joinInDocumentHistory", () => {
 });
 
 describe("leaveFieldBefore", () => {
-  const STEPS = { AddPage: 1, RemovePage: 2, MovePage: 3, RotatePage: 4 };
+  const STEPS = { AddPage: 1, RemovePage: 2, MovePage: 3, RotatePage: 4, AddAnnot: 6, Apply_Redact: 7 };
   /** Führt eine Aktion bei offenem Feld aus; `steps` hält fest, was die Engine tut und in welchem Verlauf. */
   const acting = (description: number, isWaiting = false) => {
     const win = {

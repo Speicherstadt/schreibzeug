@@ -37,7 +37,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   file when you save.
 - **PDFs, pages and open form fields**: a page that is deleted, added, turned or moved while you fill in a
   form field changes for everyone and in the file. If someone deletes the page you are typing on, your
-  text is kept and is back for everyone when they undo it.
+  text is kept and is back for everyone when they undo it. A signature you put in and redactions you
+  apply while a form field is open reach the others too.
 
 ## 0.1.40 – 2026-12-25
 

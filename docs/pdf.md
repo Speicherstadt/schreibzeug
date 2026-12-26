@@ -653,7 +653,8 @@ Pages can also be removed, added, moved, turned and appended while a form field 
 (`leaveFieldBefore` in `packages/editor-core/src/pdf-history.ts`). The engine puts the step into the history of the
 open field, which nobody else gets (`pdf/src/document.js` `StartAction`): the others and the file kept the old
 pages. Now the field is left first, and what was typed is a step of its own. With other people in the PDF, steps
-sent together are undone together, so undo right after it takes back both. Whoever types on a page someone else moves keeps the text, but the engine
+sent together are undone together, so undo right after it takes back both. The same goes for putting in a signature
+and for applying redactions. Whoever types on a page someone else moves keeps the text, but the engine
 leaves the field once the page is out of view.
 
 A page keeps its locks when the step that added it is undone while others edit (`keepPageLocks` in
@@ -783,7 +784,7 @@ It also turns and adds pages after leaving the field with Enter or Escape, has a
 typing while the other person removes a page and brings it back or appends a PDF.
 `e2e/pdf-pages-open-field.spec.ts` removes, adds, turns, moves and appends pages while a field is open, has someone
 type on a page the other person removes and brings back, also a word that is not confirmed yet, and moves it; both
-people and the file have the same afterwards.
+people and the file have the same afterwards. `e2e/pdf-marks-open-field.spec.ts` signs and redacts with a field open.
 `e2e/pdf-form-together.spec.ts` delays the relay while two people fill in a form: every
 key and click counts, also taps on a phone, a pasted value whose field is left right away and what is typed
 while the other one clicks; after filling in the same field at once or clearing an option both and the file have
