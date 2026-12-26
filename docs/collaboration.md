@@ -347,7 +347,7 @@ commented in the same paragraph at the same moment, both copies went in, and the
 `src/comment-lock.ts` first asks for the lock and comments once the relay has granted it; after a refusal it asks again
 as soon as the paragraph is free. The relay gives the lock back with the change itself, so the second person splits what
 is split already. That takes one round trip, for the second person a few more. Meanwhile the panel's button is busy, and
-typing and clicks [wait](#typing-while-the-engine-is-busy), or the comment would end up elsewhere. After 10 seconds, or
+typing and clicks [wait](#typing-while-the-engine-is-busy), or the comment would end up elsewhere. After 10 seconds at most, also
 when the connection is lost, the panel says that the comment was not added and keeps the text; in a content control
 locked against editing it says so at once. Whoever types in the
 paragraph meanwhile waits as after someone else's Enter. Someone working alone does not wait.
