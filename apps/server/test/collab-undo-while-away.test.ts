@@ -116,3 +116,15 @@ it("merkt sich das auch über einen Neustart des Servers", () =>
     const again = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
     expect(last(again.messages, "auth")?.result).toBe(1);
   }));
+
+it("lässt ihn auch nach einem Neustart nicht in dieselbe Sitzung zurück, die andere Person schon", () =>
+  withServer(async (server) => {
+    const { file, anna, ben } = await benAway(server);
+    ask(server, file, anna.id);
+    server.hub.message(anna.id, UNDO);
+    server.restart();
+    const back = await server.comeBack(file, BEN, ben.id, { lastOtherSaveTime: NOW });
+    expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+    const again = await server.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: 0 });
+    expect(last(again.messages, "auth")?.result).toBe(1);
+  }));
