@@ -28,6 +28,16 @@ const sourcesIn = (parts: Parts) =>
       }),
     );
 
+/** Verweise auf Filme und Töne in der Datei selbst, die es dort nicht gibt; PowerPoint hielte sie für beschädigt. */
+const missingIn = (parts: Parts) =>
+  Object.entries(parts)
+    .filter(([name]) => name.endsWith(".rels"))
+    .flatMap(
+      ([, bytes]) => strFromU8(bytes).match(/<Relationship\s[^>]*\/(?:media|video|audio)"[^>]*>/g) ?? [],
+    )
+    .filter((relation) => !relation.includes('TargetMode="External"'))
+    .filter((relation) => !parts[`ppt/media/${/\sTarget="[^"]*\/([^"/]*)"/.exec(relation)?.[1]}`]);
+
 const HTTPS = "https://quelle.example/ordner/umsatz.xlsx?a=1&amp;b=%C3%BC";
 const CASES = [
   {
@@ -49,7 +59,15 @@ for (const { name, kind, type, target } of CASES)
     const file = type === "oleObject" ? withLinkedSheet(kind, target) : withLinkedMedia(type, target);
     await openMade(page, testInfo, `quelle.${kind}`, await file);
     for (const time of ["first", "second"]) {
-      const sources = sourcesIn(await changeAndSave(page));
+      const saved = await changeAndSave(page);
+      const all = sourcesIn(saved);
+      // Zu einem Film oder Ton schreibt x2t einen zweiten Verweis, den kein Element verwendet.
+      const again = all.filter((source) => source.type === "media");
+      expect(again, `${time} time`).toEqual(
+        type === "oleObject" ? [] : [{ type: "media", target, element: "" }],
+      );
+      expect(missingIn(saved), `${time} time`).toEqual([]);
+      const sources = all.filter((source) => source.type !== "media");
       expect(sources, `${time} time`).toEqual([{ type, target, element: expect.any(String) }]);
       const element = sources[0]?.element ?? "";
       if (type !== "oleObject") expect(element).toContain(`<a:${type}File `);

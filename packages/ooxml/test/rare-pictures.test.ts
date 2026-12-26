@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
-import { hasPlaceholder, keepPictures, newKeeper } from "../src";
+import { hasPlaceholder, keepPictures, newKeeper, withoutPreviewKeys } from "../src";
 import { jpeg, pack, png, relationship, relationships, svg } from "./svg-parts";
 
 /* Bilder in Formaten, die x2t verliert, verkleinert oder nicht lesen kann (#552). */
@@ -98,6 +98,16 @@ describe("newKeeper", () => {
     forged[5] = 99;
     const saved = holding({ "image1.jpg": forged });
     expect(mediaOf(keeper.restore(saved, {}))).toEqual({ "word/media/image1.jpg": forged });
+  });
+
+  it("leaves the key behind a preview only in the document it belongs to", async () => {
+    const keeper = newKeeper(drawing());
+    const preview = mediaOf(await keeper.keep(holding({ "scan.tif": tiff })))["word/media/scan.tif"] ?? tiff;
+    const media = { "image1.jpg": preview, "image2.png": png(1) };
+    const plain = { "image1.jpg": new Uint8Array([...jpeg, 0]), "image2.png": png(1) };
+    expect(keeper.pictures(media)).toEqual(media);
+    expect(newKeeper(drawing()).pictures(media)).toEqual(plain);
+    expect(withoutPreviewKeys(media)).toEqual(plain);
   });
 
   it("asks the converter for nothing and keeps the same bytes when there is nothing to keep", async () => {

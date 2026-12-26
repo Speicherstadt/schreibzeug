@@ -5,6 +5,7 @@ export { blocksOf, type DocxBlock, type DocxContent, docxContent, headingStyles 
 export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
 export { newKeeper } from "./keeper";
 export { hasPlaceholder, type Kept, keepPictures, restorePictures } from "./kept-pictures";
+export { withoutMarks } from "./kept-sources";
 export { type MarkdownParagraph, markdownDocx, markdownParagraphs } from "./markdown-docx";
 export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
 export { prepareOdp, repairOdpComments } from "./odp-comments";
@@ -14,6 +15,7 @@ export {
   withoutEmptyFirstPages,
   withSectionHeaders,
 } from "./odt-sections";
+export { withoutPreviewKeys } from "./picture-previews";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
 export { prepareOds } from "./prepare-odf";

@@ -1,6 +1,6 @@
 import { hasPlaceholder, keepPictures, restorePictures } from "./kept-pictures";
 import { keepSources, restoreSources, type Sources } from "./kept-sources";
-import { type Draw, type Previews, previewPictures } from "./picture-previews";
+import { type Draw, type Previews, previewPictures, withoutPreviewKeys } from "./picture-previews";
 
 /**
  * Behält für ein offenes Dokument, was x2t verliert: Bilder (kept-pictures.ts, picture-previews.ts) und die Adressen
@@ -22,9 +22,11 @@ export const newKeeper = (draw: Draw) => {
       for (const [key, address] of marked.sources) sources.set(key, address);
       return marked.file;
     },
+    /** Die Bilder für x2t: hinter Vorschauen aus einem anderen Dokument ohne Kennung. */
+    pictures: (media: Record<string, Uint8Array>) => withoutPreviewKeys(media, previews),
     restore: (file: Uint8Array, media: Record<string, Uint8Array>): Uint8Array => {
       const pictures = seen.pictures || hasPlaceholder(media) ? restorePictures(file, links, previews) : file;
-      return sources.size > 0 ? restoreSources(pictures, sources) : pictures;
+      return restoreSources(pictures, sources);
     },
   };
 };

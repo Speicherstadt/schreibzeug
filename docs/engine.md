@@ -971,13 +971,15 @@ box there. A PDF shows the grey box, too.
 x2t can read a **TIFF**, JPEG 2000, ICO or PCX, but saves a smaller JPEG or PNG instead, at most 1200 pixels wide. So
 x2t draws them first, in a small document of their own (`packages/ooxml/src/picture-previews.ts`). What it draws takes
 the picture's place in the editor, with a key behind its end, and saving puts the original back for it. If x2t fails
-at one of them, all of them in this file become grey boxes. A copy in another document stays the smaller picture. A
+at one of them, all of them in this file become grey boxes. A copy in another document stays the smaller picture, there and in a PDF without the key. A
 TGA has no mark to know it by and becomes a grey box.
 
 x2t also reads an Office file **inside** another one, such as a sheet in a letter, and writes it anew when saving. The
-app keeps the pictures in it the same way, one level deep and in up to 30 such files
-(`packages/ooxml/src/embedded-files.ts`), always with grey boxes; they show only in the inner file's editor. A BMP is
-among them there. Not covered: OpenDocument and RTF files, and files with more than 128 MB of such pictures.
+app keeps the pictures in it the same way, one level deep (`packages/ooxml/src/embedded-files.ts`), always with grey
+boxes; they show only in the inner file's editor. A BMP is among them there. Not covered: OpenDocument and RTF files.
+Nor is what would take too much memory, each counted for itself and unpacked: more than 128 MB of EMF and WMF, of
+rare pictures, or of inner files with such pictures. A TIFF whose list of pages never ends becomes a grey box, because
+x2t would follow it forever (`packages/ooxml/src/tiff-pages.ts`).
 
 `newKeeper` (`packages/ooxml/src/keeper.ts`, called in `apps/web/src/editor/engine.ts`) puts these steps together for
 an open document. A file with nothing of this kind goes to x2t byte by byte as it is.
@@ -989,8 +991,11 @@ drops the address when opening. So before opening, the app appends a key where x
 film's address, and to the sheet's `ProgID` (`packages/ooxml/src/kept-sources.ts`). After saving, the address stands
 in place of the key, and the sheet is a link again; the engine writes every object as embedded. Nobody asks for the
 address. As with pictures, only an address from the opened file comes back, so a film copied into another
-presentation keeps only its file name. Not covered: linked objects in a .xlsx, linked objects without a preview picture, which x2t
-drops, and PowerPoint's second reference to a film (`p14:media`), which x2t leaves out.
+presentation keeps only its file name, and no key (`e2e/pasted-objects.spec.ts`). Not covered: linked objects in a
+.xlsx, and linked objects without a preview picture, which x2t drops.
+
+PowerPoint knows a film by two references. Of the second one (`p14:media`) x2t writes only the relationship, to a file in
+the presentation that is not there, so it gets the address, too.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
@@ -1553,6 +1558,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/metafile-pictures.spec.ts` | EMF and WMF: the file opens and holds them unchanged after saving several times, also copied into another document |
 | `e2e/rare-pictures.spec.ts` | TIFF, PICT and other rare formats: the file opens and holds them unchanged after saving, also in a sheet inside a document; a TIFF is shown |
 | `e2e/linked-objects.spec.ts` | linked sheets, films and sounds: nobody asks for the address, and it is still there after saving twice |
+| `e2e/pasted-objects.spec.ts` | a linked sheet or film pasted into another document leaves neither its address nor its key there |
 | `e2e/slide-design-pictures.spec.ts` | the built-in designs of presentations: their pictures are in the saved file, also when another person saves |
 | `e2e/linked-pictures.spec.ts` | pictures that are only an address: the file opens, nobody asks for the address, and it is still there after saving, copying and opening again |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |

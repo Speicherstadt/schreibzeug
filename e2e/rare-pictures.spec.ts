@@ -1,8 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
-import { unzipSync } from "fflate";
-import { collectErrors, expectEditorReady } from "./app";
+import { strFromU8, unzipSync } from "fflate";
+import { collectErrors, expectEditorReady, openAs } from "./app";
 import { withEmbeddedSheet } from "./office-objects";
-import { changeAndSave, fileWith, openMade, type Parts } from "./office-picture";
+import { changeAndSave, fileWith, openMade, type Parts, savedParts } from "./office-picture";
+import { allowClipboard, frame, paste } from "./pasted-pictures";
 import { pixelsNear } from "./pixels";
 import { solidBmp } from "./png";
 import { solidTiff } from "./tiff";
@@ -70,3 +71,22 @@ for (const [ending, bytes] of [
     await page.reload();
     await expectEditorReady(page, collectErrors(page));
   });
+
+test("a copied TIFF is whole both times, also when another person saves", async ({
+  page,
+  context,
+  browser,
+}, testInfo) => {
+  await allowClipboard(context);
+  await openMade(page, testInfo, "scan.docx", await fileWith("docx", { main: ["tiff", tiff] }));
+  const other = await openAs(browser, page.url(), testInfo);
+  // Das Bild steht oben auf der Seite, darunter der Text.
+  await frame(page).click({ position: { x: 260, y: 250 } });
+  await page.keyboard.press("Control+c");
+  await paste(page, { x: 640, y: 560 });
+  await expect(other.page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  const saved = await savedParts(other.page);
+  expect(picturesIn(saved).length).toBeGreaterThan(0);
+  for (const { ending, bytes } of picturesIn(saved)) expect([{ ending, bytes }]).toEqual(only("tiff", tiff));
+  expect(strFromU8(saved["word/document.xml"] ?? new Uint8Array()).split("<a:blip ").length - 1).toBe(2);
+});

@@ -19,6 +19,8 @@ import {
   type SvgFallbacks,
   svgFallbacks,
   withoutEmptyFirstPages,
+  withoutMarks,
+  withoutPreviewKeys,
   withSectionHeaders,
   withSvgStandIns,
 } from "@schreibzeug/ooxml";
@@ -42,7 +44,7 @@ const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Ar
 /** Womit eine Datei aus dem Konverter samt ihren Kommentaren auch in LibreOffice stimmt. */
 const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: repairComments,
-  odp: repairOdpComments,
+  odp: (bytes) => repairOdpComments(withoutMarks(bytes)),
   odt: repairOdtComments,
 };
 
@@ -103,7 +105,11 @@ export const newConverter = (): Converter => {
       closed.abort();
       converter.terminate();
     },
-    convert: async (bytes, from, to, media, csvDelimiter) => {
+    renderPdf: (document, commands, fonts, media = {}, pdfa) =>
+      converter.renderPdf(document, commands, fonts, withoutPreviewKeys(media), pdfa),
+    convert: async (bytes, from, to, given, csvDelimiter) => {
+      const media =
+        given && (OFFICE_FORMATS.includes(to) ? keeper.pictures(given) : withoutPreviewKeys(given));
       const kept = OFFICE_FORMATS.includes(from) ? await keeper.keep(bytes) : bytes;
       if (OFFICE_FORMATS.includes(from))
         for (const [svg, picture] of svgFallbacks(bytes)) fallbacks.set(svg, picture);

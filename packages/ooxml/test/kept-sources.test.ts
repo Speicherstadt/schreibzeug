@@ -1,6 +1,7 @@
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, type Unzipped, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { keepSources, restoreSources } from "../src/kept-sources";
+import { newKeeper } from "../src";
+import { keepSources, restoreSources, withoutMarks } from "../src/kept-sources";
 import { growth } from "./growth";
 import { pack, relationship, relationships } from "./svg-parts";
 
@@ -31,6 +32,17 @@ describe("a linked film", () => {
     expect(read(restoreSources(pack({ [SLIDE[1]]: cut }), sources), SLIDE[1])).toBe(
       relationships(outside("rId1", "video", FILM), outside("rId2", "audio", "C:/x/film.mp4")),
     );
+  });
+
+  it("points outside everywhere, also where the converter names a file inside", () => {
+    const { sources } = keepSources(file(SLIDE, "", outside("rId1", "video", FILM)));
+    const [key] = sources.keys();
+    const inside = outside("rId2", "media", `../media/film.mp4#schreibzeug-${key}`).replace(
+      ' TargetMode="External"',
+      "",
+    );
+    const restored = restoreSources(file(SLIDE, "", inside), sources);
+    expect(read(restored, SLIDE[1])).toBe(relationships(outside("rId2", "media", FILM)));
   });
 
   it("from another document loses the mark, and gets no address of this one", () => {
@@ -76,6 +88,36 @@ describe("a linked sheet", () => {
     expect(read(restored, SLIDE[0])).toBe(oleOnSlide("Excel.Sheet.12", link));
     expect(read(restored, SLIDE[1])).toBe(relationships(outside("rId1", "oleObject", SHEET)));
   });
+});
+
+describe("something pasted from another document", () => {
+  const film = "film.mp4#schreibzeug-1-0a1b2c3d";
+  const saved = pack({
+    "ppt/slides/slide1.xml":
+      '<p:oleObj r:id="rId2" progId="Excel.Sheet.12#schreibzeug-2-0a1b2c3da"><p:embed/>',
+    "ppt/slides/_rels/slide1.xml.rels": relationships(
+      relationship("rId1", film).replace("/image", "/video"),
+      relationship("rId2", "../embeddings/a.xlsx").replace("/image", "/oleObject"),
+    ),
+  });
+  const textOf = (parts: Unzipped) =>
+    Object.values(parts)
+      .map((bytes) => strFromU8(bytes))
+      .join("\n");
+
+  it("leaves no mark in a document that had none of its own", () => {
+    const text = textOf(unzipSync(newKeeper(async () => ({})).restore(saved, {})));
+    expect(text).toContain('Target="film.mp4"');
+    expect(text).toContain('progId="Excel.Sheet.12"');
+    expect(text).not.toContain("schreibzeug");
+  });
+});
+
+it("leaves no mark of a pasted film in an .odp, and any other as it is", () => {
+  const odp = (href: string) => pack({ "content.xml": `<draw:plugin xlink:href="${href}"/>` });
+  expect(unzipSync(withoutMarks(odp("film.mp4#schreibzeug-1-0a1b2c3d")))).toEqual(unzipSync(odp("film.mp4")));
+  const plain = odp("film.mp4#t=5");
+  expect(withoutMarks(plain)).toBe(plain);
 });
 
 it("leaves a file without such an address alone", () => {

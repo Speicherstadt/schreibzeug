@@ -1,7 +1,7 @@
 import { strFromU8, strToU8 } from "fflate";
 import { crc32 } from "./placeholder";
 import { isExternal, isOfType, pointedOutside, RELATIONSHIP, relationsOf, retargeted } from "./relations";
-import { repacked } from "./repack";
+import { repacked, withParts } from "./repack";
 import { withReplaced } from "./replace";
 import { attribute, partOf } from "./svg-fallbacks";
 import { boundedUnzip } from "./unzip";
@@ -118,9 +118,41 @@ const restoredObjects = (xml: string, sources: Sources) => {
   return { xml: restored, addresses };
 };
 
-/** Die Datei aus x2t mit den Adressen aus `sources` an der Stelle ihrer Kennungen. */
-export const restoreSources = (file: Uint8Array, sources: Sources): Uint8Array =>
-  repacked(file, (parts) => {
+const CONTENT = "content.xml";
+
+/** Eine .odp ohne die Kennungen von Filmen, die aus einer .pptx eingefügt sind. */
+export const withoutMarks = (odp: Uint8Array): Uint8Array => {
+  const content = strFromU8(
+    boundedUnzip(odp, (name) => name === CONTENT, Number.POSITIVE_INFINITY)[CONTENT] ?? new Uint8Array(),
+  );
+  return content.includes(MARK)
+    ? withParts(odp, { [CONTENT]: content.replace(/#schreibzeug-\d+-[0-9a-f]{8}(?=")/g, "") })
+    : odp;
+};
+
+/** Ob in der Datei aus x2t eine Kennung steht; ausgepackt werden nur die Teile, in denen eine stehen kann. */
+const isMarked = (file: Uint8Array): boolean => {
+  const read = (keep: (name: string) => boolean) =>
+    Object.entries(boundedUnzip(file, keep, Number.POSITIVE_INFINITY));
+  const relations = read((name) => name.endsWith(".rels")).map(
+    ([path, bytes]) => [path, strFromU8(bytes)] as const,
+  );
+  if (relations.some(([, xml]) => xml.includes(MARK))) return true;
+  const owners = new Set(
+    relations
+      .filter(([, xml]) => (xml.match(RELATIONSHIP) ?? []).some((one) => isOfType(one, OBJECT)))
+      .map(([path]) => partOf(path)),
+  );
+  return owners.size > 0 && read((name) => owners.has(name)).some(([, xml]) => strFromU8(xml).includes(MARK));
+};
+
+/**
+ * Die Datei aus x2t mit den Adressen aus `sources` an der Stelle ihrer Kennungen. Eine aus einem anderen Dokument, mit
+ * einem Film oder einer Tabelle eingefügt, fällt weg.
+ */
+export const restoreSources = (file: Uint8Array, sources: Sources): Uint8Array => {
+  if (!isMarked(file)) return file;
+  return repacked(file, (parts) => {
     for (const [path, bytes] of Object.entries(parts).filter(([name]) => name.endsWith(".rels"))) {
       const xml = strFromU8(bytes);
       const owner = parts[partOf(path)];
@@ -132,8 +164,13 @@ export const restoreSources = (file: Uint8Array, sources: Sources): Uint8Array =
         if (address !== undefined) return pointedOutside(relation, address);
         const target = attribute(relation, "Target") ?? "";
         const [mark, key = ""] = (isOfType(relation, MEDIA) && MARKED.exec(target)) || [];
-        return mark ? retargeted(relation, sources.get(key) ?? target.slice(0, -mark.length)) : relation;
+        if (!mark) return relation;
+        const source = sources.get(key);
+        if (source === undefined) return retargeted(relation, target.slice(0, -mark.length));
+        // Zu einem Film nennt x2t auch eine Datei in der Präsentation, die es nicht gibt; auch dort steht die Adresse.
+        return pointedOutside(relation, source);
       });
       if (changed !== xml) parts[path] = strToU8(changed);
     }
   });
+};
