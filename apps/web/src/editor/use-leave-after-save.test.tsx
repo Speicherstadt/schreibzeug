@@ -303,6 +303,27 @@ describe("Verlassen", () => {
     },
   );
 
+  it("fragt auch bei einem Speichern, das schon zu lange läuft, erst, wenn die Adresse wieder stimmt", async () => {
+    const stored = Promise.withResolvers<boolean>();
+    const { back, go, href, question, stay } = await openEditor(typedInto(() => stored.promise).source);
+    await go("/folder");
+    await passTime(10_000);
+    await stay();
+    await act(async () => {
+      for (const step of [-1, -1, -1]) window.history.go(step);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(question()).toBeNull();
+    await passTime(200);
+    expect(question()).toBe("slow");
+    await stay();
+    await act(async () => stored.resolve(true));
+    await passTime();
+    await back();
+    await passTime(200);
+    expect([href(), window.location.pathname]).toEqual(["/folder", "/folder"]);
+  });
+
   it("hält niemanden auf, der zur Anmeldung muss, und bleibt dann dort", async () => {
     const stored = Promise.withResolvers<boolean>();
     const { go, href } = await openEditor(typedInto(() => stored.promise).source);
