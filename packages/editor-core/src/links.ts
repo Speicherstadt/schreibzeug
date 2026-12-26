@@ -38,7 +38,13 @@ export const completeUrl = (input: string): string => {
 };
 
 /** What the link dialog shows, and what makes or changes the link with what was entered. */
-export type LinkDraft = { link: Link; existing: boolean; apply: (link: Link) => void };
+export type LinkDraft = {
+  link: Link;
+  existing: boolean;
+  /** Ob diese Adresse ein Link werden kann. */
+  accepts: (url: string) => boolean;
+  apply: (link: Link) => void;
+};
 
 export type LinkCommands = {
   /** A new link for the selection, or the link at the cursor; null where neither is possible. */
@@ -48,17 +54,21 @@ export type LinkCommands = {
 };
 
 /**
- * The address completed; the text only when it changed, so the linked text keeps its formatting,
- * and the address itself where there is no text at all.
+ * The address completed, but as it was when it did not change (a "tel:" or a file in the document's folder);
+ * the text only when it changed, so the linked text keeps its formatting, and the address itself where there
+ * is no text at all.
  */
-const fill = (props: HyperlinkProps, entered: Link, before: string): HyperlinkProps => {
-  const url = completeUrl(entered.url);
+const fill = (props: HyperlinkProps, entered: Link, before: Link): HyperlinkProps => {
+  const url = entered.url === before.url ? before.url : completeUrl(entered.url);
   const text = entered.text.trim();
   props.put_Value(url);
   props.put_Bookmark(null);
-  props.put_Text(!text ? (before ? null : url) : text === before ? null : text);
+  props.put_Text(!text ? (before.text ? null : url) : text === before.text ? null : text);
   return props;
 };
+
+/** Ob der Browser die ergänzte Adresse öffnen kann; auf „https://“ wirft er einen Fehler. */
+const canBeOpened = (url: string): boolean => URL.canParse(completeUrl(url));
 
 export const readLink = (props: HyperlinkProps): Link => ({
   url: props.get_Value() ?? "",
@@ -82,10 +92,12 @@ export const createLinkCommands = (
       if (selected !== false) {
         // The selected text ends with the paragraph mark when a whole line is selected.
         const text = (selected ?? "").replace(/[\r\n]+$/, "");
+        const link = { url: "", text };
         return {
-          link: { url: "", text },
+          link,
           existing: false,
-          apply: (entered) => api.add_Hyperlink(fill(newProps(), entered, text)),
+          accepts: canBeOpened,
+          apply: (entered) => api.add_Hyperlink(fill(newProps(), entered, link)),
         };
       }
       const props = linkAtCursor();
@@ -94,7 +106,9 @@ export const createLinkCommands = (
       return {
         link,
         existing: true,
-        apply: (entered) => api.change_Hyperlink(fill(props, entered, link.text)),
+        // Wer nur den Text ändert, soll nicht an der Adresse scheitern, die schon im Dokument steht.
+        accepts: (url) => url === link.url || canBeOpened(url),
+        apply: (entered) => api.change_Hyperlink(fill(props, entered, link)),
       };
     },
     remove: () => {

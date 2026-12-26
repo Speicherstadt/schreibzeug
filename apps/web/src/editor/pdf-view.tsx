@@ -18,6 +18,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { PDF_SHORTCUTS } from "./help-dialogs";
 import { InvoiceCard, useEmbeddedInvoice } from "./invoice-card";
+import { engineLeaving } from "./leave-source";
 import { ScanNotice } from "./ocr-dialog";
 import { fileNameFor, MIME } from "./opened-file";
 import { type PdfMenuContext, pdfContextMenu, pdfMenus } from "./pdf-menus";
@@ -64,6 +65,36 @@ const useDrawnSignature = (signature: SignatureCommands | null, readOnly: boolea
     dialog: <SignatureDialog open={open} onClose={() => setOpen(false)} onInsert={signature.insert} />,
   };
 };
+
+/** Die Notizen neben den Seiten; `add` beginnt eine zu dieser Seite, sonst zur gelesenen. */
+const useNotes = (editor: PdfEditor | null, state: PdfState, readOnly: boolean, locked: boolean) => {
+  const panel = useCommentsPanel(editor, state, readOnly, locked, "page");
+  const add = (page?: object) => {
+    // Vor der Spalte: Sie verkleinert die Seiten, und gelesen wird dann oft eine andere.
+    editor?.comments.startNote(page);
+    panel.compose();
+  };
+  return { ...panel, add };
+};
+
+/** Das Kontextmenü; eine Notiz daraus gehört zur angeklickten Seite. */
+const PageMenu = ({
+  chrome: { menuAt, closeMenu },
+  context,
+  addNote,
+}: {
+  chrome: Pick<ReturnType<typeof useEditorChrome>, "menuAt" | "closeMenu">;
+  context: PdfMenuContext;
+  addNote: (page?: object) => void;
+}) =>
+  menuAt && (
+    <ContextMenu
+      at={menuAt}
+      label={m.pdf_view_context_menu()}
+      groups={pdfContextMenu({ ...context, onAddNote: () => addNote(menuAt.page) }, menuAt.area)}
+      onClose={closeMenu}
+    />
+  );
 
 /** Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226). */
 const addTextBox = (editor: PdfEditor | null) => {
@@ -114,7 +145,7 @@ export const PdfView = ({
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   useLinkOpening(editor);
-  const comments = useCommentsPanel(editor, state, file.readOnly, locked, "page");
+  const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);
@@ -154,7 +185,7 @@ export const PdfView = ({
     view: editor?.view ?? null,
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onFind: () => chrome.searchBar.open("find"),
-    onAddNote: comments.compose,
+    onAddNote: () => notes.add(),
     onAddTextBox: () => addTextBox(editor),
     onSign: drawnSignature.start,
     onSignDigitally: digitalSigning.start,
@@ -173,6 +204,7 @@ export const PdfView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}
@@ -183,13 +215,13 @@ export const PdfView = ({
         menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
         {...chrome.messages}
-        actions={comments.button}
+        actions={notes.button}
         toolbar={
           <PdfToolbar
             state={state}
             commands={editor?.commands ?? null}
             pages={editor?.pages ?? null}
-            onAddNote={comments.compose}
+            onAddNote={context.onAddNote}
             onAddTextBox={context.onAddTextBox}
             onSign={drawnSignature.start}
             notify={chrome.notify}
@@ -206,7 +238,7 @@ export const PdfView = ({
           searchState={state.search}
           searchBar={chrome.searchBar}
         />
-        {comments.panel}
+        {notes.panel}
       </div>
       <PdfPosition state={state} />
       {pageFiles.input}
@@ -214,14 +246,7 @@ export const PdfView = ({
       {digitalSigning.dialog}
       {requests.dialog}
       {drawnSignature.dialog}
-      {chrome.menuAt && (
-        <ContextMenu
-          at={chrome.menuAt}
-          label={m.pdf_view_context_menu()}
-          groups={pdfContextMenu(context, chrome.menuAt.area)}
-          onClose={chrome.closeMenu}
-        />
-      )}
+      <PageMenu chrome={chrome} context={context} addNote={notes.add} />
     </div>
   );
 };

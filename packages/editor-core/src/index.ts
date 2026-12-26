@@ -79,6 +79,7 @@ export {
   type CoreState,
   type DocumentState,
   type EditorStatus,
+  hasOwnUnsavedChanges,
   hasUnsavedChanges,
   initialCoreState,
   type SearchState,

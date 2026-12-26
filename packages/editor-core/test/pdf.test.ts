@@ -1,13 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { OpenOptions } from "../src/document";
-import {
-  createPageCommands,
-  createPdfCommands,
-  preloadTypingFonts,
-  rgbOf,
-  savePdf,
-  TYPED_CHARACTERS,
-} from "../src/pdf";
+import { createPageCommands, createPdfCommands, rgbOf, savePdf } from "../src/pdf";
 import {
   initialPdfState,
   type PdfEvent,
@@ -16,7 +9,7 @@ import {
   reducePdfState,
 } from "../src/pdf-state";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
-import { canWriteWhereTapped, isTyping } from "../src/pdf-typing";
+import { canWriteWhereTapped, isTyping, preloadTypingFonts, TYPED_CHARACTERS } from "../src/pdf-typing";
 import { FakeColor } from "./fake-engine";
 
 /** Records every call; answers come from `answers` by method name. */
@@ -35,6 +28,18 @@ const fakeApi = (answers: Record<string, unknown> = {}) => {
     },
   ) as PdfEngineApi;
   return { api, calls };
+};
+
+/** Nobody else is appending: the engine answers at once (word/Editor/CollaborativeEditing.js OnEnd_CheckLock). */
+const freeToAppend = {
+  Api: { CoAuthoringApi: {} },
+  locks: { merge: { GetId: () => "12", Lock: { Check: () => {}, Get_Type: () => 1 } } },
+  CollaborativeEditing: {
+    Get_GlobalLock: () => false,
+    Have_OtherChanges: () => false,
+    OnStart_CheckLock: () => {},
+    OnEnd_CheckLock: (_fast: false, answer: (isRefused: boolean) => void) => answer(false),
+  },
 };
 
 /** The constants the commands read from the frame (pdf/src/defines.js, common/commonDefines.js). */
@@ -143,9 +148,13 @@ describe("pdf tools", () => {
   });
 
   it("adds a text box and blacks out what was marked", () => {
-    const { api, calls } = fakeApi({ HasRedact: true });
+    const thumbnails = { isInFocus: true };
+    const { api, calls } = fakeApi({ HasRedact: true, getPDFDoc: { Viewer: { thumbnails } } });
     const { commands } = commandsWith(api);
     commands.addTextBox();
+    // Sonst löschte Entf im Textfeld die Seite, die in der Vorschau gewählt ist.
+    expect(thumbnails.isInFocus).toBe(false);
+    expect(calls.shift()).toEqual(["getPDFDoc"]);
     commands.applyRedactions();
     expect(commands.hasRedactions()).toBe(true);
     commands.undo();
@@ -272,6 +281,7 @@ describe("pages between files", () => {
       MergePagesBinary: (position: number, pdf: Uint8Array) =>
         actions.push(["MergePagesBinary", position, pdf]),
       Viewer: { IsOpenAnnotsInProgress: false },
+      ...freeToAppend,
     };
     const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
     const pages = createPageCommands(fakeWindow(), api);
@@ -289,6 +299,7 @@ describe("pages between files", () => {
   it("goes on reporting comments when the engine stops while appending", () => {
     const Viewer = { IsOpenAnnotsInProgress: false };
     const doc = {
+      ...freeToAppend,
       Viewer,
       DoAction: (action: () => void) => action(),
       MergePagesBinary: () => {
@@ -297,7 +308,11 @@ describe("pages between files", () => {
       },
     };
     const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
-    expect(() => createPageCommands(fakeWindow(), api).append(new Uint8Array(), "end")).toThrow("engine");
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    createPageCommands(fakeWindow(), api).append(new Uint8Array(), "end");
+    vi.unstubAllGlobals();
+    expect(reported).toHaveBeenCalledWith(new Error("engine"));
     expect(Viewer.IsOpenAnnotsInProgress).toBe(false);
   });
 

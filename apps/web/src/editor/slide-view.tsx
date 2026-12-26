@@ -11,6 +11,7 @@ import { DocumentArea } from "./document-area";
 import { ButtonLabel, EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { SLIDE_SHORTCUTS } from "./help-dialogs";
+import { engineLeaving } from "./leave-source";
 import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";
@@ -90,6 +91,7 @@ export const SlideView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}

@@ -138,7 +138,12 @@ export const wordMenus = (context: WordMenuContext): Menu[] => {
           off,
           context.onNotice,
         ),
-        ...headerFooterGroups(context.headerFooter, state.paragraph.inHeaderFooter, off),
+        ...headerFooterGroups(
+          context.headerFooter,
+          state.paragraph.inHeaderFooter,
+          off,
+          context.mobileView.on,
+        ),
       ],
     },
     layoutMenu(state.page, context.layout, off),

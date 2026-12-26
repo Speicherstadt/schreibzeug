@@ -38,6 +38,20 @@ describe("versionsToThin", () => {
     expect(versionsToThin([{ ...first, kept: true }, second, third], NOW)).toEqual([2]);
     expect(versionsToThin([first, second, third], NOW)).toEqual([2, 1]);
   });
+
+  it("never drops a protected version, and thins the others as without it", () => {
+    // #142: v7 bis v9 in einer Stunde, v10 25 Stunden nach v7; eine Sitzung begann an v7.
+    const at = (number: number, time: string) => ({ number, createdAt: new Date(time), kept: false });
+    const versions = [
+      at(7, "2026-10-26T10:05:00Z"),
+      at(8, "2026-10-26T10:20:00Z"),
+      at(9, "2026-10-26T10:40:00Z"),
+      at(10, "2026-10-27T11:05:00Z"),
+    ];
+    const now = new Date("2026-10-27T11:05:00Z");
+    expect(versionsToThin(versions, now)).toEqual([8, 7]);
+    expect(versionsToThin(versions, now, [7])).toEqual([8]);
+  });
 });
 
 describe("unusedBlobs", () => {

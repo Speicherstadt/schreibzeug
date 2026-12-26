@@ -12,12 +12,13 @@ const PAGE_NUMBERS: Array<{ label: () => string; place: PageNumberPlace }> = [
 /**
  * Header, footer and page numbers for "Einfügen", as web-apps' header/footer button offers them
  * (documenteditor main view/Toolbar.js btnEditHeader). Inside a header or footer the entries to
- * leave or remove it come first.
+ * leave or remove it come first. The mobile view shows neither (`hidden`), so there is nothing to edit there.
  */
 export const headerFooterGroups = (
   headerFooter: HeaderFooterCommands | null,
   inHeaderFooter: boolean,
   off: boolean,
+  hidden: boolean,
 ): MenuItem[][] => {
   const disabled = off || !headerFooter;
   const editing: MenuItem[] = inHeaderFooter
@@ -39,12 +40,12 @@ export const headerFooterGroups = (
     : [
         {
           label: m.header_footer_menus_edit_header(),
-          disabled,
+          disabled: disabled || hidden,
           onSelect: () => headerFooter?.edit("header"),
         },
         {
           label: m.header_footer_menus_edit_footer(),
-          disabled,
+          disabled: disabled || hidden,
           onSelect: () => headerFooter?.edit("footer"),
         },
       ];

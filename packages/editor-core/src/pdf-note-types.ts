@@ -74,6 +74,8 @@ export interface PdfAnswered {
   IsUseContentAsComment(): boolean;
   /** Legt aus den Kommentardaten eine Antwort an, an dieser Stelle unter den Antworten im Kommentar. */
   AddReplyByCommentData(data: PdfCommentData, index?: number): void;
+  /** Setzt den ganzen Kommentar ein und hält das im Verlauf fest; ohne Daten entfernt es ihn. */
+  EditCommentData(data: PdfCommentData | undefined): void;
   /** Ihr Kommentar mit allen Antworten, undefined ohne einen. */
   GetAscCommentData(): EngineCommentData | undefined;
 }
@@ -99,3 +101,10 @@ export interface PdfReadingClasses {
     },
   ): void;
 }
+
+/** common/HistoryCommon.js: die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
+export type NoteChangeTypes = {
+  historyitem_Pdf_Text_Annot_State: number;
+  /** Der Text einer Anmerkung (pdf-text-box.ts). */
+  historyitem_Pdf_Annot_Contents: number;
+};

@@ -79,6 +79,49 @@ for (const viewport of [
   });
 }
 
+/** Was vor einem neuen Vorgang scheitert, während der Server da ist (#363): Der Dialog sagt, was es war. */
+const BEFORE_A_REQUEST = [
+  {
+    what: "saving the changes",
+    path: "**/api/files/*/content*",
+    method: "PUT",
+    answer: {
+      status: 413,
+      json: { error: { kind: "too_large", code: "file_too_large", message: "Die Datei ist zu groß." } },
+    },
+    says: "Die Änderungen ließen sich nicht speichern; ohne gespeicherte Fassung geht kein Vorgang.",
+  },
+  {
+    what: "reading the pages",
+    path: "**/api/files/*/**/content*",
+    method: "GET",
+    answer: { body: "kein PDF" },
+    says: "Das PDF ließ sich nicht lesen; ohne seine Seiten geht kein Vorgang.",
+  },
+];
+
+for (const { what, path, method, answer, says } of BEFORE_A_REQUEST) {
+  test(`a new request says so when ${what} fails before it`, async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, formular, "formular.pdf");
+    await openDocument(page, "formular.pdf", errors);
+    await page.route(path, (route) =>
+      route.request().method() === method ? route.fulfill(answer) : route.fallback(),
+    );
+    if (method === "PUT") {
+      await page
+        .getByRole("toolbar")
+        .getByRole("button", { name: "Leere Seite einfügen", exact: true })
+        .click();
+      await expect(page.getByTestId("pdf-position")).toHaveText(/von 3$/);
+    }
+    const dialog = await openRequests(page);
+    await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(says);
+  });
+}
+
 test("at 200 % the reason and the button to try again are in view together", async ({ page }, testInfo) => {
   // 1280 × 800 bei 200 % sind 640 × 400 CSS-Pixel.
   await page.setViewportSize({ width: 640, height: 400 });

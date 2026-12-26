@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { collectErrors, expectEditorReady, openAs, openOwnFolder, save, storedDocx, upload } from "./app";
-import { pagePoint, typeIntoField } from "./pdf-page";
+import { pagePoint } from "./pdf-page";
 import { test } from "./test";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
@@ -85,7 +85,7 @@ test("two people fill in and comment the same PDF and both changes are kept", as
   await page.bringToFront();
   const field = await pagePoint(page, 240, 716);
   await page.mouse.click(field.x, field.y);
-  await typeIntoField(page, "name", "Anna Berger");
+  await page.keyboard.type("Anna Berger", { delay: 40 });
   await page.mouse.click(field.x, field.y + 250);
 
   await ben.page.bringToFront();

@@ -153,8 +153,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
-them in one worker no document could be saved any more.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after some ten to
+thirty of them in one worker, depending on the document, saving fails.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -230,6 +230,78 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
+  x2t loses the headers and footers of an .odt with several sections in four places, so
+  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`, before opening with the comments
+  in one step, `prepareOdt`). A page break is enough: x2t makes
+  a section of what comes before it, even with a single page style.
+    - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
+      `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
+      `withSeparateSections` gives each a layout of its own.
+    - LibreOffice notes where a page ended (`text:soft-page-break`). When the text of a title page runs on, x2t starts
+      the page style behind it (`style:next-style-name`) at that note, but counts the section up to there as the new
+      style already (`text_elements.cpp`, `soft_page_break::docx_convert`), and the title page's header is gone.
+      `withTitlePages` (`packages/ooxml/src/odt-title-pages.ts`) removes the notes and makes the title page the
+      different first page of the page style behind it, once for each title page. Ending the section at the note
+      instead puts a fixed break into the text: The editor breaks lines differently from LibreOffice, and the title
+      page got a second, almost empty page.
+    - A page style without a header has no reference in the .docx, which there means the previous section's. If another
+      page style has one, `withOwnAreas` (`packages/ooxml/src/odt-page-areas.ts`) gives it an empty one, the same for
+      footers. LibreOffice leaves out the next page style when it is the same one, and x2t then goes to “Standard” at a
+      page break, whose header may be the empty one. So `withOwnAreas` also writes down the next page style, and
+      `withoutPageMarks` removes the notes on such pages, or x2t would end a section at each. When the .odt is written, `withoutAreas` takes it out again with its room, if it is still empty and
+      the text began where the header does; an empty header with room of its own stays.
+    - When writing, it leaves out the headers and footers of every section but the last if the section has both,
+      unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
+      a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
+      `w:titlePg` in between and removes the empty first-page headers and footers x2t makes of it. x2t also writes a
+      continuous section with other columns than the one before as an area in the text, without a page style; if it
+      has a header or footer of its own, it becomes a section on a new page.
+
+    If one of the two steps fails, the file is saved the direct way, without these headers and footers, and only the
+    console says so. A continuous section with a header or footer of its own starts a new page in the .odt, because
+    OpenDocument has them only per page style ([ODF 1.3,
+    16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
+    The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
+    style, because the engine crashes while typing when several sections share the comment, and title pages and page
+    styles without a header stay as they are with any comment there; when the .odt is written
+    in a way no word processor does, with XML comments, CDATA, processing instructions, another encoding than UTF-8
+    or entities and line breaks in the names of styles; and
+    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong:
+    a title page whose text runs on takes the paper size and margins of the pages behind it, and if only one of the two
+    has a header, x2t keeps the room for it on both; left and right page styles that follow each other still come
+    in as sections with the wrong headers; a section that ends with a list or a table can lose its header, as the
+    section does not end there; and if every page style has a header and footer, x2t goes back to the page style
+    “Standard” after a page break within another one.
+  x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
+  `form:value`, where LibreOffice writes the text a form is reset to, but reads that attribute as a number
+  (`OdfFile/Reader/Format/office_forms.cpp`, `form_combobox`) and crashes on any text, so the file did not open again
+  after it was saved. Before opening, `withReadableLists` (`packages/ooxml/src/odt-list-fields.ts`, also in
+  `prepareOdt`) removes it; the chosen text is in `form:current-value`, and where that is missing, it takes over the
+  value. This also opens files saved before and forms from LibreOffice. The value the form is reset to is lost with the
+  next save, and x2t leaves out fields in headers and footers when it opens the file, so they are missing in the editor
+  and after the next save. An .ods or .odp with such a field still does not open.
+  x2t loses the comments on the slides of an .odp (`packages/ooxml/src/odp-comments.ts`,
+  [#593](https://github.com/Speicherstadt/schreibzeug/issues/593)): it reads only `officeooo:annotation`, as LibreOffice
+  writes them, but writes `office:annotation` (`OdfFile/Reader/Format/office_annotation.cpp`). When reading, it also
+  puts their text unescaped into the XML of the .pptx in between, so after an `&` or `<` the rest and the slide's
+  other comments are gone, joins paragraphs without a break, cuts characters beyond U+FFFF, and moves a comment on
+  the notes page to the next slide, where LibreOffice does not show it at all. Before opening, `prepareOdp` writes the
+  comments so that x2t reads them whole and on their slide. When writing, x2t divides their place by ten where it was
+  multiplied by eight (`OdfFile/Writer/Converter/PptxConverter.cpp`); `repairOdpComments` puts them back and writes
+  them as LibreOffice does. That also tells apart files saved before: `prepareOdp` corrects the place only of a comment
+  exactly as x2t writes it, not of one another program saved again. A break that is lost in such a file stays lost,
+  a reply becomes a comment of its own, and “Resolved” is not saved. A file with XML comments, CDATA or a document type
+  stays as it is.
+  x2t breaks characters beyond U+FFFF, such as emoji and rare Chinese characters, when it reads an .odt, .ods or .odp
+  (`packages/ooxml/src/odf-characters.ts`): it writes the text into the Office file in between with `utf8::utf16to8`,
+  which expects UTF-16 and takes only the lower 16 bits of each character (`OdfFile/Reader/Converter/oox_package.cpp`).
+  So U+1F600 became U+F600, for good after the next save, and a file with a character such as U+2D800, whose lower
+  16 bits are half a surrogate pair, did not open. Before opening, each such character is written as two whose lower
+  16 bits are its UTF-16 halves (U+1D83D and U+1DE00), and x2t puts them together. This relies on that fault: once x2t
+  writes them itself, `odf-characters.ts` has to go, and `e2e/odf-characters.spec.ts` fails until it does. As before,
+  they break in the letters of a drop cap, in a cell's list of more than 255 characters, in a link to a file beside the
+  document (`Folder/😀.odt`), in a file with CDATA and in one of more than 128 MB unpacked, and what an earlier version
+  has saved broken stays broken.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -251,7 +323,7 @@ The interface never calls the engine. `editor-core` translates engine events int
 | Command | Call in the engine | Event back |
 |---|---|---|
 | bold, italic, underline | `put_TextPrBold/Italic/Underline(value)` | `asc_onBold/Italic/Underline` |
-| font size | `put_TextPrFontSize(size)` | `asc_onFontSize` |
+| font size | `put_TextPrFontSize(size)`; with several sizes selected `FontSizeIn()`, `FontSizeOut()` | `asc_onFontSize`, with several sizes without a number |
 | alignment | `put_PrAlign(AscCommon.align_*)` | `asc_onPrAlign` |
 | undo, redo | `Undo()`, `Redo()` | `asc_onCanUndo`, `asc_onCanRedo` |
 | strikethrough | `put_TextPrStrikeout(value)` | `asc_onStrikeout` |
@@ -420,7 +492,7 @@ mark before a footnote or endnote reference in the control, and a mark in anothe
 that the empty control ends.
 From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around a
 comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
-`prepareOdtComments` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
+`withOdtMarks` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
 gives a comment without marked text the end it lacks. It leaves some comments as they are, and they still get lost:
 those in text boxes and shapes, and all in headers and footers when the text may come back to a page style, such as
 portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
@@ -438,7 +510,9 @@ content. It also loses its name, the way LibreOffice writes it: x2t alone would 
 and lose its place. A file in which x2t left a comment empty or put one inside another stays as it is.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
-the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
+the sidebar (`apps/web/src/editor/use-comments-panel.tsx`). `src/comment-changes.ts` replaces how the engine applies,
+undoes and redoes a change to a comment, and `src/comment-wait.ts` lets commands on comments wait while the engine
+takes no edits; see [Collaboration](collaboration.md#comments).
 
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
 without one); like web-apps (`documenteditor/mobile` `Main.jsx`), `editor-core` reads
@@ -472,7 +546,11 @@ the width of the screen in a readable size, still editable, without rulers
 layout (`word/Editor/Layout/ReadView.js`, set without history), so the saved .docx stays
 as it is. PDF and printing need the pages: for them the engine returns to the pages, lays them out
 all at once (`RecalculateAllAtOnce`, as `asc_Print` does) and switches back to the mobile view.
-“View → Mobile view” turns it on on any screen. On a phone a presentation has its
+“View → Mobile view” turns it on on any screen. It shows no headers and footers, so the cursor never stays in
+one: switching the view on leaves it, and so does whatever else would put the cursor there, such as Undo or a search
+(`leaveHiddenHeaderFooter` in `src/header-footer.ts`). The next search still goes on from a match there
+(`searchOnFromHiddenHeaderFooter`). “Edit header” and “Edit footer” are greyed out there; page
+numbers can still be added. On a phone a presentation has its
 slide list below the slide (`thumbnails-position: bottom`) and its notes hidden until
 “View → Notes”, the way the mobile presentation editor of web-apps has it
 (`presentationeditor/mobile` `Main.jsx`).
@@ -487,7 +565,9 @@ Commands that read widths or page numbers off the laid out document (a new table
 columns, the table of contents, F9 on a field) run with the pages laid out, as a PDF does
 (`changeOnPages`). Then the mobile view is laid out again as a whole, or a long document would show its
 start meanwhile. Text such a command took out keeps the sizes of the page, so Undo has it worked out again
-(`forgetSizesOnUndo`). Dragging a column border still takes the width on the screen, and
+(`forgetSizesOnUndo`). For dragging a table's handle by touch only the table is worked out for the page
+(`word-mobile-table.ts`): the column or row gets as many times larger there as on the screen, and the view
+stays where it is. Dragging a column border with the mouse still takes the width on the screen, and
 a new text box is placed by its edges.
 
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
@@ -496,6 +576,20 @@ header or footer. `editor-core` adds the position of the view element in the fra
 (`src/view.ts` `toContextMenuRequest`) and passes the request on to the `onContextMenu` listeners; the
 web app adds the position of the frame in the window and shows its own menu there, the way web-apps does
 (`DocumentHolder.js` `showPopupMenu`). If you may only view, you get no context menu.
+
+Shift+F10 and the menu key open it too. In text and presentations the engine does that itself, at the cursor or
+the selected object. In the spreadsheet it knows only the menu key and passes no point, in a PDF neither key;
+there `onContextMenuKey` (`src/view.ts`) takes them:
+
+- **Spreadsheet** (`cellContextMenuAt`): below the active cell or at the selected object, in the middle of the
+  grid if that is out of sight. The name box and the formula bar keep both keys.
+- **PDF** (`src/pdf-context-menu.ts`): on the selected thumbnail if the last click was on the thumbnails.
+  Otherwise below the field or annotation or at the end of the marked text; in the middle of the view if there
+  is none of these or it is out of sight.
+
+The PDF engine remembers a click on a thumbnail (`thumbnails.isInFocus`) until the next click on a page; Delete
+then removes the selected page. A new text box, Tab into a form field and a jump from the comments don't clear
+that by themselves, so `leaveThumbnails` does.
 
 “Help” contains the editor's keyboard shortcuts, the switch for the engine's screen reader support
 ([Accessibility](accessibility.md)) and “About Schreibzeug” with the license and the link to the
@@ -654,10 +748,12 @@ text, a new link goes in with `add_Hyperlink`; otherwise the cursor is in a link
 `Asc.CHyperlinkProperty` from `getSelectedElements()` is changed or removed with `change_Hyperlink` and
 `remove_Hyperlink` (`src/links.ts`). An address without a scheme gets `http://` (an
 email address `mailto:`), and unchanged text is passed as null so that the linked text
-keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`
-([Keyboard shortcuts](#keyboard-shortcuts)).
+keeps its formatting. The dialog refuses an address no browser can open, such as `https://`;
+the one a link already has stays as it is.
+Ctrl+K reaches the app as `asc_onDialogAddHyperlink` ([Keyboard shortcuts](#keyboard-shortcuts)).
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses
-in a new tab.
+in a new tab. It leaves out invalid ones: `window.open` would throw, and the
+[engine would count as failed](#when-the-engine-fails).
 
 ## Highlight and format painter { #highlight-and-format-painter }
 
@@ -816,10 +912,18 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 `src/media.ts` fills it with blob URLs (`createMediaUrls`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
 (`withMediaOf`), including images added while editing. The map also keeps images that were removed
-again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
-if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+again, and only x2t knows which ones the document still needs. So a PNG, JPG, GIF or BMP that does not load goes to
+x2t empty: if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
-x2t skips a missing image.
+x2t skips a missing image. `media/` also holds the file's embedded objects, videos and sounds, which x2t writes empty
+without an error. If one of those, or a picture in another format (SVG, EMF, WMF, WebP), cannot be read, nothing is
+saved.
+
+The pictures of the built-in **designs** of the presentation editor are not in DocumentUrls. The engine loads them from
+its own folder and the presentation names them `theme5/media/image1.jpg` (`common/Shapes/Serialize.js`,
+`IsThemeLoader`). `themePictures` in `src/media.ts` hands over those the engine has loaded, and the worker puts them
+where x2t looks for such names, below `m_sThemeDir`. Without them the saved file names pictures it does not hold
+(`e2e/slide-design-pictures.spec.ts`).
 
 x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
 opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
@@ -848,8 +952,56 @@ browser draws none, because a prepared SVG of 2 KB would freeze the tab.
 
 Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG beside it (with one, x2t keeps only the
 PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x2t leaves out when opening, or with a
-linked sound or film whose icon is an SVG, because x2t loses the link, and files with an EMF or WMF, which x2t turns
-into an SVG when opening. Whether it survives that depends on the file, so a saved copy might never open again.
+linked sound or film whose icon is an SVG, because x2t loses the link.
+
+### Pictures the editor cannot show { #hidden-pictures }
+
+Three kinds of pictures in a .docx, .xlsx or .pptx do not get through x2t. It turns an **EMF or WMF** into an SVG
+when opening, and whether it crashes at that depends on how its memory happens to be used, so on the single file
+(`OOXML/Binary/Presentation/imagemanager.cpp` `GenerateImageID`). A picture the file holds only as an **address**
+(Word's “Link to File”) makes x2t wait forever: it wants to download it (core v9.3.2, `WriteImage` in the same
+file). Nobody downloads it here either, because the other server would learn who opens the file, and when. Of the
+**rare formats**, x2t loses PICT when saving and aborts on PSD, SVM, HEIC, JPEG XR and everything it does not know, so
+the document does not open. Before x2t reads the file, the app puts a placeholder in the place of each, a grey box with
+a cross in the shape of the picture if that is known (`packages/ooxml/src/kept-pictures.ts`), and a notice says that
+some pictures cannot be shown. Behind the end of the placeholder's PNG stands what it replaces
+(`packages/ooxml/src/placeholder.ts`). x2t copies a PNG as it is, so after saving, the app finds it in the file,
+also when the picture was copied, and puts back the original, byte by byte, or the reference. It takes only a
+picture that looks exactly like the placeholder for what it carries, so a prepared one cannot show something else
+in the editor than in the saved file. An address comes back only if it was in the opened file: a pasted picture
+must not bring one in, because Word would load it. So a linked picture copied into another document stays the grey
+box there. A PDF shows the grey box, too.
+
+x2t can read a **TIFF**, JPEG 2000, ICO or PCX, but saves a smaller JPEG or PNG instead, at most 1200 pixels wide. So
+x2t draws them first, in a small document of their own (`packages/ooxml/src/picture-previews.ts`). What it draws takes
+the picture's place in the editor, with a key behind its end, and saving puts the original back for it. If x2t fails
+at one of them, all of them in this file become grey boxes. A copy in another document stays the smaller picture, there and in a PDF without the key. A
+TGA has no mark to know it by and becomes a grey box.
+
+x2t also reads an Office file **inside** another one, such as a sheet in a letter, and writes it anew when saving. The
+app keeps the pictures in it the same way, one level deep (`packages/ooxml/src/embedded-files.ts`), always with grey
+boxes; they show only in the inner file's editor. A BMP is among them there. Not covered: OpenDocument and RTF files.
+Nor is what would take too much memory, each counted for itself and unpacked: more than 128 MB of EMF and WMF, of
+rare pictures, or of inner files with such pictures. When saving, up to 384 MB
+of inner files get their pictures back; in copies beyond that the grey boxes stay, with the pictures behind them. A
+TIFF whose list of pages never ends becomes a grey box, because x2t would follow it forever (`packages/ooxml/src/tiff-pages.ts`).
+
+`newKeeper` (`packages/ooxml/src/keeper.ts`, called in `apps/web/src/editor/engine.ts`) puts these steps together for
+an open document. A file with nothing of this kind goes to x2t byte by byte as it is.
+
+### Linked sheets, films and sounds { #linked-files }
+
+Of a film or sound that is only linked, x2t saves the last part of the address (`film.mp4`), and of a linked sheet it
+drops the address when opening. So before opening, the app appends a key where x2t and the engine keep it: to the
+film's address, and to the sheet's `ProgID` (`packages/ooxml/src/kept-sources.ts`). After saving, the address stands
+in place of the key, and the sheet is a link again; the engine writes every object as embedded. Nobody asks for the
+address. As with pictures, only an address from the opened file comes back, so a film copied into another
+presentation keeps only its file name, and no key (`e2e/pasted-objects.spec.ts`). Not covered: linked objects in a
+.xlsx, and linked objects without a preview picture, which x2t drops.
+
+PowerPoint knows a film by two references. Of the second one (`p14:media`) x2t writes only the relationship, to a file in
+the presentation that is not there, so it gets the address, too, or in another presentation
+the file name as a link.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
@@ -911,8 +1063,8 @@ longer. Meanwhile:
   content into the one before, which may already be sent, so the others would never get it.
 - “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
 - Leaving the editor within the app waits as well, says so, then saves
-  (`apps/web/src/editor/use-stay-while-pasting.ts`). If saving fails, the editor stays open and says why; the next
-  attempt leaves without saving. If the engine has failed, nobody has to wait. Closing the tab warns.
+  ([Leaving the document](collaboration.md#leaving-the-document)). If that takes too long or fails, a dialog
+  asks. If the engine has failed, nobody has to wait for the pictures. Closing the tab warns.
 - When the connection is lost, the spreadsheet editor would drop the whole paste, text included
   (`cell/view/WorksheetView.js` `setSelectionInfo`). So its paste waits for the connection, for up to another
   30 seconds; after that the editor says that nothing was pasted.
@@ -1058,7 +1210,8 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   Nothing gets into the document without the relay's lock that way. Escape still drops the entry.
 - **An open cell once the connection is back.** Enter and Tab are made up for, with their step to the next cell:
   without it, the next entry would overwrite the text. This waits until the font for text typed meanwhile has loaded,
-  because the engine reads the bar only then. After a click, or if a key was pressed since, the cell stays open;
+  because the engine reads the bar only then. After a click, or if a key was pressed since (also one that opens the context
+  menu), the cell stays open;
   scrolling does not count.
 - **An open cell when the session cannot go on**
   ([Losing the connection](collaboration.md#losing-the-connection)). If the relay refuses the engine, a text left with
@@ -1391,6 +1544,10 @@ field. So `src/pdf-paint.ts` puts the mouse back to that place in the window whi
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
 result again and reads the file back with pdf-lib.
 
+With several people in a PDF, form fields are filled in without asking the relay for locks, so
+`src/pdf-form-together.ts` also keeps the order of the relay's log for their values
+([PDFs](pdf.md#together)).
+
 The PDF view and its tools build on this; see [PDFs](pdf.md).
 
 ## Tests { #tests }
@@ -1403,7 +1560,13 @@ E2E specs run the real engine in Chromium:
 |---|---|
 | `e2e/word-picture.spec.ts`, `e2e/word-picture-input.spec.ts` | typing next to a selected picture, input methods and pasting there |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
-| `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a format x2t does not know is refused |
+| `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a file with a format x2t does not know opens and keeps it |
+| `e2e/metafile-pictures.spec.ts` | EMF and WMF: the file opens and holds them unchanged after saving several times, also copied into another document |
+| `e2e/rare-pictures.spec.ts` | TIFF, PICT and other rare formats: the file opens and holds them unchanged after saving, also in a sheet inside a document; a TIFF is shown |
+| `e2e/linked-objects.spec.ts` | linked sheets, films and sounds: nobody asks for the address, and it is still there after saving twice |
+| `e2e/pasted-objects.spec.ts` | a linked sheet or film pasted into another document leaves neither its address nor its key there |
+| `e2e/slide-design-pictures.spec.ts` | the built-in designs of presentations: their pictures are in the saved file, also when another person saves |
+| `e2e/linked-pictures.spec.ts` | pictures that are only an address: the file opens, nobody asks for the address, and it is still there after saving, copying and opening again |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/fallback-fonts.spec.ts` | that a space makes no editor ask for Korean fonts (in a spreadsheet: in a text box), that Korean text gets its own, and that a space beside it keeps its width |
@@ -1415,11 +1578,20 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/odt-list-fields.spec.ts` | an .odt with a dropdown list or a combo box, opened again after two saves |
+| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt, of a title page whose text runs on, and none where a page style has none |
 | `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
+| `e2e/comment-same-cell.spec.ts` | two people comment on the same empty cell at the same moment |
+| `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, and answering, resolving and deleting while the engine takes no edits, in all four editors |
+| `e2e/comments-undone.spec.ts` | an answer undone before it is sent, or written while an undo waits for the relay |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/odf-characters.spec.ts` | emoji and rare characters in the text of an .odt, .ods and .odp through two saves |
+| `e2e/odp-comments.spec.ts` | the comments on slides of an .odp from LibreOffice and from an earlier version through two saves, and on slides that are moved or deleted |
+| `e2e/slide-comments-together.spec.ts` | comments of one slide that two people add, delete and undo, also with a late change, for both and in the file |
+| `e2e/slide-move-together.spec.ts` | slides that two people move at the same moment, or one moves and the other deletes, with undo, for both and in the file |
 | `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

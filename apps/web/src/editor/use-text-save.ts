@@ -13,7 +13,11 @@ import type { DocumentSave } from "./use-document-save";
 /** How long after the last change the text saves on its own; slower after a failed save. */
 export const TEXT_AUTOSAVE_DELAY = { normal: 2_000, fallback: 15_000 } as const;
 
-export type TextSave = DocumentSave & {
+/** Was aus einem Speichern wurde; `asked`: Jemand anderes hat gespeichert, und conflict-dialog.tsx fragt. */
+export type SaveOutcome = "stored" | "failed" | "asked";
+
+export type TextSave = Omit<DocumentSave, "save"> & {
+  save: () => Promise<SaveOutcome>;
   /**
    * Die Antwort auf ein Speichern ging verloren: Vielleicht steht in der Datei, was „Rückgängig“ im Text
    * schon zurückgenommen hat.
@@ -27,6 +31,8 @@ export type TextSave = DocumentSave & {
   /** The question what to do is open; closing it keeps the text and the conflict. */
   asking: boolean;
   dismiss: () => void;
+  /** SHA-256 der Versionen, über die das nächste Speichern geht: die angenommene, dann eigene verlorene. */
+  bases: () => string[];
 };
 
 /** The file in its own form; a character its encoding has no byte for is a failure, not lost. */
@@ -79,6 +85,7 @@ export const useTextSave = ({
   editor,
   form,
   openedSha256,
+  lostSha256 = [],
   modified,
   readOnly,
   store,
@@ -86,6 +93,8 @@ export const useTextSave = ({
   editor: TextEditor | null;
   form: TextForm;
   openedSha256: string;
+  /** Eigene Kopien aus der Zeit vor einer neuen Anmeldung, deren Antwort verloren ging (text-drafts.ts). */
+  lostSha256?: string[] | undefined;
   /** Changed since the last save (the editor's state); every new change starts the wait again. */
   modified: { value: boolean; revision: number };
   readOnly: boolean;
@@ -96,20 +105,23 @@ export const useTextSave = ({
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [unsure, setUnsure] = useState(false);
+  const [unsure, setUnsure] = useState(lostSha256.length > 0);
   const over = useRef(openedSha256);
   /** SHA-256 der eigenen Kopien, von denen niemand weiß, ob sie ankamen. */
-  const lost = useRef<string[]>([]);
+  const lost = useRef<string[]>(lostSha256);
   /** Wie `conflict`, aber auch für ein Speichern, das schon vor dem Konflikt bestellt war. */
   const refused = useRef(false);
-  const running = useRef<Promise<void> | null>(null);
+  const running = useRef<Promise<SaveOutcome> | null>(null);
 
-  const saveOnce = useCallback(async () => {
+  const saveOnce = useCallback(async (): Promise<SaveOutcome> => {
     // An unchanged file is not written: its bytes stay as they are, also lines that end otherwise.
-    if (!editor || readOnly || !(editor.state().modified || lost.current.length > 0)) return;
+    if (!editor || readOnly || !(editor.state().modified || lost.current.length > 0)) return "stored";
     const text = editor.text();
     const encoded = textBytes(text, form);
-    if (!encoded.ok) return setFailure(encoded.message);
+    if (!encoded.ok) {
+      setFailure(encoded.message);
+      return "failed";
+    }
     const keepLost = (copies: string[]) => {
       lost.current = copies;
       setUnsure(copies.length > 0);
@@ -122,6 +134,7 @@ export const useTextSave = ({
       keepLost([]);
       editor.markSaved(text);
       setFailure(null);
+      return "stored";
     } catch (error) {
       const changedSince = isChangedSince(error);
       // Nach einem Konflikt lehnt der Server jede Kopie über die alte Version ab: Dann kam auch keine an.
@@ -138,6 +151,7 @@ export const useTextSave = ({
         setConflict(true);
         setAsking(true);
       }
+      return changedSince ? "asked" : "failed";
     }
   }, [editor, form, readOnly, store]);
 
@@ -146,11 +160,12 @@ export const useTextSave = ({
     const next = (running.current ?? Promise.resolve()).then(saveOnce);
     running.current = next;
     setSaving(true);
-    await next;
+    const outcome = await next;
     if (running.current === next) {
       running.current = null;
       setSaving(false);
     }
+    return outcome;
   }, [saveOnce]);
 
   const open = modified.value || unsure;
@@ -181,6 +196,8 @@ export const useTextSave = ({
       ? m.use_text_save_not_saved({ reason: m.use_text_save_changed_since() })
       : null;
 
+  const bases = useCallback(() => [over.current, ...lost.current], []);
+
   return {
     save: saveByHand,
     saving,
@@ -189,5 +206,6 @@ export const useTextSave = ({
     conflict,
     asking,
     dismiss: () => setAsking(false),
+    bases,
   };
 };

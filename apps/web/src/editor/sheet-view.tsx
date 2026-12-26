@@ -20,6 +20,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { SHEET_SHORTCUTS } from "./help-dialogs";
+import { engineLeaving } from "./leave-source";
 import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";
@@ -63,7 +64,7 @@ export const SheetView = ({
     openSheetDocument,
     initialSheetState,
   );
-  const saving = useDocumentSave(editor, state, onSave, readOnly);
+  const saving = useDocumentSave(editor, state, onSave, readOnly, editor?.copyLacks);
   const archive = useArchive({
     fileId,
     name,
@@ -142,6 +143,7 @@ export const SheetView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}

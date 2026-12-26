@@ -176,17 +176,11 @@ const beginningOf = (compressed: Uint8Array): Uint8Array => {
   return chunks[0] ?? new Uint8Array(0);
 };
 
-/** Ob der Eintrag so beginnt. */
-const startsWith = (compressed: Uint8Array, { compression }: Entry, start: Uint8Array): boolean => {
-  const beginning = compression === 8 ? beginningOf(compressed) : compressed;
-  return start.every((byte, index) => beginning[index] === byte);
-};
-
 /** Größere Einträge packt `FoundEntry.bytes` nicht aus: Es braucht den Speicher und hält die Oberfläche an. */
 const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
 
-/** Ein gefundener Eintrag; `bytes` packt ihn aus. */
-export type FoundEntry = { path: string; header: Uint8Array; bytes: () => Uint8Array };
+/** Ein gefundener Eintrag, `name` wie bei `boundedUnzip`; `bytes` packt ihn aus. */
+export type FoundEntry = { name: string; path: string; header: Uint8Array; bytes: () => Uint8Array };
 
 /**
  * Der Name in UTF-8, auch wo der Packer das Kennzeichen dafür wegließ; so nennt ihn das Dokument. Was kein
@@ -203,15 +197,23 @@ const pathOf = (header: Uint8Array): string => {
 };
 
 /**
- * Die Einträge, die mit diesen Bytes beginnen, wo das Verzeichnis beginnt und die Köpfe aller anderen
+ * Die Einträge, die `isWanted` nach Name und Anfang will, wo das Verzeichnis beginnt und die Köpfe aller anderen
  * Einträge. Schnell auch bei großen Archiven, weil niemand sie dafür auspackt.
  */
-export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) => {
+export const selectEntries = (
+  data: Uint8Array,
+  isWanted: (name: string, beginning: () => Uint8Array) => boolean,
+) => {
   const read = reader(data);
   const { entries, offset } = entriesOf(data, read);
-  const isFound = new Set(entries.filter((entry) => startsWith(compressedOf(read, entry), entry, start)));
+  const beginning = (entry: Entry) => {
+    const compressed = compressedOf(read, entry);
+    return entry.compression === 8 ? beginningOf(compressed) : compressed;
+  };
+  const isFound = new Set(entries.filter((entry) => isWanted(entry.name, () => beginning(entry))));
   const found = [...isFound].map(
     (entry): FoundEntry => ({
+      name: entry.name,
       path: pathOf(entry.header),
       header: entry.header,
       bytes: () => {
@@ -227,16 +229,33 @@ export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) => {
   };
 };
 
+/** Wie viel die Einträge, die `keep` will, ausgepackt zusammen haben; mehr gibt `boundedUnzip` nicht heraus. */
+export const unzippedSize = (data: Uint8Array, keep: (name: string) => boolean = () => true): number =>
+  entriesOf(data, reader(data))
+    .entries.filter(({ name }) => keep(name))
+    .reduce((sum, { originalSize }) => sum + originalSize, 0);
+
+/** Die Einträge, die mit diesen Bytes beginnen. */
+export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) =>
+  selectEntries(data, (_name, beginning) => {
+    const bytes = beginning();
+    return start.every((byte, index) => bytes[index] === byte);
+  });
+
 /**
  * `unzipSync` with a budget: the entries `keep` accepts, inflated only when their declared sizes
- * fit into MAX_UNZIPPED_BYTES together, and each stopped as soon as it inflates past what it
+ * fit into `limit` together, and each stopped as soon as it inflates past what it
  * declared. Throws like `unzipSync` on a broken archive; `isArchiveTooLarge` tells the budget apart.
  */
-export const boundedUnzip = (data: Uint8Array, keep: (name: string) => boolean = () => true): Unzipped => {
+export const boundedUnzip = (
+  data: Uint8Array,
+  keep: (name: string) => boolean = () => true,
+  limit = MAX_UNZIPPED_BYTES,
+): Unzipped => {
   const read = reader(data);
   const entries = entriesOf(data, read).entries.filter(({ name }) => keep(name));
   const declared = entries.reduce((sum, { originalSize }) => sum + originalSize, 0);
-  if (declared > MAX_UNZIPPED_BYTES) throw tooLarge();
+  if (declared > limit) throw tooLarge();
   const files: Unzipped = {};
   for (const entry of entries) {
     files[entry.name] = inflateCounted(compressedOf(read, entry), entry);

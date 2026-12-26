@@ -7,6 +7,7 @@
  * they are. The rulers measure the page, so they go with it.
  */
 import type { WordEngineApi } from "./engine-types";
+import { sizeAtCursor, spansTable } from "./word-font-size";
 
 export type MobileViewCommands = {
   /** Shows the text in the mobile view, or the pages again. */
@@ -18,7 +19,7 @@ type Layout = { IsReadMode(): boolean };
 type InDocument = { IsUseInDocument(): boolean };
 
 /** What keeps the sizes it was laid out with (word/Editor/Paragraph.js, Run.js). */
-type Resizable = InDocument & { RecalcCompiledPr(): void; Recalc_RunsCompiledPr(): void };
+export type Resizable = InDocument & { RecalcCompiledPr(): void; Recalc_RunsCompiledPr(): void };
 
 type Formatted = {
   /** The formatting of the text at the cursor or of all that is selected; no size where it differs. */
@@ -33,7 +34,13 @@ export type LaidOutDocument = {
   GetAllParagraphs(options: { All: true }): Resizable[];
   GetAllTables(): (InDocument & { Recalc_CompiledPr2(): void })[];
   /** What the cursor is in, such as the drawings (word/Editor/DrawingsController.js). */
-  Controller: Formatted;
+  Controller: Formatted & {
+    /** The body, a header, a footnote or a text box, with what is selected in it. */
+    GetCurrentTopDocContent(): {
+      Selection: { Use: boolean; StartPos: number; EndPos: number };
+      Content: { IsTable(): boolean }[];
+    } | null;
+  };
 } & Formatted;
 
 /** word/Editor/Run.js `ParaRun`, a stretch of text with the same formatting. */
@@ -61,7 +68,12 @@ export type ScrolledView = {
 
 type MobileViewApi = Pick<
   WordEngineApi,
-  "ChangeReaderMode" | "asc_SetViewRulers" | "zoom" | "zoomFitToWidth" | "zoomFitToPage"
+  | "ChangeReaderMode"
+  | "asc_CancelHdrFtrEditing"
+  | "asc_SetViewRulers"
+  | "zoom"
+  | "zoomFitToWidth"
+  | "zoomFitToPage"
 > & {
   WordControl: Pick<
     WordEngineApi["WordControl"],
@@ -91,7 +103,7 @@ export const readingFontSize = (sizes: readonly number[], { width, pixelRatio }:
  * Has the engine reckon for the page while the mobile view shows, as it does itself for a moment
  * (word/Editor/DocumentContentElementBase.js getLayoutScaleCoefficient). Nothing is laid out for that.
  */
-const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
+export const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
   const view = document.Layout;
   document.Layout = document.Layouts.Print;
   try {
@@ -99,15 +111,6 @@ const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
   } finally {
     document.Layout = view;
   }
-};
-
-/** docpostype_DrawingObjects (word/Editor/Document.js): the cursor is in a drawing or has selected one. */
-const IN_DRAWING = 3;
-
-/** For a drawing the document itself looks at the text around it (GraphicObjects.js documentUpdateInterfaceState). */
-const sizeAtCursor = (document: LaidOutDocument): number | null => {
-  const at = document.GetDocPosType() === IN_DRAWING ? document.Controller : document;
-  return at.GetCalculatedTextPr()?.FontSize ?? null;
 };
 
 /**
@@ -120,9 +123,9 @@ const sizeAtCursor = (document: LaidOutDocument): number | null => {
 export const documentFontSize = (
   { prototype }: RunClass,
   document: LaidOutDocument,
-  shown: number,
+  shown: number | null,
 ): number | null => {
-  if (!document.Layout.IsReadMode()) return shown;
+  if (!document.Layout.IsReadMode()) return spansTable(document) ? sizeAtCursor(document) : shown;
   const keptForView = prototype.Get_CompiledPr;
   prototype.Get_CompiledPr = function () {
     return this.Internal_Compile_Pr();
@@ -144,6 +147,8 @@ export const createMobileViewCommands = (
       // Read by SetNewMobileMode as the view comes on, so the text is laid out once, at that size;
       // IncreaseReaderFontSize would lay it out again for every step.
       if (on) {
+        // It shows no header or footer; the cursor goes back into the text (header-footer.ts).
+        api.asc_CancelHdrFtrEditing();
         const sizes = api.WordControl.ReaderFontSizes;
         api.WordControl.ReaderFontSizeCur = sizes.indexOf(readingFontSize(sizes, screen()));
       }
@@ -171,7 +176,7 @@ export const onPages = <T>(api: MobileViewApi, draw: () => T): T => {
 };
 
 /** The paragraph is worked out again before it is laid out or drawn. */
-const forgetSizes = (paragraph: Resizable): void => {
+export const forgetSizes = (paragraph: Resizable): void => {
   paragraph.RecalcCompiledPr();
   paragraph.Recalc_RunsCompiledPr();
 };

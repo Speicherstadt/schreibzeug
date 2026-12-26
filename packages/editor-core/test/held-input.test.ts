@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addWithLock } from "../src/comment-lock";
+import { hasUnsavedChanges, initialCoreState, reduceCore } from "../src/core-state";
 import { afterHeldInput, hasHeldInput } from "../src/held-commands";
 import { holdInput, type TextInput } from "../src/held-input";
-import type { GlobalLock, RelayApi } from "../src/relay-lock";
+import { followRelayLock, type GlobalLock, type RelayApi } from "../src/relay-lock";
 
 const textOf = (codes: number[]) => String.fromCodePoint(...codes);
 
@@ -35,7 +37,17 @@ const engineOf = (
   field.focus();
   const log: string[] = [];
   const listeners: Record<string, (() => void)[]> = {};
-  const flags = { busy: false, locks: 0, offline: false, missingFonts: "" };
+  const flags = { busy: false, locks: 0, offline: false, missingFonts: "", taken: false };
+  const history = { Points: ["davor"], Index: 0 };
+  // Wie in der Engine bleibt es dieselbe Sperre.
+  const paragraph = {
+    Lock: {
+      Is_Locked: () => flags.taken,
+      Set_Type: (type: number) => {
+        flags.taken = type !== 1;
+      },
+    },
+  };
   const area = {
     get: () => (field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? "")),
     set: (value: string) => {
@@ -83,6 +95,11 @@ const engineOf = (
       listeners[name] = [...(listeners[name] ?? []), callback];
     },
     CoAuthoringApi: { askLock },
+    WordControl: {
+      m_oLogicDocument: {
+        GetCurrentParagraph: () => [paragraph],
+      },
+    },
     forceSaveUndoRequest: false,
   };
   const tell = async (name: string) => {
@@ -117,12 +134,20 @@ const engineOf = (
     },
   };
   Object.assign(window, {
-    AscCommon: { g_inputContext: input, CollaborativeEditing: lock },
+    AscCommon: { g_inputContext: input, CollaborativeEditing: lock, History: history },
     AscFonts: { FontPickerByCharacter: fonts },
   });
-  holdInput(window as unknown as Parameters<typeof holdInput>[0], api, bar);
+  /** Was der Editor erfährt: ob Getipptes wartet. */
+  const told: boolean[] = [];
+  holdInput(window as unknown as Parameters<typeof holdInput>[0], api, bar, (isHeld) => told.push(isHeld));
   return {
     log,
+    told,
+    /** Der Absatz gehört jemand anderem, oder nicht mehr. */
+    setTaken: (isTaken: boolean) => {
+      flags.taken = isTaken;
+    },
+    history,
     api,
     flags,
     fonts,
@@ -157,6 +182,36 @@ const engineOf = (
       field.dispatchEvent(new Event("input", { bubbles: true }));
     },
   };
+};
+
+/** Zu zweit an einem freien Absatz: Die Engine bekommt jede Sperre sofort. */
+const commentIn = ({ api, lock, log }: ReturnType<typeof engineOf>) => {
+  const text = Object.assign(api.WordControl.m_oLogicDocument, {
+    CanAddComment: () => true,
+    IsEditCommentsMode: () => false,
+    Document_Is_SelectionLocked: (
+      _t: number,
+      _d: null,
+      _f: false,
+      _i: boolean,
+      done: (no: boolean) => void,
+    ) => {
+      done(lock.Get_GlobalLock());
+      return true;
+    },
+  });
+  const common = {
+    changestype_Paragraph_Content: 1,
+    c_oAscLockTypes: { kLockTypeMine: 2 },
+    g_oTableId: { Get_ById: () => null },
+    CollaborativeEditing: Object.assign(lock, { isCollaboration: () => true, Add_Unlock2: () => {} }),
+  };
+  const editor = { ...api, WordControl: { m_oLogicDocument: text } };
+  // Dieselbe API wie in holdInput: Daran hängt, wer auf wen wartet.
+  return addWithLock({ AscCommon: common }, Object.assign(api, editor), () => {
+    log.push("Kommentar");
+    return "id";
+  });
 };
 
 describe("holdInput", () => {
@@ -201,6 +256,17 @@ describe("holdInput", () => {
     expect(engine.area.get()).toBe("");
     await engine.answer();
     expect(engine.log).toEqual(["Enter", "c", "Text c", "d", "Text d"]);
+  });
+
+  it("takes what was typed before a comment first", async () => {
+    engine.press("Enter");
+    engine.press("ArrowDown");
+    engine.press("c", "c");
+    const added = commentIn(engine);
+    await engine.answer();
+    await expect(added).resolves.toBe("id");
+    await new Promise((done) => setTimeout(done, 20));
+    expect(engine.log).toEqual(["Enter", "ArrowDown", "c", "Text c", "Kommentar"]);
   });
 
   it("waits for the font of a new character, but asks for it only once", async () => {
@@ -739,5 +805,322 @@ describe("holdInput", () => {
     engine.press("Control", "", { ctrlKey: true });
     engine.press("c", "", { ctrlKey: true });
     expect(engine.log).toEqual(["Strg+Control", "Strg+c"]);
+  });
+
+  describe("while the paragraph belongs to someone else", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("keeps text and Enter until it is free and hands them over in order", async () => {
+      engine.setTaken(true);
+      engine.press("a", "a");
+      engine.press("Enter");
+      engine.press("b", "b");
+      expect(engine.log).toEqual([]);
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      // Enter fragt das Relay; bis zur Antwort wartet der Rest wie sonst.
+      expect(engine.log).toEqual(["a", "Text a", "Enter"]);
+      await engine.answer();
+      expect(engine.log.slice(3)).toEqual(["b", "Text b"]);
+    });
+
+    it("counts as unsaved until it is in the document", () => {
+      engine.setTaken(true);
+      engine.press("a", "a");
+      engine.press("b", "b");
+      expect(engine.told).toEqual([true]);
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+      expect(engine.told).toEqual([true, false]);
+      expect(hasUnsavedChanges(reduceCore(initialCoreState, { type: "held", value: true }))).toBe(true);
+    });
+
+    it("no longer counts as unsaved once it is dropped with the connection", async () => {
+      engine.setTaken(true);
+      engine.press("a", "a");
+      engine.flags.offline = true;
+      await engine.setBusy(true);
+      expect(engine.told).toEqual([true, false]);
+    });
+
+    it("lets the person move, copy, save and undo there", () => {
+      engine.setTaken(true);
+      for (const key of ["ArrowLeft", "End", "F5", "Escape"]) engine.press(key);
+      for (const key of ["a", "c", "s", "z"]) engine.press(key, "", { ctrlKey: true });
+      expect(engine.log).toEqual([
+        "ArrowLeft",
+        "End",
+        "F5",
+        "Escape",
+        "Strg+a",
+        "Strg+c",
+        "Strg+s",
+        "Strg+z",
+      ]);
+      engine.press("b", "", { ctrlKey: true });
+      engine.press("ArrowLeft");
+      expect(engine.log).toHaveLength(8);
+    });
+
+    it("keeps what an on-screen keyboard or an input method writes", () => {
+      engine.setTaken(true);
+      engine.change("Wort");
+      engine.compose("compositionstart", "n");
+      engine.compose("compositionend", "你");
+      expect(engine.log).toEqual([]);
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["Text Wort", "Text 你"]);
+    });
+
+    it("hands over text that came without a key, such as dictation, once it is free", () => {
+      engine.setTaken(true);
+      engine.change("Wort");
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["Text Wort"]);
+    });
+
+    it("keeps text that waited for its font until the paragraph is free", async () => {
+      engine.flags.missingFonts = "„";
+      engine.change("„");
+      engine.setTaken(true);
+      engine.flags.missingFonts = "";
+      await engine.setBusy(false);
+      vi.advanceTimersByTime(200);
+      expect(engine.log).toEqual(["Schriften laden"]);
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["Schriften laden", "Text „"]);
+    });
+
+    it("goes on looking while others' changes arrive in between", async () => {
+      engine.setTaken(true);
+      engine.press("a", "a");
+      await engine.setBusy(true);
+      vi.advanceTimersByTime(200);
+      engine.flags.busy = false;
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["a", "Text a"]);
+    });
+
+    it("frees it in this copy after ten seconds, so the text is not lost", () => {
+      engine.setTaken(true);
+      engine.press("a", "a");
+      vi.advanceTimersByTime(5_000);
+      engine.press("b", "b");
+      vi.advanceTimersByTime(4_900);
+      expect(engine.log).toEqual([]);
+      vi.advanceTimersByTime(200);
+      expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+      engine.press("c", "c");
+      expect(engine.log.slice(4)).toEqual(["c"]);
+    });
+
+    it("refuses what needs a lock in a freed paragraph without asking the relay, until the engine knows it is free", () => {
+      const asked: unknown[] = [];
+      engine = engineOf(undefined, (ids) => asked.push(ids));
+      const { api } = engine;
+      const text = api.WordControl.m_oLogicDocument;
+      const { Lock: lock } = text.GetCurrentParagraph()[0] as { Lock: { Check?: (id: string) => void } };
+      engine.setTaken(true);
+      engine.press("a", "a");
+      vi.advanceTimersByTime(10_100);
+      lock.Check?.("663");
+      const answers: unknown[] = [];
+      api.CoAuthoringApi.askLock(["663"], (answer) => answers.push(answer));
+      expect(answers).toEqual([]);
+      vi.advanceTimersByTime(100);
+      expect(answers).toEqual([{ error: "freed-lock" }]);
+      expect(asked).toEqual([]);
+      api.CoAuthoringApi.askLock(["700"]);
+      text.GetCurrentParagraph()[0]?.Lock.Set_Type(1);
+      api.CoAuthoringApi.askLock(["663"]);
+      expect(asked).toEqual([["700"], ["663"]]);
+    });
+  });
+
+  it("presses a refused Enter again before the comment that came after it", async () => {
+    const answers: ((result: unknown) => void)[] = [];
+    engine = engineOf(undefined, (_ids, answer) => {
+      if (answer) answers.push(answer);
+    });
+    const { api, lock, history } = engine;
+    const { askLock } = api.CoAuthoringApi;
+    api.CoAuthoringApi.askLock = function (ids) {
+      askLock.call(this, ids, (result) => {
+        lock.Set_GlobalLock(false);
+        if ((result as { error?: string }).error) history.Index -= 1;
+      });
+      history.Points.push("Enter");
+      history.Index += 1;
+    };
+    engine.press("Enter");
+    const added = commentIn(engine);
+    answers.shift()?.({ error: "Already locked by Ben" });
+    await new Promise((done) => setTimeout(done, 100));
+    answers.shift()?.({ lock: {} });
+    await expect(added).resolves.toBe("id");
+    await new Promise((done) => setTimeout(done, 20));
+    expect(engine.log).toEqual(["Enter", "Enter", "Kommentar"]);
+  });
+
+  describe("when the relay refuses a lock", () => {
+    let refuseNext: (error: string) => void = () => {};
+    const refusedWith = async (error: string, undoes: boolean) => {
+      const answers: ((result: unknown) => void)[] = [];
+      engine = engineOf(undefined, (_ids, answer) => answers.push((result) => answer?.(result)));
+      const { api, lock, history } = engine;
+      const { askLock } = api.CoAuthoringApi;
+      // Wie OnCallback_AskLock: erst frei, dann nimmt die Engine den Schritt zurück.
+      api.CoAuthoringApi.askLock = function (ids) {
+        askLock.call(this, ids, () => {
+          lock.Set_GlobalLock(false);
+          if (undoes) history.Index -= 1;
+        });
+        history.Points.push("Enter");
+        history.Index += 1;
+      };
+      engine.press("Enter");
+      engine.press("b", "b");
+      refuseNext = (again) => answers.shift()?.({ error: again });
+      refuseNext(error);
+      await Promise.resolve();
+      return engine.log;
+    };
+
+    it("presses the key the engine took back once more, before what came after it", async () => {
+      expect(await refusedWith("Already locked by Ben", true)).toEqual(["Enter", "Enter"]);
+      engine.api.isViewMode = true;
+    });
+
+    it("knows the refusal of a lock someone else asked for at the same time", async () => {
+      expect(await refusedWith("12-lock", true)).toEqual(["Enter", "Enter"]);
+      engine.api.isViewMode = true;
+    });
+
+    it("gives up a key that is refused every time, and goes on with what came after it", async () => {
+      await refusedWith("12-lock", true);
+      for (let i = 0; i < 20; i++) {
+        refuseNext("12-lock");
+        await Promise.resolve();
+      }
+      expect(engine.log).toEqual([...Array(11).fill("Enter"), "b", "Text b"]);
+    });
+
+    it("counts refusals for each key the person presses anew", async () => {
+      await refusedWith("12-lock", true);
+      for (let i = 0; i < 12; i++) {
+        refuseNext("");
+        await Promise.resolve();
+        engine.log.length = 0;
+        engine.press("Enter");
+        refuseNext("12-lock");
+        await Promise.resolve();
+        expect(engine.log).toEqual(["Enter", "Enter"]);
+      }
+      engine.api.isViewMode = true;
+    });
+
+    it("does not press it twice if the engine kept it, or if nobody answered", async () => {
+      expect(await refusedWith("Already locked by Ben", false)).toEqual(["Enter", "b", "Text b"]);
+      expect(await refusedWith("Timed out", true)).toEqual(["Enter", "b", "Text b"]);
+    });
+
+    it("does not press a key again for a button's lock that is refused later", async () => {
+      const answers: ((result: unknown) => void)[] = [];
+      engine = engineOf(undefined, (_ids, answer) => answers.push((result) => answer?.(result)));
+      const { api, lock, history } = engine;
+      // Pfeil: Die Engine fragt dabei nichts. Danach drückt die Person „Fett“ in der Symbolleiste.
+      engine.press("ArrowLeft");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      api.CoAuthoringApi.askLock(undefined, () => {
+        lock.Set_GlobalLock(false);
+        history.Index -= 1;
+      });
+      lock.Set_GlobalLock(true);
+      history.Points.push("Fett");
+      history.Index += 1;
+      answers[0]?.({ error: "12-lock" });
+      await Promise.resolve();
+      expect(engine.log).toEqual(["ArrowLeft"]);
+    });
+
+    it("presses Enter once if the engine took back only the correction that came with it", async () => {
+      const answers: ((result: unknown) => void)[] = [];
+      engine = engineOf(undefined, (_ids, answer) => answers.push((result) => answer?.(result)));
+      const { api, lock, history } = engine;
+      const { askLock } = api.CoAuthoringApi;
+      api.CoAuthoringApi.askLock = function (ids) {
+        askLock.call(this, ids, () => {
+          lock.Set_GlobalLock(false);
+          // OnCallback_AskLock nimmt genau einen Schritt zurück und vergisst ihn (Clear_Redo).
+          history.Index -= 1;
+          history.Points.length = history.Index + 1;
+        });
+        // Enter und dahinter die Autokorrektur (word/Editor/Document.js controller_AddNewParagraph).
+        history.Points.push("Enter", "Autokorrektur");
+        history.Index += 2;
+      };
+      engine.press("Enter");
+      engine.press("b", "b");
+      answers.shift()?.({ error: "Already locked by Ben" });
+      await Promise.resolve();
+      expect(engine.log).toEqual(["Enter", "b", "Text b"]);
+    });
+  });
+
+  it("presses no key again in a spreadsheet, which asks before it changes anything", () => {
+    const history = { Points: ["davor"], Index: 0 };
+    const refused: KeyboardEvent[] = [];
+    const answers: ((result: unknown) => void)[] = [];
+    const api = {
+      isLongAction: () => false,
+      CoAuthoringApi: {
+        askLock: (_ids?: unknown, answer?: (result: unknown) => void) => {
+          if (answer) answers.push(answer);
+        },
+      },
+    };
+    // cell/model/DrawingObjects/GlobalCounters.js: Diese Sperre gilt nie.
+    const lock: GlobalLock = { Get_GlobalLock: () => false, Set_GlobalLock: () => {} };
+    followRelayLock(api, lock, () => {}, {
+      asking: () => new KeyboardEvent("keydown", { key: "Delete" }),
+      history: () => history,
+      onRefuse: (event) => refused.push(event),
+    });
+    api.CoAuthoringApi.askLock(["1"], () => {});
+    answers[0]?.({ error: "Already locked by Ben" });
+    expect(refused).toEqual([]);
+  });
+
+  it("gives the permission to save back while a change still waits for its lock", () => {
+    const seen: boolean[] = [];
+    const api = {
+      isLongAction: () => false,
+      CoAuthoringApi: { askLock: () => {} },
+      _onSaveCallback: () => seen.push(api.isLongAction()),
+    };
+    const flags = { locked: false };
+    const lock: GlobalLock = {
+      Get_GlobalLock: () => flags.locked,
+      Set_GlobalLock: (isLocked) => {
+        flags.locked = isLocked;
+      },
+    };
+    followRelayLock(api, lock, () => {}, {
+      asking: () => null,
+      history: () => undefined,
+      onRefuse: () => {},
+    });
+    api._onSaveCallback();
+    api.CoAuthoringApi.askLock();
+    lock.Set_GlobalLock(true);
+    api._onSaveCallback();
+    expect(seen).toEqual([false, true]);
+    expect(api.isLongAction()).toBe(false);
   });
 });

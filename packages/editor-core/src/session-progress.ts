@@ -36,6 +36,13 @@ export type SessionProgress = {
    */
   unsentAt?: LogPosition | undefined;
   /**
+   * Wie viele Änderungen des Protokolls die Kopie des letzten eigenen Speicherns enthielt. Anders als `saved`
+   * weiß der Editor das gleich, ohne Nachricht des Relays.
+   */
+  ownSaved?: number;
+  /** Bis wohin im Protokoll Eigenes steht: so lang, wie es nach der letzten eigenen Änderung war. */
+  ownUpTo?: number;
+  /**
    * Wo im Protokoll die erste Änderung von anderen steht, die die Engine beim Eintreffen der letzten
    * vielleicht noch nicht übernommen hatte (`heldIndex`).
    */
@@ -76,7 +83,7 @@ const storedUpTo = (progress: SessionProgress, index: number): SessionProgress =
  */
 export const ownSaveStored = (progress: SessionProgress, { seen, unsentAt }: OwnSave): SessionProgress => {
   const next = progress.sentAway ? storedUpTo(progress, seen) : progress;
-  return next.unsentAt === unsentAt ? next : { ...next, unsentAt };
+  return next.unsentAt === unsentAt && next.ownSaved === seen ? next : { ...next, unsentAt, ownSaved: seen };
 };
 
 /**
@@ -102,7 +109,8 @@ export const readProgress = (
     const { index: saved, length: seen = progress.seen, cuts = progress.cuts } = own;
     // Kürzer, ohne dass vorher eine Änderung kam: Das Rückgängig ist von jemandem, der schon da war.
     const lastAuthor = seen < progress.seen ? (progress.lastAuthor ?? "other") : progress.lastAuthor;
-    // Weniger Kürzungen als bisher: Der Server startete neu und zählt sie wieder ab 0, am selben Protokoll.
+    // Weniger Kürzungen als bisher: Der Server wurde aktualisiert, sein Journal hielt sie vorher nicht fest
+    // (Migration 0012), und er zählt sie ab 0, am selben Protokoll.
     // Hält die Version Gekürztes (`holdsCut`), bleibt es dabei: -1 passt zu keiner Zählung.
     const stillAt = holdsUnsent(progress) ? cuts : holdsCut(progress) ? -1 : null;
     const moved =
@@ -128,7 +136,7 @@ export const readProgress = (
     case "unSaveLock":
     case "savePartChanges": {
       const seen = count(message.syncChangesIndex);
-      return seen === null ? progress : { ...progress, seen, lastAuthor: "me" };
+      return seen === null ? progress : { ...progress, seen, ownUpTo: seen, lastAuthor: "me" };
     }
     default:
       return progress;
@@ -146,6 +154,14 @@ const holdsCut = ({ seen, cuts, unsentAt }: SessionProgress): boolean =>
 /** Whether the session holds changes no stored version has, or lacks some the newest one has. */
 export const isAhead = (progress: SessionProgress): boolean =>
   progress.seen > progress.saved || holdsCut(progress);
+
+/**
+ * Ob davon etwas von hier ist. Fremdes behält das Relay und speichern die anderen; im Zweifel, etwa nach
+ * einem Rückgängig der anderen, gilt es als eigen.
+ */
+export const isOwnAhead = (progress: SessionProgress): boolean =>
+  holdsCut(progress) ||
+  (isAhead(progress) && progress.ownUpTo !== undefined && progress.ownUpTo > progress.saved);
 
 /**
  * Whether the log has not moved since a version was stored from here with changes it does not have.

@@ -8,6 +8,9 @@ import { useReturnFocus } from "../ui/return-focus";
 
 type CommentsSource = { comments: CommentCommands; resize: () => void };
 
+/** `request` zählt, wie oft das Feld für einen neuen Kommentar verlangt wurde. */
+type View = { mode: "closed" | "open" | "composing"; request: number };
+
 type CommentsView = { comments: Comment[]; activeComments: string[] };
 
 /**
@@ -23,15 +26,17 @@ export const useCommentsPanel = (
   locked: boolean,
   target: CommentTarget = "selection",
 ) => {
-  const [mode, setMode] = useState<"closed" | "open" | "composing">("closed");
-  const [request, setRequest] = useState(0);
+  const [{ mode, request }, setView] = useState<View>({ mode: "closed", request: 0 });
+  const setMode = (next: View["mode"]) => setView((view) => ({ ...view, mode: next }));
   // Das Feld für einen neuen Kommentar und die Spalte verschwinden mit dem Fokus darin.
   useReturnFocus(mode === "composing");
   useReturnFocus(mode !== "closed");
-  const compose = () => {
-    setMode("composing");
-    setRequest((count) => count + 1);
-  };
+  const compose = () => setView((view) => ({ mode: "composing", request: view.request + 1 }));
+  // Zu zweit kann ein Kommentar warten. Wer die Spalte inzwischen schließt oder den nächsten beginnt, behält das.
+  const finish = () =>
+    setView((view) =>
+      view.mode === "composing" && view.request === request ? { ...view, mode: "open" } : view,
+    );
   const open = state.comments.filter((comment) => !comment.resolved).length;
   const toggle = () => setMode(mode === "closed" ? "open" : "closed");
 
@@ -65,7 +70,7 @@ export const useCommentsPanel = (
         locked={locked}
         request={request}
         target={target}
-        onComposed={() => setMode("open")}
+        onComposed={finish}
         onClose={() => setMode("closed")}
       />
     );

@@ -2,6 +2,7 @@ import forge from "node-forge";
 import { PDFHexString, PDFString } from "pdf-lib";
 import { type ByteRange, latin1, signedBytes, toBinary } from "./bytes";
 import { namesOtherCertificate, readSignedData } from "./cms";
+import { nameOf } from "./identity";
 
 /** What a signature in a PDF says, and whether it holds. */
 export type SignatureCheck = {
@@ -20,9 +21,6 @@ export type SignatureCheck = {
   /** Why the signature does not hold, if it does not. */
   problem: string | null;
 };
-
-const name = (attributes: forge.pki.Certificate["subject"]) =>
-  String(attributes.getField("CN")?.value ?? attributes.getField("O")?.value ?? "Unbekannt");
 
 /**
  * The text of a string in the signature dictionary's text, e.g. /Reason: a literal string with
@@ -178,11 +176,11 @@ const checkOne = (pdf: Uint8Array, text: string, matchIndex: number, range: Byte
   const { certificate } = checked;
   const dictionary = sane ? signedDictionary(text, matchIndex, range) : "";
   return {
-    signer: certificate ? name(certificate.subject) : "Unbekannt",
+    signer: certificate ? nameOf(certificate.subject) : "Unbekannt",
     signedAt: checked.signedAt ?? dictionaryDate(dictionary),
     reason: dictionaryString(dictionary, "Reason"),
     location: dictionaryString(dictionary, "Location"),
-    issuer: certificate ? name(certificate.issuer) : "Unbekannt",
+    issuer: certificate ? nameOf(certificate.issuer) : "Unbekannt",
     selfSigned: certificate ? certificate.isIssuer(certificate) : false,
     intact: checked.intact,
     coversWholeFile: range[2] + range[3] === pdf.length,

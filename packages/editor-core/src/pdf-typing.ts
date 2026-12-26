@@ -1,5 +1,6 @@
 /** Ob im PDF gerade jemand schreibt oder nach einem Tipp schreiben kann. */
 
+import { type EngineTexts, textsOf } from "./engine-texts";
 import type { PdfTool } from "./pdf-state";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 
@@ -41,4 +42,55 @@ export const canWriteWhereTapped = (win: PdfWindow, api: PdfEngineApi, tool: Pdf
   const { text, combobox } = win.AscPDF.FIELD_TYPES;
   const type = field.GetType();
   return !field.IsReadOnly() && (type === text || (type === combobox && field.IsEditable?.() === true));
+};
+
+/**
+ * The characters people type into forms and notes: printable ASCII, German letters and the usual
+ * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
+ * it is there, the engine drops every further key (common/text_input2.js checkTextInput, onKeyDown),
+ * so the second key of a fast typist went missing.
+ */
+export const TYPED_CHARACTERS =
+  " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
+  "ÄÖÜäöüß€§°²³µ«»„“”‚‘’–—…•";
+
+/** Loads the fonts for TYPED_CHARACTERS before anyone types, as the picker would on the first key. */
+export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
+  win.AscFonts.FontPickerByCharacter.getFontsByString(TYPED_CHARACTERS);
+  api.getPDFDoc().checkFonts([], () => {});
+};
+
+/** So lange wartet ein Speichern höchstens auf die Schrift; 9 MB brauchen bei 16 Mbit/s etwa 5 s. */
+const FONT_LIMIT_MS = 30_000;
+
+/** Will jemand gehen, wartet es nur noch so lange: Nach zehn Sekunden fragt sonst ein Dialog (use-leave-after-save.ts). */
+const LEAVING_LIMIT_MS = 5_000;
+
+/** Wo ein Einfügen zurückgestellt ist, bis die Seite gezeichnet ist (pdf-paste.ts); Schriften lädt es erst danach. */
+export const postponedPastes = new WeakSet<PdfEngineApi>();
+
+/** So oft sieht auch die Engine nach (common/GlobalLoaders.js check_loaded_list). */
+const FONT_POLL_MS = 50;
+
+/**
+ * Wartet, bis im offenen Feld steht, was gerade hineinkam (#655). Fehlt noch eine Schrift, lädt die Engine sie und
+ * trägt erst danach ein, was getippt (common/text_input2.js checkTextInput) oder eingefügt ist (word/api.js
+ * pre_Paste), im selben Schritt, in dem `isWorking` endet. Speichern verlässt das Feld (`isTyping`), und der Text
+ * fände dann keins mehr. Kommt die Schrift nicht rechtzeitig, scheitert das Speichern, statt ihn zu verlieren:
+ * Das Feld bleibt offen und bekommt ihn noch. Geht jemand (`leavingSince`), speichert es ohne ihn, was sonst da ist:
+ * Mit dem Editor wäre auch das weg.
+ */
+export const textArrived = async (
+  win: PdfWindow,
+  api: PdfEngineApi,
+  options: { texts?: EngineTexts },
+  leavingSince: () => number | undefined = () => undefined,
+): Promise<void> => {
+  const end = Date.now() + FONT_LIMIT_MS;
+  const isComing = () => api.FontLoader.isWorking() || postponedPastes.has(api);
+  while (!win.closed && isTyping(win, api) && isComing()) {
+    if (Date.now() >= (leavingSince() ?? Number.POSITIVE_INFINITY) + LEAVING_LIMIT_MS) return;
+    if (Date.now() >= end) throw new Error(textsOf(options).fontStillLoading);
+    await new Promise((resolve) => setTimeout(resolve, FONT_POLL_MS));
+  }
 };

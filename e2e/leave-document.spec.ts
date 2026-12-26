@@ -166,10 +166,11 @@ for (const name of FILES)
 for (const { name, key } of [
   { name: "hello.docx", key: "Shift+F10" },
   { name: "vortrag.pptx", key: "Shift+F10" },
-  // Umschalt+F10 öffnet in der Tabelle nichts, die Menütaste schon (sdkjs cell/view/EventsController.js, 93).
   { name: "preise.xlsx", key: "ContextMenu" },
+  { name: "preise.xlsx", key: "Shift+F10" },
+  { name: "formular.pdf", key: "Shift+F10" },
 ])
-  test(`the context menu of ${name} shows the focus when a key opened it, not after a right click`, async ({
+  test(`the context menu of ${name} shows the focus when ${key} opened it, not after a right click`, async ({
     page,
   }, testInfo) => {
     await open(page, testInfo, name);

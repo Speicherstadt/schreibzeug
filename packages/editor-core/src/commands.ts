@@ -1,6 +1,7 @@
 import type { TextColor } from "./colors";
 import type { CharacterApi, EngineColor, WordEngineApi } from "./engine-types";
 import { type AlignConstants, type BaselineConstants, fromAlign, fromBaseline } from "./events";
+import { afterHeldInput } from "./held-commands";
 import { LIST_PRESETS } from "./lists";
 import type { Align, Baseline, EditorState, ListKind, TextState } from "./state";
 
@@ -10,7 +11,8 @@ export type CharacterCommands = {
   toggleItalic: () => void;
   toggleUnderline: () => void;
   toggleStrikeout: () => void;
-  setFontSize: (size: number) => void;
+  /** By 1 pt; where the selection has several sizes, each to the engine's next step: 11, 12, 14 … */
+  changeFontSize: (to: "larger" | "smaller") => void;
   setFontName: (name: string) => void;
   setColor: (color: TextColor) => void;
   setAlign: (align: Align) => void;
@@ -61,7 +63,11 @@ export const createCharacterCommands = (
   toggleItalic: () => api.put_TextPrItalic(!getText().italic),
   toggleUnderline: () => api.put_TextPrUnderline(!getText().underline),
   toggleStrikeout: () => api.put_TextPrStrikeout(!getText().strikeout),
-  setFontSize: (size) => api.put_TextPrFontSize(clampFontSize(size)),
+  changeFontSize: (to) => {
+    const size = getText().fontSize;
+    if (size !== null) return api.put_TextPrFontSize(clampFontSize(size + (to === "larger" ? 1 : -1)));
+    return to === "larger" ? api.FontSizeIn() : api.FontSizeOut();
+  },
   setFontName: (name) => api.put_TextPrFontName(name),
   setColor: (color) => api.put_TextColor(engineColor(color)),
   setAlign: (align) => api.put_PrAlign(fromAlign(align, constants)),
@@ -69,8 +75,9 @@ export const createCharacterCommands = (
     api.put_TextPrBaseline(fromBaseline(getText().baseline === baseline ? "normal" : baseline, constants)),
   clearFormatting: () => api.ClearFormating(),
   selectAll: () => api.asc_EditSelectAll(),
-  undo: () => api.Undo(),
-  redo: () => api.Redo(),
+  // Sonst nähmen sie zurück, was vor dem Wartenden kam, und das käme danach trotzdem (locked-text.ts).
+  undo: () => afterHeldInput(api, () => api.Undo()),
+  redo: () => afterHeldInput(api, () => api.Redo()),
 });
 
 /** The text editor's commands: character formatting, styles, lists and tables. */

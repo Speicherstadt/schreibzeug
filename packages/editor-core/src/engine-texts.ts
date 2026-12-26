@@ -24,6 +24,8 @@ export type EngineTexts = {
   /** Errors for the person: a drawn signature without strokes, or no page to put it on. */
   signatureEmpty: string;
   signatureNoPage: string;
+  /** Error for the person: the font of what was just written into a PDF is still loading. */
+  fontStillLoading: string;
   /** Errors for the person: a mail merge without recipients, or one the engine did not make. */
   mailMergeNoRecipients: string;
   mailMergeFailed: string;
@@ -45,6 +47,7 @@ export const ENGLISH_TEXTS: EngineTexts = {
   pivotValueName: (summary, field) => `${ENGLISH_SUMMARIES[summary]} of ${field}`,
   signatureEmpty: "The signature is empty.",
   signatureNoPage: "There is no page for the signature.",
+  fontStillLoading: "The font for the text just entered is still loading. Please save again in a moment.",
   mailMergeNoRecipients: "No recipients are loaded.",
   mailMergeFailed: "The mail merge could not be put together.",
 };

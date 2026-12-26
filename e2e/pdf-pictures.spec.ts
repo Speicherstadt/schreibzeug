@@ -12,7 +12,9 @@ import {
   save,
   upload,
 } from "./app";
+import { fileWith } from "./office-picture";
 import { solidPng } from "./png";
+import { solidTiff } from "./tiff";
 
 /**
  * Bilder im PDF (packages/editor-core/src/print.ts namePicturesInCommands, #543). Was schon in der
@@ -103,6 +105,39 @@ for (const kind of ["Dokument", "Tabelle", "Präsentation"] as const)
     const pdf = await readFile(await (await download).path(), "latin1");
     expect(pdf.match(/\/Subtype \/Image/g) ?? []).toHaveLength(2);
   });
+
+test("a PDF shows a TIFF without the key by which saving knows it", async ({ page }, testInfo) => {
+  await openMade(
+    page,
+    testInfo,
+    "scan.docx",
+    await fileWith("docx", { main: ["tiff", solidTiff(300, 200, [0, 0, 200])] }),
+  );
+  const download = page.waitForEvent("download");
+  await pickFromFile(page, "Als PDF/A herunterladen");
+  const pdf = await readFile(await (await download).path(), "latin1");
+  expect(pdf.match(/\/Subtype \/Image/g) ?? []).toHaveLength(1);
+  expect(pdf).not.toContain("schreibzeug-original");
+});
+
+// Das Design „Safari“ hat ein helles Holz als Hintergrund, und das Bild davon liegt bei der Engine (#553).
+test("the picture behind a built-in design shows when printed, also after opening the file again", async ({
+  page,
+}, testInfo) => {
+  await measurePrint(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Präsentation", "Design");
+  await expectEditorReady(page, collectErrors(page));
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Design", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Safari" }).click();
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  const chosen = await printed(page);
+  expect(chosen.black).toBeLessThan(5);
+  await save(page);
+  await page.reload();
+  await expectEditorReady(page, collectErrors(page));
+  expect((await printed(page)).black).toBeCloseTo(chosen.black, 1);
+});
 
 type Picture = { type: string; mime: string; bytes: Uint8Array };
 

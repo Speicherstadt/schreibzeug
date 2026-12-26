@@ -194,6 +194,7 @@ export const createFakeEngine = (): FakeEngine => {
         modified: false,
         unsent: false,
         numbering: null,
+        FontLoader: { isWorking: () => false },
         AddImageUrl: (urls) => {
           calls.push(["AddImageUrl", urls]);
         },
@@ -211,6 +212,7 @@ export const createFakeEngine = (): FakeEngine => {
           // Like sdkjs in offline mode: the full API is loaded, so the local document is asked for.
           api._openChartOrLocalDocument();
         },
+        _unlockDocument: () => {},
         asc_getEditorPermissions: () => {
           calls.push(["asc_getEditorPermissions"]);
           api.emit("asc_onGetEditorPermissions", {});
@@ -303,7 +305,13 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_endFindText: record(calls, "asc_endFindText"),
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        CoAuthoringApi: {
+          getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""),
+          askLock: () => {},
+          unSaveLock: () => {},
+          unLockDocument: () => {},
+        },
+        _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
@@ -316,7 +324,8 @@ export const createFakeEngine = (): FakeEngine => {
             ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
-            SearchEngine: { Replace: () => true },
+            SearchEngine: { Replace: () => true, Elements: {}, CurId: -1 },
+            SelectSearchElement: record(calls, "SelectSearchElement"),
             Search: () => ({ Count: 0 }),
             CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
             History: { Points: [], Index: -1 },
@@ -324,7 +333,8 @@ export const createFakeEngine = (): FakeEngine => {
             Layout: { IsReadMode: () => false },
             Layouts: { Print: { IsReadMode: () => false } },
             GetCalculatedTextPr: () => null,
-            Controller: { GetCalculatedTextPr: () => null },
+            GetDocPosType: () => 0,
+            Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
             GetAllParagraphs: () => [],
             GetAllTables: () => [],
             UpdateFields: () => {},
@@ -341,6 +351,8 @@ export const createFakeEngine = (): FakeEngine => {
             AddNewParagraph: record(calls, "AddNewParagraph"),
             getCompositeInput: () => ({ begin: () => true }),
             IsViewMode: () => false,
+            Document_Is_SelectionLocked: () => false,
+            IsEditCommentsMode: () => false,
             GetAllDrawingObjects: () => [],
             Endnotes: { GetAllDrawingObjects: () => [] },
             IsDrawingSelected: () => false,
@@ -373,6 +385,8 @@ export const createFakeEngine = (): FakeEngine => {
         put_TextPrItalic: record(calls, "put_TextPrItalic"),
         put_TextPrUnderline: record(calls, "put_TextPrUnderline"),
         put_TextPrFontSize: record(calls, "put_TextPrFontSize"),
+        FontSizeIn: record(calls, "FontSizeIn"),
+        FontSizeOut: record(calls, "FontSizeOut"),
         put_PrAlign: record(calls, "put_PrAlign"),
         put_TextPrStrikeout: record(calls, "put_TextPrStrikeout"),
         put_TextPrFontName: record(calls, "put_TextPrFontName"),
@@ -508,6 +522,7 @@ export const createFakeEngine = (): FakeEngine => {
         return url;
       },
     },
+    XMLHttpRequest,
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
@@ -547,6 +562,8 @@ export const createFakeEngine = (): FakeEngine => {
     AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
+      History: { Is_On: () => true, Have_Changes: () => false },
+      AscBrowser: { retinaPixelRatio: 1 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,

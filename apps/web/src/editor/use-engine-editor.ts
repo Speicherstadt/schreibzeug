@@ -8,7 +8,7 @@ import {
   type OpenOptions,
   type Store,
 } from "@schreibzeug/editor-core";
-import { simplifyMergeFields } from "@schreibzeug/ooxml";
+import { hasPlaceholder, simplifyMergeFields } from "@schreibzeug/ooxml";
 import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useUser } from "../account/context";
 import { expectOk } from "../api/client";
@@ -22,7 +22,8 @@ import type { OpenedFile } from "./opened-file";
 import { isPhone } from "./use-mobile-view";
 
 export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState> = {
-  editor: E | null;
+  /** `hidesPictures`: ob Platzhalter für Bilder darin stehen, die sich nicht anzeigen lassen (@schreibzeug/ooxml kept-pictures.ts). */
+  editor: (E & { hidesPictures: boolean }) | null;
   state: S;
   failure: string | null;
   /** Nur ansehen: so geöffnet, oder weil hier nichts mehr zu ändern ist (`locked`). */
@@ -46,7 +47,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   const noAccess = fileActions?.noAccess ?? false;
   // Who edits: the engine shows the name at the cursor and on comments; the relay checks the id.
   const { id: userId, name: userName } = useUser();
-  const [editor, setEditor] = useState<E | null>(null);
+  const [editor, setEditor] = useState<EngineEditorHandle<E, S>["editor"]>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
@@ -95,6 +96,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
         });
+        const { media } = await converted;
         cleanup = () => {
           opened.close();
           converter.terminate();
@@ -102,7 +104,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
         };
         if (cancelled) return cleanup();
         frame.loaded();
-        setEditor(opened);
+        setEditor({ ...opened, hidesPictures: hasPlaceholder(media) });
       })
       .catch((error: unknown) => {
         if (!cancelled) setFailure(error instanceof Error ? error.message : String(error));

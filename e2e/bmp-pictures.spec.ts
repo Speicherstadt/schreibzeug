@@ -17,6 +17,7 @@ import {
   storedMedia,
   upload,
 } from "./app";
+import { changeAndSave } from "./office-picture";
 import { solidBmp, solidPng } from "./png";
 
 /**
@@ -333,16 +334,16 @@ test("a very large BMP is saved in full, and one too large for the browser is no
   expect(await storedPictures(page)).toEqual([{ width: 16_384, height: 16_384, blue: true }]);
 });
 
-// Öffnete sie, ließe sie sich nie speichern: x2t kann das Bild auch dann nicht lesen.
-test("a .docx with a picture x2t does not know is still refused when it is opened", async ({
-  page,
-}, testInfo) => {
+// Vorher ging das ganze Dokument nicht auf; das Bild kann x2t weiter nicht lesen, es bleibt aber in der Datei (#552).
+test("a .docx with a picture x2t does not know opens and keeps it", async ({ page }, testInfo) => {
+  const heic = strToU8(`\0\0\0\x18ftypheic\0\0\0\0mif1heic${"\0".repeat(200)}`, true);
   const path = testInfo.outputPath("mit-heic.docx");
-  await writeDocxWith(path, "heic", strToU8(`\0\0\0\x18ftypheic\0\0\0\0mif1heic${"\0".repeat(200)}`, true));
+  await writeDocxWith(path, "heic", heic);
   await openOwnFolder(page, testInfo);
   await upload(page, path, "mit-heic.docx");
   await page.getByRole("link", { name: "mit-heic.docx", exact: true }).click();
-  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-status", "error", {
-    timeout: 60_000,
-  });
+  await expectEditorReady(page, collectErrors(page));
+  await expect(page.getByText("Manche Bilder lassen sich hier nicht anzeigen.")).toBeVisible();
+  const kept = Object.entries(await changeAndSave(page)).filter(([name]) => name.endsWith(".heic"));
+  expect(kept.map(([, bytes]) => Buffer.from(bytes))).toEqual([Buffer.from(heic)]);
 });

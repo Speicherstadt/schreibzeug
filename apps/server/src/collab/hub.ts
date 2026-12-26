@@ -384,7 +384,7 @@ export const createHub = ({
      */
     storedVersion: (fileId: string): number | undefined => storedAt.get(fileId),
 
-    /** For tests and diagnostics: the session of a file, if one is open. */
+    /** The session of a file, if one is open: for thinning (app.ts `baseVersion`), tests and diagnostics. */
     session: (fileId: string): Session | undefined => sessions.get(fileId),
 
     /** Which of the file's sessions in this process is open, if one is: 1 for the first. */

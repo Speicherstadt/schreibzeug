@@ -72,9 +72,22 @@ asks:
   the header, and in the question when it opens again, says that the copy lacks the latest changes.
   Whoever has left the file is not taken to the copy (`apps/web/src/editor/use-text-copy.ts`).
 
+Whoever leaves the file right after typing loses nothing: the editor saves first, and asks only if that does
+not work ([Leaving the document](collaboration.md#leaving-the-document)). If someone else has saved the file,
+the question above comes instead; whoever closes it and leaves again is asked whether to leave without saving.
+
 If the answer to a save is lost, the editor does not know whether its copy is in the file. The text then
 counts as not saved, even after an undo, and the next try saves over the version before or over that copy,
 whichever is the latest (`storeOver` in `apps/web/src/editor/use-text-save.ts`).
+
+If the session ends while there is unsaved text, the sign-in takes the editor's place and the text waits in
+the memory of that tab (`apps/web/src/lib/text-drafts.ts`). Once the same person has signed in again there and
+the file opens, the text is back and saves on its own, over the version it came from: if someone saved the file
+in the meantime, the question above comes. If the person may only read the file by then, it opens without the
+text. The text is dropped when someone else signs in or the person signs out in that tab. It reaches the
+browser's storage only for the way through another sign-in service (Kontext), which reloads the page:
+`sessionStorage` of the tab holds it until the app is back, and deletes it then. Whoever closes the tab or
+reloads the sign-in page before signing in loses the text; the browser asks first.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
@@ -102,3 +115,5 @@ encoding and with the file's line endings, over the version it read
 - `e2e/text.spec.ts`: a note created through “New”, formatted through the toolbar and saved
   on its own; the split view; a Windows file kept byte for byte; two windows
   on one note; a copy that is saved while someone types on or leaves.
+- `e2e/text-session.spec.ts`: unsaved text after the session ended: signing in again, also through Kontext;
+  a file someone saved in the meantime; another person signing in.

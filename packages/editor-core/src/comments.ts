@@ -76,9 +76,10 @@ export type CommentAuthor = { id: string; name: string };
 export type CommentCommands = {
   /**
    * Ein Kommentar zur Auswahl oder am Cursor. Gibt seine ID zurück, "" wenn die Engine sie nicht nennt, und
-   * null, wenn sie ihn ablehnt: Der Text steht dann nirgends.
+   * null, wenn sie ihn ablehnt: Der Text steht dann nirgends. Zu zweit kommt das im Textdokument erst, wenn der
+   * Absatz frei ist (comment-lock.ts).
    */
-  add: (text: string) => string | null;
+  add: (text: string) => string | null | Promise<string | null>;
   /** Der Kommentar, der den Platz schon hat, wo es nur einen gibt (Tabelle: an der aktiven Zelle), sonst null. */
   existing: () => string | null;
   reply: (id: string, text: string) => void;
@@ -125,15 +126,18 @@ export const createCommentCommands = (
   now: () => number = Date.now,
   /** Runs once a comment is there. */
   onAdded: () => void = () => {},
-): CommentCommands => {
+  /** Führt aus, was an einem Kommentar geschieht, sobald die Engine es annimmt (comment-wait.ts). */
+  whenUnlocked: (run: () => void) => void = (run) => run(),
+): Omit<CommentCommands, "add"> & { add: (text: string) => string | null } => {
   const entry = (text: string): CommentEntry => ({
     authorId: author.id,
     author: author.name,
     text: text.trim(),
     time: now(),
   });
+  const find = (id: string) => getComments().find((candidate) => candidate.id === id);
   const change = (id: string, update: (comment: Comment) => Comment) => {
-    const comment = getComments().find((candidate) => candidate.id === id);
+    const comment = find(id);
     if (comment) api.asc_changeComment(id, writeComment(create, update(comment)));
   };
 
@@ -150,10 +154,19 @@ export const createCommentCommands = (
       return id;
     },
     existing: () => null,
-    reply: (id, text) =>
-      change(id, (comment) => ({ ...comment, replies: [...comment.replies, entry(text)] })),
-    setResolved: (id, resolved) => change(id, (comment) => ({ ...comment, resolved })),
-    remove: (id) => api.asc_removeComment(id),
+    reply: (id, text) => {
+      const reply = entry(text);
+      whenUnlocked(() => change(id, (comment) => ({ ...comment, replies: [...comment.replies, reply] })));
+    },
+    // Wer beim Warten noch einmal klickt, bekäme sonst einen zweiten Schritt, den „Rückgängig“ einzeln zurücknimmt.
+    setResolved: (id, resolved) =>
+      whenUnlocked(() => {
+        if (find(id)?.resolved !== resolved) change(id, (comment) => ({ ...comment, resolved }));
+      }),
+    remove: (id) =>
+      whenUnlocked(() => {
+        if (find(id)) api.asc_removeComment(id);
+      }),
     select: (id) => api.asc_selectComment(id),
   };
 };

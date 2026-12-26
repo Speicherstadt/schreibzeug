@@ -3,12 +3,23 @@ export { repairComments } from "./comment-parts";
 export { blankDocx, type DocxExtras, docx, paragraphXml, type Run } from "./docx";
 export { blocksOf, type DocxBlock, type DocxContent, docxContent, headingStyles } from "./docx-text";
 export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
+export { newKeeper } from "./keeper";
+export { hasPlaceholder, type Kept, keepPictures, restorePictures } from "./kept-pictures";
+export { withoutMarks } from "./kept-sources";
 export { type MarkdownParagraph, markdownDocx, markdownParagraphs } from "./markdown-docx";
 export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
-export { prepareOdtComments } from "./odt-comment-marks";
+export { prepareOdp, repairOdpComments } from "./odp-comments";
 export { repairOdtComments } from "./odt-comments";
+export {
+  type SectionHeaders,
+  withoutEmptyFirstPages,
+  withSectionHeaders,
+} from "./odt-sections";
+export { withoutPreviewKeys } from "./picture-previews";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
+export { prepareOds } from "./prepare-odf";
+export { prepareOdt } from "./prepare-odt";
 export { replaceStartingWith } from "./replace";
 export { type SvgFallbacks, svgFallbacks } from "./svg-fallbacks";
 export { isPictureLost, withSvgStandIns } from "./svg-pictures";

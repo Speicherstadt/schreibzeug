@@ -1,6 +1,9 @@
+import { inheritChartFontSize } from "./chart-font-size";
 import { createEngineColor } from "./colors";
 import { type CharacterCommands, createCharacterCommands } from "./commands";
+import { mergeCommentChanges } from "./comment-changes";
 import { commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -15,6 +18,7 @@ import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "
 import { textEvents } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
 import { holdInput } from "./held-input";
+import { mergeSlideCommentLists, mergeSlideLists } from "./list-changes";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
 import { restSlideShortcuts } from "./shortcuts";
@@ -118,7 +122,12 @@ const slideBinding: EditorBinding<
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
     api.SetDrawingFreeze(true);
     api.SetThemesPath("../../../../sdkjs/slide/themes/");
-    return beforeOpening(api, () => skipFontsForMeasuring(win));
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+      mergeSlideCommentLists(win);
+      mergeSlideLists(win);
+    });
   },
   initialState: initialSlideState,
   reduce: reduceSlideState,
@@ -203,6 +212,7 @@ const slideBinding: EditorBinding<
             content.MoveCursorRight(false, false);
             presentation.Document_UpdateSelectionState();
           },
+          waitForUnlock(() => win.AscCommon.CollaborativeEditing),
         ),
         // asc_selectComment tut hier nichts (slide/Editor/Format/Presentation.js SelectComment).
         select: (id) => api.asc_showComment(id),
@@ -230,9 +240,10 @@ const slideBinding: EditorBinding<
   },
   // web-apps presentationeditor/mobile Main.jsx onDocumentContentReady; spell checking as in the
   // text editor (spelling.ts).
-  contentReady: (api, win, { shared, spellCheck, phone }) => {
+  contentReady: (api, win, { shared, spellCheck, phone, onHeld }) => {
     restSlideShortcuts(api, win.Asc);
-    if (shared) holdInput(win, api);
+    inheritChartFontSize(win.AscFormat.CChartSpace);
+    if (shared) holdInput(win, api, null, onHeld);
     keepCommentsOfMovedSlides(api.WordControl.m_oLogicDocument);
     if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);
     api.SetDrawingFreeze(false);

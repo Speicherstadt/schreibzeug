@@ -7,7 +7,7 @@ import {
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { failureText, isLost } from "../api/client";
+import { isLost, messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
@@ -27,6 +27,9 @@ export const replaceUnlessFailed = (
     await onReplace(bytes);
   });
 
+/** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */
+type SaveOptions = { auto: boolean };
+
 export type DocumentSave = {
   save: () => Promise<unknown>;
   saving: boolean;
@@ -40,21 +43,24 @@ export type DocumentSave = {
  * Scheitert der Versuch, versucht er es nicht von selbst wieder (`tried`), aber von Hand geht es: Der
  * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab.
  */
-const useLastSave = (ended: boolean, saveOnce: () => Promise<boolean>) => {
+const useLastSave = (ended: boolean, saveOnce: (options: SaveOptions) => Promise<boolean>) => {
   const over = useRef(ended);
   over.current = ended;
   const kept = useRef(false);
   const [tried, setTried] = useState(false);
   const [finished, setFinished] = useState(false);
-  const attempt = useCallback(async (): Promise<boolean> => {
-    if (!over.current) return saveOnce();
-    if (kept.current) return true;
-    const stored = await saveOnce();
-    kept.current = stored;
-    setTried(true);
-    setFinished(stored);
-    return stored;
-  }, [saveOnce]);
+  const attempt = useCallback(
+    async (options: SaveOptions): Promise<boolean> => {
+      if (!over.current) return saveOnce(options);
+      if (kept.current) return true;
+      const stored = await saveOnce(options);
+      kept.current = stored;
+      setTried(true);
+      setFinished(stored);
+      return stored;
+    },
+    [saveOnce],
+  );
   return { attempt, tried, finished };
 };
 
@@ -72,11 +78,11 @@ export const useDocumentSave = <S extends CoreState>(
   state: S,
   store: (bytes: Uint8Array, session?: SavedDocument["session"]) => Promise<unknown>,
   readOnly = false,
-  /** Ob Speichern jetzt das Tippen abschneiden würde (PDF: `typing`). */
+  /** Ob das Autosave warten soll: Es schnitte das Tippen ab (PDF: `typing`) oder brächte nichts (Tabelle: `copyLacks`). */
   busy?: () => boolean,
 ): DocumentSave & {
   /** Resolves with whether the document was stored; a failure shows as `failure`. */
-  save: () => Promise<boolean>;
+  save: (options?: Partial<SaveOptions>) => Promise<boolean>;
   /** Die Engine ist endgültig getrennt, und ihr Rest ist gespeichert: Mehr kommt hier nicht. */
   finished: boolean;
 } => {
@@ -84,50 +90,56 @@ export const useDocumentSave = <S extends CoreState>(
   const [failure, setFailure] = useState<string | null>(null);
   const running = useRef<Promise<boolean> | null>(null);
 
-  const saveOnce = useCallback(async (): Promise<boolean> => {
-    // Read from the store, not from `state`: a save may have waited here for the one before it.
-    if (!editor || editor.store.get().document.failed) return false;
-    const wasOpen = hasUnsavedChanges(editor.store.get());
-    try {
-      const saved = await editor.save();
-      // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
-      // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
-      await store(saved.bytes, saved.session).catch((error: unknown) => {
-        if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
-        throw new Error(failureText(error), { cause: error });
-      });
-      editor.markSaved(saved);
-      // Erst jetzt: Bis dahin gilt der Fehler vom letzten Mal, sonst sagt ihn ein Screenreader bei jedem
-      // Versuch neu an, und die Zeile unter der Kopfzeile verschöbe das Dokument.
-      setFailure(null);
-      return true;
-    } catch (error) {
-      // Ist inzwischen nichts mehr offen (siehe unten `open`), sagt auch dieser Fehler nichts mehr. War es
-      // das schon vorher nicht, hat jemand von Hand gespeichert und wartet auf die Antwort.
-      if (wasOpen && !hasUnsavedChanges(editor.store.get())) return false;
-      setFailure(
-        m.use_document_save_not_saved({ reason: error instanceof Error ? error.message : String(error) }),
-      );
-      return false;
-    }
-  }, [editor, store]);
+  const saveOnce = useCallback(
+    async ({ auto }: SaveOptions): Promise<boolean> => {
+      // Read from the store, not from `state`: a save may have waited here for the one before it.
+      if (!editor || editor.store.get().document.failed) return false;
+      const wasOpen = hasUnsavedChanges(editor.store.get());
+      try {
+        const saved = await editor.save({ auto });
+        // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
+        // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
+        await store(saved.bytes, saved.session).catch((error: unknown) => {
+          if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
+          throw new Error(messageOf(error), { cause: error });
+        });
+        editor.markSaved(saved);
+        // Erst jetzt: Bis dahin gilt der Fehler vom letzten Mal, sonst sagt ihn ein Screenreader bei jedem
+        // Versuch neu an, und die Zeile unter der Kopfzeile verschöbe das Dokument.
+        setFailure(null);
+        return true;
+      } catch (error) {
+        // Ist inzwischen nichts mehr offen (siehe unten `open`), sagt auch dieser Fehler nichts mehr. War es
+        // das schon vorher nicht, hat jemand von Hand gespeichert und wartet auf die Antwort.
+        if (wasOpen && !hasUnsavedChanges(editor.store.get())) return false;
+        setFailure(
+          m.use_document_save_not_saved({ reason: error instanceof Error ? error.message : String(error) }),
+        );
+        return false;
+      }
+    },
+    [editor, store],
+  );
 
   const { connected, ended } = state.document;
   const { attempt, tried, finished } = useLastSave(ended, saveOnce);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
-  const save = useCallback(async () => {
-    const previous = running.current;
-    const next = (previous ?? Promise.resolve(true)).then(attempt);
-    running.current = next;
-    setSaving(true);
-    const stored = await next;
-    if (running.current === next) {
-      running.current = null;
-      setSaving(false);
-    }
-    return stored;
-  }, [attempt]);
+  const save = useCallback(
+    async ({ auto = false }: Partial<SaveOptions> = {}) => {
+      const previous = running.current;
+      const next = (previous ?? Promise.resolve(true)).then(() => attempt({ auto }));
+      running.current = next;
+      setSaving(true);
+      const stored = await next;
+      if (running.current === next) {
+        running.current = null;
+        setSaving(false);
+      }
+      return stored;
+    },
+    [attempt],
+  );
 
   // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr: Der Editor ist zurück, und was noch zu
   // speichern ist, speichert er gleich. Lehnt der Server wieder ab, steht es wieder da.
@@ -154,7 +166,7 @@ export const useDocumentSave = <S extends CoreState>(
     // pdf.ts isTyping), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
     const saveWhenFree = () => {
       if (busy?.()) timer = setTimeout(saveWhenFree, Math.max(wait, BUSY_RETRY_MS));
-      else void save();
+      else void save({ auto: true });
     };
     timer = setTimeout(saveWhenFree, wait);
     return () => clearTimeout(timer);

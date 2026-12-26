@@ -1,6 +1,10 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
+import { mergeCommentChanges } from "./comment-changes";
+import { addWithLock } from "./comment-lock";
 import { addAtPlace } from "./comment-place";
+import { keepCommentSplits } from "./comment-undo";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
@@ -18,15 +22,21 @@ import {
 import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
-import { stateEvents } from "./events";
+import { stateEvents, toFontSize } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
-import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import {
+  createHeaderFooterCommands,
+  type HeaderFooterCommands,
+  leaveHiddenHeaderFooter,
+  searchOnFromHiddenHeaderFooter,
+} from "./header-footer";
 import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
 import { readListKind } from "./lists";
 import { createMarkingCommands, type MarkingCommands, readHighlight } from "./marking";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
+import { lockJoinedParagraphs } from "./paragraph-locks";
 import { createReviewCommands, type ReviewCommands, readRevision, trackingOf } from "./review";
 import type { SearchCommands } from "./search";
 import {
@@ -53,6 +63,7 @@ import {
 } from "./view";
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
+import { dragTableOnPages } from "./word-mobile-table";
 import {
   changeDocumentSizes,
   changeOnPages,
@@ -181,11 +192,16 @@ const createWordComments = (
     () => {
       if (document().IsTextSelectionUse()) document().MoveCursorRight(false, false);
     },
+    waitForUnlock(() => win.AscCommon.CollaborativeEditing),
   );
   return {
     ...commands,
     // Auch dort, wo kein Text steht, behält er seine Stelle (comment-place.ts).
-    add: (text) => addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+    // Zu zweit wartet er auf die Sperre des Absatzes (comment-lock.ts).
+    add: (text) =>
+      addWithLock(win, api, () =>
+        addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+      ),
   };
 };
 
@@ -227,17 +243,19 @@ const wordBinding: EditorBinding<
       ...mobileConfig(options),
     });
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
-    return beforeOpening(api, () => skipFontsForMeasuring(win));
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+    });
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
   events: (win, api) => ({
     ...stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
-    asc_onFontSize: (value) => {
-      if (!Number.isFinite(value)) return null;
-      const size = documentFontSize(win.AscWord.ParaRun, api.WordControl.m_oLogicDocument, value);
-      return size === null ? null : { type: "fontSize", value: size };
-    },
+    asc_onFontSize: (value) => ({
+      type: "fontSize",
+      value: documentFontSize(win.AscWord.ParaRun, api.WordControl.m_oLogicDocument, toFontSize(value)),
+    }),
   }),
   setup: ({ win, api, store, dispatch, options }) => {
     const focusEngine = () => {
@@ -253,6 +271,7 @@ const wordBinding: EditorBinding<
       dispatch({ type: "inTable", value: has(Table) });
       // word/api.js sync_HeadersAndFootersPropCallback: a header or footer is being edited.
       dispatch({ type: "inHeaderFooter", value: has(Header) });
+      if (has(Header)) leaveHiddenHeaderFooter(api);
       const link = objects.find((object) => object.asc_getObjectType() === Hyperlink);
       dispatch({ type: "link", value: link ? readLink(link.get_ObjectValue?.() as HyperlinkProps) : null });
     });
@@ -340,13 +359,14 @@ const wordBinding: EditorBinding<
       comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
-  contentReady: (api, win, { shared, spellCheck }) => {
+  contentReady: (api, win, { shared, spellCheck, onHeld }) => {
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
     typeBehindPictures(api.WordControl.m_oLogicDocument, api);
     updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
     forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
+    searchOnFromHiddenHeaderFooter(api);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);
@@ -354,10 +374,13 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
-      holdInput(win, api);
+      lockJoinedParagraphs(win, api);
+      keepCommentSplits(win);
+      holdInput(win, api, null, onHeld);
     }
     changeDocumentSizes(win.AscWord.Paragraph);
     changeTableIndent(win.AscWord.CTable);
+    dragTableOnPages(win.AscWord.CTable);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,

@@ -1,5 +1,6 @@
 import { bmpToPng, type Converter, isBmp, type MediaFiles } from "@schreibzeug/editor-core";
 import { replaceStartingWith } from "@schreibzeug/ooxml";
+import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /*
@@ -19,7 +20,7 @@ const isZip = (bytes: Uint8Array): boolean => ZIP_START.every((byte, index) => b
 export const insertable = async (bytes: Uint8Array): Promise<Uint8Array> => {
   if (!isBmp(bytes)) return bytes;
   return bmpToPng(bytes).catch(() => {
-    throw new Error(m.bitmaps_unreadable());
+    throw ownFailure(m.bitmaps_unreadable());
   });
 };
 
@@ -60,7 +61,7 @@ const convertWithPng = async <T>(
   try {
     return await convert(source, pictures);
   } catch (error) {
-    throw unreadable.length > 0 ? new Error(m.bitmaps_unreadable(), { cause: error }) : error;
+    throw unreadable.length > 0 ? ownFailure(m.bitmaps_unreadable(), error) : error;
   }
 };
 

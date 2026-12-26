@@ -70,6 +70,27 @@ describe("links", () => {
     ]);
   });
 
+  it("accepts what can be opened, completed like the link itself", () => {
+    const draft = engine("Text").commands.draft();
+    for (const url of ["example.org", "info@example.org", "localhost:3000", "ftp://example.org/ä b"])
+      expect(draft?.accepts(url)).toBe(true);
+    for (const url of ["https://", "http://%zz", "#kapitel"]) expect(draft?.accepts(url)).toBe(false);
+  });
+
+  it("accepts the address a link already has, so that its text can be changed", () => {
+    const draft = engine(false, props("tel:+4930123", "Anrufen")).commands.draft();
+    expect(draft?.accepts("tel:+4930123")).toBe(true);
+    expect(draft?.accepts("tel:+4930124")).toBe(false);
+  });
+
+  it("leaves the address as it stands in the document when only the text changes", () => {
+    for (const url of ["tel:+4930123", "file:///srv/plan.pdf", "kapitel2.docx"]) {
+      const { calls, commands } = engine(false, props(url, "Alt"));
+      commands.draft()?.apply({ url, text: "Neu" });
+      expect(calls).toEqual([["change", { value: url, text: "Neu", bookmark: null }]]);
+    }
+  });
+
   it("has no draft where no link can be", () => {
     expect(engine(false).commands.draft()).toBeNull();
   });
