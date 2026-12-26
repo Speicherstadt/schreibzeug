@@ -57,9 +57,9 @@ export const SheetView = ({
   onCreateFile,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure, readOnly } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "cell",
     openSheetDocument,
     initialSheetState,
@@ -90,7 +90,7 @@ export const SheetView = ({
     comments: state.comments.filter((comment) => sheetId !== undefined && isOnSheet(comment, sheetId)),
     activeComments: state.activeComments,
   };
-  const comments = useCommentsPanel(editor, sheetComments, file.readOnly, state.document.failed, "cell");
+  const comments = useCommentsPanel(editor, sheetComments, file.readOnly, locked, "cell");
   const filter = useColumnFilter(editor, container, readOnly);
   // The dropdown dialog with the selection's list when it opened; undefined while closed.
   const [dropdown, setDropdown] = useState<string[] | null | undefined>(undefined);

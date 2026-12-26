@@ -153,6 +153,8 @@ export const fileCommands = (api: ApiClient) => ({
   update: (id: string, update: UpdateNode) =>
     expectJson(api.nodes[":id"].$patch({ param: { id }, json: update }), nodeSchema),
   ...trashCommands(api),
+  /** Wie die Abfrage `node`, aber ohne TanStack Query, dessen 401 zur Anmeldung führt (main.tsx). */
+  readNode: (id: string) => expectJson(api.nodes[":id"].$get({ param: { id } }), nodeSchema),
   content: (id: string, version?: number) =>
     expectBytes(
       api.files[":id"].content.$get({ param: { id }, query: version ? { version: String(version) } : {} }),

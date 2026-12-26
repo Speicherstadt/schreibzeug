@@ -25,7 +25,7 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   const show = (
     state: CoreState,
     saveFailure: string | null = null,
-    { saving = false, readOnly = false, finished = false } = {},
+    { saving = false, readOnly = false, finished = false, noAccess = false } = {},
   ) =>
     act(async () =>
       root.render(
@@ -36,6 +36,7 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
             saving={saving}
             saveFailure={saveFailure}
             readOnly={readOnly}
+            noAccess={noAccess}
           />
         </EmbedProvider>,
       ),
@@ -90,6 +91,12 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   it("wartet, bis ein laufendes Speichern fertig ist", async () => {
     await show(ended, null, { saving: true });
     expect(host.textContent).toBe("Speichert …");
+  });
+
+  it("nennt ohne Zugriff nur noch diesen, auch am Handy als Text", async () => {
+    await show(ended, "Nicht gespeichert: existiert nicht", { noAccess: true });
+    expect(host.textContent).toBe("Kein Zugriff");
+    expect(host.querySelector(".sr-only")).toBeNull();
   });
 
   it("nennt zuerst, dass etwas nicht gespeichert ist", async () => {
@@ -158,7 +165,13 @@ describe("SaveNotice", () => {
   const ready: CoreState = { ...initialCoreState, status: "ready" };
   const show = (
     document: Partial<CoreState["document"]>,
-    given: { failure?: string; saveFailure?: string; saving?: boolean; readOnly?: boolean } = {},
+    given: {
+      failure?: string;
+      saveFailure?: string;
+      saving?: boolean;
+      readOnly?: boolean;
+      noAccess?: boolean;
+    } = {},
   ) =>
     act(async () =>
       root.render(
@@ -171,6 +184,7 @@ describe("SaveNotice", () => {
           saving={given.saving ?? false}
           saveFailure={given.saveFailure ?? null}
           readOnly={given.readOnly ?? false}
+          noAccess={given.noAccess ?? false}
         />,
       ),
     );
@@ -212,6 +226,14 @@ describe("SaveNotice", () => {
     await show({ connected: false }, { saveFailure: "Nicht gespeichert: voll" });
     expect(line()?.textContent).toBe("Nicht gespeichert: voll Verbindung unterbrochen, verbindet neu …");
     expect(line()?.querySelector(".sr-only")?.textContent).toContain("Verbindung unterbrochen");
+  });
+
+  it("sagt ohne Zugriff, ob etwas nicht gespeichert ist, statt „existiert nicht“", async () => {
+    const lost = { saveFailure: "Nicht gespeichert: existiert nicht", noAccess: true };
+    await show({ ended: true, connected: false }, lost);
+    expect(line()?.textContent).toBe("Diese Datei gibt es nicht mehr, oder du hast keinen Zugriff mehr.");
+    await show({ ended: true, modified: true }, lost);
+    expect(line()?.textContent).toContain("Nicht alles ist gespeichert");
   });
 
   it("verspricht nach dem endgültigen Trennen keine neue Verbindung, auch wenn das Speichern scheiterte", async () => {

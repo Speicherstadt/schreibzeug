@@ -30,7 +30,7 @@ export const GuestPdf = ({ name, bytes, signerName, onReady }: GuestPdfProps) =>
 const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName">) => {
   const container = useRef<HTMLDivElement>(null);
   const file = useMemo<OpenedFile>(() => ({ name, bytes, readOnly: true }), [name, bytes]);
-  const { editor, failure } = useEngineEditor(container, file, "pdf", openPdfDocument, initialPdfState);
+  const { editor, failure } = useEngineEditor(container, { file }, "pdf", openPdfDocument, initialPdfState);
   useEffect(() => onReady(editor), [editor, onReady]);
   const status = failure ? "failed" : editor ? "ready" : "loading";
   return (

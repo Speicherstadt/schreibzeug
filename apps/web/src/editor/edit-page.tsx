@@ -8,13 +8,15 @@ import { refreshFiles } from "../api/files";
 import { editorOf, isLegacyFile, isTextFile, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { usePageTitle } from "../ui/document-title";
+import { useNotice } from "../ui/use-notice";
 import { ConvertPage } from "./convert-page";
 import { VIEWS } from "./editor-views";
+import { withoutAccess } from "./file-menu";
 import type { OpenedFile } from "./opened-file";
 import { Failure, Loading } from "./page-states";
 import { useEditorPage } from "./use-editor-page";
 import { useSessionFile } from "./use-session-file";
-import { RestoredNotice } from "./version-bar";
+import { PageNotice, RestoredNotice } from "./version-bar";
 import { VersionPage } from "./version-page";
 
 /** CodeMirror and its Markdown come with the first text file opened, not with every page. */
@@ -62,17 +64,32 @@ export const EditPage = ({ fileId, version }: { fileId: string; version?: number
 const SessionPage = ({ fileId, node }: { fileId: string; node: FileNode }) => {
   const [generation, setGeneration] = useState(0);
   const opened = useSessionFile(fileId, generation);
+  // The newest version, in place of what the editor shows: after a restored one, or a lost right.
+  const reopen = useCallback(() => setGeneration((current) => current + 1), []);
+  const [notice, notify] = useNotice(10_000);
 
-  if (opened.status === "loading") return <Loading />;
-  if (opened.status === "error") return <Failure message={opened.message} />;
+  const reopenToView = useCallback(() => {
+    notify(m.edit_page_only_viewing());
+    reopen();
+  }, [notify, reopen]);
+
   return (
-    <OpenedPage
-      fileId={fileId}
-      file={opened.file}
-      node={node}
-      // The restored version becomes the newest; open it in place of what the editor shows.
-      onRestored={() => setGeneration((current) => current + 1)}
-    />
+    <>
+      <PageNotice>{notice}</PageNotice>
+      {opened.status === "loading" && <Loading />}
+      {opened.status === "error" && <Failure message={opened.message} />}
+      {opened.status === "ready" && (
+        // Ohne Zugriff bleibt das Dokument stehen: Was nicht gespeichert ist, steht nur noch hier.
+        <OpenedPage
+          fileId={fileId}
+          file={opened.file}
+          node={node}
+          noAccess={opened.noAccess}
+          onRestored={reopen}
+          onOnlyViewing={!opened.file.readOnly && node.role === "view" ? reopenToView : undefined}
+        />
+      )}
+    </>
   );
 };
 
@@ -80,10 +97,13 @@ type OpenedPageProps = {
   fileId: string;
   file: OpenedFile & { parentId: string | null; owned: boolean };
   node: FileNode | undefined;
+  noAccess: boolean;
   onRestored: () => void;
+  /** Die Person darf die Datei, die zum Bearbeiten offen ist, nur noch ansehen: öffnet sie so neu. */
+  onOnlyViewing: (() => void) | undefined;
 };
 
-const OpenedPage = ({ fileId, file, node, onRestored }: OpenedPageProps) => {
+const OpenedPage = ({ fileId, file, node, noAccess, onRestored, onOnlyViewing }: OpenedPageProps) => {
   const { commands } = useFiles();
   const queryClient = useQueryClient();
   const store = useCallback(
@@ -116,7 +136,7 @@ const OpenedPage = ({ fileId, file, node, onRestored }: OpenedPageProps) => {
         fileId={fileId}
         name={node?.name ?? file.name}
         onSave={store}
-        fileActions={page.actions}
+        fileActions={noAccess ? withoutAccess(page.actions) : { ...page.actions, onOnlyViewing }}
         onRename={page.onRename}
         onCreateFile={createFile}
         folderId={file.owned ? file.parentId : null}

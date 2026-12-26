@@ -156,9 +156,24 @@ every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who 
 lost the file, and an editor who may now only view it, is sent out, the way
 DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
 with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
-session right away, and the socket closes with 4403. The status line says that the page has to be reloaded
-([Losing the connection](#losing-the-connection)); opened again, the document comes as the role now
-allows. The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
+session right away, and the socket closes with 4403.
+
+The web app does not rely on the engine for this: whenever the socket closes or connects again, it asks for
+the file anew (`apps/web/src/editor/use-session-file.ts`). Someone who may now only view it gets it opened
+again as a viewer, with a short message why. Changes the relay already had are in it; what was typed in
+the last moment, or a cell not yet confirmed, may be missing, and the message says so. Someone who may no
+longer open it reads “No access” in the status line and why below it; the document stays on the screen
+without anything to edit it with, because what was not saved exists only there. For the same reason a
+document whose [engine has failed](#when-an-engine-fails) is only opened again with “Reload”, and while someone
+is [leaving the document](#leaving-the-document), it is only opened again if they decide to stay.
+
+A right that changed while the network was gone shows once the channel is connected again, for the relay then
+lets an editor back in as a viewer without telling the engine. Once the channel has given up, after some 90
+seconds ([Losing the connection](#losing-the-connection)), the change shows only on reloading the page. Any
+other answer, such as a `401` after signing out elsewhere or a proxy's own `404` while the server restarts,
+leaves the document as it is.
+
+The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
 A connection also ends with the sign-in session it was opened with: on sign-out, a
 revoked session, a password change that signs out the other devices, or when Kontext signs the
@@ -787,8 +802,9 @@ the log, and they save it.
   paste began during the save.
 - A dialog (`leave-dialog.tsx`) asks whether to stay or to leave without saving only if the save fails, takes
   longer than ten seconds, or is not possible: after [an engine failure](#when-an-engine-fails), once the engine is
-  disconnected for good, or when a text file has been [saved by someone else](text.md#saving). If a slow save
-  arrives while the dialog is open, the person leaves without answering.
+  disconnected for good, also because the person may no longer edit or open the file, or when a text file has
+  been [saved by someone else](text.md#saving). If a slow save arrives while the dialog is open, the person
+  leaves without answering.
 - The way to the sign-in page is always free: without a session nothing could be saved.
 - Closing the tab cannot wait for a save; there the browser asks (`save-status.tsx`).
 - If the relay has not answered within the two seconds a save waits for it (above), the version holds text the

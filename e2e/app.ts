@@ -221,6 +221,21 @@ export const openFileId = (page: Page): string => {
   return id;
 };
 
+/**
+ * The text the engine shows, read from its document model (word/Editor/DocumentContentBase.js
+ * GetText; word/api.js keeps the API on `window.editor`). Only a test looks there.
+ */
+export const documentText = async (page: Page): Promise<string> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    const engine = (
+      window as unknown as { editor?: { WordControl: { m_oLogicDocument: { GetText(): string } } } }
+    ).editor;
+    return engine?.WordControl.m_oLogicDocument.GetText() ?? "";
+  });
+};
+
 /** Saves to the server and waits until the server has the new version and the editor says so. */
 export const save = async (page: Page) => {
   const stored = page.waitForResponse(

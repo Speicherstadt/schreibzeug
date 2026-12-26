@@ -67,8 +67,8 @@ const useDrawnSignature = (signature: SignatureCommands | null, readOnly: boolea
 };
 
 /** Die Notizen neben den Seiten; `add` beginnt eine zu dieser Seite, sonst zur gelesenen. */
-const useNotes = (editor: PdfEditor | null, state: PdfState, readOnly: boolean) => {
-  const panel = useCommentsPanel(editor, state, readOnly, state.document.failed, "page");
+const useNotes = (editor: PdfEditor | null, state: PdfState, readOnly: boolean, locked: boolean) => {
+  const panel = useCommentsPanel(editor, state, readOnly, locked, "page");
   const add = (page?: object) => {
     // Vor der Spalte: Sie verkleinert die Seiten, und gelesen wird dann oft eine andere.
     editor?.comments.startNote(page);
@@ -127,9 +127,9 @@ export const PdfView = ({
   onReplace,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure, readOnly } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "pdf",
     openPdfDocument,
     initialPdfState,
@@ -145,7 +145,7 @@ export const PdfView = ({
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   useLinkOpening(editor);
-  const notes = useNotes(editor, state, file.readOnly);
+  const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);

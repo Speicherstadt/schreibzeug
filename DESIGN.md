@@ -73,6 +73,9 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
   Die Statuszeile neben dem Namen ist kurz, damit er sichtbar bleibt; warum etwas nicht gespeichert, nicht offen
   oder beendet ist, steht ganz in einer umbrechenden Zeile unter der Kopfzeile (`SaveNotice`, `role="status"`).
+  Darf jemand die offene Datei nur noch ansehen, öffnet sie sich so neu, und ein Hinweis unten (`PageNotice`,
+  `role="status"`, 10 s) nennt den Grund: Die Kopfzeile entsteht dabei neu und könnte ihn nicht ansagen. Ohne
+  Zugriff bleibt das Dokument stehen, ohne Knöpfe zum Bearbeiten; das sagt `SaveNotice`.
   Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
   „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
   weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen

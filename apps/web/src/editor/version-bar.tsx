@@ -121,7 +121,7 @@ const useFocusUntilUsed = (target: RefObject<HTMLElement | null>) =>
 
 /**
  * Sagt nach „Wiederherstellen“ in der Leiste an, welche Version jetzt die neueste ist; die Leiste
- * selbst ist dann schon fort. Die Statuszeile steht immer da, damit Screenreader die Ansage hören.
+ * selbst ist dann schon fort.
  */
 export const RestoredNotice = () => {
   const restored = useLocation({ select: (location) => location.state.restoredVersion });
@@ -135,16 +135,19 @@ export const RestoredNotice = () => {
     const { restoredVersion: _, ...rest } = history.location.state;
     history.replace(history.location.href, rest);
   }, [restored, notify, history]);
-  return (
-    <p
-      role="status"
-      className={
-        notice
-          ? "fixed bottom-4 left-1/2 z-50 m-0 -translate-x-1/2 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm shadow"
-          : "sr-only"
-      }
-    >
-      {notice}
-    </p>
-  );
+  return <PageNotice>{notice}</PageNotice>;
 };
+
+/** Ein Hinweis unten über der Seite. Die Zeile steht immer da, damit Screenreader ihn vorlesen. */
+export const PageNotice = ({ children }: { children: string | null }) => (
+  <p
+    role="status"
+    className={
+      children
+        ? "fixed bottom-4 left-1/2 z-50 m-0 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm shadow"
+        : "sr-only"
+    }
+  >
+    {children}
+  </p>
+);

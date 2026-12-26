@@ -31,6 +31,7 @@ import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
+import { useReopenToView } from "./use-reopen-to-view";
 
 export type EditorHeaderProps = {
   name: string;
@@ -131,6 +132,19 @@ const SaveButton = ({ onClick, ...state }: { disabled: boolean; busy: boolean; o
 );
 
 /**
+ * Was die Rückfrage beim Verlassen dazu sagt (leave-dialog.tsx). Hat sich der Zugriff geändert, rät der Fehler vom
+ * letzten Speichern falsch: Zum Ansehen öffnet die Datei neu, sobald die Person bleibt, vor jeder Kopie, und ohne
+ * Zugriff brächte Neuladen sie nicht zurück.
+ */
+const leaveReason = (
+  { onOnlyViewing, noAccess }: Pick<FileActions, "onOnlyViewing" | "noAccess">,
+  saveFailure: string | null,
+): string | null => {
+  if (onOnlyViewing) return m.edit_page_only_viewing();
+  return noAccess ? m.save_status_no_access_unsaved() : saveFailure;
+};
+
+/**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
  * what happens to it, the menus under it, the buttons on the right, then the editor's toolbar.
  * On a phone the document gets the room: one row with back, name, the editor's own buttons and
@@ -166,9 +180,13 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
+  const { noAccess = false, onOnlyViewing } = file;
+  // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
+  const editable = !readOnly && !noAccess;
   const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
+  useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
-  const statusProps = { document, failure, saving, saveFailure, readOnly };
+  const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
@@ -197,7 +215,7 @@ export const EditorHeader = ({
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <FileTitle
               name={name}
-              onRename={readOnly ? undefined : onRename}
+              onRename={editable ? onRename : undefined}
               onError={setRenameError}
               error={renameError}
               errorId="rename-error"
@@ -222,7 +240,7 @@ export const EditorHeader = ({
               {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
             </Button>
           </div>
-          {!readOnly && !document.failed && <SaveButton disabled={!ready} busy={saving} onClick={save} />}
+          {editable && !document.failed && <SaveButton disabled={!ready} busy={saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (
@@ -247,12 +265,15 @@ export const EditorHeader = ({
       {document.failed ? (
         <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
       ) : (
-        !readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
+        editable && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
       )}
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
       {archive?.dialog}
-      <LeaveDialog leaving={leaving} reason={saveFailure} />
+      <LeaveDialog
+        leaving={leaving}
+        reason={document.failed ? saveFailure : leaveReason(file, saveFailure)}
+      />
     </header>
   );
 };
