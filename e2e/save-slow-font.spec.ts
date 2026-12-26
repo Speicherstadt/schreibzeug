@@ -1,14 +1,18 @@
+import { join } from "node:path";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   createFile,
   expectEditorReady,
+  openDocument,
   openFileId,
   openOwnFolder,
   storedDocx,
   storedXml,
+  upload,
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
+import { type Field, fieldState, openField } from "./pdf-page";
 import { test } from "./test";
 
 /**
@@ -77,3 +81,19 @@ for (const [kind, storedText] of [
     );
     expect(await storedText(page)).toBe("Tag 日 neu");
   });
+
+test("PDF, a first character that waits for its font counts as not saved", async ({ page }, testInfo) => {
+  const NAME: Field = { name: "name", at: [240, 716] };
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/formular.pdf"), "formular.pdf");
+  await openDocument(page, "formular.pdf", collectErrors(page));
+  await openField(page, NAME);
+  const font = await holdBack(page, /\/fonts\//, "GET");
+  await page.keyboard.insertText("日");
+  await font.asked;
+  const status = page.getByTestId("editor-status");
+  await expect(status).toHaveText("Noch nicht gespeichert");
+  font.release();
+  await expect.poll(async () => (await fieldState(page, NAME.name)).text).toBe("日");
+  await expect(status).toHaveText("Noch nicht gespeichert");
+});

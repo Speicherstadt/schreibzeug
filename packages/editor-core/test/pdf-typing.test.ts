@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENGLISH_TEXTS } from "../src/engine-texts";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
-import { postponedPastes, textArrived } from "../src/pdf-typing";
+import { followArrivingText, postponedPastes, textArrived } from "../src/pdf-typing";
 
 const TEXT_FIELD = 30;
 
@@ -27,7 +27,14 @@ const engine = () => {
         outcome.is = error.message;
       },
     );
-  return { state, start, outcome, leaving, api: api as unknown as PdfEngineApi };
+  return {
+    state,
+    start,
+    outcome,
+    leaving,
+    win: win as unknown as PdfWindow,
+    api: api as unknown as PdfEngineApi,
+  };
 };
 
 describe("textArrived", () => {
@@ -83,5 +90,30 @@ describe("textArrived", () => {
     expect(outcome.is).toBe("waiting");
     await vi.advanceTimersByTimeAsync(1_100);
     expect(outcome.is).toBe(ENGLISH_TEXTS.fontStillLoading);
+  });
+});
+
+describe("followArrivingText", () => {
+  it("says that text waits from the start of loading its font to the end", async () => {
+    const { state, win, api } = engine();
+    const actions = new Map<string, () => void>();
+    const told: boolean[] = [];
+    Object.assign(api, {
+      asc_registerCallback: (name: string, callback: () => void) => actions.set(name, callback),
+    });
+    followArrivingText(win, api, (isHeld) => told.push(isHeld));
+    const emit = async (name: string) => {
+      actions.get(name)?.();
+      await Promise.resolve();
+    };
+    await emit("asc_onStartAction");
+    expect(told).toEqual([true]);
+    state.loading = false;
+    await emit("asc_onEndAction");
+    expect(told).toEqual([true, false]);
+    // Ohne offenes Feld wartet kein Text.
+    Object.assign(state, { loading: true, open: false });
+    await emit("asc_onStartAction");
+    expect(told.at(-1)).toBe(false);
   });
 });
