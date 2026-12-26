@@ -73,8 +73,16 @@ const cleanUp = async () => {
   } catch (error) {
     console.error("Emptying the expired trash failed:", error);
   }
-  await collectBlobs(db, blobs, new Date()).catch((error) =>
-    console.error("Collecting unused blobs failed:", error),
+  await collectBlobs(db, blobs, new Date()).then(
+    ({ blobsRemoved, temporariesRemoved, failed }) => {
+      if (blobsRemoved + temporariesRemoved > 0)
+        console.log(
+          `Removed ${blobsRemoved} unused blobs and ${temporariesRemoved} leftover temporary files.`,
+        );
+      if (failed.length > 0) console.error(`Could not remove ${failed.length} blobs or temporary files:`);
+      for (const { name, error } of failed) console.error(`  ${name}:`, error);
+    },
+    (error) => console.error("Collecting unused blobs failed:", error),
   );
 };
 setInterval(cleanUp, CLEANUP_MS).unref();
