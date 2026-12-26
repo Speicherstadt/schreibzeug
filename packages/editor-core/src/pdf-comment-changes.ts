@@ -21,23 +21,29 @@ import type { PdfWindow } from "./pdf-types";
  * ohne den zweiten zu kennen, rückt der zweite an seine Stelle.
  */
 
-const { id: ID, replies: REPLIES, userId: USER } = DOCUMENT_FIELDS;
+const { id: ID, replies: REPLIES, userId: USER, text: TEXT } = DOCUMENT_FIELDS;
 const TIME = "m_sOOTime";
 
 /** Beginnt die Kennung eines Kommentars, der zur Antwort auf einen gleichzeitigen wurde. */
 const SECOND = "second-";
 const idOf = (data: CommentData) => String(read(data, ID) ?? "");
 
+/** Eine kurze Zahl für einen Text: Er selbst wäre als Kennung zu lang, sie kommt in die Datei. */
+const hashOf = (text: string): number =>
+  Array.from(text).reduce((hash, char) => (hash * 31 + (char.codePointAt(0) ?? 0)) | 0, 0);
+
 /**
  * Die Kennung, die ein Kommentar als Antwort hat, bei allen dieselbe. An einer Form heißt er sonst wie sie, dort
- * unterscheiden ihn Person und Zeit; am Textfeld hat er eine eigene. Fehlt die Person, wie in Dateien aus anderen
- * Programmen, steht hier „undefined“, wie es die Engine auch überträgt (common/Drawings/Metafile.js WriteString2).
- * Eine fehlende Zeit ist "" oder, nach der ersten Antwort, "0" (comments.ts writeEntry).
+ * unterscheiden ihn Person, Zeit und Text, denn dieselbe Person kann zwei Fenster offen haben; am Textfeld hat er
+ * eine eigene. Fehlt die Person, wie in Dateien aus anderen Programmen, steht hier „undefined“, wie es die Engine
+ * auch überträgt (common/Drawings/Metafile.js WriteString2). Eine fehlende Zeit ist "" oder, nach der ersten
+ * Antwort, "0" (comments.ts writeEntry).
  */
 const secondId = (data: CommentData, annotationId: string): string => {
   const id = idOf(data);
   if (id.startsWith(SECOND)) return id;
-  return SECOND + (id === annotationId ? `${read(data, USER)}-${Number(read(data, TIME)) || 0}` : id);
+  if (id !== annotationId) return SECOND + id;
+  return `${SECOND}${read(data, USER)}-${Number(read(data, TIME)) || 0}-${hashOf(String(read(data, TEXT)))}`;
 };
 
 const without = (replies: CommentData[], gone: string[]) => {
