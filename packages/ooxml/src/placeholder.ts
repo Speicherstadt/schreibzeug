@@ -100,6 +100,12 @@ export const placeholderFor = (original: Uint8Array, size: Size = USUAL): Uint8A
 export const isSame = (one: Uint8Array, other: Uint8Array) =>
   one.length === other.length && one.every((byte, index) => other[index] === byte);
 
+/** Ob ein Bild, das so beginnt, ein Platzhalter sein kann: ein PNG mit einem Bit je Bildpunkt und Farbtabelle. */
+export const mayBePlaceholder = (beginning: Uint8Array): boolean =>
+  isSame(beginning.subarray(0, PNG_START.length), Uint8Array.from(PNG_START)) &&
+  beginning[24] === 1 &&
+  beginning[25] === 3;
+
 /** Das Original hinter einem Platzhalter, sonst undefined. Schnell bei jedem anderen Bild. */
 export const originalBehind = (picture: Uint8Array): Uint8Array | undefined => {
   const end = picture.length - MARK.length;

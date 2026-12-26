@@ -229,6 +229,12 @@ export const selectEntries = (
   };
 };
 
+/** Wie viel die Einträge, die `keep` will, ausgepackt zusammen haben; mehr gibt `boundedUnzip` nicht heraus. */
+export const unzippedSize = (data: Uint8Array, keep: (name: string) => boolean = () => true): number =>
+  entriesOf(data, reader(data))
+    .entries.filter(({ name }) => keep(name))
+    .reduce((sum, { originalSize }) => sum + originalSize, 0);
+
 /** Die Einträge, die mit diesen Bytes beginnen. */
 export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) =>
   selectEntries(data, (_name, beginning) => {

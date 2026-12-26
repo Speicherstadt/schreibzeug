@@ -50,7 +50,8 @@ const SHOWN: { kind: PictureKind; start: readonly number[] }[] = [
   { kind: "tiff", start: [...latin("MM"), 0, 42] },
   { kind: "jp2", start: [0, 0, 0, 12, ...latin("jP  ")] },
   { kind: "ico", start: [0, 0, 1, 0] },
-  { kind: "pcx", start: [10, 5, 1] },
+  // Die Versionen des Formats, die es gibt.
+  ...[0, 2, 3, 4, 5].map((version) => ({ kind: "pcx" as const, start: [10, version, 1] })),
 ];
 export const shownKind = (bytes: Uint8Array): PictureKind | undefined =>
   SHOWN.find(({ start }) => startsWith(bytes, start))?.kind;

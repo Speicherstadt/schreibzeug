@@ -3,13 +3,13 @@ import { changedEmbedded, changeEmbedded } from "./embedded-files";
 import { metafileKind, metafileSize } from "./metafile";
 import { isBitmap, PICTURE_TYPES, type PictureKind, rareKind } from "./picture-formats";
 import { isPreview, type Previews, previewOf } from "./picture-previews";
-import { isPlaceholderFor, originalBehind, placeholderFor } from "./placeholder";
+import { isPlaceholderFor, mayBePlaceholder, originalBehind, placeholderFor } from "./placeholder";
 import { rarePictures } from "./rare-pictures";
 import { isExternal, isOfType, pointedOutside, RELATIONSHIP, relationsOf, retargeted } from "./relations";
 import { repacked } from "./repack";
 import { withReplaced } from "./replace";
 import { attribute, partOf, targetsOf } from "./svg-fallbacks";
-import { boundedUnzip, MAX_UNZIPPED_BYTES, selectEntries } from "./unzip";
+import { boundedUnzip, isArchiveTooLarge, selectEntries } from "./unzip";
 
 /*
  * Drei Arten von Bildern kommen nicht durch x2t. An einem EMF oder WMF stürzt es ab, je nachdem, wie sein Speicher
@@ -21,6 +21,7 @@ import { boundedUnzip, MAX_UNZIPPED_BYTES, selectEntries } from "./unzip";
  */
 
 type MediaFiles = Record<string, Uint8Array>;
+const isMedia = (name: string) => /(?:^|\/)media\/[^/]+$/.test(name);
 
 /** Was der Browser vor x2t aus der Datei macht, und die Adressen, die dabei verschwinden. */
 export type Kept = { file: Uint8Array; links: string[] };
@@ -36,30 +37,47 @@ const packed = (kind: PictureKind | "link", content: Uint8Array): Uint8Array => 
 
 const isPictureLink = (relation: string) => isExternal(relation) && isOfType(relation, ["image"]);
 
-/**
- * Die Platzhalter für jedes Bild, das x2t nicht verträgt, nach dem Teil, in dem es liegt; ausgepackt wird nur, was eins
- * ist. Ein BMP gehört nur in einer eingebetteten Datei dazu, sonst wandelt es der Browser (`rareKind`).
- */
-const picturePlaceholders = (
-  file: Uint8Array,
-  isInside: boolean,
-  limit: number,
-): Record<string, Uint8Array> => {
-  const metafiles = selectEntries(
-    file,
-    (name, beginning) => /(?:^|\/)media\/[^/]+$/.test(name) && metafileKind(name, beginning()) !== undefined,
-  ).found.map(({ name }) => name);
-  const names = new Set([
-    ...metafiles,
-    ...rarePictures(file, (beginning) => isInside || !isBitmap(beginning)),
-  ]);
+type Replaced = Record<string, Uint8Array>;
+
+/** Was `make` ersetzt, oder nichts, wenn es dafür zu viel auspacken müsste; das Übrige der Datei bleibt davon frei. */
+const unlessTooLarge = (make: () => Replaced): Replaced => {
+  try {
+    return make();
+  } catch (error) {
+    if (!isArchiveTooLarge(error)) throw error;
+    console.warn("Some pictures of the file are too large to keep.", error);
+    return {};
+  }
+};
+
+/** Die Platzhalter für diese Bilder. */
+const placeholdersOf = (file: Uint8Array, names: ReadonlySet<string>): Replaced => {
   if (names.size === 0) return {};
   return Object.fromEntries(
-    Object.entries(boundedUnzip(file, (name) => names.has(name), limit)).flatMap(([name, bytes]) => {
+    Object.entries(boundedUnzip(file, (name) => names.has(name))).flatMap(([name, bytes]) => {
       const kind = rareKind(name, bytes);
       return kind ? [[name, placeholderFor(packed(kind, bytes), metafileSize(bytes))]] : [];
     }),
   );
+};
+
+/**
+ * Die Bilder, die x2t nicht verträgt, nach dem Teil, in dem sie liegen; die Metafiles für sich, denn an ihnen stürzt es
+ * auch ab, wenn daneben zu große Scans liegen. Ein BMP gehört nur in einer eingebetteten Datei dazu, sonst wandelt es
+ * der Browser (`rareKind`).
+ */
+const pictureNames = (
+  file: Uint8Array,
+  isInside: boolean,
+): { metafiles: Set<string>; others: Set<string> } => {
+  const metafiles = new Set(
+    selectEntries(
+      file,
+      (name, beginning) => isMedia(name) && metafileKind(name, beginning()) !== undefined,
+    ).found.map(({ name }) => name),
+  );
+  const rare = rarePictures(file, (beginning) => isInside || !isBitmap(beginning));
+  return { metafiles, others: new Set([...rare].filter((name) => !metafiles.has(name))) };
 };
 
 /** Die Beziehungen, in denen statt jeder Adresse ein Platzhalter steht, diese Platzhalter und die Adressen. */
@@ -86,27 +104,14 @@ const linkPlaceholders = (file: Uint8Array): { parts: Record<string, Uint8Array>
   return { parts: Object.fromEntries([...changed, ...pictures]), links: [...places.keys()] };
 };
 
-/** `keepPictures` für eine Datei; `isInside`: sie liegt in einer anderen, und in ihr sucht niemand weiter. */
-const keepIn = (file: Uint8Array, isInside: boolean, limit: number): Kept => {
-  try {
-    const { parts, links } = linkPlaceholders(file);
-    const inner: string[] = [];
-    const embedded = isInside
-      ? {}
-      : changedEmbedded(file, (one, share) => {
-          const kept = keepIn(one, true, share);
-          inner.push(...kept.links);
-          return kept.file;
-        });
-    const all = { ...parts, ...embedded, ...picturePlaceholders(file, isInside, limit) };
-    return {
-      file: Object.keys(all).length === 0 ? file : withReplaced(file, all),
-      links: [...links, ...inner],
-    };
-  } catch (error) {
-    console.warn("The pictures of the file could not be looked through.", error);
-    return { file, links: [] };
-  }
+/** Wie `keepPictures` eine eingebettete Datei ändert, wenn es sein muss; in ihr sucht niemand nach weiteren. */
+const planInside = (file: Uint8Array) => {
+  const { parts, links } = linkPlaceholders(file);
+  const { metafiles, others } = pictureNames(file, true);
+  const names = new Set([...metafiles, ...others]);
+  if (names.size === 0 && links.length === 0) return undefined;
+  const make = () => withReplaced(file, { ...parts, ...placeholdersOf(file, names) });
+  return { links, make };
 };
 
 /**
@@ -114,7 +119,28 @@ const keepIn = (file: Uint8Array, isInside: boolean, limit: number): Kept => {
  * oder hängen bleibt, auch in den Dateien, die darin eingebettet sind; dieselben Bytes, wenn keins darin ist oder sie
  * sich hier nicht lesen lässt.
  */
-export const keepPictures = (file: Uint8Array): Kept => keepIn(file, false, MAX_UNZIPPED_BYTES);
+export const keepPictures = (file: Uint8Array): Kept => {
+  try {
+    const { parts, links } = linkPlaceholders(file);
+    const { metafiles, others } = pictureNames(file, false);
+    const embedded = () =>
+      changedEmbedded(file, (one) => {
+        const plan = planInside(one);
+        links.push(...(plan?.links ?? []));
+        return plan?.make;
+      });
+    const all = {
+      ...parts,
+      ...unlessTooLarge(embedded),
+      ...unlessTooLarge(() => placeholdersOf(file, metafiles)),
+      ...unlessTooLarge(() => placeholdersOf(file, others)),
+    };
+    return { file: Object.keys(all).length === 0 ? file : withReplaced(file, all), links };
+  } catch (error) {
+    console.warn("The pictures of the file could not be looked through.", error);
+    return { file, links: [] };
+  }
+};
 
 /** Ob eins dieser Bilder ein Platzhalter ist; eine Vorschau ist keiner, denn sie zeigt das Bild. */
 export const hasPlaceholder = (media: MediaFiles): boolean =>
@@ -221,15 +247,14 @@ const restoreIn = (parts: Unzipped, known: Known): void => {
   if (types) parts[CONTENT_TYPES] = strToU8(withPictureTypes(strFromU8(types), Object.keys(parts)));
 };
 
-/** Eine eingebettete Datei mit ihren Originalen; dieselben Bytes, wenn keins fehlt oder sie sich nicht lesen lässt. */
-const restoredInside = (file: Uint8Array, limit: number, known: Known): Uint8Array => {
-  try {
-    const parts = boundedUnzip(file, () => true, limit);
+/** Wie in eine eingebettete Datei ihre Originale kommen, wenn eins fehlen kann. */
+const planRestoring = (file: Uint8Array, known: Known) => {
+  const { found } = selectEntries(file, (name, beginning) => isMedia(name) && mayBePlaceholder(beginning()));
+  if (found.length === 0) return undefined;
+  return () => {
+    const parts = boundedUnzip(file, () => true, Number.POSITIVE_INFINITY);
     return hasPlaceholder(parts) ? repacked(file, (all) => restoreIn(all, known), parts) : file;
-  } catch (error) {
-    console.warn("A file inside the document could not be read.", error);
-    return file;
-  }
+  };
 };
 
 /**
@@ -242,6 +267,6 @@ export const restorePictures = (
   previews: Previews = new Map(),
 ): Uint8Array =>
   repacked(file, (parts) => {
-    changeEmbedded(parts, (one, limit) => restoredInside(one, limit, { links, previews }));
+    changeEmbedded(parts, (one) => planRestoring(one, { links, previews }));
     restoreIn(parts, { links, previews });
   });

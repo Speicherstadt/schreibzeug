@@ -3,6 +3,7 @@ import { type PictureKind, shownKind } from "./picture-formats";
 import { crc32, isSame, originalBehind, standingFor } from "./placeholder";
 import { rarePictures } from "./rare-pictures";
 import { withReplaced } from "./replace";
+import { hasEndlessPages } from "./tiff-pages";
 import { boundedUnzip } from "./unzip";
 import { XML_HEADER } from "./zip";
 
@@ -33,6 +34,22 @@ export const previewOf = (picture: Uint8Array, previews: Previews): Preview | un
 
 /** Ob hinter dem Bild eine Kennung steht: Es ist zu sehen, anders als hinter einem Platzhalter. */
 export const isPreview = (behind: Uint8Array) => strFromU8(behind.subarray(0, START.length)) === START;
+
+/**
+ * Die Bilder ohne die Kennung hinter jeder Vorschau, die nicht in `known` steht: In einem PDF, einer .odt oder einem
+ * anderen Dokument, in das sie kopiert ist, sucht sie niemand mehr.
+ */
+export const withoutPreviewKeys = (
+  media: Record<string, Uint8Array>,
+  known: Previews = new Map(),
+): Record<string, Uint8Array> =>
+  Object.fromEntries(
+    Object.entries(media).map(([name, picture]) => {
+      const behind = originalBehind(picture);
+      const isLeft = behind && isPreview(behind) && !previewOf(picture, known);
+      return [name, isLeft ? picture.slice(0, behind.byteOffset - picture.byteOffset) : picture];
+    }),
+  );
 
 const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
@@ -84,6 +101,7 @@ export const previewPictures = async (
     const names = rarePictures(file, (beginning) => shownKind(beginning) !== undefined);
     if (names.size === 0) return file;
     const originals = Object.entries(boundedUnzip(file, (name) => names.has(name)));
+    if (originals.some(([, original]) => hasEndlessPages(original))) throw new Error("A TIFF never ends.");
     const drawn = await draw(sheetOf(originals.map(([, original]) => original)));
     const made = originals.map(([name, original], index) => {
       const picture = drawn[`image${index + 1}.jpg`] ?? drawn[`image${index + 1}.png`];

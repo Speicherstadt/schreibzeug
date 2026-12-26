@@ -1,5 +1,6 @@
 import type { Unzipped } from "fflate";
-import { boundedUnzip, MAX_UNZIPPED_BYTES, selectEntries } from "./unzip";
+import { MAX_RELATIONS, relationsSize } from "./relations";
+import { boundedUnzip, MAX_UNZIPPED_BYTES, selectEntries, unzippedSize } from "./unzip";
 
 /*
  * Eine .xlsx, .docx oder .pptx kann in einer anderen Datei liegen, etwa eine Tabelle in einem Brief. x2t liest sie beim
@@ -10,35 +11,69 @@ const ZIP_START = [0x50, 0x4b, 0x03, 0x04];
 const isZip = (bytes: Uint8Array) => ZIP_START.every((byte, index) => bytes[index] === byte);
 const isEmbedded = (name: string) => /(?:^|\/)embeddings\/[^/]+$/.test(name);
 
-/** Mehr sieht hier niemand durch: Jede davon könnte sich weit aufblähen. */
-const MAX_FILES = 30;
+/** Ob sich an einer eingebetteten Datei etwas ändern muss, und dann, wie; ausgepackt wird sie erst beim Aufruf. */
+type Plan = (file: Uint8Array) => (() => Uint8Array) | undefined;
+type Limit = { relations: number; content: number };
+type Planned = { name: string; size: number; make: () => Uint8Array };
 
-/** Was `change` aus einer eingebetteten Datei macht; sie zusammen packen höchstens so viel aus wie eine Datei. */
-type Change = (file: Uint8Array, limit: number) => Uint8Array;
-
-const changedIn = (files: Unzipped, change: Change): Record<string, Uint8Array> => {
-  const embedded = Object.entries(files).filter(([name, bytes]) => isEmbedded(name) && isZip(bytes));
-  const limit = Math.floor(MAX_UNZIPPED_BYTES / Math.max(1, embedded.length));
-  return Object.fromEntries(
-    embedded
-      .slice(0, MAX_FILES)
-      .map(([name, bytes]) => [name, change(bytes, limit)] as const)
-      .filter(([name, bytes]) => bytes !== files[name]),
-  );
+const orNothing = <T>(run: () => T): T | undefined => {
+  try {
+    return run();
+  } catch (error) {
+    console.warn("A file inside the document could not be read.", error);
+    return undefined;
+  }
 };
 
-/** Die eingebetteten Dateien eines Archivs, die `change` ändert, nach ihrem Namen. */
-export const changedEmbedded = (file: Uint8Array, change: Change): Record<string, Uint8Array> => {
+/**
+ * Was zu ändern ist. Jede Datei könnte sich weit aufblähen: Alle Beziehungen zusammen und alles in den Dateien, die
+ * sich ändern, dürfen nur so viel sein wie bei einer. Was nicht mehr hineinpasst, kommt nicht vor.
+ */
+const plannedIn = (files: Unzipped, plan: Plan, limit: Limit): { planned: Planned[]; isAll: boolean } => {
+  const planned: Planned[] = [];
+  const left = Object.entries(files)
+    .filter(([name, bytes]) => isEmbedded(name) && isZip(bytes))
+    .reduce((before, [name, bytes]) => {
+      if (before.content < 0) return before;
+      const relations = before.relations - (orNothing(() => relationsSize(bytes)) ?? 0);
+      if (relations < 0) return before;
+      const make = orNothing(() => plan(bytes));
+      if (!make) return { relations, content: before.content };
+      const size = unzippedSize(bytes);
+      planned.push({ name, size, make });
+      return { relations, content: before.content - size };
+    }, limit);
+  return { planned: left.content < 0 ? planned.slice(0, -1) : planned, isAll: left.content >= 0 };
+};
+
+const made = (planned: Planned[]): Record<string, Uint8Array> =>
+  Object.fromEntries(
+    planned.flatMap(({ name, make }) => {
+      const bytes = orNothing(make);
+      return bytes ? [[name, bytes] as const] : [];
+    }),
+  );
+
+/** Die eingebetteten Dateien eines Archivs, die `plan` ändert, nach ihrem Namen; keine, wenn sie zu groß sind. */
+export const changedEmbedded = (file: Uint8Array, plan: Plan): Record<string, Uint8Array> => {
   const { found } = selectEntries(file, (name, beginning) => isEmbedded(name) && isZip(beginning()));
   if (found.length === 0) return {};
   const names = new Set(found.map(({ name }) => name));
-  return changedIn(
+  const { planned, isAll } = plannedIn(
     boundedUnzip(file, (name) => names.has(name)),
-    change,
+    plan,
+    { relations: MAX_RELATIONS, content: MAX_UNZIPPED_BYTES },
   );
+  if (!isAll) console.warn("The files inside the document are too large to look through.");
+  return isAll ? made(planned) : {};
 };
 
-/** Dasselbe für ein Archiv, das schon ausgepackt ist. */
-export const changeEmbedded = (parts: Unzipped, change: Change): void => {
-  for (const [name, bytes] of Object.entries(changedIn(parts, change))) parts[name] = bytes.slice();
+/**
+ * Dasselbe für ein Archiv, das schon ausgepackt ist. Es darf mehr sein: x2t schreibt manches länger, und kopierte
+ * Objekte kommen dazu. Was hier nicht mehr hineinpasst, behielte seine Platzhalter.
+ */
+export const changeEmbedded = (parts: Unzipped, plan: Plan): void => {
+  const limit = { relations: Number.POSITIVE_INFINITY, content: 3 * MAX_UNZIPPED_BYTES };
+  for (const [name, bytes] of Object.entries(made(plannedIn(parts, plan, limit).planned)))
+    parts[name] = bytes.slice();
 };

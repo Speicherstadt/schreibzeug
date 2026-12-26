@@ -1,19 +1,21 @@
 import { strFromU8 } from "fflate";
 import { attribute } from "./svg-fallbacks";
-import { boundedUnzip } from "./unzip";
+import { boundedUnzip, unzippedSize } from "./unzip";
 
 /* Die Beziehungen einer Office-Datei (ECMA-376 Teil 2, 6.5): wohin ihre Teile zeigen, in die Datei oder nach außen. */
 
 export const RELATIONSHIP = /<(?:\w+:)?Relationship\s[^<>]*>/g;
 
 /** Mehr Text als das hat keine echte Datei an Beziehungen; eine präparierte hielte den Tab an. */
-const MAX_RELATIONS = 8 * 1024 * 1024;
+export const MAX_RELATIONS = 8 * 1024 * 1024;
+
+const isRelations = (name: string) => name.endsWith(".rels");
+export const relationsSize = (file: Uint8Array): number => unzippedSize(file, isRelations);
 
 /** Alle Listen von Beziehungen in der Datei; keine, wenn es zu viel Text ist. */
 export const relationsOf = (file: Uint8Array): [path: string, xml: string][] => {
-  const relations = Object.entries(boundedUnzip(file, (name) => name.endsWith(".rels")));
-  if (relations.reduce((sum, [, { length }]) => sum + length, 0) > MAX_RELATIONS) return [];
-  return relations.map(([path, bytes]) => [path, strFromU8(bytes)]);
+  if (relationsSize(file) > MAX_RELATIONS) return [];
+  return Object.entries(boundedUnzip(file, isRelations)).map(([path, bytes]) => [path, strFromU8(bytes)]);
 };
 
 export const isExternal = (relation: string) => attribute(relation, "TargetMode") === "External";
