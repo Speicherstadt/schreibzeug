@@ -52,6 +52,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   during a save, the editor no longer says "Gespeichert" before that text is in the file. Before, closing
   the tab right then lost it without a warning. In a PDF form field, the first character counts as not saved
   while its font loads, too.
+- **PDFs, umlauts from other programs**: saving no longer garbles umlauts in the title and author of a PDF, in
+  the names on notes, in page labels and in the hints of form fields ("Cärl" became "CÃ¤rl", and worse with
+  every save). Some encrypted PDFs no longer opened after saving; they do now. Files that are already
+  garbled stay as they are.
 - **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
   comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
   together.
