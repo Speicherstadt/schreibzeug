@@ -48,6 +48,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, saving right after typing**: text you type or paste in a script whose font still loads, such as
   Chinese, Japanese or Korean, is no longer lost when you save at once. Saving waits for it; if the font
   does not come within half a minute, the editor says that the file is not saved.
+- **Text documents and presentations, saving while a font loads**: when the font for a character you typed arrives
+  during a save, the editor no longer says "Gespeichert" before that text is in the file. Before, closing
+  the tab right then lost it without a warning.
 - **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
   comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
   together.

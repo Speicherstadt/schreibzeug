@@ -111,6 +111,8 @@ export type SavedDocument = {
   session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
+  /** Der letzte Schritt im Verlauf der Engine, den die Kopie hat. */
+  step?: unknown;
   /** Was die Kopie bei offener Zelle hat (cell-saving.ts). */
   position?: Position | undefined;
 };
@@ -498,11 +500,13 @@ const heldBy = (
   channel: CollabChannel | undefined,
   progress: SessionProgress,
   api: PendingApi,
+  step: unknown,
 ): Omit<SavedDocument, "bytes"> => {
   const { seen, cuts, member } = progress;
   const index = heldIndex(progress, api._haveOtherChanges());
   return {
     seen,
+    step,
     ...(api._haveChanges() ? { unsentAt: { seen, cuts } } : {}),
     ...(channel
       ? { session: { baseVersion: channel.baseVersion, index, key: channel.key, cuts, member } }
@@ -630,16 +634,18 @@ const savedMarks = (
   dispatch: (event: CoreEvent) => void,
   { readModified, stored, maybeStored }: ReturnType<typeof followModified>,
   api: Pick<PendingApi, "_haveChanges">,
+  lastStep: () => unknown,
   markUnchanged: () => void,
 ): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
-  markSaved: ({ seen, unsentAt, position }) => {
+  markSaved: ({ seen, unsentAt, step, position }) => {
     stored(position);
     markUnchanged();
     dispatch({ type: "stored", seen, unsentAt });
     readModified();
-    // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
-    // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
-    if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
+    // Hielt die Kopie nur Gesendetes, kam danach dazu, was die Engine jetzt noch hat; sonst sagt es ihr Verlauf. Beim
+    // Laden einer Schrift sendet sie nichts, und kommt die während des Hochladens an, fehlt der Kopie der Text dazu.
+    // Ihr Zeichen dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
+    if (api._haveChanges() && (!unsentAt || step !== lastStep())) dispatch({ type: "modified", value: true });
   },
   markMaybeSaved: ({ unsentAt, position }) => {
     maybeStored(position);
@@ -725,19 +731,20 @@ export const openDocument = <
       const leaving: { since?: number } = {};
       const arrived = inputArrived && (() => inputArrived(win, api, options, () => leaving.since));
       const isFailed = () => store.get().document.failed;
+      const lastStep = () => win.AscCommon.History.Points?.[win.AscCommon.History.Index];
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
         ...copiesOf(input, {
-          held: () => heldBy(channel, store.get().session, base),
+          held: () => heldBy(channel, store.get().session, base, lastStep()),
           file: () => fileOf(api, binding, options, file, withMedia),
           csv: () => csvOf(api, binding.sheetText, "semicolon"),
           arrived: arrived && (() => unlessItFails(isFailed, arrived)),
           send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
           early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
         }),
-        ...savedMarks(store, dispatch, progress, api, () => binding.markUnchanged(api)),
+        ...savedMarks(store, dispatch, progress, api, lastStep, () => binding.markUnchanged(api)),
         resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,

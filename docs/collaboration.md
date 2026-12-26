@@ -795,6 +795,11 @@ most. If the relay does not answer by then, it saves anyway and goes on saving, 
 fifteen seconds: until the relay answers, the engine does not always tell whether something new came
 after the copy.
 
+While the engine loads a font it sends nothing, so a copy made then holds changes the log does not count. If the font
+arrives during the upload, the text that waited for it is in the document but not in that copy. The engine's undo
+history tells: if its last step is no longer the one the copy had, the document stays “not saved yet”
+(`document.ts` `savedMarks`) and is saved again on its own.
+
 #### Leaving the document { #leaving-the-document }
 
 Once its editor has left, the server may refuse a copy that is still waiting: its session may have ended,
