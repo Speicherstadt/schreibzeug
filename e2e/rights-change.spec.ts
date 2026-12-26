@@ -99,25 +99,42 @@ test("what was typed before is still there after one may only look", async ({ pa
   await expect.poll(() => documentText(ben)).toContain("Bens Satz.");
 });
 
+/** Bens Leitung: `cut` trennt ihn vom Relay und von der Datei, bis `restore` sie wieder freigibt. */
+const lineOf = async (ben: Page, fileId: string) => {
+  const line = { isDown: false, cut: () => {} };
+  await ben.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (line.isDown) return void socket.close();
+    socket.connectToServer();
+    line.cut = () => void socket.close();
+  });
+  await ben.route(`**/api/nodes/${fileId}`, (route) => (line.isDown ? route.abort() : route.continue()));
+  return {
+    cut: async () => {
+      line.isDown = true;
+      line.cut();
+      await expect(statusOf(ben)).toHaveText("Verbindet neu …");
+    },
+    restore: () => {
+      line.isDown = false;
+    },
+  };
+};
+
+/** Länger, als der Kanal früher durchhielt (#448); er versucht es rund 90 Sekunden. */
+const LONG_BREAK_MS = 15_000;
+
 test("a right taken away while the network was gone shows once it is back", async ({
   page,
   browser,
 }, testInfo) => {
   const { ben, fileId, mayOnlyView } = await openTogether(page, browser, testInfo, "hello.docx");
-  const network = { isDown: false, cut: () => {} };
-  await ben.routeWebSocket(/\/api\/collab\//, (socket) => {
-    if (network.isDown) return void socket.close();
-    socket.connectToServer();
-    network.cut = () => void socket.close();
-  });
+  const line = await lineOf(ben, fileId);
   await ben.goto(`/edit/${fileId}`);
   await expectEditorReady(ben, collectErrors(ben));
-  await ben.route(`**/api/nodes/${fileId}`, (route) => (network.isDown ? route.abort() : route.continue()));
-  network.isDown = true;
-  network.cut();
-  await expect(statusOf(ben)).toHaveText("Verbindet neu …");
+  await line.cut();
   await mayOnlyView();
-  network.isDown = false;
+  await ben.waitForTimeout(LONG_BREAK_MS);
+  line.restore();
   await expectOnlyViewing(ben);
 });
 
@@ -197,10 +214,11 @@ test("the question on leaving stays when one may only look any more, and staying
   await typeUnsaved(ben, fileId);
   await clickBack(ben);
   await expect(leaveDialog(ben)).toBeVisible();
-  const asked = ben.waitForResponse((response) => response.url().endsWith(`/api/nodes/${fileId}`));
   await mayOnlyView();
-  await asked;
-  await ben.waitForTimeout(1_000);
+  // Nicht der Rat zur Kopie: Mit „Bleiben“ öffnet die Datei neu, bevor jemand eine laden kann.
+  await expect(leaveDialog(ben).getByRole("alert")).toHaveText(
+    "Du darfst diese Datei nur noch ansehen. Was du zuletzt getippt hast, kann fehlen.",
+  );
   await answerLeaving(ben, "Bleiben");
   await expect(hint(ben, "Du darfst diese Datei nur noch ansehen.")).toBeVisible();
   await expectOnlyViewing(ben);
@@ -255,17 +273,23 @@ const OPEN_INPUTS = {
 };
 
 for (const [what, { name, type, read }] of Object.entries(OPEN_INPUTS))
-  test(`what stands in ${what} when access ends is in the copy the notice advises`, async ({
-    page,
-    browser,
-  }, testInfo) => {
-    const { ben, fileId, mayNothing } = await openTogether(page, browser, testInfo, name);
-    await ben.goto(`/edit/${fileId}`);
-    await expectEditorReady(ben, collectErrors(ben));
-    await ben.bringToFront();
-    await type(ben);
-    await mayNothing();
-    await expect(statusOf(ben)).toHaveText("Kein Zugriff");
-    await expect(hint(ben, "Nicht alles ist gespeichert")).toBeVisible();
-    expect(await read(await copyOf(ben))).toContain("Halb fertig");
-  });
+  for (const when of ["when access ends", "when access ended during a long break in the connection"])
+    test(`what stands in ${what} ${when} is in the copy the notice advises`, async ({
+      page,
+      browser,
+    }, testInfo) => {
+      const { ben, fileId, mayNothing } = await openTogether(page, browser, testInfo, name);
+      const line = await lineOf(ben, fileId);
+      await ben.goto(`/edit/${fileId}`);
+      await expectEditorReady(ben, collectErrors(ben));
+      await ben.bringToFront();
+      await type(ben);
+      const isBroken = when !== "when access ends";
+      if (isBroken) await line.cut();
+      await mayNothing();
+      if (isBroken) await ben.waitForTimeout(LONG_BREAK_MS);
+      line.restore();
+      await expect(statusOf(ben)).toHaveText("Kein Zugriff");
+      await expect(hint(ben, "Nicht alles ist gespeichert")).toBeVisible();
+      expect(await read(await copyOf(ben))).toContain("Halb fertig");
+    });
