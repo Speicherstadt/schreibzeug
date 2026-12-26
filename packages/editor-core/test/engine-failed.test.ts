@@ -10,7 +10,7 @@ const startOpening = (
   extra: Partial<
     Pick<
       EditorBinding<EngineWindow, CommonEventArgs, FakeApi, CoreState, CoreEvent, object>,
-      "inputArrived" | "saveFile"
+      "inputArrived" | "leavesInputWhenLost" | "saveFile"
     >
   > = {},
 ) => {
@@ -48,8 +48,8 @@ const startOpening = (
   return { engine, opening };
 };
 
-const openWith = async (endInput: () => void) => {
-  const { engine, opening } = startOpening(endInput);
+const openWith = async (endInput: () => void, extra: Parameters<typeof startOpening>[1] = {}) => {
+  const { engine, opening } = startOpening(endInput, extra);
   await vi.waitFor(() => engine.api().emit("asc_onDocumentContentReady"));
   return { engine, editor: await opening };
 };
@@ -75,6 +75,29 @@ describe("a document whose engine fails while someone types", () => {
     expect(editor.store.get().document.failed).toBe(true);
     expect(report).toHaveBeenCalledTimes(1);
     report.mockRestore();
+  });
+});
+
+// sdkjs common/apiBase.js: `Disconnect` heißt getrennt, asc_onCoAuthoringDisconnect getrennt für immer.
+describe("a document that loses its connection while someone types", () => {
+  it.each([
+    ["takes over what is being typed at once, if the engine leaves the field then", true, 1],
+    ["leaves what is being typed open, if the engine does", false, 0],
+  ])("%s", async (_name, leavesInputWhenLost, taken) => {
+    const endInput = vi.fn();
+    const { engine } = await openWith(endInput, { leavesInputWhenLost });
+    const { Disconnect, LoadImage } = engine.window.Asc.c_oAscAsyncAction;
+    engine.api().emit("asc_onStartAction", 0, LoadImage);
+    expect(endInput).not.toHaveBeenCalled();
+    engine.api().emit("asc_onStartAction", 0, Disconnect);
+    expect(endInput).toHaveBeenCalledTimes(taken);
+  });
+
+  it("takes over what is being typed once the connection is gone for good", async () => {
+    const endInput = vi.fn();
+    const { engine } = await openWith(endInput);
+    engine.api().emit("asc_onCoAuthoringDisconnect", true);
+    expect(endInput).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -157,5 +180,23 @@ describe("a font that does not load", () => {
     // Die nächste Schrift scheitert, wenn das Öffnen schon als gescheitert gilt.
     engine.api().emit("asc_onError", -26, -1);
     expect(fonts.map(({ Status }) => Status)).toEqual([2]);
+  });
+});
+
+const { Disconnect: DISCONNECT } = createFakeEngine().window.Asc.c_oAscAsyncAction;
+
+// sdkjs pdf/src/document.js: Solange eine Sperranfrage offen ist, nimmt die Engine keine Eingabe an.
+describe("a question to the relay that is still open when the engine takes no more input", () => {
+  it.each<[string, (api: FakeApi) => void]>([
+    ["the engine fails", (api) => api.emit("asc_onError", -25, 0)],
+    ["the connection is gone for good", (api) => api.emit("asc_onCoAuthoringDisconnect", true)],
+    ["the connection is lost", (api) => api.emit("asc_onStartAction", 0, DISCONNECT)],
+  ])("is granted before the input is taken over: %s", async (_name, stop) => {
+    const order: string[] = [];
+    const { engine } = await openWith(() => order.push("Eingabe"), { leavesInputWhenLost: true });
+    const relay = engine.api().CoAuthoringApi as unknown as { askLock(ids: unknown, answer: unknown): void };
+    relay.askLock([{ guid: "feld" }], () => order.push("Antwort"));
+    stop(engine.api());
+    expect(order).toEqual(["Antwort", "Eingabe"]);
   });
 });

@@ -354,8 +354,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
   // without it the editor is the form designer, which shows every field's name and moves fields on
-  // a click (pdf/api.js IsEditFieldsMode = canEdit). Comments show on their pages; the page fills
-  // the width.
+  // a click (pdf/api.js IsEditFieldsMode = canEdit). Comments show on their pages.
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
@@ -386,6 +385,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
+  leavesInputWhenLost: true,
   inputArrived: textArrived,
   saveFile: savePdf,
   copyBeforeSending: ({ win, api, options, withMedia }) => ({

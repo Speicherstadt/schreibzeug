@@ -41,18 +41,25 @@ export type DocumentSave = {
  * ist, und dann nichts mehr: Seine Kopie bekommt keine Änderungen der anderen, und ungesendeter Text
  * bliebe für ihn immer offen. Fehlt ihr schon etwas, lehnt der Server ab (collab/restart.ts `isOld`).
  * Scheitert der Versuch, versucht er es nicht von selbst wieder (`tried`), aber von Hand geht es: Der
- * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab.
+ * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab. Ist nichts
+ * offen (`nothingLeft`), versucht er nichts: Ein Fehlschlag klänge nach einem Verlust, den es nicht gibt.
  */
-const useLastSave = (ended: boolean, saveOnce: (options: SaveOptions) => Promise<boolean>) => {
+const useLastSave = (
+  ended: boolean,
+  nothingLeft: boolean,
+  saveOnce: (options: SaveOptions) => Promise<boolean>,
+) => {
   const over = useRef(ended);
   over.current = ended;
+  const empty = useRef(nothingLeft);
+  empty.current = nothingLeft;
   const kept = useRef(false);
   const [tried, setTried] = useState(false);
   const [finished, setFinished] = useState(false);
   const attempt = useCallback(
     async (options: SaveOptions): Promise<boolean> => {
       if (!over.current) return saveOnce(options);
-      if (kept.current) return true;
+      if (kept.current || empty.current) return true;
       const stored = await saveOnce(options);
       kept.current = stored;
       setTried(true);
@@ -112,9 +119,10 @@ export const useDocumentSave = <S extends CoreState>(
         // Ist inzwischen nichts mehr offen (siehe unten `open`), sagt auch dieser Fehler nichts mehr. War es
         // das schon vorher nicht, hat jemand von Hand gespeichert und wartet auf die Antwort.
         if (wasOpen && !hasUnsavedChanges(editor.store.get())) return false;
-        setFailure(
-          m.use_document_save_not_saved({ reason: error instanceof Error ? error.message : String(error) }),
-        );
+        const reason = error instanceof Error ? error.message : String(error);
+        // Endgültig getrennt: Was das Relay nicht mehr annahm, steht nur in diesem Tab und wäre neu geladen weg.
+        const { ended } = editor.store.get().document;
+        setFailure(ended ? m.use_document_save_ended({ reason }) : m.use_document_save_not_saved({ reason }));
         return false;
       }
     },
@@ -122,7 +130,7 @@ export const useDocumentSave = <S extends CoreState>(
   );
 
   const { connected, ended } = state.document;
-  const { attempt, tried, finished } = useLastSave(ended, saveOnce);
+  const { attempt, tried, finished } = useLastSave(ended, !hasUnsavedChanges(state), saveOnce);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
   const save = useCallback(
@@ -141,15 +149,17 @@ export const useDocumentSave = <S extends CoreState>(
     [attempt],
   );
 
-  // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr: Der Editor ist zurück, und was noch zu
-  // speichern ist, speichert er gleich. Lehnt der Server wieder ab, steht es wieder da.
-  useEffect(() => {
-    if (connected && !ended) setFailure(null);
-  }, [connected, ended]);
-
   const ready = !readOnly && state.status === "ready" && (ended ? !tried : connected);
   const delay = autosaveDelay(state.session, state.document.modified);
   const open = delay !== null;
+
+  // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr, wenn der Editor zurück ist: Was noch zu
+  // speichern ist, speichert er gleich, und lehnt der Server wieder ab, steht es wieder da. Ebenso, wenn
+  // er aufgibt und alles gespeichert ist: Sonst verdeckte der Fehler, dass nur neu laden hilft.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Nur der Wechsel zählt; wer weitertippt, hat nichts gespeichert
+  useEffect(() => {
+    if (ended ? !open : connected) setFailure(null);
+  }, [connected, ended]);
 
   // Ist nichts mehr offen, weil jemand anderes gespeichert hat oder nach „Rückgängig“, gilt auch der Fehler nicht mehr.
   useEffect(() => {

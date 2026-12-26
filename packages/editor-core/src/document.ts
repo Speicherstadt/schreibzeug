@@ -15,7 +15,7 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
-import { engineErrorHandler } from "./engine-errors";
+import { takeOverInput } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
@@ -268,6 +268,13 @@ export type EditorBinding<
    * sofort auf; was dort wartet, verfällt beim Ausfall (held-input.ts).
    */
   endInput?: (api: Api) => void;
+  /**
+   * Ob die Engine das offene Feld verlässt, sobald die Verbindung weg ist, ohne es zu übernehmen: So der
+   * PDF-Editor (pdf/src/document.js onUpdateRestrictions). Dann nimmt es `endInput` vorher auf, denn
+   * gemeldet wird es, bevor sie jede Eingabe sperrt (common/apiBase.js sync_StartAction). Eine Zelle
+   * bleibt offen, und nach der Rückkehr geht es darin weiter.
+   */
+  leavesInputWhenLost?: boolean;
   /** Wartet vor jeder Kopie auf Eingegebenes, das die Engine noch nicht eingetragen hat (pdf-typing.ts). */
   inputArrived?: (
     win: W,
@@ -780,7 +787,7 @@ export const openDocument = <
         });
       });
       const endInput = () => binding.endInput?.(api);
-      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput, isOpen(store), win));
+      takeOverInput(win, base, { onFailure, endInput, isOpen: isOpen(store), binding });
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

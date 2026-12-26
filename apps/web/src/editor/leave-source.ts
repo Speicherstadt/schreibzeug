@@ -58,11 +58,12 @@ export const engineLeaving = (
       const isPasting = document.pasting && !document.failed;
       return document.modified || document.typing || document.held || isPasting || isSentSince;
     },
-    // Schweigt das Relay, nennt die Engine das Dokument auch nach dem Speichern geändert (docs/collaboration.md
-    // „Saving“). Ein Text, den keine Kopie aufnahm, bleibt dagegen sicher offen.
+    // Schweigt das Relay oder ist die Verbindung gerade weg, nennt die Engine das Dokument auch nach dem Speichern
+    // geändert (docs/collaboration.md „Saving“). Ein Text, den keine Kopie aufnahm, bleibt dagegen sicher offen.
     isUnsure: () => {
       const { document, session } = store.get();
-      return Boolean(session.silent) && !document.typing && !document.held && !document.pasting;
+      const isUnheard = Boolean(session.silent) || !document.connected;
+      return isUnheard && !document.typing && !document.held && !document.pasting;
     },
     canSave: () => {
       const { failed, ended } = store.get().document;

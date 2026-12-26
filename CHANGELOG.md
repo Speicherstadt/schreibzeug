@@ -7,6 +7,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Longer breaks in the connection**: an open document, sheet, presentation or PDF connects again after a break of up
+  to about 90 seconds, such as a server update, and saves what you typed before. Before, it gave up after a few
+  seconds and went on saying "verbindet neu". If it does give up now, it says so and, if something is not saved,
+  tells you to download a copy before you reload. What stands in an open PDF field or cell is in that copy too.
+  Text sent just as the connection breaks no longer appears twice.
 - **Collection of unused blobs**: one blob that cannot be deleted (for example after a backup was
   restored with another owner) no longer stops the whole run; every failure is logged by name. Temporary
   files of a save that was cut off (`blobs/.tmp-…`) are removed once they are over an hour old. Before, the

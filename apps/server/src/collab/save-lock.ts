@@ -19,9 +19,11 @@ export type SaveLock = {
   behind: Readonly<Record<string, number>>;
   /** Wessen Speichern abgelehnt wurde, und wie viel vom Protokoll die Kopie hat (`refuseSave`). */
   refused: Readonly<Record<string, number>>;
+  /** Wem nach einer Unterbrechung die Antwort auf ein Speichern fehlt, das ankam (`noteUnanswered`). */
+  unanswered: readonly string[];
 };
 
-export const NO_SAVE_LOCK: SaveLock = { behind: {}, refused: {} };
+export const NO_SAVE_LOCK: SaveLock = { behind: {}, refused: {}, unanswered: [] };
 
 type Log = ReadonlyArray<{ user: string }>;
 
@@ -40,8 +42,10 @@ export const takeSaveLock = (lock: SaveLock, user: string, length: number, now: 
 };
 
 /** `user` hält die Sperre nicht mehr; die von jemand anderem bleibt. */
-export const freeSaveLock = (lock: SaveLock, user: string): SaveLock =>
-  lock.held?.user === user ? { behind: lock.behind, refused: lock.refused } : lock;
+export const freeSaveLock = (lock: SaveLock, user: string): SaveLock => {
+  const { held, ...free } = lock;
+  return held?.user === user ? free : lock;
+};
 
 /** `user` nimmt nicht mehr teil; wer zurückkommt, wird neu gemerkt (`returnToSaveLock`). */
 export const leaveSaveLock = (lock: SaveLock, user: string): SaveLock => {
@@ -75,6 +79,31 @@ export const afterSave = (lock: SaveLock, user: string, last: boolean, now: numb
 export const returnToSaveLock = (lock: SaveLock, user: string, length: number): SaveLock => {
   const free = freeSaveLock(lock, user);
   return { ...free, behind: { ...free.behind, [user]: length } };
+};
+
+/** `user` fehlt keine Antwort mehr. */
+export const answerSave = (lock: SaveLock, user: string): SaveLock =>
+  lock.unanswered.includes(user)
+    ? { ...lock, unanswered: lock.unanswered.filter((id) => id !== user) }
+    : lock;
+
+/**
+ * Wer zurückkommt, nennt beim Fragen die Länge des Protokolls, die er zuletzt hörte (`syncChangesIndex`,
+ * common/docscoapi.js `askSaveChanges`). War es bei der Rückkehr länger, stehen am Ende seine eigenen
+ * Änderungen, deren Antwort verloren ging: Fremde hätten die Rückkehr verhindert (session.ts `restore`).
+ * Nennt er mehr, stammt seine Zahl aus der vorigen Sitzung der Datei, oder es wurde gekürzt; das gilt nur,
+ * solange niemand etwas anhängt, denn dann zählt er wieder mit. Gemerkt bleibt es, bis neue Änderungen
+ * kommen oder er ohne Unterbrechung wieder fragt: Das tut eine Engine erst nach der Antwort.
+ */
+export const noteUnanswered = (lock: SaveLock, user: string, log: Log, heard: unknown): SaveLock => {
+  const since = lock.behind[user];
+  const { length } = log;
+  // Steht am Ende seine eigene Änderung, kennt er die ganze Länge nur aus der Antwort darauf.
+  const answered = heard === length && log.at(-1)?.user === user;
+  if (since === undefined || answered) return answerSave(lock, user);
+  if (typeof heard !== "number" || lock.unanswered.includes(user)) return lock;
+  const missed = heard < since || (heard > since && length === since);
+  return missed ? { ...lock, unanswered: [...lock.unanswered, user] } : lock;
 };
 
 /**

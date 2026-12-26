@@ -2,13 +2,14 @@ import { type CoreState, initialCoreState, type OpenedDocument } from "@schreibz
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { m } from "../paraglide/messages";
 import { useDocumentSave } from "./use-document-save";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const store = vi.fn();
 const exportDocument = vi.fn(async () => ({ bytes: new Uint8Array(), seen: 0 }));
-const engine = { failed: false, modified: false };
+const engine = { failed: false, modified: false, ended: false };
 const editor = {
   store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
   save: () => exportDocument(),
@@ -57,6 +58,20 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     });
     await show(true);
     expect(saving.failure).toBe("Nicht gespeichert: voll");
+    // Tippen speichert noch nichts: Der Fehler gilt, bis es wieder klappt.
+    await act(async () => root.render(<Probe connected modified />));
+    expect(saving.failure).toBe("Nicht gespeichert: voll");
+  });
+
+  it("vergisst ihn auch, wenn der Editor aufgibt und nichts offen ist: Dann zählt nur noch neu laden", async () => {
+    store.mockRejectedValue(new TypeError("Failed to fetch"));
+    await show(false);
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await act(async () => root.render(<Probe connected={false} ended />));
+    expect(saving.failure).toBeNull();
   });
 
   it("vergisst den Fehler, wenn nichts mehr offen ist, weil jemand anderes gespeichert hat oder nach „Rückgängig“", async () => {
@@ -182,6 +197,55 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
       expect(saving.finished).toBe(false);
     } finally {
       engine.failed = false;
+    }
+  });
+
+  // Ohne Antwort, und mit einer vom Proxy, während der Server neu startet.
+  it.each([
+    [new TypeError("Failed to fetch"), "Der Server ist nicht erreichbar."],
+    [refusal("HTTP 502"), "HTTP 502"],
+  ])(
+    "rät zu einer Kopie, wenn der Rest nicht ankommt: Neu geladen ist er weg (%s)",
+    async (error, reason) => {
+      engine.ended = true;
+      try {
+        store.mockRejectedValue(error);
+        await show(true, false);
+        await act(async () => vi.advanceTimersByTimeAsync(1));
+        expect(saving.failure).toBe(
+          `Nicht gespeichert. Lade eine Kopie herunter, dann die Seite neu. Grund: ${reason}`,
+        );
+      } finally {
+        engine.ended = false;
+      }
+    },
+  );
+
+  it("rät nur einmal, was zu tun ist: Ist die Sitzung vorbei, kommt die Kopie vor dem Neuladen", async () => {
+    engine.ended = true;
+    try {
+      store.mockRejectedValue(refusal(m.errors_session_gone()));
+      await show(true, false);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(saving.failure).toBe(
+        "Nicht gespeichert. Lade eine Kopie herunter, dann die Seite neu. Grund: Die gemeinsame Sitzung ist vorbei.",
+      );
+    } finally {
+      engine.ended = false;
+    }
+  });
+
+  it("meldet nichts als ungespeichert, wenn nach dem Aufgeben nichts offen ist und jemand Strg+S drückt", async () => {
+    engine.ended = true;
+    try {
+      store.mockRejectedValue(new TypeError("Failed to fetch"));
+      await act(async () => root.render(<Probe connected={false} ended />));
+      await act(async () => {
+        await saving.save();
+      });
+      expect(saving.failure).toBeNull();
+    } finally {
+      engine.ended = false;
     }
   });
 
