@@ -28,6 +28,7 @@ import {
   createHeaderFooterCommands,
   type HeaderFooterCommands,
   leaveHiddenHeaderFooter,
+  searchOnFromHiddenHeaderFooter,
 } from "./header-footer";
 import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
@@ -366,6 +367,8 @@ const wordBinding: EditorBinding<
     typeBehindPictures(api.WordControl.m_oLogicDocument, api);
     updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
     forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
+    // Before holdInput, so that a search that waits for typed text moves the cursor only when it runs.
+    searchOnFromHiddenHeaderFooter(api);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);

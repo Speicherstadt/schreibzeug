@@ -548,7 +548,8 @@ as it is. PDF and printing need the pages: for them the engine returns to the pa
 all at once (`RecalculateAllAtOnce`, as `asc_Print` does) and switches back to the mobile view.
 “View → Mobile view” turns it on on any screen. It shows no headers and footers, so the cursor never stays in
 one: switching the view on leaves it, and so does whatever else would put the cursor there, such as Undo or a search
-(`leaveHiddenHeaderFooter` in `src/header-footer.ts`). “Edit header” and “Edit footer” are greyed out there; page
+(`leaveHiddenHeaderFooter` in `src/header-footer.ts`). The next search still goes on from a match there
+(`searchOnFromHiddenHeaderFooter`). “Edit header” and “Edit footer” are greyed out there; page
 numbers can still be added. On a phone a presentation has its
 slide list below the slide (`thumbnails-position: bottom`) and its notes hidden until
 “View → Notes”, the way the mobile presentation editor of web-apps has it

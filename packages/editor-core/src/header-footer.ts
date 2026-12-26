@@ -4,6 +4,10 @@
  * controller/Toolbar.js onInsertPageNumberClick, onInsertPageCountClick).
  */
 
+import type { FindApi, WordEngineApi } from "./engine-types";
+
+type LogicDocument = WordEngineApi["WordControl"]["m_oLogicDocument"];
+
 /** Where a page number goes: in the header or the footer, and where on the line. */
 export type PageNumberPlace = { in: "header" | "footer"; align: "left" | "center" | "right" };
 
@@ -50,6 +54,30 @@ type ViewedApi = Pick<HeaderFooterApi, "asc_CancelHdrFtrEditing"> & {
  */
 export const leaveHiddenHeaderFooter = (api: ViewedApi): void => {
   if (api.WordControl.IsReaderMode()) api.asc_CancelHdrFtrEditing();
+};
+
+type SearchedApi = Pick<FindApi, "asc_findText"> & {
+  WordControl: {
+    IsReaderMode(): boolean;
+    m_oLogicDocument: Pick<LogicDocument, "SelectSearchElement"> & {
+      SearchEngine: Pick<LogicDocument["SearchEngine"], "Elements" | "CurId">;
+    };
+  };
+};
+
+/**
+ * The engine searches on from the cursor (word/Editor/Document.js GetSearchElementId). After a match in a header or
+ * footer the mobile view has put it back into the text, and the search would find that same match again and again.
+ */
+export const searchOnFromHiddenHeaderFooter = (api: SearchedApi): void => {
+  const find = api.asc_findText;
+  api.asc_findText = (...args) => {
+    const { m_oLogicDocument: document } = api.WordControl;
+    const { Elements, CurId } = document.SearchEngine;
+    if (api.WordControl.IsReaderMode() && Elements[CurId]?.Parent.IsHdrFtr())
+      document.SelectSearchElement(CurId);
+    return find.apply(api, args);
+  };
 };
 
 /**
