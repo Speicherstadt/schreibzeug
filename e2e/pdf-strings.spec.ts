@@ -19,6 +19,8 @@ const CARL = PDFString.of("C\\344rl");
 const UTF16 = PDFString.of("\\376\\377\\000C\\000\\344\\000r\\000l");
 const UTF8 = PDFString.of("\\357\\273\\277C\\303\\244rl");
 const HEX = PDFHexString.of("43E4726C");
+/** Das schreibende Programm; x2t trägt beim Speichern sich selbst ein und dieses als Ersteller. */
+const WORD = PDFString.of("Microsoft\\256 Office Word 2007");
 /** Kein Text, sondern Bytes: die Farben Weiß und Rot einer Palette, die Kennung der Datei. */
 const PALETTE = PDFString.of("\\377\\377\\377\\377\\000\\000");
 const ID = PDFString.of("\\344\\001\\000\\377abc");
@@ -54,7 +56,13 @@ const foreignPdf = async () => {
   catalog.set(PDFName.of("PageLabels"), context.obj({ Nums: [0, { S: "D", P: CARL }] } as never));
   catalog.set(PDFName.of("Names"), context.obj({ Dests: { Names: [CARL, [sheet.ref, "Fit"]] } } as never));
   const info = context.lookup(context.trailerInfo.Info, PDFDict);
-  for (const [key, value] of Object.entries({ Title: CARL, Author: UTF16, Subject: UTF8, Keywords: HEX }))
+  for (const [key, value] of Object.entries({
+    Title: CARL,
+    Author: UTF16,
+    Subject: UTF8,
+    Keywords: HEX,
+    Producer: WORD,
+  }))
     info.set(PDFName.of(key), value);
   context.trailerInfo.ID = context.obj([ID, ID]);
   return pdf.save({ useObjectStreams: false });
@@ -126,6 +134,9 @@ test("saving a PDF twice keeps every string nobody changed", async ({ page }, te
   await save(page);
   const once = await storedDocx(page, openFileId(page));
   expect(await textsOf(once)).toEqual(before);
+  const { context } = await PDFDocument.load(once, { updateMetadata: false });
+  const info = stringsIn(context.lookup(context.trailerInfo.Info));
+  expect(info).toContain("/Creator Microsoft® Office Word 2007");
   // Angehängt, nicht neu geschrieben: Eine Unterschrift über die alten Bytes gilt weiter.
   expect(Buffer.from(once.subarray(0, original.length)).equals(Buffer.from(original))).toBe(true);
 
