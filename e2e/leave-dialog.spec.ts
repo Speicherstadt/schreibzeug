@@ -104,6 +104,30 @@ test("Dauert das Speichern, steht „Speichert …“ da, dann fragt der Dialog,
   expect(await storedNote(page, fileId)).toBe("Neu");
 });
 
+/** Mehrmals „Zurück“ in einem Zug, wie wenn der Browser beim Speichern kurz steht. */
+for (const steps of [
+  [-1, -1, -1],
+  [-2, -1],
+])
+  test(`Schnell hintereinander ${steps.join(", ")} im Verlauf: Die Adresse bleibt beim Dokument`, async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await NOTE.open(page);
+    const address = page.url();
+    const accept = await refuseUploads(page);
+    await NOTE.type(page);
+    await page.evaluate((all) => all.forEach((step) => void history.go(step)), steps);
+    await expect(stay(page)).toBeFocused();
+    await expect(page).toHaveURL(address);
+    await stay(page).click();
+    accept();
+    await browserBack(page);
+    await expect(inFolder(page)).toBeVisible();
+    await page.evaluate(() => history.forward());
+    await expect(page).toHaveURL(address);
+  });
+
 test("Ohne Netz fragt der Dialog, und man kommt hinaus", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);
   await NOTE.open(page);
