@@ -13,6 +13,7 @@ export interface PdfChange {
   /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js) oder eine Anmerkung (annotations/base.js). */
   Class?: {
     IsForm?(): boolean;
+    IsFreeText?(): boolean;
     GetAllWidgets?(): Array<Partial<PdfCheckBox>>;
     /** Falsch bei Textfeld und beschrifteter Linie: Ihr Text steht auf der Seite. */
     IsUseContentAsComment?(): boolean;
@@ -36,14 +37,50 @@ export interface PdfCheckBox {
   Commit2(): void;
 }
 
+/** Ein Stück Text mit einer Formatierung (word/Editor/Run.js). */
+export interface TextRun {
+  Content: { GetCodePoint?(): number }[];
+  /** Hängt den Text an; null, wenn er abbricht. */
+  Get_Text(into: { Text: string | null }): void;
+}
+
+/** Zählt Zeichen, wie man sie sieht (word/Editor/Paragraph/GraphemesCounter.js); `style` ist die Schrift dazu. */
+export interface GraphemesCounter {
+  GetCount(codes: number[], style: object): number;
+  /** Der Anfang mit so vielen Zeichen. */
+  Trim(codes: number[], count: number, style: object): number[];
+}
+
+/** Was Text- und Kombifeld gemeinsam haben (pdf/src/forms/text.js, combobox.js). */
+export interface PdfTypedField {
+  /** Die Prüfung der Eingabe; mit dem Text, den ein Skript des Felds daraus macht. */
+  DoKeystrokeAction(codes?: number[] | null, ...rest: unknown[]): object;
+  /** Wo im Text das Zeichen mit dieser Nummer steht, für Anfang und Ende einer Auswahl. */
+  CalcDocPos(start: number, end: number): object;
+  content: { getAllText(): string; GetCalculatedTextPr(): object };
+}
+
 /** Ein Textfeld (pdf/src/forms/text.js). */
-export interface PdfTextField {
+export interface PdfTextField extends PdfTypedField {
   /** Was im Feld steht, auch noch nicht übernommen. */
   GetValue(): string;
   /** Der übernommene Wert, der in die Datei kommt (pdf/src/forms/base/base.js). */
   GetParentValue(): string | undefined;
   SetNeedCommit(isNeeded: boolean): void;
   Commit(): void;
+  /** Zeigt diesen Text, etwa nach dem Übernehmen oder von anderen. */
+  UpdateDisplayValue(text: string): void;
+  /** Kürzt Getipptes oder Eingefügtes auf das Zeichenlimit; der Text steht dabei schon im Feld. */
+  clipEnterChars(codes: number[]): number[];
+  /** 0 ohne Limit. */
+  GetCharLimit(): number;
+  GetType(): number;
+}
+
+/** Die Felder, in die man tippt; das Kombifeld hat eigene Kopien vieler Methoden des Textfelds. */
+export interface PdfFieldClasses {
+  CTextField: { prototype: PdfTextField };
+  CComboBoxField: { prototype: PdfTypedField };
 }
 
 /** Das Formularfeld, in das geklickt wurde oder in das man mit Tab kam. */

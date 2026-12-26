@@ -54,13 +54,22 @@ const quietHistory = () =>
  * Vor und zurück im Browser hat dieser schon ausgeführt, wenn der Router fragt; er nimmt es zurück
  * (@tanstack/history `onPushPopEvent`). Kommen mehrere Schritte schneller, als er das kann, hält er den nächsten
  * für seinen eigenen, und die Adresse bliebe bei einer anderen Seite stehen: Dann geht es von hier aus zurück.
+ *
+ * Hat er dabei einen Schritt verlangt, den der Browser nicht mehr machen musste, wartet er weiter darauf
+ * (`ignoreNextPop`) und verschluckte das nächste „Zurück“: Die Adresse wäre dann der Ordner, zu sehen bliebe das
+ * Dokument. Ein Schritt auf der Stelle beendet das Warten; wartet er nicht, liest er nur dieselbe Adresse neu.
  */
-const addressReturned = async (history: RouterHistory, corrections = MAX_CORRECTIONS): Promise<void> => {
-  await quietHistory();
-  const steps = indexOf(history.location) - window.history.state?.__TSR_index;
-  if (!steps || corrections === 0) return;
-  window.history.go(steps);
-  return addressReturned(history, corrections - 1);
+const addressReturned = async (
+  history: RouterHistory,
+  steps = 0,
+  corrections = MAX_CORRECTIONS,
+): Promise<void> => {
+  const quiet = quietHistory();
+  if (steps) window.history.go(steps);
+  await quiet;
+  const missing = indexOf(history.location) - window.history.state?.__TSR_index;
+  if (missing && corrections > 0) return addressReturned(history, missing, corrections - 1);
+  window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
 };
 
 /** Führt dorthin, wohin jemand wollte. */
@@ -166,7 +175,8 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
       const isCurrent = () => attempt.current === own;
       setIsLeaving(true);
       latest.current?.onLeave?.();
-      const ask = () => {
+      const ask = async () => {
+        await returning.current;
         if (!isCurrent()) return;
         isOverdue.current = true;
         setQuestion("slow");
@@ -175,6 +185,8 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
       await saved();
       const outcome = await saveAll(() => latest.current, isCurrent);
       clearTimeout(timer);
+      // Erst wenn die Adresse wieder stimmt: Ein „Zurück“ gleich nach der Antwort ginge sonst im Berichtigen unter.
+      await returning.current;
       isOverdue.current = false;
       if (!isCurrent()) return;
       if (outcome === "stored") void leave();

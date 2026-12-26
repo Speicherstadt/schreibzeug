@@ -72,9 +72,18 @@ The row of a thinned-out version disappears right away; its bytes stay in the bl
 collection (`src/blob-collection.ts`), which runs every six hours and removes the blobs
 that no version, no image and no signature request refers to and that were stored more than an hour ago. A
 save stores its bytes before it writes their row, and storing bytes that already exist
-renews their time, so collection never takes the blob of a save in progress. The hour counts from
+renews their time, so collection never takes the blob of a save in progress. Collection reads the
+time when it lists the blobs and hands it to the removal, which checks it again while it holds the
+blob's lock, the same one that storing holds: bytes stored again in between are kept. The hour counts from
 storing, not from thinning: the blob of an old version goes with the next collection, which is why
 the [backup](installation.md#backups) checks its blobs.
+
+Collection also removes the temporary files (`blobs/.tmp-…`) that a save leaves behind when the
+process ends between writing the bytes and renaming them (kill, out of memory, power failure). Only
+those last written more than an hour ago go, so a save that is still writing is never touched.
+Collection tries every blob and every file on its own: one that cannot be removed (for example a file
+of another owner after a restored backup) is logged by name with its error, together with the number
+removed, and the rest are still collected on that run.
 
 ### Who saved a version { #version-authors }
 

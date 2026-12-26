@@ -133,9 +133,9 @@ describe("versions", () => {
     expect((await numbers(file.id)).map(([number]) => number)).not.toContain(1);
 
     // Young blobs stay; an hour and more later the one without a version goes.
-    expect(await collectBlobs(server.db, blobs, new Date())).toBe(0);
+    expect((await collectBlobs(server.db, blobs, new Date())).blobsRemoved).toBe(0);
     const later = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    expect(await collectBlobs(server.db, blobs, later)).toBeGreaterThanOrEqual(1);
+    expect((await collectBlobs(server.db, blobs, later)).blobsRemoved).toBeGreaterThanOrEqual(1);
     expect(await (await call(`/api/files/${file.id}/content`, owner)).text()).toBe("neuer");
   });
 });

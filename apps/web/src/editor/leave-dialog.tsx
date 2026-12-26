@@ -22,7 +22,9 @@ export const LeaveDialog = ({ leaving, reason }: { leaving: Leaving; reason: str
         }
       }
       failure={question === "failed" ? (reason ?? undefined) : undefined}
-      onCancel={stay}
+      // Dass er zu ist, meldet der Browser erst später, auch nach einem Knopf: Das ist keine zweite Antwort und
+      // beendete sonst schon das nächste „Zurück“.
+      onCancel={() => question && stay()}
       onConfirm={leave}
     />
   );

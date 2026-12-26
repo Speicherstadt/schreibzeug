@@ -12,6 +12,13 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   seconds and went on saying "verbindet neu". If it does give up now, it says so and, if something is not saved,
   tells you to download a copy before you reload. What stands in an open PDF field or cell is in that copy too.
   Text sent just as the connection breaks no longer appears twice.
+- **Collection of unused blobs**: one blob that cannot be deleted (for example after a backup was
+  restored with another owner) no longer stops the whole run; every failure is logged by name. Temporary
+  files of a save that was cut off (`blobs/.tmp-…`) are removed once they are over an hour old. Before, the
+  run ended at the first error every six hours, and those files stayed for good.
+- **Saving a file again while unused bytes are cleaned up**: When the server removed unused bytes (every six
+  hours) just as the same bytes were uploaded or saved again, the new version could lose its content and
+  open with an error. The cleanup now leaves bytes that were stored again in the meantime.
 - **Commenting together**: when two people comment in the same paragraph of a text document at the same moment,
   its text no longer appears twice. The second comment waits briefly until the first one is in. Undoing a comment
   also leaves the text alone if someone else has commented, written or formatted there since.
@@ -41,6 +48,15 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
   comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
   together.
+- **PDFs, typing into a text box together**: every key counts, also on a slow connection. Before, letters went
+  missing while someone else had the PDF open. When someone else changes or deletes the text box meanwhile,
+  what you are typing stays.
+- **PDFs, clicking on right after pasting**: text in a script whose font still loads goes into the field you
+  pasted it into, no longer into the one you clicked next.
+- **PDFs, pasting into a field with a character limit**: text that is too long keeps its beginning, as when
+  typing. Before, the beginning was cut off.
+- **PDFs, emoji in form fields**: emoji and rare Chinese characters stay what they are when you leave the
+  field, also in the file. Before, each turned into a wrong character.
 - **E-invoice from a document**: "§ 19 Abs. 1 UStG" is recognized as a small business, so the dialog no
   longer starts with 19 % VAT. A note that § 19 UStG does not apply is no longer taken for one.
   A VAT amount under "U.St.-Betrag", "VAT-Betrag" or "zzgl. USt-Betrag" is no longer taken as the price.

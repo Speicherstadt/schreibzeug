@@ -24,10 +24,29 @@ export interface PdfClickedAnnotation extends PdfPlaced {
   GetContents(): string | undefined;
 }
 
+/** Ein Textfeld, das zum Tippen offen ist (pdf/src/annotations/freeText.js). */
+export interface PdfOpenTextBox {
+  /** Verlässt es und übernimmt seinen Text, wenn er sich geändert hat. */
+  Blur(): void;
+  /** Öffnet oder schließt es zum Tippen, ohne etwas zu übernehmen; dabei beginnt oder endet sein Verlauf. */
+  SetInTextBox(isOpen: boolean): void;
+  /** Falsch, wenn jemand es oder seine Seite entfernt hat. */
+  IsUseInDocument(): boolean;
+  /** Ersetzt den Text durch den, der gilt. */
+  private_UpdateRichContent(): void;
+  GetDocContent(): {
+    IsSelectedAll(): boolean;
+    SelectAll(): void;
+    MoveCursorToEndPos(select: boolean): void;
+  };
+}
+
 /** pdf/src/annotations/freeText.js: ein Textfeld zum Anmerken (pdf-text-box.ts). */
 export interface PdfTextBox {
   /** Verlässt es und übernimmt seinen Text. */
   Blur(): void;
+  /** Ein Doppelklick öffnet es zum Tippen. */
+  onMouseUp(x: number, y: number, mouse: object): void;
   GetDocContent(): { GetSelectedText(clear: boolean, options: { ParaSeparator: string }): string };
 }
 
