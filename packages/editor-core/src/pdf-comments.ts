@@ -2,6 +2,7 @@ import { commentEvents } from "./comment-state";
 import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import type { CommentApi } from "./engine-types";
+import type { PdfClickedAnnotation } from "./pdf-annotation-types";
 import { leaveThumbnails } from "./pdf-context-menu";
 import { commentsOfDocument } from "./pdf-history";
 import type { NotePage } from "./pdf-note-page";
@@ -30,6 +31,10 @@ export const pdfCommentEvents = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
   };
 };
 
+/** Ob ein neuer Kommentar der erste dieser Form wird. Ein Link bekommt keinen (pdf-note-page.ts). */
+const takesFirstComment = (annotation: PdfClickedAnnotation): boolean =>
+  annotation.IsUseContentAsComment() && annotation.GetContents() == null && !annotation.IsLink();
+
 /**
  * Der erste Kommentar an einer Form ist ihr Text. Hier entsteht er in einem Schritt wie eine Antwort: Die Engine
  * überträgt sonst Text, Person und Zeit einzeln (pdf/src/document.js AddComment), und von zwei gleichzeitigen blieb
@@ -44,7 +49,7 @@ export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: Comme
   asc_addComment: (data) => {
     const pdf = api.getPDFDoc();
     const annotation = pdf.mouseDownAnnot;
-    if (annotation?.IsUseContentAsComment() && annotation.GetContents() == null) {
+    if (annotation && takesFirstComment(annotation)) {
       const id = annotation.GetId();
       data.asc_putUserData(id);
       data.asc_putQuoteText("");
