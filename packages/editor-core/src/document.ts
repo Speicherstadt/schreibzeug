@@ -39,6 +39,7 @@ import { fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
 import { heldIndex, type LogPosition, type SessionProgress } from "./session-progress";
+import { endSilentFontRequests } from "./silent-fonts";
 import { createStore, type Store, waitFor } from "./store";
 import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
@@ -697,6 +698,7 @@ export const openDocument = <
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const withMedia = withMediaOf(urls, win, options.expectReply, () => themePictures(base));
+      endSilentFontRequests(win, isOpen(store));
       const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
       subscribe(api, binding.events(win, api), dispatch);

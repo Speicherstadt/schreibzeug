@@ -521,6 +521,7 @@ export const createFakeEngine = (): FakeEngine => {
         return url;
       },
     },
+    XMLHttpRequest,
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },

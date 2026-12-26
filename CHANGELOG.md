@@ -14,6 +14,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   no longer breaks the editor; the cursor goes back into the text. The mobile view does not show headers and
   footers, so "Kopfzeile bearbeiten" and "Fußzeile bearbeiten" are greyed out there, and undo or a search no longer
   lets you type into one unseen.
+- **Fonts that never arrive**: if the request for a font gets no answer, documents, spreadsheets, presentations
+  and PDFs take your typing again after about 25 seconds, with everything you typed meanwhile. Before, they took
+  no more keys until you reloaded, and that text was lost. A font that is only slow still loads.
 - **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
   the document. Before, the whole table became about half as wide, and a row with much text several times as
   high.

@@ -452,8 +452,12 @@ A font that fails to load three times would block the engine for good: it report
 waiting. `packages/editor-core/src/engine-errors.ts` gives the font up until the file is opened again and lets
 the engine draw with Liberation Sans, its Arial, instead. A character missing there too shows as a box, and in a
 PDF made meanwhile it can be missing. The document keeps the text and the font's name. A file that needs a font to
-open still does not open while that font is missing. A request that never gets an answer does not count as failed:
-the input goes on waiting for it.
+open still does not open while that font is missing.
+
+Once the file is open, a font request on which nothing at all arrives for eight seconds counts as failed too
+(`packages/editor-core/src/silent-fonts.ts`), because the engine sets no limit. It is aborted, so no late answer
+changes the text, and the engine asks again up to twice. A font that arrives slowly goes on loading, and so do the
+ones queued behind it.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text. The browser still decides which text a key

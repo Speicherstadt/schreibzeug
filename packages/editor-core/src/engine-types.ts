@@ -568,6 +568,7 @@ export interface EngineWindow extends Window {
   /** The frame's own globals: objects made with them belong to the engine's realm. */
   JSON: JSON;
   URL: typeof URL;
+  XMLHttpRequest: typeof XMLHttpRequest;
   Blob: typeof Blob;
   HTMLElement: typeof HTMLElement;
   Asc: {
