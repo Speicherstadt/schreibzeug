@@ -261,9 +261,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   In a spreadsheet a script asks for no locks, so `set_cells` first gets
   the lock for its range as the engine's own commands do (`cell-lock.ts`). If someone is typing in one of the
   cells, it changes nothing and says so: filling only the free cells would leave the assistant to find
-  out which ones are missing. The relay can grant overlapping ranges to two people at once (#390), so the job
-  also checks the other locks it knows when the answer comes. The person's editor does not: someone who begins
-  to type just after the job got its lock can still end up with other values.
+  out which ones are missing. The same goes for someone who began at the same moment: the relay gives the cells to
+  whoever asked first ([two people in one cell](collaboration.md#two-in-one-cell)).
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and

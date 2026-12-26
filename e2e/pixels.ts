@@ -56,3 +56,38 @@ export const shareOfFirstColour = async (page: Page, png: Buffer): Promise<numbe
   const pixels = await pixelsOf(page, png);
   return pixels.filter((pixel) => pixel.join() === pixels[0]?.join()).length / pixels.length;
 };
+
+/** Zählt im Browser, denn alle Bildpunkte einer ganzen Ansicht hierher zu holen dauert Sekunden. */
+const countPixels = (page: Page, pngs: Buffer[], colour: number[] | null): Promise<number> =>
+  page.evaluate(
+    async ({ sources, colour }) => {
+      const [first, second] = await Promise.all(
+        sources.map(async (base64) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${base64}`;
+          await image.decode();
+          const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+          context?.drawImage(image, 0, 0);
+          return context?.getImageData(0, 0, image.width, image.height).data;
+        }),
+      );
+      if (!first) throw new Error("Kein 2D-Kontext.");
+      const isNear = (at: number) =>
+        [0, 1, 2].every((index) => {
+          const other = colour ? colour[index] : second?.[at + index];
+          return Math.abs((first[at + index] ?? 0) - (other ?? 0)) <= 24;
+        });
+      return Array.from({ length: first.length / 4 }, (_, index) => index * 4).filter(isNear).length;
+    },
+    { sources: pngs.map((png) => png.toString("base64")), colour },
+  );
+
+/** Wie viele Bildpunkte einer Aufnahme ungefähr diese Farbe haben. */
+export const pixelsNear = (page: Page, png: Buffer, colour: [number, number, number]): Promise<number> =>
+  countPixels(page, [png], colour);
+
+/** Wie viele Bildpunkte zweier gleich großer Aufnahmen sich sichtbar unterscheiden, als Anteil. */
+export const shareOfDifference = async (page: Page, before: Buffer, after: Buffer): Promise<number> => {
+  const all = before.readUInt32BE(16) * before.readUInt32BE(20);
+  return 1 - (await countPixels(page, [before, after], null)) / all;
+};

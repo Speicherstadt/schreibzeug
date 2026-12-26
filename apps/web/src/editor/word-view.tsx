@@ -13,6 +13,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { WORD_SHORTCUTS } from "./help-dialogs";
+import { engineLeaving } from "./leave-source";
 import { LinkDialog } from "./link-dialog";
 import { MailMergeBar } from "./mail-merge-bar";
 import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
@@ -146,6 +147,7 @@ export const WordView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}

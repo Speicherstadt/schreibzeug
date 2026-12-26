@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
@@ -8,9 +9,11 @@ import {
   openFileId,
   openOwnFolder,
   save,
+  storedDocx,
   storedMedia,
   upload,
 } from "./app";
+import { embeddedObject, withEmbeddedObject } from "./docx";
 import { solidPng } from "./png";
 
 /**
@@ -44,7 +47,7 @@ for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
     ] as const) {
       await page.route(/\/media\//, (route) => route.fulfill(answer));
       await page.getByRole("button", { name: "Speichern", exact: true }).click();
-      await expect(status).toHaveText(`Nicht gespeichert: ${says}`);
+      await expect(page.getByTestId("save-notice")).toHaveText(`Nicht gespeichert: ${says}`);
       await page.unroute(/\/media\//);
     }
     expect(stored).toEqual([]);
@@ -84,15 +87,77 @@ test("a document can still be saved after an image did not load many times", asy
   await openDocument(page, "hello.docx", errors);
   const image = solidPng(120, 60, [200, 30, 40]);
   await insertImageFromMenu(page, image);
-  const status = page.getByTestId("editor-status");
+  const notice = page.getByTestId("save-notice");
   // Every try makes x2t abort. After 16 of them in one worker saving a document failed for good.
   for (let attempt = 0; attempt < 20; attempt++) {
     // Each try gets an answer of its own, so the message shows that this one is over.
     await page.route(/\/media\//, (route) => route.fulfill({ status: 500 + attempt, body: "" }));
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
-    await expect(status).toContainText(`HTTP ${500 + attempt}`);
+    await expect(notice).toContainText(`HTTP ${500 + attempt}`);
     await page.unroute(/\/media\//);
   }
   await save(page);
   expect(await storedMedia(page, openFileId(page))).toContainEqual(image);
+});
+
+test("an embedded object that cannot be read is not saved empty", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  const object = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 1, 2, 3, 4]);
+  const hello = new Uint8Array(await readFile(join(import.meta.dirname, "../test-files/hello.docx")));
+  const docx = withEmbeddedObject(hello, object, solidPng(90, 45, [30, 40, 200]));
+  await page.getByTestId("upload-input").setInputFiles({
+    name: "objekt.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: Buffer.from(docx),
+  });
+  await openDocument(page, "objekt.docx", errors);
+  // x2t legt das Objekt neben die Bilder in "media/"; ab jetzt kann der Browser es nicht mehr lesen.
+  const revoked = await page.getByTestId("engine-frame").evaluate((frame: HTMLIFrameElement) => {
+    const win = frame.contentWindow as unknown as {
+      URL: typeof URL;
+      AscCommon: { g_oDocumentUrls: { getUrls: () => Record<string, string> } };
+    };
+    const objects = Object.entries(win.AscCommon.g_oDocumentUrls.getUrls()).filter(([name]) =>
+      /^media\/.*\.bin$/.test(name),
+    );
+    for (const [, url] of objects) win.URL.revokeObjectURL(url);
+    return objects.length;
+  });
+  expect(revoked).toBe(1);
+  await insertImageFromMenu(page, solidPng(120, 60, [200, 30, 40]));
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  const notice = page.getByTestId("save-notice");
+  await expect(
+    page
+      .getByTestId("editor-status")
+      .getByText("Gespeichert", { exact: true })
+      .or(notice.getByText(/^Nicht gespeichert: /)),
+  ).toBeVisible();
+  expect(embeddedObject(await storedDocx(page, openFileId(page)))).toEqual(object);
+  await expect(notice).toHaveText(/^Nicht gespeichert: /);
+});
+
+test("a picture in a spreadsheet is still there after saving twice and leaving at once", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", errors);
+  const fileId = openFileId(page);
+  const image = solidPng(120, 60, [200, 30, 40]);
+  await insertImageFromMenu(page, image);
+  // Die Engine schickt Änderungen etwa einmal je Sekunde ans Relay; ohne sie dort lehnt der Server das späte Speichern ab.
+  await page.waitForTimeout(1_800);
+  await page.keyboard.press("Control+s");
+  await page.keyboard.press("Control+s");
+  await page.evaluate(() => history.back());
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // So lange braucht ein Speichern, das nach dem Schließen noch liefe.
+  await page.waitForTimeout(3_000);
+  await openDocument(page, "preise.xlsx", errors);
+  await expect(async () => expect(await storedMedia(page, fileId)).toContainEqual(image)).toPass({
+    timeout: 20_000,
+  });
 });

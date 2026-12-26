@@ -13,7 +13,9 @@
  *
  * The images of a document travel beside it: x2t writes them to "media/" next to the binary it
  * makes, and reads them from there when it writes an Office file or a PDF (as CryptPad does,
- * www/common/outer/x2t.js).
+ * www/common/outer/x2t.js). Pictures of the designs the presentation editor ships with keep the name the
+ * engine gives them ("theme5/media/image1.jpg", sdkjs common/Shapes/Serialize.js IsThemeLoader). x2t looks
+ * for those in the folder m_sThemeDir names, not in "media/".
  */
 "use strict";
 
@@ -119,6 +121,18 @@ const taskXml = (from, to, fontDir, extra) =>
   extra +
   "</TaskQueueDataConvert>";
 
+/** A picture of a built-in design, by its name in `media`. */
+const THEME_PICTURE = /^(theme\d+)\/media\/[^/]+$/;
+
+const writeMedia = (fs, dir, media) => {
+  fs.mkdir(`${dir}/media`);
+  for (const [name, image] of Object.entries(media)) {
+    const [, theme] = THEME_PICTURE.exec(name) ?? [];
+    if (theme) fs.mkdirTree(`${dir}/${theme}/media`);
+    fs.writeFile(theme ? `${dir}/${name}` : `${dir}/media/${name}`, image);
+  }
+};
+
 const removeTree = (fs, path) => {
   for (const name of fs.readdir(path)) {
     if (name === "." || name === "..") continue;
@@ -151,8 +165,7 @@ const convert = (x2t, id, bytes, from, to, media, commands, fonts, csvDelimiter,
       for (const font of fonts) x2t.FS.writeFile(`${fontDir}/${font.name}.ttf`, font.bytes);
     }
     if (commands) x2t.FS.writeFile(`${dir}/pdf.bin`, commands);
-    x2t.FS.mkdir(`${dir}/media`);
-    for (const [name, image] of Object.entries(media ?? {})) x2t.FS.writeFile(`${dir}/media/${name}`, image);
+    writeMedia(x2t.FS, dir, media ?? {});
     if (changes || (pdfa && from === "pdf")) x2t.FS.mkdir(`${dir}/temp`);
     if (changes) {
       x2t.FS.mkdir(`${dir}/changes`);
@@ -160,6 +173,7 @@ const convert = (x2t, id, bytes, from, to, media, commands, fonts, csvDelimiter,
     }
     x2t.FS.writeFile(input, bytes);
     const extra =
+      `<m_sThemeDir>${dir}</m_sThemeDir>` +
       csvXml(from, to, csvDelimiter) +
       pdfChangesXml(changes, `${dir}/temp`) +
       pdfaXml(pdfa) +

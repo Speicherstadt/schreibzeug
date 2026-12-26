@@ -3,6 +3,7 @@ import type { BlankFormat } from "@schreibzeug/files-api";
 import { NEW_FILE_GROUPS, NEW_FILES } from "../files/new-files";
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
+import { readScreenReader } from "../settings/screen-reader";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
 
@@ -36,7 +37,8 @@ export type PdfActions = { download?: () => void; downloadPdfA: () => void; prin
 
 /**
  * The "Datei" menu, the same in every editor; `download` saves the open state as a file, `pdf`
- * makes a PDF of it where the editor can.
+ * makes a PDF of it where the editor can. While the document loads (`ready` false), what needs it is there but
+ * disabled: The menu may be open when loading ends, and no entry may move under the pointer then.
  */
 export const fileMenu = (
   actions: FileActions,
@@ -76,13 +78,17 @@ export const fileMenu = (
   ],
 });
 
-/** The engine reading the document out to a screen reader, where the editor has it. */
-export type ScreenReaderSwitch = { on: boolean; set: (on: boolean) => void };
+/** The engine reading the document out to a screen reader, where the editor has it; no `set` while it loads. */
+export type ScreenReaderSwitch = { on: boolean; set: ((on: boolean) => void) | null };
 
 export const screenReaderSwitch = (
   editor: Pick<OpenedDocument<CoreState>, "setScreenReader"> | null,
   state: Pick<CoreState, "screenReader">,
-): ScreenReaderSwitch | null => (editor ? { on: state.screenReader, set: editor.setScreenReader } : null);
+): ScreenReaderSwitch => ({
+  // Beim Laden weiß der Editor es noch nicht, die Einstellung des Browsers schon.
+  on: editor ? state.screenReader : readScreenReader(),
+  set: editor?.setScreenReader ?? null,
+});
 
 /** The "Hilfe" menu, with the screen reader switch where the editor has one (also Strg+Alt+Z). */
 export const helpMenu = (
@@ -99,7 +105,8 @@ export const helpMenu = (
               label: m.file_menu_screen_reader(),
               shortcut: keys("Ctrl+Alt+Z"),
               checked: screenReader.on,
-              onSelect: () => screenReader.set(!screenReader.on),
+              disabled: screenReader.set === null,
+              onSelect: () => screenReader.set?.(!screenReader.on),
             },
           ]
         : []),

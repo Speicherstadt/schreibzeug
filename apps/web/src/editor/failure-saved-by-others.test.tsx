@@ -6,6 +6,10 @@ import { useDocumentSave } from "./use-document-save";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** Was der Server ablehnt, wie es der API-Client wirft (api/client.ts). */
+const refusal = (message: string) =>
+  Object.assign(new Error(message), { status: 409, error: { kind: "conflict", message } });
+
 type ProbeProps = {
   editor: OpenedDocument<CoreState>;
   state: CoreState;
@@ -45,8 +49,9 @@ it.each([
     store: { get: () => state },
     save: async () => ({ bytes: new Uint8Array(), seen: 2 }),
     markSaved: () => {},
+    markMaybeSaved: () => {},
   } as unknown as OpenedDocument<CoreState>;
-  const upload = vi.fn().mockRejectedValue(new Error("voll"));
+  const upload = vi.fn().mockRejectedValue(refusal("voll"));
   const seen = { saving: {} as ReturnType<typeof useDocumentSave> };
   const show = () => root.render(<Probe editor={editor} state={state} upload={upload} seen={seen} />);
   const root = createRoot(globalThis.document.createElement("div"));

@@ -1,100 +1,13 @@
 import type { Comment, CommentCommands, CommentEntry } from "@schreibzeug/editor-core";
 import { ArrowRight, Check, MessageSquare, RotateCcw, Trash2, X } from "lucide-react";
-import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, useId, useState } from "react";
 import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { FOCUS_RING } from "../ui/focus-ring";
-import { Textarea } from "../ui/input";
 import { useClickFocus } from "../ui/return-focus";
-import { focusAfterSend, useFocusAfterRemove } from "./comment-focus";
-
-/** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
-const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
-
-/** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
-const Composer = ({
-  label,
-  submit,
-  onSubmit,
-  refusal = m.comments_panel_refused(),
-  locked,
-  autoFocus = false,
-  request = 0,
-}: {
-  label: string;
-  submit: string;
-  /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
-  onSubmit: (text: string) => boolean;
-  /** Was nach einer Ablehnung unter dem Feld steht; null, wenn ihr Grund weggefallen ist. */
-  refusal?: string | null;
-  locked: boolean;
-  autoFocus?: boolean;
-  /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
-  request?: number;
-}) => {
-  const [text, setText] = useState("");
-  /** Wie oft der Text hintereinander abgelehnt wurde, damit die Meldung jedes Mal vorgelesen wird. */
-  const [refusals, setRefusals] = useState(0);
-  const field = useRef<HTMLTextAreaElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
-  useEffect(() => {
-    if (autoFocus) field.current?.focus();
-    // Ein neuer Aufruf kann eine andere Stelle meinen, für die die Meldung nicht gilt.
-    setRefusals(0);
-  }, [autoFocus, request]);
-  const send = () => {
-    if (locked || !text.trim()) return;
-    if (!onSubmit(text)) {
-      setRefusals(refusals + 1);
-      // Nach einem Mausklick ginge der Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
-      field.current?.focus();
-      return;
-    }
-    setRefusals(0);
-    setText("");
-  };
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        send();
-      }}
-    >
-      <Textarea
-        ref={field}
-        aria-label={label}
-        placeholder={label}
-        value={text}
-        readOnly={locked}
-        rows={2}
-        onChange={(event) => {
-          setText(event.target.value);
-          setRefusals(0);
-        }}
-        onKeyDown={(event) => {
-          if (!event.repeat && event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
-        }}
-        className="resize-none"
-      />
-      {refusals > 0 && refusal !== null && !locked && (
-        <p key={refusals} ref={bringIntoView} role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {refusal}
-        </p>
-      )}
-      <Button
-        variant="primary"
-        type="submit"
-        disabled={locked || !text.trim()}
-        className="self-end"
-        onClick={(event) => focusAfterSend(event, field.current)}
-      >
-        {submit}
-      </Button>
-    </form>
-  );
-};
+import { Composer } from "./comment-composer";
+import { useFocusAfterRemove } from "./comment-focus";
 
 const Entry = ({ entry, textId }: { entry: CommentEntry; textId?: string }) => (
   <div className="flex flex-col gap-0.5">
@@ -153,6 +66,7 @@ const CommentCard = ({
   comment,
   active,
   commands,
+  onReplied,
   target,
   readOnly,
   locked,
@@ -161,6 +75,7 @@ const CommentCard = ({
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  onReplied: (text: string) => void;
   target: CommentTarget;
   readOnly: boolean;
   locked: boolean;
@@ -206,7 +121,14 @@ const CommentCard = ({
             disabled={locked}
             onClick={() => commands.setResolved(comment.id, !comment.resolved)}
           >
-            {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
+            {comment.resolved ? (
+              <>
+                <RotateCcw size={15} aria-hidden />
+                {m.comments_panel_reopen()}
+              </>
+            ) : (
+              <Check size={15} />
+            )}
           </Button>
           <Button
             variant="ghost"
@@ -229,6 +151,7 @@ const CommentCard = ({
           locked={locked}
           onSubmit={(text) => {
             commands.reply(comment.id, text);
+            onReplied(text);
             return true;
           }}
         />
@@ -269,7 +192,7 @@ export type CommentsPanelProps = {
   onClose: () => void;
 };
 
-/** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn der inzwischen weg ist. */
+/** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn das erledigt ist. */
 const occupiedText = (existing: Comment | undefined): string | null => {
   if (!existing) return null;
   const cell = existing.quote ?? "";
@@ -277,6 +200,20 @@ const occupiedText = (existing: Comment | undefined): string | null => {
     ? m.comments_panel_cell_taken_resolved({ cell })
     : m.comments_panel_cell_taken({ cell });
 };
+
+/** Eine abgeschickte Antwort und wie viele mit demselben Text der Kommentar da schon hatte. */
+type SentReply = { text: string; before: number };
+
+const countReplies = ({ replies }: Comment, text: string): number =>
+  replies.filter((reply) => reply.text === text.trim()).length;
+
+/**
+ * Ob sie im Kommentar steht: Sie kann warten müssen (editor-core comment-wait.ts), und eine abgelehnte, etwa auf
+ * einem inzwischen geschützten Blatt, verwirft die Engine ohne Rückmeldung. Ihre Stelle sagt es nicht: Wird
+ * inzwischen eine andere zurückgenommen, rückt sie auf.
+ */
+const hasArrived = (comment: Comment, sent: SentReply | undefined): boolean =>
+  sent !== undefined && countReplies(comment, sent.text) > sent.before;
 
 /** The comments of the document beside it, open ones first; the ones at the cursor are marked. */
 export const CommentsPanel = ({
@@ -292,9 +229,10 @@ export const CommentsPanel = ({
   onClose,
 }: CommentsPanelProps) => {
   /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
-  const [occupied, setOccupied] = useState<{ id: string; request: number } | null>(null);
+  const [occupied, setOccupied] = useState<{ id: string; request: number; reply?: SentReply } | null>(null);
   const isPointedAt = composing && occupied?.request === request;
   const pointedAt = isPointedAt ? comments.find(({ id }) => id === occupied.id) : undefined;
+  const isAnswered = pointedAt !== undefined && hasArrived(pointedAt, occupied?.reply);
   const rest = comments.filter((comment) => comment !== pointedAt);
   const ordered = [
     ...(pointedAt ? [pointedAt] : []),
@@ -324,13 +262,19 @@ export const CommentsPanel = ({
             locked={locked}
             autoFocus
             request={request}
-            refusal={isPointedAt ? occupiedText(pointedAt) : m.comments_panel_refused()}
+            refusal={
+              isPointedAt ? occupiedText(isAnswered ? undefined : pointedAt) : m.comments_panel_refused()
+            }
             onSubmit={(text) => {
-              const isAccepted = commands.add(text) !== null;
-              const id = isAccepted ? null : commands.existing();
-              setOccupied(id === null ? null : { id, request });
-              if (isAccepted) onComposed();
-              return isAccepted;
+              const settle = (added: string | null) => {
+                const isAccepted = added !== null;
+                const id = isAccepted ? null : commands.existing();
+                setOccupied(id === null ? null : { id, request });
+                if (isAccepted) onComposed();
+                return isAccepted;
+              };
+              const added = commands.add(text);
+              return added instanceof Promise ? added.then(settle) : settle(added);
             }}
           />
         </div>
@@ -348,6 +292,11 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id) || comment === pointedAt}
             commands={commands}
+            onReplied={(text) => {
+              // Steht sie im Kommentar, ist getan, wozu die Meldung auffordert.
+              if (isPointedAt && comment === pointedAt && !isAnswered)
+                setOccupied({ ...occupied, reply: { text, before: countReplies(comment, text) } });
+            }}
             target={target}
             readOnly={readOnly}
             locked={locked}

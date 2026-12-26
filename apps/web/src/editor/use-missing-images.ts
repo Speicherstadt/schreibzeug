@@ -5,6 +5,8 @@ import { m } from "../paraglide/messages";
 
 export type PasteSource = {
   onImagesMissing: (listener: (missing: MissingImage[]) => void) => () => void;
+  /** Ob Platzhalter für Bilder darin stehen, die sich nicht anzeigen lassen. */
+  hidesPictures?: boolean;
 };
 
 const textOf = (missing: MissingImage): string => {
@@ -30,6 +32,12 @@ const textOf = (missing: MissingImage): string => {
 export const missingImagesText = (missing: MissingImage[]): string =>
   [...new Set(missing.map(textOf))].join(" ");
 
-/** Sagt, warum Bilder aus eingefügtem oder hineingezogenem Inhalt fehlen. */
+/**
+ * Sagt, warum Bilder aus eingefügtem oder hineingezogenem Inhalt fehlen, und nach dem Öffnen, dass die Platzhalter im
+ * Dokument für Bilder stehen, die beim Speichern darin bleiben.
+ */
 export const useMissingImages = (editor: PasteSource | null, notify: (message: string) => void): void =>
-  useEffect(() => editor?.onImagesMissing((missing) => notify(missingImagesText(missing))), [editor, notify]);
+  useEffect(() => {
+    if (editor?.hidesPictures) notify(m.use_missing_images_hidden());
+    return editor?.onImagesMissing((missing) => notify(missingImagesText(missing)));
+  }, [editor, notify]);

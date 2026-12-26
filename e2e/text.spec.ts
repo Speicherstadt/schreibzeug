@@ -75,6 +75,47 @@ test.describe("text files", () => {
     expect(await stored(page, fileId)).toBe("zweite Fassung");
   });
 
+  test("a refused save is forgotten once nothing is left to save", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Textdatei", "Notiz");
+    const error = { kind: "internal", code: "storage_full", message: "voll" };
+    await page.route("**/content", (route) =>
+      route.request().method() === "PUT" ? route.fulfill({ status: 507, json: { error } }) : route.continue(),
+    );
+    await text(page).click();
+    await page.keyboard.type("a");
+    const notice = page.getByTestId("save-notice");
+    await expect(notice).toHaveText(/^Nicht gespeichert: /);
+    await page.keyboard.press("Backspace");
+    await expect(notice).toHaveText("");
+    await expect(status(page)).toHaveText("Gespeichert");
+  });
+
+  test("a save whose answer got lost counts as saved only once the file holds the text", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Textdatei", "Notiz");
+    const lost: string[] = [];
+    await page.route("**/content", async (route) => {
+      if (route.request().method() !== "PUT" || lost.length > 0) return route.continue();
+      lost.push(route.request().postData() ?? "");
+      await route.fetch();
+      await route.abort();
+    });
+    await text(page).click();
+    const fileId = openFileId(page);
+    await page.keyboard.type("a");
+    const notice = page.getByTestId("save-notice");
+    await expect(notice).toHaveText("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    expect(await stored(page, fileId)).toBe("a");
+    await page.keyboard.press("Backspace");
+    await expect(text(page)).not.toHaveText("a");
+    await expect(notice).toHaveText("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await expect(status(page)).toHaveText("Gespeichert", { timeout: 30_000 });
+    expect(await stored(page, fileId)).toBe("");
+  });
+
   test("creates a Markdown note, formats it from the toolbar and saves it on its own", async ({
     page,
   }, testInfo) => {
@@ -333,6 +374,8 @@ test.describe("text files", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await page.goBack();
+    // Der Text ist nirgends gespeichert, solange die Kopie nicht da ist (leave-dialog.spec.ts).
+    await page.getByRole("button", { name: "Ohne Speichern verlassen" }).click();
     await expect(row(page, "Geteilt.md")).toBeVisible();
     await answerCopy();
     await expect(row(page, "Geteilt (Kopie).md")).toBeVisible();
@@ -383,4 +426,19 @@ test.describe("text files", () => {
     await other.getByRole("button", { name: "Neue Fassung laden" }).click();
     await expect(text(other)).toHaveText("AnfangVon nebenan und mehr");
   });
+});
+
+test("a note takes a place in the note as the address of a link", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Sprungziel");
+  const content = page.getByTestId("text-editor").locator(".cm-content");
+  await content.click();
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Link/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Link einfügen" });
+  await dialog.getByLabel("Adresse").fill("#abschnitt");
+  await dialog.getByLabel("Angezeigter Text").fill("Zum Abschnitt");
+  await dialog.getByRole("button", { name: "Einfügen", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(content).toContainText("Zum Abschnitt");
 });

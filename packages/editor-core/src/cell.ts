@@ -12,14 +12,18 @@ import {
   readSheetData,
   toFilterRequest,
 } from "./cell-data";
+import { keepEntryWhileDisconnected } from "./cell-entry";
 import { FORMULA_INPUT_ID, lockFormulaBarWhileViewing, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
+import { keepWaitingForFonts } from "./cell-fonts";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
+import { openCell } from "./cell-saving";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
-import { keepWholeCharacters } from "./cell-text";
+import { keepBarCursor, keepWholeCharacters } from "./cell-text";
 import {
+  cellContextMenuAt,
   cellPrintCommands,
   createCellSearchCommands,
   createCellViewCommands,
@@ -27,8 +31,12 @@ import {
   toCellContextMenuRequest,
 } from "./cell-view";
 import { createEngineColor } from "./colors";
+import { type CellCommentWindow, mergeCellCommentChanges } from "./comment-changes";
+import { joinCommentsOnSameCell, type SameCellWindow } from "./comment-same-cell";
 import { cellCommentEvents, commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
+import type { CoreEvent } from "./core-state";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -36,11 +44,16 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
-import { withoutCustomFunctions } from "./document-scripts";
+import { beforeOpening, withoutCustomFunctions } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { CellEngineApi, CellEventArgs, CellWindow, EngineWindow } from "./engine-types";
 import { uniqueSorted } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
+import { afterHeldInput, hasHeldInput } from "./held-commands";
+import { holdInput } from "./held-input";
+import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
+import { takeBackRefusedCells } from "./refused-cell";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
 import type { Comment } from "./state";
@@ -48,6 +61,7 @@ import {
   type ContextMenuListener,
   type ContextMenuRequest,
   createListeners,
+  onContextMenuKey,
   type ViewCommands,
 } from "./view";
 import { fontRenderingMode } from "./word";
@@ -70,6 +84,8 @@ export type SheetEditor = OpenedDocument<SheetState> & {
   /** A click on a column's filter button: show its values (cell-data.ts). */
   onFilter: (listener: (request: FilterRequest) => void) => () => void;
   lockCells: LockCells;
+  /** Ob eine Kopie jetzt nur weniger hätte als die neueste Version: Das Autosave wartet dann. */
+  copyLacks: () => boolean;
 };
 
 /** German regional format: decimal comma, "." between thousands, ";" between function arguments. */
@@ -105,10 +121,7 @@ const keepSelectionCallbacks = (api: CellEngineApi) =>
  */
 const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
   const box = win.document.getElementById(NAME_BOX_ID) as HTMLInputElement | null;
-  box?.addEventListener("keydown", (event) => {
-    const reference = box.value.trim();
-    if (event.key !== "Enter" || !reference) return;
-    event.preventDefault();
+  const jump = (field: HTMLInputElement, reference: string) => {
     // Während eine Zelle bearbeitet wird, springt die Engine nicht (cell/api.js asc_findCell). Nimmt sie eine
     // falsche Formel nicht an, geht es in der Leiste weiter.
     if (api.asc_closeCellEditor() === false) {
@@ -122,11 +135,22 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
     // ausgewählt ist. Gefragt wird nach dem Sprung, weil die Engine aus einem neuen Namen einen Bereich macht
     // (cell/view/WorksheetView.js findCell).
     if (!win.AscCommonExcel.getRangeByRef(reference, sheet, true, true).length) {
-      box.select();
+      // Kam erst noch Getipptes an die Reihe, steht dort inzwischen wieder die Zelle.
+      field.value = reference;
+      field.focus();
+      field.select();
       return;
     }
     // Back to the grid, so typing goes into the cell that was jumped to.
     api.getFocusElement().focus();
+  };
+  box?.addEventListener("keydown", (event) => {
+    const reference = box.value.trim();
+    if (event.key !== "Enter" || !reference) return;
+    event.preventDefault();
+    // Wartet noch etwas, wartet auch, was jetzt getippt wird; das geht nur im Eingabefeld der Engine.
+    if (hasHeldInput(api)) api.getFocusElement().focus();
+    afterHeldInput(api, () => jump(box, reference));
   });
   return (reference: string) => {
     if (box && win.document.activeElement !== box) box.value = reference;
@@ -153,6 +177,38 @@ const selectingResolved = (
   },
 });
 
+/** Hält Blätter, aktive Zelle und Daten der Auswahl im Store aktuell; gibt zurück, was die Daten neu liest. */
+const followSheets = ({
+  win,
+  api,
+  dispatch,
+}: {
+  win: CellWindow;
+  api: CellEngineApi;
+  dispatch: (event: SheetEvent | CoreEvent) => void;
+}): (() => void) => {
+  const refreshData = () =>
+    dispatch({ type: "data", value: readSheetData(api, api.asc_getCellInfo(), win.Asc) });
+  api.asc_registerCallback("asc_onSelectionChanged", (info) =>
+    dispatch({ type: "data", value: readSheetData(api, info, win.Asc) }),
+  );
+  const refreshSheets = () => {
+    dispatch(readSheets(api));
+    refreshData();
+  };
+  api.asc_registerCallback("asc_onSheetsChanged", refreshSheets);
+  api.asc_registerCallback("asc_onActiveSheetChanged", refreshSheets);
+  // The tabs and the active cell as the document opens; the events above follow the changes.
+  api.asc_registerCallback("asc_onDocumentContentReady", () => {
+    refreshSheets();
+    dispatch({
+      type: "cell",
+      value: readCellFormat(api.asc_getCellInfo(), win.AscCommon, win.Asc.c_oAscMergeOptions),
+    });
+  });
+  return refreshData;
+};
+
 /**
  * The spreadsheet editor (cell/api.js) on top of the shared opening flow (document.ts). Callbacks
  * registered with this engine must be plain functions: its handler list calls only what
@@ -178,6 +234,7 @@ const cellBinding: EditorBinding<
     | "onContextMenu"
     | "onFilter"
     | "lockCells"
+    | "copyLacks"
   >
 > = {
   format: EDITOR_FORMAT.cell,
@@ -193,7 +250,12 @@ const cellBinding: EditorBinding<
     // Stored until the full API has loaded (cell/api.js asc_setLocale, tmpLCID).
     api.asc_setLocale(GERMAN_LCID);
     keepSelectionCallbacks(api);
-    return withoutCustomFunctions(api);
+    return beforeOpening(withoutCustomFunctions(api), () => {
+      skipFontsForMeasuring(win);
+      const commentWindow = win as CellWindow & CellCommentWindow & SameCellWindow;
+      mergeCellCommentChanges(commentWindow, api);
+      joinCommentsOnSameCell(commentWindow);
+    });
   },
   initialState: initialSheetState,
   reduce: reduceSheetState,
@@ -219,40 +281,37 @@ const cellBinding: EditorBinding<
     const showReference = connectNameBox(win, api);
     returnFocusToSheet(win, api, options.phone === true);
     lockFormulaBarWhileViewing(win, api);
+    const stayInCell = keepEntryWhileDisconnected(win, api);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
       dispatch({ type: "reference", value: reference });
     });
-    const refreshData = () =>
-      dispatch({ type: "data", value: readSheetData(api, api.asc_getCellInfo(), win.Asc) });
-    api.asc_registerCallback("asc_onSelectionChanged", (info) =>
-      dispatch({ type: "data", value: readSheetData(api, info, win.Asc) }),
+    api.asc_registerCallback("asc_onDocumentContentReady", () =>
+      takeBackRefusedCells(api.wb, win.AscCommon.History),
     );
-    const refreshSheets = () => {
-      dispatch(readSheets(api));
-      refreshData();
-    };
-    api.asc_registerCallback("asc_onSheetsChanged", refreshSheets);
-    api.asc_registerCallback("asc_onActiveSheetChanged", refreshSheets);
-    // The tabs and the active cell as the document opens; the events above follow the changes.
-    api.asc_registerCallback("asc_onDocumentContentReady", () => {
-      refreshSheets();
-      dispatch({
-        type: "cell",
-        value: readCellFormat(api.asc_getCellInfo(), win.AscCommon, win.Asc.c_oAscMergeOptions),
-      });
-    });
+    const refreshData = followSheets({ win, api, dispatch });
+    const gridCorner = () =>
+      win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
+        left: 0,
+        top: 0,
+        width: 0,
+        height: 0,
+      };
     const filter = createListeners<FilterRequest>();
     api.asc_registerCallback("asc_onSetAFDialog", (config) => {
-      const grid = win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? { left: 0, top: 0 };
-      filter.emit(toFilterRequest(config, api, win.Asc, grid));
+      filter.emit(toFilterRequest(config, api, win.Asc, gridCorner()));
     });
     const contextMenu = createListeners<ContextMenuRequest>();
+    const menuAtCell = () => cellContextMenuAt(api, gridCorner(), win.AscCommon.AscBrowser.retinaPixelRatio);
     api.asc_registerCallback("asc_onContextMenu", (event) => {
-      const request = toCellContextMenuRequest(event);
-      if (request) contextMenu.emit(request);
+      if (event) contextMenu.emit(toCellContextMenuRequest(event) ?? menuAtCell());
     });
+    const openAtCell = () => {
+      stayInCell();
+      contextMenu.emit(menuAtCell());
+    };
+    onContextMenuKey(win, openAtCell, [NAME_BOX_ID, FORMULA_INPUT_ID], () => hasHeldInput(api));
     const isProtected = () => {
       const protection = api.asc_getProtectedSheet();
       return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
@@ -263,6 +322,9 @@ const cellBinding: EditorBinding<
         dispatch({ type: "searchCurrent", current: -1, total: 0 }),
       ),
       lockCells: createLockCells(api),
+      // Die Änderungen der anderen übernimmt die Engine erst nach der offenen Zelle; ist das Eigene schon
+      // gespeichert, brächte dieselbe Kopie noch einmal nichts (core-state.ts `modified`).
+      copyLacks: () => isCellOpen(api) && api._haveOtherChanges() && !store.get().document.modified,
       onContextMenu: contextMenu.add,
       onFilter: filter.add,
       charts: createChartCommands(api, win.Asc),
@@ -292,6 +354,14 @@ const cellBinding: EditorBinding<
               data.asc_putDocumentFlag(false);
               return data;
             },
+            Date.now,
+            undefined,
+            // Die Tabelle nimmt Änderungen an Kommentaren immer an. Wartet „Rückgängig“ auf das Relay, schickt sie
+            // danach aber nur dieses und leert ihren Verlauf (cell/model/CollaborativeEditing.js sendChanges).
+            waitForUnlock(
+              () => api.collaborativeEditing,
+              () => api.forceSaveUndoRequest === true,
+            ),
           ),
         ),
         // Auf einem geschützten Blatt kann man ihm nicht antworten.
@@ -300,9 +370,12 @@ const cellBinding: EditorBinding<
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
-  contentReady: (api, win) => {
+  contentReady: (api, win, { shared, onHeld }) => {
     restCellShortcuts(api, win.Asc);
     keepWholeCharacters(api.wb.cellEditor);
+    keepBarCursor(api.wb.cellEditor);
+    keepWaitingForFonts(api);
+    if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID), onHeld);
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);
@@ -319,8 +392,7 @@ const cellBinding: EditorBinding<
   endInput: (api) => api.asc_closeCellEditor(),
   printCommands: cellPrintCommands,
   sheetText,
-  // Senden schlösse die Zelle (cell/api.js _prepareSave); das Autosave der Engine lässt es dann auch.
-  readyToSend: (api) => !api.asc_getCellEditMode(),
+  openInput: openCell,
 };
 
 /** Opens an .xlsx in the spreadsheet engine of a frame mounted with kind "cell" (see document.ts). */

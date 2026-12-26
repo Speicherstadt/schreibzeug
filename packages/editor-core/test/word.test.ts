@@ -158,6 +158,24 @@ describe("openWordDocument in a shared session", () => {
    * Sekunde, word/api.js _autoSaveInner). Nimmt sie es vorher zurück, sendet sie nichts mehr: Vom
    * Relay kommt kein Hinweis, dass die Version nicht mehr passt.
    */
+  it("stays unsaved when typing went on during a save and the answer to the next one is lost", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    const unsaved = () => hasUnsavedChanges(editor.store.get());
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    const first = await editor.save();
+    // Weitergetippt, während die Kopie hochlädt; dann ist die Verbindung weg, gesendet wird nichts mehr.
+    Object.assign(api, { unsent: true, modified: true });
+    api.emit("asc_onDocumentModifiedChanged");
+    api.emit("asc_onStartAction", 0, 20);
+    relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+    // Das Zeichen der Engine ist danach weg, obwohl sie noch etwas zu senden hat.
+    editor.markSaved(first);
+    expect(unsaved()).toBe(true);
+    editor.markMaybeSaved(await editor.save());
+    expect(unsaved()).toBe(true);
+  });
+
   describe("with a change stored before the engine sent it", () => {
     /** Tippen und Rückgängig, wie die Engine es meldet (word/api.js CheckChangedDocument). */
     const setUnsent = (
@@ -754,6 +772,13 @@ describe("openWordDocument", () => {
     engine.api().emit("asc_onCanUndo", true);
     expect(editor.store.get().text).toMatchObject({ bold: true, fontSize: 14 });
     expect(editor.store.get().document.canUndo).toBe(true);
+  });
+
+  it("forgets the font size when several are selected", async () => {
+    const { engine, editor } = await openReady();
+    engine.api().emit("asc_onFontSize", 14);
+    engine.api().emit("asc_onFontSize", undefined);
+    expect(editor.store.get().text.fontSize).toBeNull();
   });
 
   it("notifies subscribers when the state changes", async () => {

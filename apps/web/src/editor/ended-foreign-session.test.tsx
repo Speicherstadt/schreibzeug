@@ -15,6 +15,10 @@ import { useDocumentSave } from "./use-document-save";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** Was der Server ablehnt, wie es der API-Client wirft (api/client.ts). */
+const refusal = (message: string) =>
+  Object.assign(new Error(message), { status: 409, error: { kind: "conflict", message } });
+
 const change = (changes: string[]) => ({
   type: "saveChanges",
   changes: JSON.stringify(changes),
@@ -92,8 +96,9 @@ it("nennt weiter, dass der Rest nicht gespeichert ist, wenn andere in der neuen 
     store,
     save: async () => ({ bytes: new Uint8Array(), seen: store.get().session.seen }),
     markSaved: () => {},
+    markMaybeSaved: () => {},
   } as unknown as OpenedDocument<CoreState>;
-  const upload = vi.fn().mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
+  const upload = vi.fn().mockRejectedValue(refusal("Die gemeinsame Sitzung ist vorbei."));
   const root = createRoot(document.createElement("div"));
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   await act(async () => root.render(<Probe store={store} editor={editor} upload={upload} />));

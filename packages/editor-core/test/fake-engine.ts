@@ -194,6 +194,7 @@ export const createFakeEngine = (): FakeEngine => {
         modified: false,
         unsent: false,
         numbering: null,
+        FontLoader: { isWorking: () => false },
         AddImageUrl: (urls) => {
           calls.push(["AddImageUrl", urls]);
         },
@@ -211,6 +212,7 @@ export const createFakeEngine = (): FakeEngine => {
           // Like sdkjs in offline mode: the full API is loaded, so the local document is asked for.
           api._openChartOrLocalDocument();
         },
+        _unlockDocument: () => {},
         asc_getEditorPermissions: () => {
           calls.push(["asc_getEditorPermissions"]);
           api.emit("asc_onGetEditorPermissions", {});
@@ -236,6 +238,7 @@ export const createFakeEngine = (): FakeEngine => {
         zoomIn: record(calls, "zoomIn"),
         zoomOut: record(calls, "zoomOut"),
         zoom: record(calls, "zoom"),
+        asc_PasteData: record(calls, "asc_PasteData"),
         Copy: () => {
           calls.push(["Copy"]);
           return true;
@@ -302,7 +305,13 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_endFindText: record(calls, "asc_endFindText"),
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        CoAuthoringApi: {
+          getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""),
+          askLock: () => {},
+          unSaveLock: () => {},
+          unLockDocument: () => {},
+        },
+        _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
@@ -315,16 +324,40 @@ export const createFakeEngine = (): FakeEngine => {
             ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
-            SearchEngine: { Replace: () => true },
+            SearchEngine: { Replace: () => true, Elements: {}, CurId: -1 },
+            SelectSearchElement: record(calls, "SelectSearchElement"),
             Search: () => ({ Count: 0 }),
-            CollaborativeEditing: { Get_GlobalLock: () => false },
+            CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            Layout: { IsReadMode: () => false },
+            Layouts: { Print: { IsReadMode: () => false } },
+            GetCalculatedTextPr: () => null,
+            GetDocPosType: () => 0,
+            Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
+            GetAllParagraphs: () => [],
+            GetAllTables: () => [],
+            UpdateFields: () => {},
+            GetAllFields: () => [],
+            GetSelectedElementsInfo: () => ({
+              ...fakeCommentPlace.GetSelectedElementsInfo(),
+              GetComplexFields: () => [],
+            }),
+            UpdateAfterUndoRedo: () => {},
             DrawingObjects: { ...fakeCommentPlace.DrawingObjects, selectedObjects: [] },
             RemoveSelection: record(calls, "RemoveSelection"),
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),
             AddNewParagraph: record(calls, "AddNewParagraph"),
+            getCompositeInput: () => ({ begin: () => true }),
+            IsViewMode: () => false,
+            Document_Is_SelectionLocked: () => false,
+            IsEditCommentsMode: () => false,
+            GetAllDrawingObjects: () => [],
+            Endnotes: { GetAllDrawingObjects: () => [] },
+            IsDrawingSelected: () => false,
+            RemoveBeforePaste: record(calls, "RemoveBeforePaste"),
+            SelectDrawings: record(calls, "SelectDrawings"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),
@@ -332,6 +365,13 @@ export const createFakeEngine = (): FakeEngine => {
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
           ReaderFontSizeCur: 2,
+          m_dScrollX: 0,
+          m_dScrollY: 0,
+          m_nZoomValue: 100,
+          m_nZoomType: 1,
+          CalculateDocumentSize: () => {},
+          m_oScrollHorApi: { scrollToX: () => {} },
+          m_oScrollVerApi: { scrollToY: () => {} },
         },
         ChangeReaderMode: record(calls, "ChangeReaderMode"),
         asc_SetViewRulers: record(calls, "asc_SetViewRulers"),
@@ -345,6 +385,8 @@ export const createFakeEngine = (): FakeEngine => {
         put_TextPrItalic: record(calls, "put_TextPrItalic"),
         put_TextPrUnderline: record(calls, "put_TextPrUnderline"),
         put_TextPrFontSize: record(calls, "put_TextPrFontSize"),
+        FontSizeIn: record(calls, "FontSizeIn"),
+        FontSizeOut: record(calls, "FontSizeOut"),
         put_PrAlign: record(calls, "put_PrAlign"),
         put_TextPrStrikeout: record(calls, "put_TextPrStrikeout"),
         put_TextPrFontName: record(calls, "put_TextPrFontName"),
@@ -480,6 +522,7 @@ export const createFakeEngine = (): FakeEngine => {
         return url;
       },
     },
+    XMLHttpRequest,
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
@@ -515,8 +558,12 @@ export const createFakeEngine = (): FakeEngine => {
       c_oAscCollaborativeMarksShowType: { All: 0, LastChanges: 1, None: 2 },
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
+    // word/Editor/Paragraph.js, Table.js; what changes them is tested in word-mobile-view.test.ts.
+    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
+      History: { Is_On: () => true, Have_Changes: () => false },
+      AscBrowser: { retinaPixelRatio: 1 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,

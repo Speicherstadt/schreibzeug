@@ -5,6 +5,7 @@ import {
   holdsUnsent,
   initialProgress,
   isAhead,
+  isOwnAhead,
   ownSaveStored,
   readProgress,
   type SessionProgress,
@@ -102,7 +103,7 @@ describe("a log that gets shorter", () => {
       ],
       typedAndSaved,
     );
-    expect(undone).toEqual({ seen: 0, saved: -1, cuts: 1, lastAuthor: "me" });
+    expect(undone).toEqual({ seen: 0, saved: -1, cuts: 1, ownUpTo: 0, lastAuthor: "me" });
     expect(autosaveDelay(undone, false)).toBe(AUTOSAVE_DELAY.author);
     const stored = read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 }], undone);
     expect(autosaveDelay(stored, false)).toBeNull();
@@ -242,5 +243,23 @@ describe("autosaveDelay", () => {
 
   it("saves own changes the engine has not handed over yet, also when editing alone", () => {
     expect(autosaveDelay(initialProgress, true)).toBe(AUTOSAVE_DELAY.author);
+  });
+});
+
+describe("isOwnAhead", () => {
+  const saved = { type: "schreibzeug:saved", index: 2 };
+  const own = { type: "unSaveLock", index: 2, syncChangesIndex: 3 };
+  const others = { type: "saveChanges", changes: [], syncChangesIndex: 5 };
+
+  it("is about this person's changes, also with later ones by others, not about others' alone", () => {
+    expect(isOwnAhead(read([saved, others]))).toBe(false);
+    expect(isOwnAhead(read([saved, own, others]))).toBe(true);
+    expect(isOwnAhead(read([saved, own, { type: "schreibzeug:saved", index: 3 }, others]))).toBe(false);
+  });
+
+  it("counts an own undo of what the newest version holds", () => {
+    const undone = { type: "unSaveLock", index: -1, syncChangesIndex: 0 };
+    const relay = { type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 };
+    expect(isOwnAhead(read([saved, undone, relay]))).toBe(true);
   });
 });

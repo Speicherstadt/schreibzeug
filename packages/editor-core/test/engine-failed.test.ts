@@ -5,7 +5,15 @@ import type { CommonEventArgs, EngineWindow } from "../src/engine-types";
 import { createFakeEngine, type FakeApi } from "./fake-engine";
 
 /** Beginnt, einen Editor auf der nachgebauten Engine zu öffnen, dessen offene Eingabe `endInput` abschließt. */
-const startOpening = (endInput: () => void, leavesInputWhenLost = false) => {
+const startOpening = (
+  endInput: () => void,
+  extra: Partial<
+    Pick<
+      EditorBinding<EngineWindow, CommonEventArgs, FakeApi, CoreState, CoreEvent, object>,
+      "inputArrived" | "leavesInputWhenLost" | "saveFile"
+    >
+  > = {},
+) => {
   const engine = createFakeEngine();
   const binding: EditorBinding<
     EngineWindow,
@@ -25,7 +33,7 @@ const startOpening = (endInput: () => void, leavesInputWhenLost = false) => {
     resize: () => {},
     markUnchanged: () => {},
     endInput,
-    leavesInputWhenLost,
+    ...extra,
   };
   const opening = openDocument(
     engine.window,
@@ -40,8 +48,8 @@ const startOpening = (endInput: () => void, leavesInputWhenLost = false) => {
   return { engine, opening };
 };
 
-const openWith = async (endInput: () => void, leavesInputWhenLost = false) => {
-  const { engine, opening } = startOpening(endInput, leavesInputWhenLost);
+const openWith = async (endInput: () => void, extra: Parameters<typeof startOpening>[1] = {}) => {
+  const { engine, opening } = startOpening(endInput, extra);
   await vi.waitFor(() => engine.api().emit("asc_onDocumentContentReady"));
   return { engine, editor: await opening };
 };
@@ -77,7 +85,7 @@ describe("a document that loses its connection while someone types", () => {
     ["leaves what is being typed open, if the engine does", false, 0],
   ])("%s", async (_name, leavesInputWhenLost, taken) => {
     const endInput = vi.fn();
-    const { engine } = await openWith(endInput, leavesInputWhenLost);
+    const { engine } = await openWith(endInput, { leavesInputWhenLost });
     const { Disconnect, LoadImage } = engine.window.Asc.c_oAscAsyncAction;
     engine.api().emit("asc_onStartAction", 0, LoadImage);
     expect(endInput).not.toHaveBeenCalled();
@@ -90,6 +98,25 @@ describe("a document that loses its connection while someone types", () => {
     const { engine } = await openWith(endInput);
     engine.api().emit("asc_onCoAuthoringDisconnect", true);
     expect(endInput).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Der Kopie einer ausgefallenen Engine fehlt, was die anderen seither schreiben (send-pending.ts).
+describe("a document whose engine fails while a save waits for text to arrive", () => {
+  it("is not saved", async () => {
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const saveFile = vi.fn(async () => new Uint8Array([3]));
+    const { engine, opening } = startOpening(() => {}, { inputArrived: () => arrived, saveFile });
+    await vi.waitFor(() => engine.api().emit("asc_onDocumentContentReady"));
+    const editor = await opening;
+    const saving = editor.save();
+    engine.api().emit("asc_onError", -25, 0);
+    arrive();
+    await expect(saving).rejects.toThrow("The engine failed.");
+    expect(saveFile).not.toHaveBeenCalled();
   });
 });
 
@@ -166,7 +193,7 @@ describe("a question to the relay that is still open when the engine takes no mo
     ["the connection is lost", (api) => api.emit("asc_onStartAction", 0, DISCONNECT)],
   ])("is granted before the input is taken over: %s", async (_name, stop) => {
     const order: string[] = [];
-    const { engine } = await openWith(() => order.push("Eingabe"), true);
+    const { engine } = await openWith(() => order.push("Eingabe"), { leavesInputWhenLost: true });
     const relay = engine.api().CoAuthoringApi as unknown as { askLock(ids: unknown, answer: unknown): void };
     relay.askLock([{ guid: "feld" }], () => order.push("Antwort"));
     stop(engine.api());
