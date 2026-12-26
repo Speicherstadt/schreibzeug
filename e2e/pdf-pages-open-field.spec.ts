@@ -44,9 +44,9 @@ const annex = async (testInfo: TestInfo) => {
   return path;
 };
 
-const openAlone = async (page: Page, testInfo: TestInfo) => {
+const openAlone = async (page: Page, testInfo: TestInfo, pdf = twoPages()) => {
   const path = testInfo.outputPath("seiten.pdf");
-  await writeFile(path, await twoPages());
+  await writeFile(path, await pdf);
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, path, "seiten.pdf");
@@ -55,8 +55,8 @@ const openAlone = async (page: Page, testInfo: TestInfo) => {
 };
 
 /** Anna (`page`) und Ben haben das PDF mit zwei Seiten offen. */
-const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo) => {
-  const errors = await openAlone(page, testInfo);
+const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, pdf = twoPages()) => {
+  const errors = await openAlone(page, testInfo, pdf);
   const ben = await openAs(browser, page.url(), testInfo);
   return { ben: ben.page, errors: () => [...errors, ...ben.errors].filter((it) => it.includes("[engine]")) };
 };
@@ -161,14 +161,8 @@ for (const { title, change, pages } of changes)
     await typeIntoField(ben, FIRST.name, "Ben");
     await change(ben, testInfo);
     await expect.poll(() => shownPages(ben)).toEqual(pages);
-    // Nur beim Drehen bleibt das Feld offen, und es geht darin weiter.
-    if (pages === ROTATED) {
-      await typeIntoField(ben, FIRST.name, "ny", "Ben");
-      await ben.keyboard.press("Enter");
-    }
-    const text = pages === ROTATED ? "Benny" : "Ben";
     const isRemoved = !pages.some((it) => it.startsWith(FIRST.name));
-    await expectSame([page, ben], pages, isRemoved ? undefined : text);
+    await expectSame([page, ben], pages, isRemoved ? undefined : "Ben");
     if (isRemoved) {
       // Zu zweit ist eins, was zusammen gesendet wurde: das Getippte und das Löschen.
       await button(ben, "Rückgängig");
@@ -227,12 +221,11 @@ test("alone, undo brings back a removed page with the text of its open field", a
   await openField(page, FIRST);
   await typeIntoField(page, FIRST.name, "Anna");
   await button(page, "Seite nach rechts drehen");
-  await typeIntoField(page, FIRST.name, " Berger", "Anna");
   await button(page, "Seite löschen");
   await expectSame([page], ["zwei 0"], undefined);
   await button(page, "Rückgängig");
-  await expectSame([page], ROTATED, "Anna Berger");
-  for (const step of ["Rückgängig", "Rückgängig"]) await button(page, step);
+  await expectSame([page], ROTATED, "Anna");
+  await button(page, "Rückgängig");
   await expect.poll(() => shownPages(page)).toEqual(BOTH);
   expect(errors.filter((it) => it.includes("[engine]"))).toEqual([]);
 });
@@ -251,4 +244,17 @@ test("a page is gone for everyone although its text box is still open", async ({
   await button(ben, "Rückgängig");
   await expectSame([page, ben], BOTH, "");
   expect(errors()).toEqual([]);
+});
+
+test("alone, undo right after turning a page turns it back and leaves the typed text", async ({
+  page,
+}, testInfo) => {
+  const errors = await openAlone(page, testInfo);
+  await openField(page, FIRST);
+  await typeIntoField(page, FIRST.name, "Anna");
+  await button(page, "Seite nach rechts drehen");
+  await expect.poll(() => shownPages(page)).toEqual(ROTATED);
+  await button(page, "Rückgängig");
+  await expectSame([page], BOTH, "Anna");
+  expect(errors.filter((it) => it.includes("[engine]"))).toEqual([]);
 });

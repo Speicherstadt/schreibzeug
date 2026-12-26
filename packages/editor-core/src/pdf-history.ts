@@ -135,27 +135,26 @@ export const joinInDocumentHistory = (
 };
 
 /**
- * Hält auch bei offenem Feld im Verlauf des Dokuments fest, was mit Seiten geschieht. Die Engine legt den Schritt
- * sonst in dem des Felds an (pdf/src/document.js StartAction), den niemand bekommt: Die anderen und die Datei
- * behielten die alten Seiten (#640). Beim Löschen, Einfügen und Verschieben verlässt sie das Feld ohnehin, aber erst
- * mitten darin oder danach (RemovePage; pdf/src/viewer.js navigateToPage, _paint). Hier verlässt sie es vorher; das
- * Getippte ist dann ein eigener Schritt. Beim Drehen bleibt das Feld offen.
+ * Verlässt das offene Feld, bevor etwas mit Seiten geschieht. Die
+ * Engine legt den Schritt sonst in dessen Verlauf an (pdf/src/document.js StartAction), den niemand bekommt: Die
+ * anderen und die Datei behielten die alten Seiten (#640). Beim Löschen, Einfügen und
+ * Verschieben verlässt sie das Feld ohnehin, aber erst mitten darin oder danach (RemovePage; pdf/src/viewer.js
+ * navigateToPage, _paint). Das Getippte ist dann ein eigener Schritt davor: „Rückgängig“ nimmt zuerst den anderen
+ * zurück, nicht einen Buchstaben.
  */
-export const recordPageSteps = (win: PdfWindow, doc: PdfDocument): void => {
-  const { AscDFH } = win;
+export const leaveFieldBefore = ({ AscDFH }: PdfWindow, doc: PdfDocument): void => {
   const leaving = [
     AscDFH.historydescription_Pdf_AddPage,
     AscDFH.historydescription_Pdf_RemovePage,
     AscDFH.historydescription_Pdf_MovePage,
+    AscDFH.historydescription_Pdf_RotatePage,
   ];
   const act = doc.DoAction;
   doc.DoAction = (action, description, ...rest) => {
     // Solange die Engine auf das Relay wartet, lehnt sie beides ab: Das Getippte ginge beim Verlassen verloren.
     const isWaiting = doc.CollaborativeEditing.Get_GlobalLock();
     if (leaving.includes(description) && !isWaiting) doc.BlurActiveObject();
-    const run = () => act.call(doc, action, description, ...rest);
-    if (description === AscDFH.historydescription_Pdf_RotatePage) inDocumentHistory(win, doc, run);
-    else return run();
+    return act.call(doc, action, description, ...rest);
   };
 };
 
@@ -165,5 +164,5 @@ export const keepPdfHistory = (win: PdfWindow, api: PdfEngineApi): void => {
   recordOnlyOwnSteps(api.getPDFDoc());
   forgetUndoneSteps(api.getPDFDoc());
   joinInDocumentHistory(win, api);
-  recordPageSteps(win, api.getPDFDoc());
+  leaveFieldBefore(win, api.getPDFDoc());
 };

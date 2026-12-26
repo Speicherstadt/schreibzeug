@@ -650,11 +650,10 @@ later, if the engine gave two files the same name (`private_GetNextMergeName`), 
 file, unseen, as after deleting a page.
 
 Pages can also be removed, added, moved, turned and appended while a form field or text box is open
-(`recordPageSteps` in `packages/editor-core/src/pdf-history.ts`). The engine puts the step into the history of the
+(`leaveFieldBefore` in `packages/editor-core/src/pdf-history.ts`). The engine puts the step into the history of the
 open field, which nobody else gets (`pdf/src/document.js` `StartAction`): the others and the file kept the old
 pages. Now the field is left first, and what was typed is a step of its own. With other people in the PDF, steps
-sent together are undone together, so undo right after it takes back both. Turning a page leaves the field open and
-goes into the history of the document. Whoever types on a page someone else moves keeps the text, but the engine
+sent together are undone together, so undo right after it takes back both. Whoever types on a page someone else moves keeps the text, but the engine
 leaves the field once the page is out of view.
 
 A page keeps its locks when the step that added it is undone while others edit (`keepPageLocks` in
