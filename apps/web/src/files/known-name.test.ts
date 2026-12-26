@@ -58,6 +58,16 @@ describe("knownFolderName", () => {
     expect(knownFolderName(client, "a")).toBe("Neu");
   });
 
+  it("takes the newest list also over the older answer of the folder itself", () => {
+    client.setQueryData(
+      fileKeys.folder("a"),
+      { folder: folder("a", "Alt"), path: [folder("a", "Alt")], children: [] },
+      { updatedAt: 1000 },
+    );
+    client.setQueryData(fileKeys.shared, [{ ...folder("a", "Neu"), ownerName: "Anna" }], { updatedAt: 2000 });
+    expect(knownFolderName(client, "a")).toBe("Neu");
+  });
+
   it("knows nothing of a folder no list shows, nor from a list that has not loaded", async () => {
     client.setQueryData(fileKeys.shares("a"), [{ userId: "a", name: "Ben" }]);
     await client.prefetchQuery({
