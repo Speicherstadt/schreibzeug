@@ -1,6 +1,6 @@
 import { strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
-import { newSvgKeeper } from "../src";
+import { MAX_UNZIPPED_BYTES, newSvgKeeper } from "../src";
 import { blip, jpeg, pack, png, relationship, relationships, svg } from "./svg-parts";
 
 /** Eine .docx mit diesem Bild neben dem SVG. */
@@ -36,6 +36,29 @@ describe("newSvgKeeper", () => {
     const media = { "image1.svg": strToU8("<svg>allein</svg>") };
     expect(keeper.shown(fileWith(png(1)), media)).toEqual(media);
     expect(keeper.originals(media)).toEqual(media);
+  });
+
+  // Jeder Name wird im Browser ein eigenes Bild: 200 SVG neben einem PNG von 1 MB wären 200 MB aus einer Datei von 1 MB.
+  it("shows a picture beside many SVG only as often as the unpacked file may be large", () => {
+    const large = new Uint8Array(1024 * 1024);
+    large.set(png());
+    const names = Array.from({ length: 200 }, (_, index) => `image${index + 1}.svg`);
+    const svgs = Object.fromEntries(names.map((name) => [name, strToU8(`<svg>${name}</svg>`)]));
+    const file = pack({
+      "word/document.xml": names.map((_, index) => blip("rId0", `rId${index + 1}`)).join(""),
+      "word/_rels/document.xml.rels": relationships(
+        relationship("rId0", "media/bild.png"),
+        ...names.map((name, index) => relationship(`rId${index + 1}`, `media/${name}`)),
+      ),
+      "word/media/bild.png": large,
+      ...Object.fromEntries(names.map((name) => [`word/media/${name}`, svgs[name] ?? svg])),
+    });
+    const keeper = newSvgKeeper();
+    const shown = keeper.shown(file, svgs);
+    const pictures = Object.values(shown).filter(({ length }) => length === large.length);
+    expect(shown["image1.svg"]).toEqual(large);
+    expect(pictures.length * large.length).toBeLessThanOrEqual(MAX_UNZIPPED_BYTES);
+    expect(keeper.originals(shown)).toEqual(svgs);
   });
 
   it("gives a PDF the picture beside an SVG, and never an SVG", () => {
