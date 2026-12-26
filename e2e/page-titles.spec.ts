@@ -48,6 +48,30 @@ test("a folder that does not open is not called after one's own files", async ({
   await expect(page).toHaveTitle("Ordner – Schreibzeug");
 });
 
+test("a folder opened from a list has its name before it has loaded", async ({ page }, testInfo) => {
+  const folder = await openOwnFolder(page, testInfo);
+  const folderId = new URL(page.url()).pathname.split("/").at(-1);
+  await page.goto("/");
+  const link = page.getByRole("link", { name: folder, exact: true });
+  await expect(link).toBeVisible();
+  // Der Ordner bleibt beim Laden stehen, bis der Titel geprüft ist.
+  const answer = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === "/api/nodes" && url.searchParams.get("parent") === folderId,
+    async (route) => {
+      await answer.promise;
+      await route.continue();
+    },
+  );
+  await link.click();
+  await expect(page.getByText("Lädt …").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder);
+  await expect(page).toHaveTitle(`${folder} – Schreibzeug`);
+  answer.resolve();
+  await expect(page.getByRole("button", { name: "Hochladen" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder);
+});
+
 test("an editor has the file's name, also after renaming, an older version its number", async ({
   page,
 }, testInfo) => {

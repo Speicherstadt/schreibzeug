@@ -1,5 +1,5 @@
 import type { BlankFormat, FileNode } from "@schreibzeug/files-api";
-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FilePlus2, FolderPlus, Upload } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
 import { FileBadge } from "./file-badge";
+import { knownFolderName } from "./known-name";
 import { NameDialog } from "./name-dialog";
 import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
@@ -204,6 +205,14 @@ const CreateDialogs = ({
   );
 };
 
+/** Der Name des Ordners, beim Laden aus der Liste davor; kennt ihn keine, „Ordner“, nicht die eigenen Dateien. */
+const useFolderTitle = (folderId: string | null, loaded: string | undefined): string => {
+  const { info } = useFiles();
+  const client = useQueryClient();
+  if (folderId === null) return rootLabel(info);
+  return loaded ?? knownFolderName(client, folderId) ?? m.file_badge_folder();
+};
+
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
 export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const { queries, info } = useFiles();
@@ -215,8 +224,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
 
   const uploading = useFolderStatus(listing, state.running);
 
-  // Bis der Name bekannt ist oder wenn der Ordner nicht aufgeht: nicht die eigenen Dateien.
-  const title = folderId === null ? rootLabel(info) : (listing.data?.folder?.name ?? m.file_badge_folder());
+  const title = useFolderTitle(folderId, listing.data?.folder?.name);
   const role = listing.data?.folder?.role ?? "owner";
   // Someone who may only look adds nothing; the buttons wait for the listing to know.
   const canAdd = listing.data !== undefined && role !== "view";
