@@ -1,3 +1,9 @@
+---
+description: >-
+  PDFs in Schreibzeug: fill in forms, annotate, sign, redact and rearrange pages in the browser,
+  with text recognition, PDF/A and editing together.
+---
+
 # PDFs { #pdfs }
 
 Schreibzeug opens a PDF in the engine's PDF editor, in the browser, without a Document Server, and

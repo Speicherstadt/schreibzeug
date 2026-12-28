@@ -30,10 +30,10 @@ Wenn sich `apps/desktop` geändert hat, in `apps/desktop/src-tauri`:
 cargo fmt --check && cargo clippy -- -D warnings && cargo test
 ```
 
-Wenn sich `docs/` oder `mkdocs.yml` geändert haben (`pip install -r requirements-docs.txt`):
+Wenn sich `docs/` oder `website/` geändert haben, in `website/` (`docs/development.md`, The documentation website):
 
 ```sh
-zensical build --strict
+bun install --frozen-lockfile && bun run build && bun run typecheck && bun run check:dist
 ```
 
 Die Regeln am Pull Request selbst (Titel, `Umgesetzt`/`Refs`, neue Abhängigkeiten, lange Funktionen) prüft vor dem

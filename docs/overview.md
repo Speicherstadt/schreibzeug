@@ -1,3 +1,9 @@
+---
+description: >-
+  Schreibzeug, the self-hosted open-source office for documents, spreadsheets, presentations and
+  PDFs: supported browsers, where to start and what it can do.
+---
+
 # Schreibzeug { #schreibzeug }
 
 Schreibzeug is a self-hosted, open-source office suite: documents, spreadsheets, presentations

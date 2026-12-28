@@ -1,3 +1,9 @@
+---
+description: >-
+  Accounts in Schreibzeug: sign-in by email or through Kontext, changing the password, sharing
+  files, sign-up and account management for administrators.
+---
+
 # Accounts { #accounts }
 
 Everyone signs in with an email address and password or, where the server offers it, through

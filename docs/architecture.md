@@ -1,3 +1,9 @@
+---
+description: >-
+  How Schreibzeug is built: a single-page app with the Euro-Office engine in the browser, a Bun
+  server for files and collaboration, and the workspaces.
+---
+
 # Architecture { #architecture }
 
 Schreibzeug is a single-page app that edits office files with the Euro-Office engine in the

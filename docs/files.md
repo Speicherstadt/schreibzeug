@@ -1,3 +1,9 @@
+---
+description: >-
+  How the Schreibzeug server stores folders, files and versions in SQLite and a data folder:
+  trash, search, the files API, templates and tests.
+---
+
 # Files { #files }
 
 `apps/server` stores folders and files and every version of a file. It is a Hono app on

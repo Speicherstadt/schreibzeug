@@ -1,3 +1,9 @@
+---
+description: >-
+  The Schreibzeug desktop app for Windows, macOS and Linux: work with files on your own computer
+  without an account, or connect to a Schreibzeug server.
+---
+
 # The desktop app { #the-desktop-app }
 
 `apps/desktop` is Schreibzeug as a desktop app for Windows, macOS and Linux, built with Tauri 3

@@ -1,3 +1,9 @@
+---
+description: >-
+  The MCP server of Schreibzeug: Claude Code and other clients find, read and create files with
+  your permissions. Connecting, access tokens and tools.
+---
+
 # MCP server { #mcp-server }
 
 Claude Code and any other client of the [Model Context Protocol](https://modelcontextprotocol.io)
