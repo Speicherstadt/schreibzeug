@@ -2,6 +2,8 @@ import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { blocksOf, docx, docxContent, headingStyles, paragraphXml, TEMPLATES } from "../src";
 
+/** Text eines .docx: Absätze, Tabellen, Gelöschtes, Feldbefehle, Sonderzeichen, Kopf- und Fußzeilen. */
+
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
 

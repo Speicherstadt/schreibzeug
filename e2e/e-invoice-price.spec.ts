@@ -4,6 +4,8 @@ import { expect, test } from "@playwright/test";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 import { openDialog, readEmbeddedInvoice } from "./einvoice";
 
+/** E-Rechnung mit einem Einzelpreis unter einem Cent. */
+
 test("reckons a unit price below a cent exactly, and writes it so", async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
