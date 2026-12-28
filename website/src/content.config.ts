@@ -1,0 +1,13 @@
+import { defineCollection } from "astro:content";
+import { titles } from "@speicherstadt/docs";
+import { docsLoader, pageSchema } from "@speicherstadt/docs/content";
+import { nav } from "./nav.ts";
+import { LANGUAGES } from "./site.ts";
+
+// docs/*.md only, one `x.md` per page
+export const collections = {
+  docs: defineCollection({
+    loader: docsLoader({ titles: titles(nav, Object.keys(LANGUAGES)), pattern: ["*.md"] }),
+    schema: pageSchema,
+  }),
+};

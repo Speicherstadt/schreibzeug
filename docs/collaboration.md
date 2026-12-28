@@ -1,3 +1,9 @@
+---
+description: >-
+  How several people edit one file at once: a relay in the server instead of a Document Server,
+  its messages, comments, saving and lost connections.
+---
+
 # Collaboration { #collaboration }
 
 Several people edit the same file at the same time. Each editor has its own engine; what

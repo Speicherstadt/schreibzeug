@@ -1,3 +1,9 @@
+---
+description: >-
+  Markdown and plain text files in Schreibzeug: live, split and source view; the file keeps its
+  encoding and line endings.
+---
+
 # Markdown and text files { #markdown-and-text-files }
 
 Schreibzeug opens Markdown notes (`.md`) and plain text files (`.txt`) in an editor of their own,

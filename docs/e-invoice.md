@@ -1,3 +1,9 @@
+---
+description: >-
+  E-invoices in Schreibzeug: read ZUGFeRD invoices in PDFs and create one from an invoice written
+  as a text document, checked against the rules.
+---
+
 # E-invoices { #e-invoices }
 
 Since 2025, German businesses must be able to receive e-invoices; from 2027 the larger ones

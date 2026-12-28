@@ -1,3 +1,9 @@
+---
+description: >-
+  Install Schreibzeug on your own server with Docker Compose: settings, reverse proxy, signing
+  certificate, backups, updates and troubleshooting.
+---
+
 # Installation { #installation }
 
 Schreibzeug is a server (Bun, `apps/server`) that serves the web app, the files API, the

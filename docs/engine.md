@@ -1,3 +1,9 @@
+---
+description: >-
+  How Schreibzeug uses sdkjs, the editing engine of Euro-Office, in the browser: loading,
+  converting, saving and driving the editors without a Document Server.
+---
+
 # The editing engine { #the-editing-engine }
 
 Schreibzeug edits documents with **sdkjs**, the JavaScript engine of Euro-Office (a fork of ONLYOFFICE).

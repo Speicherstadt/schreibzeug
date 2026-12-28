@@ -1,3 +1,9 @@
+---
+description: >-
+  Contribute to Schreibzeug: report bugs, pick up a task, branches, titles and commits, working
+  with AI tools, writing issues and review.
+---
+
 # Contributing { #mitwirken }
 
 **You don't have to write code.** Reporting bugs, fixing the docs and testing new versions helps just as much. An [issue](#issues-schreiben) is enough.

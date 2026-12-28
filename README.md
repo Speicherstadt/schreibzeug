@@ -14,7 +14,7 @@ Together in real time, in the browser or as a desktop app. No document server an
 [![CI](https://github.com/Speicherstadt/schreibzeug/actions/workflows/ci.yml/badge.svg)](https://github.com/Speicherstadt/schreibzeug/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Speicherstadt/schreibzeug?logo=github&label=release)](https://github.com/Speicherstadt/schreibzeug/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
-[![Docs](https://img.shields.io/badge/Docs-schreibzeug.app-4f46e5?logo=zensical&logoColor=white)](https://schreibzeug.app/)
+[![Docs](https://img.shields.io/badge/Docs-schreibzeug.app-4f46e5?logo=astro&logoColor=white)](https://schreibzeug.app/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/schreibzeug?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/schreibzeug)
 
 [Why?](#why-schreibzeug) •

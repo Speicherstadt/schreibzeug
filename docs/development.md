@@ -1,3 +1,9 @@
+---
+description: >-
+  Develop Schreibzeug locally: requirements, commands and checks, the demo without a server,
+  releases, dependency updates and the stack.
+---
+
 # Development { #development }
 
 You need [Bun](https://bun.sh) 1.4 or newer and Linux x86_64. Preparing the editing engine
@@ -36,7 +42,7 @@ bun run i18n:check       # every interface text in German and English
 bun run test             # Vitest on Bun: unit and integration tests (SQLite)
 bun run test:e2e         # Playwright with the real engine: E2E and format fidelity
 bun run build            # the web app
-zensical build --strict  # this documentation (pip install -r requirements-docs.txt)
+(cd website && bun install --frozen-lockfile && bun run build && bun run check:dist)  # this documentation
 ```
 
 Some unit tests use Poppler (Debian and Ubuntu: `poppler-utils`): `pdfsig` compares the PDF
@@ -129,6 +135,25 @@ page:
   `e2e/demo.spec.ts` on the dev server in demo mode under the same path
   (`bunx vite --mode demo`).
 
+## The documentation website { #documentation-website }
+
+`docs/` is published as <https://schreibzeug.app/>, in English, one file per page (`docs/x.md`), built with
+[Astro Starlight](https://starlight.astro.build/) from `website/` and the package
+[`@speicherstadt/docs`](https://github.com/Speicherstadt/bausteine/tree/main/packages/docs). `website/` is not a
+workspace: it has its own `package.json` and lockfile. The home page is the tour in pictures, `overview.md` the
+overview. Former addresses under `/de/` redirect to the same page (`website/src/pages/`). Fonts come from the site
+itself, so it loads nothing from Google Fonts or a CDN; the footer links the Impressum (legal notice) and privacy
+policy (`website/src/footer.ts`).
+
+```bash
+cd website
+bun install --frozen-lockfile
+bun run dev         # preview while writing
+bun run build && bun run typecheck && bun run check:dist
+```
+
+A new page in `docs/` needs a `description:` in its front matter and its entry in `website/src/nav.ts`.
+
 ## Releases { #releases }
 
 The release is one click: **Actions → Bump version → Run workflow**, with `patch`, `minor`
@@ -163,7 +188,7 @@ nothing. A release candidate gets no section of its own.
 | `browsers.yml` | **Actions → Browsers** runs the specs of the main flows in Firefox and WebKit; every night on `main` and in a pull request that changes the workflow (see [Checks](#checks)) |
 | `screenshots.yml` | **Actions → Update screenshots** takes the images for the README and the documentation as well as the references for format fidelity; also after each successful release, if something that shapes the look changed since the last images ([Screenshots](architecture.md#screenshots)), and then `docs.yml` publishes them |
 | `engine-pin.yml` | On a Renovate branch that moves the engine or the converter forward: sets `asset` and `sha256` of the new release in `engine/engine.json` and starts the CI on that commit |
-| `docs.yml` | Publishes this documentation and the [demo](#the-demo) on every push to `main` to GitHub Pages (a pull request that changes `docs/` only builds the documentation): in English, one file per page (`docs/x.md`). Former addresses under `/de/` redirect to the same page (`redirect_maps` in `mkdocs.yml`). The home page is the tour in pictures, `overview.md` the overview. It is built with [Zensical](https://zensical.org/), the successor of MkDocs Material. The `privacy` plugin downloads fonts and other external files at build time, so the site loads nothing from Google Fonts or a CDN; the footer links the Impressum (legal notice) and privacy policy (`copyright` in `mkdocs.yml`) |
+| `docs.yml` | Publishes this documentation and the [demo](#the-demo) on every push to `main` to GitHub Pages (a pull request that changes `docs/` or `website/` only builds and checks the documentation): see [The documentation website](#documentation-website) |
 
 ## Dependency updates { #dependency-updates }
 

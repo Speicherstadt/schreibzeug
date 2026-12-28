@@ -1,3 +1,9 @@
+---
+description: >-
+  Schreibzeug as the “Documents” module in Kontext: sign-in with OpenID Connect, the embedded
+  view, access tokens and the settings for both.
+---
+
 # Schreibzeug in Kontext { #schreibzeug-in-kontext }
 
 [Kontext](https://github.com/Speicherstadt/kontext) (mail, calendar, contacts, tasks and chat on
