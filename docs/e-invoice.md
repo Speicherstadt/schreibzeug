@@ -8,8 +8,9 @@ description: >-
 # E-invoices { #e-invoices }
 
 A ZUGFeRD invoice is a PDF for people with the invoice for machines attached as XML. Since 2025 German
-businesses must be able to receive e-invoices; from 2027 the larger ones, and from 2028 all of them, must
-also send them.
+businesses must be able to receive e-invoices; from 2027 the larger ones, and from 2028 the others, must also
+send them ([§ 27(38) UStG](https://www.gesetze-im-internet.de/ustg_1980/__27.html)). Small businesses have an
+exemption ([§ 34a UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__34a.html)).
 
 Schreibzeug creates them from a text document and [shows received ones](pdf.md#e-invoices-zugferd).
 
@@ -21,7 +22,7 @@ Schreibzeug creates them from a text document and [shows received ones](pdf.md#e
 4. Choose **Create e-invoice**. It downloads `<Name> (E-Rechnung).pdf`.
 
 The XML contains what is in the dialog, not what is on the page. If a total in the document differs from
-the sum of the line items, the dialog says so. You can have it remember your company's details.
+the sum of the line items, the dialog says so. **Remember in this browser** keeps your company's details.
 
 ## What is read, and what stays empty { #what-is-read }
 
@@ -38,7 +39,7 @@ It rather leaves a field empty than guesses. Fill in:
 
 The exact rules: [how the invoice is read](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/e-invoice-internals.md).
 
-## Not possible yet { #not-yet }
+## Not possible to create yet { #not-yet }
 
 - Credit notes and corrections
 - Allowances, charges and down payments
@@ -47,5 +48,5 @@ The exact rules: [how the invoice is read](https://github.com/Speicherstadt/schr
 
 ## Checked against the rules { #checked-against-the-rules }
 
-The XML follows EN 16931. In CI, the Mustang and KoSIT validators check the PDFs Schreibzeug creates
+The XML follows EN 16931. Automated tests check the created PDFs with the Mustang and KoSIT validators
 ([details](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/e-invoice-internals.md#checked-against-the-rules)).

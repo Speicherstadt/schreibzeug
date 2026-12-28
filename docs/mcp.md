@@ -24,10 +24,10 @@ claude mcp add --transport http schreibzeug https://<server>/mcp --header "Autho
 
 | Scope | What the assistant may do |
 |---|---|
-| `read` | Find and read files. It does not see the writing tools. |
-| `write` | Whatever you may do. |
+| **Read only** | Find and read files. It does not see the writing tools. |
+| **Read and write** | Whatever you may do. |
 
-A token holds 30, 90 or 365 days, or without end. You can revoke it in the settings. A `read` token also cannot
+A token lasts 30, 90 or 365 days, or without end. You can revoke it in the settings. A **Read only** token also cannot
 see share links or signature links.
 
 !!! warning "Documents can carry instructions"
@@ -37,14 +37,17 @@ see share links or signature links.
 
 ## What it can do { #tools }
 
-- **Find and organize:** list, search, create folders, rename, move, copy, trash and restore.
-- **Read:** .docx, .xlsx, .pptx, PDFs with form fields and signatures, text files.
-- **Not readable:** ODT and older formats (open them in Schreibzeug first), scans without recognized text, very large Office files.
+- **Find and organize:** list, search, create folders, rename, move, copy, trash and restore; list and restore versions.
+- **Read:** .docx, .xlsx, .pptx, text files, and PDFs with form fields, signatures and e-invoices.
+- **OpenDocument:** only the outline of an open document can be read.
+- **Older formats:** open them in Schreibzeug first, which makes a .docx, .xlsx or .pptx copy.
+- **Not readable:** scans without recognized text, very large Office files.
 - **Create:** documents from Markdown, spreadsheets, presentations, files from templates, e-invoice XML.
 - **Share** with accounts or by link.
 - **Upload** small files from the conversation, up to 1 MB.
 - **Add to stored files:** append rows to a spreadsheet, write a text file.
-- **Edit an open document:** replace text, insert content, set cells, export as PDF.
+- **Edit an open document:** replace and insert text in text documents, set cells in spreadsheets, export as PDF.
+- **Not editable:** presentations (outline and export only) and PDFs.
 
 Every change to a file is a new version you can undo under **Versions**; deleting only moves to the
 trash. The full list is under [Tools](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/mcp-internals.md#tools).
@@ -55,8 +58,12 @@ Replacing text, inserting content, setting cells and exporting need the document
 once per document and tab; **Pause** stops the assistant at any time. You see the changes, can undo them,
 and people editing along get them too.
 
-The tab must stay signed in as you. A job can take up to two minutes, and a replacement leaves places that
-someone else has locked.
+The tab must stay signed in as you. A change can take up to two minutes, and replacing skips text someone else
+is editing.
+
+!!! warning "Do not let it repeat an unsaved change"
+    If the tool says the change is in the document but not saved, the editor saves it as soon as it can.
+    Repeating would insert it twice.
 
 If the tool says the outcome is open, have the assistant check with `outline` before repeating anything.
 
@@ -64,10 +71,11 @@ If the tool says the outcome is open, have the assistant check with `outline` be
 
 The [desktop app](desktop.md) offers `/mcp` for its folder, without a token, only to programs on your
 computer. It picks a new port at every start, so a client set up with that address stops working after a
-restart. For a fixed port, start the local server by hand:
+restart. For a fixed port, start the local server by hand (needs a copy of the source code and Bun):
 
 ```sh
-SCHREIBZEUG_LOCAL_ROOT=~/Dokumente PORT=3300 bun run --filter @schreibzeug/local start
+SCHREIBZEUG_LOCAL_ROOT=~/Dokumente PORT=3300 \
+  bun run --filter @schreibzeug/local start
 claude mcp add --transport http schreibzeug-lokal http://127.0.0.1:3300/mcp
 ```
 

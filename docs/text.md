@@ -36,9 +36,9 @@ If someone else saved in the meantime, it asks:
 - **Load new version** throws your text away and opens theirs.
 - **Save as copy** keeps your text in a copy next to the file (or in “My files”).
 
-**Several people** cannot type in a text file at the same time.
+There is no editing together in text files: whoever saves second is asked (above).
 
-??? note "Signed out while you had unsaved text?"
+!!! warning "Signed out while you had unsaved text?"
     Sign in again in the same tab: the text is back. Closing or reloading the tab before that loses it;
     the browser asks first. It is also dropped if someone else signs in there, you sign out, or you may now only
     read the file.

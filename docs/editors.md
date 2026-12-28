@@ -25,14 +25,15 @@ format it came in. PDFs and text files have their own pages ([PDFs](pdf.md), [te
 The copy of an old file lies next to it, under a free name; the original stays. If the file is only shared with you,
 the copy goes to your own files.
 
-- **CSV keeps only the values.** The editor says so once. The delimiter stays as it was.
-- **Downloads:** *File → Download* gives the file in its format; a spreadsheet can also be downloaded as CSV.
+- **CSV keeps only the values of one sheet,** the one shown when saving. Other sheets, formulas and formatting are lost.
+- **The delimiter** stays as it was.
+- **Downloads:** *File → Download* gives the file in its format; a spreadsheet also as CSV (the shown sheet only).
 
 ### OpenDocument limits { #opendocument-limits }
 
 - **Comments (.odt):** a reply becomes a comment of its own, and a resolved comment is open again.
 - **Comments:** some in text boxes, headers or footers of an .odt are lost.
-- **Comments on slides (.odp):** a lost line break stays lost, a reply becomes a comment of its own, “Resolved” is not saved.
+- **Comments on slides (.odp):** line breaks already lost in an earlier save stay lost, a reply becomes a comment of its own, “Resolved” is not saved.
 - **Headers and footers:** page styles that change back and forth can come in wrong.
 - **Forms:** a dropdown list loses the value the form is reset to. An .ods or .odp with such a field does not open.
 - **Fields in headers and footers** are missing in the editor and after the next save.
@@ -48,6 +49,8 @@ Check important .odt files after the first save. Details: [other formats](https:
 
 On a phone a text document opens in a mobile view without headers and footers (*View → Mobile view*). The saved
 file does not change.
+
+On a phone, menus and toolbar appear after a tap on **Tools**. For spelling suggestions, right-click the word.
 
 ### Mail merge { #mail-merge }
 
@@ -68,6 +71,9 @@ file does not change.
 
 If you sort one column and there is data beside it, the whole rows are sorted along.
 
+!!! warning "Sorting while others work"
+    If someone else is working in those rows, only your selection is sorted and the rows no longer match. Undo it.
+
 ## Presentations { #presentations }
 
 Add slides with a layout, pick a theme under *Design* and a transition under *Transitions*. *View → Notes* shows the
@@ -81,6 +87,8 @@ Escape ends. People with view access can present too.
 Insert PNG, JPEG, GIF or BMP, or paste a screenshot. Pasted pictures from other websites are left out: the
 server never fetches them.
 
+This table holds for .docx, .xlsx and .pptx. **OpenDocument and RTF files do not protect** such pictures.
+
 | In the file | What you see |
 |---|---|
 | EMF, WMF, rare formats, linked pictures | A grey box; saving keeps the original |
@@ -88,6 +96,8 @@ server never fetches them.
 | SVG | The picture stored beside it; without one, nothing |
 | BMP | Saved as PNG |
 
+- **Linked films, sounds and sheets** stay links, except when copied into another document.
+- **Lost:** linked objects in a .xlsx, and linked objects without a preview picture.
 - **A copy in another document** of a grey box or preview stays the box or smaller picture.
 - **SVG is not saved** in .ods and .odp, and can be lost in some .odt and .pptx files.
 - **If an embedded video, sound or object cannot be read,** nothing is saved and a message says why.
@@ -97,7 +107,9 @@ server never fetches them.
 Macros, custom spreadsheet functions and scripts in a file **do not run**. There is no macro editor and there are no
 plugins.
 
-A font that cannot be loaded is replaced by a similar one on screen; a character missing there shows as a box.
+- **A font that cannot be loaded** is replaced by Liberation Sans (like Arial). Missing characters show as boxes.
+- **In a PDF** made meanwhile, such a character can be missing.
+- **A file that needs a font to open** does not open while that font is missing.
 
 ## Print and export { #print-and-export }
 

@@ -22,6 +22,9 @@ People with `view` follow along but change nothing; they can read comments and s
 If your right to edit is withdrawn, the file reopens view-only, and your last input may be missing. Signing out
 or changing your password closes your editors.
 
+!!! warning "No access"
+    If you lose access altogether, what was not saved is only on your screen. Download a copy before you close it.
+
 The second person may wait a moment until the first editor's copy is ready, usually only milliseconds
 and at most 45 seconds.
 
@@ -42,6 +45,7 @@ A cell you are still typing in is not saved on its own: leave it, or press **Sav
 - **Slides:** if one person deletes a slide while another moves it, the later action counts. A slide that comes back has lost its comments.
 - **A cell holds one comment.** If two people comment on the same empty cell, the second text becomes an answer.
 - **A new comment on text** waits until your paragraph is free. If it cannot be added within 10 seconds, the panel says so and keeps the text.
+- **In “Final”, “Original” or a mail merge preview,** replies, resolving and deleting wait until you leave that view. Close before, and they are lost.
 
 ## Saving { #saving }
 
@@ -56,14 +60,14 @@ that were still waiting.
 
 ## Lost the connection? { #losing-the-connection }
 
-The status line says “Reconnecting…” and the editor accepts no edits. Cut and paste do nothing while it waits. It retries for about 90 seconds,
+The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
 long enough for a server update.
 
-If it says that the page has to be reloaded, or if a save fails:
+This also applies if it asks you to reload, if something went wrong in the editor, or if a save fails:
 
 !!! warning "Download a copy before you reload"
-    What the server has not taken is only in this tab. The line under the header says why the save
-    failed: download a copy first (*File → Download*), then reload.
+    What the server has not taken is only in this tab, and what you typed last may be missing. Use **Download
+    copy** in the notice or *File → Download* ([when the editor stops](editors.md#when-the-editor-stops)).
 
 ??? note "Why a document sometimes has to be reopened"
     Someone else changed the document while you were away, your right to edit was withdrawn, or the
@@ -74,16 +78,17 @@ If it says that the page has to be reloaded, or if a save fails:
 
 !!! warning "Unsaved changes are kept for one hour"
     If everyone leaves before a version holds all changes, the server keeps them for an hour (the desktop app only
-    while it runs). After that they are gone.
+    while it runs). Open the file within that hour and they are there and get saved. After that they are gone.
 
-- **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and reload.
-
+- **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and have everyone close the file.
+- **Cut and paste** are dropped while the editor makes you wait, and in a paragraph someone else is changing. So are bold and other commands.
 - **Same paragraph, same moment:** if two people start typing there at once, or add sheets to a spreadsheet at once, the copies can differ until the page is reloaded.
 - **A very fast cell entry** can, in rare cases, leave two people with different values in one cell.
 - **A broken connection at the wrong moment** can, rarely, leave copies that differ, or insert a change twice. Nobody is told.
 - **Track changes:** text you type while the editor waits for someone else's paragraph can get lost. It can also be deleted with a paragraph someone removes.
 - **Just before leaving:** if the server has not answered within two seconds, your last words may end up only in an older [version](files.md#versions).
-- **Undo** only takes back your own changes. In a spreadsheet it can be dropped without a message ([why](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md#undo-with-several-people)).
+- **Undo** only takes back your own changes.
+- **Undo in a spreadsheet:** wait until it has taken effect. Change something first, and it is dropped silently; the old change stays.
 
 How it works inside: [relay protocol](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-protocol.md),
 [editing in the engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md) and [saving and reconnecting](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md).

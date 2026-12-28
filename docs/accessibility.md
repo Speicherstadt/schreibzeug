@@ -30,6 +30,7 @@ It is **off until you switch it on**: *Help → Screen reader support*, or **Ctr
 | **F6**, **Shift+F6** | switch between document, menu bar, toolbar and sheet tabs |
 | **Shift+F10** or menu key | open the context menu; Escape returns to the document |
 | Arrow keys, Home, End | move along the menu bar, a toolbar or the sheet tabs |
+| **Enter**, **Space** | open a menu, or switch to the sheet |
 
 In the document, Tab is a tab, so **F6 is the way out**. In a window narrower than 640 px, F6 goes to the
 *Tools* button, which unfolds the menus. All shortcuts of an editor are under *Help → Keyboard shortcuts*.
