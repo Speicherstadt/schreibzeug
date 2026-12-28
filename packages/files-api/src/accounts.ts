@@ -3,7 +3,7 @@ import { prefersEnglish } from "./errors";
 
 /**
  * Was ein Konto auf dem Server darf: „admin“ verwaltet die Konten (sperren, löschen, Rolle,
- * Link zum Zurücksetzen), „user“ nur sich selbst (docs/accounts.md, „Managing accounts“).
+ * Link zum Zurücksetzen), „user“ nur sich selbst (docs/accounts-internals.md, „Managing accounts“).
  */
 export const ACCOUNT_ROLES = ["admin", "user"] as const;
 export const accountRoleSchema = z.enum(ACCOUNT_ROLES);

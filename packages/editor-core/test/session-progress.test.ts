@@ -56,7 +56,7 @@ describe("readProgress", () => {
   });
 
   it("weiß auch nach einem Neustart des Servers noch von Ungesendetem in der neuesten Version", () => {
-    // Das Relay zählt die Kürzungen dann wieder ab 0, das Protokoll ist dasselbe (docs/collaboration.md).
+    // Das Relay zählt die Kürzungen dann wieder ab 0, das Protokoll ist dasselbe (docs/collaboration-saving.md).
     const at = { seen: 3, cuts: 2 };
     const progress = { ...initialProgress, ...at, saved: 3, unsentAt: at };
     const back = read([{ type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 }], progress);
@@ -86,7 +86,7 @@ describe("readProgress", () => {
 /*
  * Rückgängig streicht schon gesendete Änderungen aus dem Protokoll. Die Nachrichten sind die des
  * Relays, mitgelesen beim Tippen, Speichern und Rückgängig (#303); `schreibzeug:saved` mit `index: -1`
- * heißt: Die neueste Version enthält Gestrichenes (docs/collaboration.md, „Undo after a save“).
+ * heißt: Die neueste Version enthält Gestrichenes (docs/collaboration-saving.md, „Undo after a save“).
  */
 describe("a log that gets shorter", () => {
   const typedAndSaved = read([

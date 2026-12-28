@@ -76,7 +76,7 @@ describe("mergeCommentChanges", () => {
     expect(threadOf(comment)).toEqual(["Ben: Ja", "Anna: Ja"]);
   });
 
-  // Nach einem Abriss steht dieselbe Änderung zweimal im Log (docs/collaboration.md, One saves at a time).
+  // Nach einem Abriss steht dieselbe Änderung zweimal im Log (docs/collaboration-protocol.md, One saves at a time).
   it("adds an answer once, even if its change arrives twice", () => {
     const Change = setup();
     const comment = { Data: question() };

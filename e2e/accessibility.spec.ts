@@ -17,7 +17,7 @@ import { violations } from "./axe";
 /**
  * WCAG 2.2 AA as far as a machine can check it (axe-core): the file list and every editor, in
  * light and dark. The document itself is a canvas; what a screen reader hears of it comes from the
- * engine's screen reader support, tested below. docs/accessibility.md has what a machine cannot judge.
+ * engine's screen reader support, tested below. docs/accessibility-internals.md has what a machine cannot judge.
  */
 const EDITORS = [
   ["Dokument", true],

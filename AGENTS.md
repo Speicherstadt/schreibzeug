@@ -11,8 +11,8 @@ steht und was nie passieren darf. Sie gilt für jeden Agenten; `CLAUDE.md` verwe
 ## Doku
 
 Die Doku liegt in `docs/` (<https://schreibzeug.app/>). Vor dem Start die Seiten lesen, die die Änderung berühren:
-`architecture.md` für das Zusammenspiel, `engine.md` dafür, wie die Oberfläche mit `sdkjs` spricht,
-`collaboration.md` für das Protokoll des Relays. Links in README und Doku zeigen auf die Website, nicht auf `docs/*.md`.
+`architecture.md` für das Zusammenspiel, `engine.md` und `engine-*.md` dafür, wie die Oberfläche mit `sdkjs`
+spricht, `collaboration-protocol.md`, `-editing.md` und `-saving.md` für das Relay. Links in README und Doku zeigen auf die Website, nicht auf `docs/*.md`.
 
 ## Skills
 

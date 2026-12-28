@@ -3,7 +3,7 @@
  * controller/Viewport.js onPreviewStart, mobile controller/Preview.jsx): the engine draws the show
  * into an element of its own page (CDemonstrationManager.Start in slide/Drawing/Transitions.js)
  * and takes the arrow keys, space and Escape there itself: while the frame has the focus and, inside
- * it, no element or the engine's own input holds it (docs/engine.md, Slide show).
+ * it, no element or the engine's own input holds it (docs/engine-sheets.md, Slide show).
  */
 
 /** The element in the frame page the show is drawn into (engine/frame/editor/slide/main). */

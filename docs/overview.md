@@ -1,62 +1,62 @@
 ---
+title: "Documentation: install, use and develop"
 description: >-
-  Schreibzeug, the self-hosted open-source office for documents, spreadsheets, presentations and
-  PDFs: supported browsers, where to start and what it can do.
+  Start here: install Schreibzeug on your server, work with documents, sheets, slides and PDFs, run
+  it day to day, or contribute.
 ---
 
-# Schreibzeug { #schreibzeug }
+# Documentation { #schreibzeug }
 
-Schreibzeug is a self-hosted, open-source office suite: documents, spreadsheets, presentations
-and PDFs, edited together in real time, in the browser or in a desktop app for Windows, macOS
-and Linux. It uses the Euro-Office engine (the open-source fork of ONLYOFFICE) without the Document
-Server, and it leaves your files what they are: .docx, .xlsx, .pptx, .odt, .ods, .odp and .pdf,
-plus Markdown notes and text files (.md, .txt).
+Schreibzeug is a self-hosted, open-source office for documents, spreadsheets, presentations and PDFs, in
+the browser or as a desktop app. Your files stay .docx, .xlsx, .pptx, .odt, .ods, .odp and .pdf, plus
+Markdown and text files.
 
-The [home page](index.md) offers a tour in pictures for customers and colleagues; the
-[demo](https://schreibzeug.app/demo/) runs the editors with sample files in the
-browser, without a server ([how](development.md#the-demo)).
+For a tour in pictures see the [home page](index.md), or try the [demo](https://schreibzeug.app/demo/) with
+sample files, without a server.
+
+## Set up { #start-here }
+
+| | |
+|---|---|
+| [Installation](installation.md) | Docker Compose, HTTPS, first account, all settings |
+| [Backups and updates](backups.md) | back up, restore, move to a new version |
+| [Proxy and certificate](server-setup.md) | your own reverse proxy, hardening, signing certificate |
+| [Sign-in with Kontext](kontext.md) | OpenID Connect, Schreibzeug as “Documents” |
+| [Desktop app](desktop.md) | files on your computer without a server |
+| [Troubleshooting](troubleshooting.md) | sign-in fails, documents do not open |
+
+## Use { #using-it }
+
+| | |
+|---|---|
+| [Files and versions](files.md) | folders, restore, trash, templates, archive |
+| [Working together](collaboration.md) | several people, comments, lost connection |
+| [PDFs](pdf.md) | forms, signatures, black out, scans |
+| [Accounts and sharing](accounts.md) | share, sign-up, manage accounts |
+| [E-invoices](e-invoice.md) | ZUGFeRD from your invoice |
+| [AI assistants](mcp.md) | Claude Code and other MCP clients |
+
+Also: [Markdown and text files](text.md), [accessibility](accessibility.md) and
+[hosted or with a partner](hosted.md).
+
+## Develop { #how-it-is-built }
+
+| | |
+|---|---|
+| [Architecture](architecture.md) | how the parts fit together |
+| [Development](development.md) | build from source, checks, releases |
+| [Contributing](mitwirken.md) | report bugs, pick up a task |
 
 ![The Schreibzeug editor with a Word document open, the toolbar above the page](screenshots/editor-light.png)
 
 ## Browsers { #browsers }
 
-Schreibzeug runs in current desktop versions of these browsers:
+Current desktop versions of these browsers work:
 
-| Browser | Engine | Tested |
-|---|---|---|
-| Chrome, Edge and other Chromium browsers | Chromium | every change, all end-to-end tests |
-| Firefox | Gecko | every night, the main flows: open, type, save and open again in every editor, two people on one file, the file pages |
-| Safari | WebKit | every night in Playwright's WebKit on Linux, the same main flows |
-
-The desktop app uses the system's engine: WebView2 (Chromium) on Windows, WebKit on macOS, its
-own Chromium on Linux ([Desktop app](desktop.md)). The nightly runs are listed under
-[Checks](development.md#checks).
-
-## Start here { #start-here }
-
-| | |
+| Browser | Tested |
 |---|---|
-| [Installation](installation.md) | run the server with Docker: settings, reverse proxy, backups, updates, troubleshooting |
-| [Accounts and sharing](accounts.md) | sign-up, roles, sharing with accounts and by link |
-| [Signing in through Kontext](kontext.md) | OpenID Connect, Schreibzeug as “Documents” in Kontext |
-| [Desktop app](desktop.md) | files on your computer without a server, or a window to a server |
+| Chrome, Edge and other Chromium browsers | every change, all end-to-end tests |
+| Firefox | every night, the main flows in every editor, two people on one file, the file pages |
+| Safari | every night in Playwright's WebKit on Linux, the same flows |
 
-## Using it { #using-it }
-
-| | |
-|---|---|
-| [Files and versions](files.md) | folders, uploading, versions, trash, search (API and MCP) and the files API |
-| [Collaboration](collaboration.md) | several people in one file, through the server's relay |
-| [PDFs](pdf.md) | forms, notes, signatures, OCR, pages, PDF/A |
-| [Markdown and text files](text.md) | notes with live preview, kept in their own encoding and with their line endings |
-| [E-invoices](e-invoice.md) | ZUGFeRD and Factur-X: reading them and creating them from an invoice |
-| [MCP server](mcp.md) | Claude Code and other AI assistants in your files |
-| [Accessibility](accessibility.md) | WCAG 2.2 AA as the goal, the menu bar by keyboard, the engine's screen reader support (Ctrl+Alt+Z) |
-
-## How it is built { #how-it-is-built }
-
-| | |
-|---|---|
-| [Architecture](architecture.md) | the workspaces, the web app, screenshots and format fidelity |
-| [The editing engine](engine.md) | how the interface drives `sdkjs`, function by function |
-| [Development](development.md) | starting from source, checks, tests, releases |
+The desktop app uses WebView2 on Windows, WebKit on macOS and its own Chromium on Linux.

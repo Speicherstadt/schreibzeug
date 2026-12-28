@@ -29,7 +29,7 @@ type LeavableEditor = Pick<OpenedDocument<CoreState>, "leave" | "stay"> & {
 };
 
 /**
- * Text, Tabelle, Präsentation und PDF. Eine ausgefallene Engine speichert nichts mehr (docs/collaboration.md,
+ * Text, Tabelle, Präsentation und PDF. Eine ausgefallene Engine speichert nichts mehr (docs/collaboration-saving.md,
  * „When an engine fails“), und eine endgültig getrennte (`ended`) hat ihren letzten Versuch von selbst
  * (use-document-save.ts `useLastSave`): Ist danach noch etwas offen, entscheidet die Person.
  */
@@ -59,7 +59,7 @@ export const engineLeaving = (
       return document.modified || document.typing || document.held || isPasting || isSentSince;
     },
     // Schweigt das Relay oder ist die Verbindung gerade weg, nennt die Engine das Dokument auch nach dem Speichern
-    // geändert (docs/collaboration.md „Saving“). Ein Text, den keine Kopie aufnahm, bleibt dagegen sicher offen.
+    // geändert (docs/collaboration-saving.md „Saving“). Ein Text, den keine Kopie aufnahm, bleibt dagegen sicher offen.
     isUnsure: () => {
       const { document, session } = store.get();
       const isUnheard = Boolean(session.silent) || !document.connected;

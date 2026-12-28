@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
-/** WCAG 2.2 AA, soweit axe-core es prüfen kann (docs/accessibility.md, „How it is checked“). */
+/** WCAG 2.2 AA, soweit axe-core es prüfen kann (docs/accessibility-internals.md, „How it is checked“). */
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /**

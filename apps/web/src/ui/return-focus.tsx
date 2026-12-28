@@ -103,7 +103,7 @@ export const hasLostFocus = () => {
 };
 
 /**
- * In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht schon auf dessen Seite, wenn ein
+ * In Kontexts Frame (docs/kontext-internals.md) tippt die Person vielleicht schon auf dessen Seite, wenn ein
  * Dialog erst mit der Antwort des Servers zugeht; `focus()` holte ihr den Fokus von dort weg.
  */
 export const isHostPageFocused = () => window.parent !== window && !document.hasFocus();

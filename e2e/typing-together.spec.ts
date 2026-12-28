@@ -10,7 +10,7 @@ const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
 
 /*
  * Übernimmt die Engine Änderungen der anderen Person, verwirft sie Eingaben, bis die Schriften dazu
- * geladen sind (docs/collaboration.md, „Typing while the engine is busy“). Die Tests halten diese
+ * geladen sind (docs/collaboration-editing.md, „Typing while the engine is busy“). Die Tests halten diese
  * Schriftdateien an und geben sie selbst frei: Was dazwischen getippt wird, fällt sicher hinein.
  */
 

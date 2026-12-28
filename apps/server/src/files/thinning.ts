@@ -60,7 +60,7 @@ export const versionsToThin = (
  * Drops the file's versions that `versionsToThin` names. Their bytes stay in the blob store until
  * the next collection (blob-collection.ts), which removes them once nothing refers to them.
  * `sessionBase`: die Version, an der die offene Sitzung der Datei begann. Wer beitritt, lädt sie
- * (docs/collaboration.md), also bleibt sie, solange die Sitzung lebt (#142).
+ * (docs/collaboration-saving.md), also bleibt sie, solange die Sitzung lebt (#142).
  */
 const thinVersions = (db: Queryable, fileId: string, now: Date, sessionBase: number | undefined): number[] =>
   db.transaction((tx) => {
@@ -101,7 +101,7 @@ export const thinAfterSave =
 
 /**
  * Ob es eine Version noch gibt: Die, an der eine Sitzung begann, kann fehlen, wenn die Ausdünnung die
- * Sitzung nicht kannte (docs/collaboration.md, „Restarting the server“).
+ * Sitzung nicht kannte (docs/collaboration-saving.md, „Restarting the server“).
  */
 export const hasVersion =
   (db: Queryable) =>

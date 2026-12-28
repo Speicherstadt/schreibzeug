@@ -233,7 +233,7 @@ describe("an action on an account that fails", () => {
   });
 });
 
-/** docs/accounts.md: Ohne Antwort des Servers kann das Konto gelöscht sein, und die Meldung sagt das. */
+/** docs/accounts-internals.md: Ohne Antwort des Servers kann das Konto gelöscht sein, und die Meldung sagt das. */
 describe("deleting an account when something other than the server answers", () => {
   const failWith = async (reply: () => Response) => {
     const { files, remove } = serverWith({ accounts: [ADA, entry("Ben")], refusal: "account_not_found" });

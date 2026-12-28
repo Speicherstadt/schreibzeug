@@ -12,7 +12,7 @@ const HOUR = 60 * 60 * 1000;
 
 /**
  * Das Beispiel aus #142: Eine Sitzung beginnt an v7 und speichert v8 und v9 in derselben Stunde,
- * der Tab bleibt offen, 25 Stunden später kommt v10. Wer dann beitritt, lädt v7 (collaboration.md,
+ * der Tab bleibt offen, 25 Stunden später kommt v10. Wer dann beitritt, lädt v7 (collaboration-protocol.md,
  * „Joining a session“).
  */
 describe("thinning a file with an open session", () => {

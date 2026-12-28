@@ -5,7 +5,7 @@ import { accountRow, choose, makeAdmin } from "./managed-accounts";
 import { test } from "./test";
 
 /**
- * Konten verwalten (#153, docs/accounts.md „Managing accounts“): Ein Admin sperrt und entsperrt,
+ * Konten verwalten (#153, docs/accounts-internals.md „Managing accounts“): Ein Admin sperrt und entsperrt,
  * gibt die Rolle weiter und erzeugt einen Link zum Zurücksetzen, den die Person einmal benutzt.
  */
 

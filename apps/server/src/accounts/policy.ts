@@ -1,6 +1,6 @@
 /**
  * Die Entscheidungen aus #153 zu Rolle, Sperre und Link, vom Maintainer bestätigt; die Einstellungen
- * unten sind die, die sich mit einem Wert ändern lassen (docs/accounts.md, „Managing accounts“).
+ * unten sind die, die sich mit einem Wert ändern lassen (docs/accounts-internals.md, „Managing accounts“).
  * Ändert sich eine, ändern sich auch die Texte, die sie nennen (apps/web messages:
  * accounts_section_reset_created, reset_page_hint).
  * - Das älteste Konto wird Admin, auf neuen Servern das erste (status.ts makeFirstAdmin) und auf

@@ -137,7 +137,7 @@ describe("joinSession", () => {
     expect(events.at(-1)).toBe("restarted");
   });
 
-  // During an update an editor and the relay can be of different versions (docs/collaboration.md).
+  // During an update an editor and the relay can be of different versions (docs/collaboration-protocol.md).
   it("goes on with a session when one of our own messages does not fit, and keeps it from the engine", async () => {
     const sockets = fakeSockets();
     const timers = manualTimers();

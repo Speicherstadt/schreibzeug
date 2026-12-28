@@ -60,7 +60,7 @@ export type HubState = {
  * Nach einem Neustart: Was offen war, kommt zurück, als wären alle gerade gegangen; gibt die Dateien
  * der offenen Sitzungen zurück, die nun auf ihre Editoren warten (hub.ts `settle`). Nur eine ganz
  * gespeicherte, deren Basisversion ausgedünnt ist, wartet nicht: Wer die Datei öffnet, lädt diese
- * Version (docs/collaboration.md) und bekäme so lange 404.
+ * Version (docs/collaboration-saving.md) und bekäme so lange 404.
  */
 export const restoreLoaded = (
   loaded: Loaded,

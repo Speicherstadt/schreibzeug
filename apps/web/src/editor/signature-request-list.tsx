@@ -50,7 +50,7 @@ const canSignNow = (request: SignatureRequest, at: number): boolean => {
  * Die Vorgänge der Datei, neueste zuerst: wie weit jeder ist, je Person ihr Stand und, solange sie
  * unterschreiben kann, ihr Link zum Kopieren und Weitergeben (Schreibzeug verschickt keine Mails).
  * Kann jemand an diesem Gerät unterschreiben, sagt ein Hinweis davor, was das Weitergeben bedeutet:
- * Der Editor bleibt im Tab dahinter offen (docs/pdf.md, „Signing on this device“).
+ * Der Editor bleibt im Tab dahinter offen (docs/pdf-signatures.md, „Signing on this device“).
  */
 export const RequestList = ({ requests, ...actions }: RequestListProps) => {
   const here = requests.some((request) => request.signers.some((_, at) => canSignNow(request, at)));
@@ -220,7 +220,7 @@ const People = ({ ordered, children }: { ordered: boolean; children: ReactNode }
 
 /**
  * Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben
- * und „An diesem Gerät unterschreiben“ (docs/pdf.md, „Signing on this device“).
+ * und „An diesem Gerät unterschreiben“ (docs/pdf-signatures.md, „Signing on this device“).
  */
 const SignerItem = ({
   signer,

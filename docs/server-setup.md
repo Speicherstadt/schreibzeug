@@ -1,0 +1,166 @@
+---
+title: "Reverse proxy, hardening and certificate"
+description: >-
+  Put Schreibzeug behind your own HTTPS proxy with WebSockets, know what the container is locked
+  down to, and sign PDFs with your certificate.
+---
+
+# Proxy, hardening and certificate { #server-setup }
+
+For operators who run their own proxy or want their own name on signed PDFs. With Compose, Caddy is
+already set up.
+
+## Behind a reverse proxy { #behind-a-reverse-proxy }
+
+With Compose, `deploy/` brings a ready-made Caddy for this (`deploy/Caddyfile`); this
+section is for your own proxy. Put Schreibzeug behind a proxy that terminates HTTPS
+and passes WebSockets through: editing runs over `/api/collab/<file>`, jobs for an
+open document over `/api/agent/<file>`. With Caddy:
+
+```
+office.example.org {
+	reverse_proxy localhost:3000
+}
+```
+
+With nginx: pass on `Upgrade` and `Connection`, append the address the request came from to
+`X-Forwarded-For`, allow bodies as large as uploads may be, and wait longer than 60 seconds:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    client_max_body_size 512m;
+    proxy_read_timeout 150s;
+}
+```
+
+By default nginx ends a connection on which the server sends nothing for 60 seconds
+([`proxy_read_timeout`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout)). An open
+document nobody types in would lose its connection every minute, and an assistant's job that waits longer than that
+for approval would get `504 Gateway Time-out` although it still runs.
+
+A job may take two minutes, so do not go below 130 seconds.
+
+Name the proxy in `SCHREIBZEUG_TRUSTED_PROXIES` the way the server sees it: `127.0.0.1` if it runs on the same
+machine, the Docker network (e.g. `172.16.0.0/12`) if the server runs in a container and the proxy reaches it through
+a published port. Sign-in and sign-up allow a few attempts per client in ten seconds (Better Auth's rate limit).
+
+The server counts a client by the address of the connection and ignores what a client writes into `X-Forwarded-For`
+itself; only behind a proxy named here does it take the forwarded chain and count by the first address in it, seen
+from the right, that is none of the proxies (`apps/server/src/auth/client-ip.ts`).
+
+If the setting is missing behind a proxy, every client counts as the proxy, and they all share those few attempts. If
+there is a proxy in front, publish the port only for it (`-p 127.0.0.1:3000:3000`), so nobody reaches the server
+around it.
+
+The server sets `Content-Security-Policy`, `X-Content-Type-Options` and `Referrer-Policy` itself
+([Hardening](#hardening)); the proxy passes them on and adds `Strict-Transport-Security`, as
+`deploy/Caddyfile` does. A proxy that replaces them with its own weakens the policy or breaks
+the app (a `frame-ancestors` without Kontext, a `Referrer-Policy: no-referrer` on the page for signing).
+
+The server compresses the app and the editing engine itself (Brotli or gzip) and tells
+browsers to keep the engine for good
+([opening fast](engine.md#opening-fast-on-a-phone-too)); the proxy needs no compression of its own
+and must pass on `Cache-Control`, `ETag` and `Content-Encoding`, as Caddy and
+nginx do with the settings above.
+
+`client_max_body_size` matches `SCHREIBZEUG_MAX_UPLOAD_MB` (512 by default); if the files are
+smaller, lower both, e.g. to `100m` and `100`, so the proxy rejects bodies that are too large before they
+reach the server.
+
+## The certificate for signed PDFs { #signing-certificate }
+
+When people sign a PDF through a link, the server signs it after each of them, so that a later change shows
+([PDFs](pdf.md#server-signature)). Nothing needs to be set up: on its first start the server makes a self-signed
+certificate with the name “Schreibzeug” and keeps it as `signing-certificate.p12` in the data folder, readable only by
+the server (mode 600).
+
+It does not expire. PDF programs call its owner unknown.
+
+With a certificate of your own, PDF programs show your name; whether they trust it depends on who issued it. The
+PKCS#12 file needs an RSA key with its certificate; the authorities above may use other keys.
+
+All certificates of the file go into the signature, except one with the same issuer and serial number as the signer's;
+it has room for 16 KB, a timestamp included. If they do not fit, the server starts, but no one can sign. Mount the
+file read-only and readable by uid 1000, for example:
+
+```bash
+  -v /etc/schreibzeug/company.p12:/run/secrets/company.p12:ro \
+  -e SCHREIBZEUG_SIGNING_P12=/run/secrets/company.p12 \
+  -e SCHREIBZEUG_SIGNING_PASSWORD=… \
+```
+
+With Compose, uncomment the line for the file under `volumes` in `deploy/compose.yaml` and set the path in the
+container and the password in `deploy/.env`:
+
+```bash
+SCHREIBZEUG_SIGNING_P12=/run/secrets/company.p12
+SCHREIBZEUG_SIGNING_PASSWORD='…'
+```
+
+- **A wrong password or an unusable file** stops the server on startup; it does not fall back to
+  another certificate.
+- **An expired certificate** does not stop it: everything else works, but no one can sign or request signatures until
+  there is a new one. Every start writes the certificate and its dates to the log.
+
+  The file is read on startup, so restart the server after replacing it. PDFs signed before keep their signature.
+- **`SCHREIBZEUG_TSA_URL`** adds a timestamp by an independent service to every signature. While the service does not
+  answer, no one can sign; people keep their drawing and try again. The service gets a hash, never the PDF.
+
+  A name and password for it go into the address (`https://name:password@…`); the address never appears in the log.
+
+## Hardening { #hardening }
+
+`deploy/compose.yaml` starts the server hardened, and so do the `docker run` examples below: the container's file
+system is read-only except for `/data` and `/tmp` (`--read-only --tmpfs /tmp`), the process has no capabilities
+(`--cap-drop ALL`) and cannot gain new privileges (`--security-opt no-new-privileges:true`); with Podman Quadlet
+`ReadOnly=true`, `DropCapability=ALL` and `NoNewPrivileges=true`.
+
+The image contains only the packages the server loads at runtime, no build tools; CI starts it hardened like this, for
+amd64 and arm64, and checks that every import of the server resolves (`docker/check-imports.ts`). The image runs on
+[Wolfi](https://github.com/wolfi-dev/os) instead of Debian: current system packages and few known vulnerabilities; the
+user `bun` keeps uid 1000, so existing volumes stay readable.
+
+The server sends its own security headers with every answer, whatever proxy is in front
+(`apps/server/src/security-headers.ts`):
+
+- `Content-Security-Policy` for the app, the engine's frames and its workers: scripts only from the server itself
+  (`script-src 'self'`), no plugins (`object-src 'none'`), no `<base>` or form to another site, framed only by itself
+  and `SCHREIBZEUG_EMBED_ORIGIN`.
+
+  A script a document smuggled into the page does not run.
+
+  What it allows beyond that, each for a reason named in the code: `'wasm-unsafe-eval'` (the engine and the converter
+  are WebAssembly; it compiles WebAssembly, not strings as JavaScript), the three inline scripts of the engine's frame
+  pages by their hash, inline styles (sdkjs writes `style` attributes), `data:` and `blob:` pictures, `blob:` requests
+  (a document's pictures) and a `blob:` frame (the PDF that is printed).
+
+  No `'unsafe-inline'` for scripts.
+
+  `'unsafe-eval'` only on the pages of the text, spreadsheet and presentation editors in the engine's frame: a job an
+  assistant gives the open document ([MCP](mcp.md)) is a builder script that sdkjs runs from a string; the app page,
+  the PDF editor and the workers don't get it.
+
+  The API gets `default-src 'none'; frame-ancestors 'none'`.
+- `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
+
+A proxy in front passes them on ([Behind a reverse proxy](#behind-a-reverse-proxy)).
+
+To build the image yourself from the repository:
+
+```bash
+git clone https://github.com/Speicherstadt/schreibzeug && cd schreibzeug
+docker build -f docker/Dockerfile -t tristanteu/schreibzeug .
+```
+
+The build downloads the pinned Euro-Office release and generates its fonts with a tool for Linux x86_64, so that build
+stage always runs on amd64, also for the arm64 image (`--platform linux/arm64`). On an ARM machine every build needs
+QEMU for it; on an amd64 machine only the arm64 image does, for its last stage.
+
+It works the same with Podman.

@@ -4,7 +4,7 @@ import { hold } from "./app";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL, kontextNameOf } from "./kontext";
 
 /**
- * Schreibzeug with Kontext (docs/kontext.md): signing in through Kontext, and the module
+ * Schreibzeug with Kontext (docs/kontext-internals.md): signing in through Kontext, and the module
  * "Dokumente", where Kontext shows Schreibzeug in a frame (here its stand-in, fake-kontext.ts).
  */
 

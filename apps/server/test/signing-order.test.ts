@@ -18,7 +18,7 @@ import { findSigning, recordSignature } from "../src/signing/requests";
 import { startServer, type TestServer } from "./harness";
 
 /**
- * Unterschreiben der Reihe nach (docs/pdf.md, „Signatures from others“): Wer später dran ist, sieht
+ * Unterschreiben der Reihe nach (docs/pdf-signatures.md, „Signatures from others“): Wer später dran ist, sieht
  * den Vorgang, unterschreibt aber erst, wenn alle vor ihm unterschrieben haben.
  */
 

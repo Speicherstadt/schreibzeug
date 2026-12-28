@@ -15,7 +15,7 @@ import { test } from "./test";
 
 /*
  * Eine Zelle, in der gerade jemand schreibt: Ihr Text steht noch nicht im Dokument, und solange sie offen
- * ist, sendet die Engine nichts (docs/collaboration.md). Speichern von Hand nimmt ihn mit (#537), das Autosave
+ * ist, sendet die Engine nichts (docs/collaboration-saving.md). Speichern von Hand nimmt ihn mit (#537), das Autosave
  * lässt sie in Ruhe und speichert denselben Stand nur einmal (#501).
  */
 

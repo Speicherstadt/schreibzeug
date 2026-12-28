@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { collectErrors, credentialsFor, openDocument, openOwnFolder, signUp, upload } from "./app";
 
-/** Schritte rund um Unterschriften, die mehrere Specs brauchen (docs/pdf.md, „Signatures from others“). */
+/** Schritte rund um Unterschriften, die mehrere Specs brauchen (docs/pdf-signatures.md, „Signatures from others“). */
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 

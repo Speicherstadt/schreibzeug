@@ -12,7 +12,7 @@ import { runSql } from "./database";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL } from "./kontext";
 import { test } from "./test";
 
-/** Ungespeicherter Text übersteht die Anmeldung im selben Tab, aber nur für dasselbe Konto (#421, docs/text.md). */
+/** Ungespeicherter Text übersteht die Anmeldung im selben Tab, aber nur für dasselbe Konto (#421, docs/text-internals.md). */
 
 const text = (page: Page) => page.getByTestId("text-editor").locator(".cm-content");
 const status = (page: Page) => page.getByTestId("editor-status");

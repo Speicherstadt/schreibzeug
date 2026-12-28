@@ -21,7 +21,7 @@ hide:
 in the browser or as an app on your PC. Your files stay with you, and they stay what they are:
 .docx, .xlsx, .pptx.</p>
 
-[Start the tour](#rundgang){ .md-button .md-button--primary } [Try the demo](https://schreibzeug.app/demo/){ .md-button } [All features in detail](overview.md){ .md-button }
+[Start the tour](#rundgang){ .md-button .md-button--primary } [Documentation](overview.md){ .md-button } [Try the demo](https://schreibzeug.app/demo/){ .md-button }
 
 </div>
 
@@ -228,6 +228,6 @@ Open source code, built on the Euro-Office engine.
 <p class="showcase-claim">Trades · law firms and practices · freelancers · small and medium-sized
 businesses. Made in Europe.</p>
 
-[All features in detail](overview.md){ .md-button .md-button--primary } [Mail, calendar and chat with Kontext](https://kontext.email/){ .md-button }
+[Documentation](overview.md){ .md-button .md-button--primary } [Mail, calendar and chat with Kontext](https://kontext.email/){ .md-button }
 
 </div>

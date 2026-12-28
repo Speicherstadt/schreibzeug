@@ -65,7 +65,7 @@ test("downloads a PDF as PDF-A with the changes made and its text still text", a
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   // A PDF that embeds its fonts, as Schreibzeug writes one from a text document. (x2t cannot embed
-  // the 14 standard fonts a PDF may leave out, docs/pdf.md; their text becomes outlines.)
+  // the 14 standard fonts a PDF may leave out, docs/pdf-editor.md; their text becomes outlines.)
   await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
   await openDocument(page, "hello.docx", errors);
   const pdfPath = testInfo.outputPath("brief.pdf");

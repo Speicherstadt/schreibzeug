@@ -18,7 +18,7 @@ bun install --frozen-lockfile
 bun run typecheck        # tsc in jedem Workspace
 bun run i18n:check       # jeder Text der Oberfläche in de.json und en.json, keiner im Code
 bun run lint             # Biome und checks (Dateigröße, Zyklen, Texte)
-bun run test             # Vitest auf Bun: Unit und Integration (SQLite, docs/files.md)
+bun run test             # Vitest auf Bun: Unit und Integration (SQLite, docs/files-internals.md)
 bun run test:e2e e2e/<spec>.ts   # Playwright: die berührten Specs, oder -g "<test>"; alle laufen in der CI
 bun run test:fidelity    # wenn Engine, Frame-Seiten oder Konverter geändert sind
 bun run build
