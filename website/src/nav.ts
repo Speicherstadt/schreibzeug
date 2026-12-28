@@ -6,34 +6,43 @@ import type { Nav } from "@speicherstadt/docs";
  */
 export const nav: Nav = [
   ["index", "Start"],
-  ["overview", "Overview"],
+  ["overview", "Documentation"],
+  ["hosted", "Hosted or with a partner"],
   {
-    label: "Running it",
+    label: "Editing",
     items: [
-      ["installation", "Installation"],
-      ["accounts", "Accounts and sharing"],
-      ["kontext", "Sign-in with Kontext"],
-      ["desktop", "Desktop app"],
-      ["hosted", "Hosted or with a partner"],
-    ],
-  },
-  {
-    label: "Working with it",
-    items: [
-      ["files", "Files and versions"],
-      ["collaboration", "Collaboration"],
+      ["editors", "Documents, sheets, slides"],
       ["pdf", "PDFs"],
       ["text", "Markdown and text files"],
       ["e-invoice", "E-invoices"],
-      ["mcp", "MCP server (AI assistants)"],
+    ],
+  },
+  {
+    label: "Files and teamwork",
+    items: [
+      ["files", "Files and versions"],
+      ["collaboration", "Working together"],
+      ["mcp", "AI assistants (MCP)"],
       ["accessibility", "Accessibility"],
     ],
   },
   {
-    label: "Technical",
+    label: "Running it",
+    items: [
+      ["installation", "Installation"],
+      ["backups", "Backups and updates"],
+      ["server-setup", "Proxy and certificate"],
+      ["accounts", "Accounts and sharing"],
+      ["kontext", "Sign-in with Kontext"],
+      ["desktop", "Desktop app"],
+      ["troubleshooting", "Troubleshooting"],
+    ],
+  },
+  {
+    label: "Development",
     items: [
       ["architecture", "Architecture"],
-      ["engine", "The engine"],
+      ["files-api", "Files API"],
       ["development", "Development"],
       ["mitwirken", "Contributing"],
     ],

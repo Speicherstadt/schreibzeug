@@ -97,7 +97,7 @@ const ChangeForm = () => {
 
 /**
  * Das eigene Passwort ändern, mit dem aktuellen. Ein Konto, das sich nur über den anderen Dienst
- * (Kontext) anmeldet, hat hier keins; es wird dort geändert (docs/accounts.md).
+ * (Kontext) anmeldet, hat hier keins; es wird dort geändert (docs/internals/accounts-internals.md).
  */
 export const PasswordSection = () => {
   const account = useAccount();

@@ -17,7 +17,7 @@ const change = (text: string) => ({
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 /**
- * docs/collaboration.md, „Losing the connection“: „The relay refuses the save with 409 […]: always after a
+ * docs/internals/collaboration-saving.md, „Losing the connection“: „The relay refuses the save with 409 […]: always after a
  * new session at a different version“. Der Kanal schließt dabei, und mit ihm endet die neue Sitzung, wenn
  * sonst niemand darin ist.
  */

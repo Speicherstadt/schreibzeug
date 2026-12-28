@@ -6,6 +6,8 @@ import { AUTH_BODY_BYTES, DEFAULT_BODY_BYTES } from "../src/limits";
 import { startServer, type TestServer } from "./harness";
 import { tokenFor } from "./mcp-client";
 
+/** Größengrenzen für Bodys, die Adresse fürs Rate-Limit der Anmeldung, Origin-Prüfung für Cookie-Anfragen und WebSocket. */
+
 let server: TestServer;
 beforeAll(async () => {
   server = await startServer();

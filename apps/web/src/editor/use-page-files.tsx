@@ -21,7 +21,7 @@ export type PageFiles = {
 };
 
 /**
- * Pages between files (docs/pdf.md): the pages of a PDF from the computer appended at the end, and the
+ * Pages between files (docs/internals/pdf-editor.md): the pages of a PDF from the computer appended at the end, and the
  * selected pages saved as a PDF of their own beside this one.
  */
 export const usePageFiles = ({

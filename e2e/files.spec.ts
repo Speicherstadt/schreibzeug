@@ -643,7 +643,7 @@ test.describe("files", () => {
     await expect(alert).toBeVisible();
     await alert.getByRole("button", { name: "Schließen" }).click();
     await expect(alert).toHaveCount(0);
-    // Any action that then succeeds clears it (docs/files.md), here a download …
+    // Any action that then succeeds clears it (docs/internals/files-internals.md), here a download …
     await rowAction(page, "hello.docx", "Kopie erstellen");
     await expect(alert).toHaveCount(1);
     const cleared = page.waitForEvent("download");

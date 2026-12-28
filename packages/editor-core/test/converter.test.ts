@@ -120,7 +120,7 @@ describe("createConverter", () => {
     return { fakes, converter };
   };
 
-  // An abort leaves x2t damaged: after some ten to thirty of them in one worker saving fails (docs/engine.md).
+  // An abort leaves x2t damaged: after some ten to thirty of them in one worker saving fails (docs/internals/engine.md).
   it("starts a new worker after an error", async () => {
     const { fakes, converter } = withWorkers();
     const failing = converter.convert(new Uint8Array([1]), "bin", "docx");

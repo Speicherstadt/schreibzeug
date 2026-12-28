@@ -15,7 +15,7 @@ import { localMcpRoutes } from "./mcp";
 import { createTrash } from "./trash";
 
 /**
- * The local server the desktop app starts beside its window (docs/desktop.md). It prints one line,
+ * The local server the desktop app starts beside its window (docs/internals/desktop-internals.md). It prints one line,
  * `SCHREIBZEUG_LOCAL_READY <url>`, once it listens; the app opens `<url>/api/local/unlock?token=…`.
  */
 const config = readConfig(process.env);

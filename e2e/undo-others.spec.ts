@@ -31,7 +31,7 @@ import {
 
 /*
  * „Rückgängig“ zu zweit nimmt nur Eigenes zurück, auch wenn jemand vorher allein Gesendetes zurückgenommen
- * hat (editor-core own-changes.ts, docs/collaboration.md „Undo with several people“).
+ * hat (editor-core own-changes.ts, docs/internals/collaboration-editing.md „Undo with several people“).
  */
 
 type Guest = Editor & {

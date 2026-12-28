@@ -15,7 +15,7 @@ import { drawAndFinish, openRequests } from "./signing";
 import { test } from "./test";
 
 /**
- * Unterschriften anfordern im PDF-Editor (docs/pdf.md, „Signatures from others“): Personen eintragen,
+ * Unterschriften anfordern im PDF-Editor (docs/internals/pdf-signatures.md, „Signatures from others“): Personen eintragen,
  * Felder auf die Seiten setzen, die Links weitergeben; danach unterschreiben die Personen über ihre
  * Links, und das fertige PDF liegt als neue Datei neben dem Original.
  */

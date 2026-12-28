@@ -17,6 +17,8 @@ import { paragraphTexts } from "./docx";
 import { callTool, writeToken } from "./mcp";
 import { test } from "./test";
 
+/** Die Antwort eines Auftrags passt zum Dokument. */
+
 /*
  * Was ein Werkzeug antwortet, steht so im Dokument (#333): Kommt eine Änderung nicht zustande, sagt
  * die Antwort es, und eine Datei bekommt nur dann eine neue Version, wenn sich etwas geändert hat.

@@ -12,6 +12,8 @@ import {
   turnOf,
 } from "./signature-fields";
 
+/** Wo ein Unterschriftsfeld landet und wie es sich verschiebt. */
+
 describe("fields on a page", () => {
   it("are placed with their middle where the page was clicked", () => {
     // A4 hochkant (595 × 842): Seitenverhältnis 0,7067; Höhe 0,07 · 0,7067 = 0,04947 der Seite.

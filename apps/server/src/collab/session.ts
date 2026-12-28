@@ -5,7 +5,7 @@
  * deliver them.
  *
  * The messages are the ones sdkjs speaks with the Document Server (sdkjs common/docscoapi.js
- * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
+ * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/internals/collaboration-protocol.md lists them.
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 import {

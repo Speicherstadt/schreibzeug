@@ -106,7 +106,7 @@ const Preview = ({ text }: { text: string }) => {
   );
 };
 
-/** Ein neuer Link in einer Notiz; auch auf relative Adressen und Anker wie „#abschnitt“ (docs/text.md). */
+/** Ein neuer Link in einer Notiz; auch auf relative Adressen und Anker wie „#abschnitt“ (docs/internals/text-internals.md). */
 const noteLink = (selected: string, run: (command: TextCommand) => void): LinkDraft => ({
   link: { url: "", text: selected },
   existing: false,

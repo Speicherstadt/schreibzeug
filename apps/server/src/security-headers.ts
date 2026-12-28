@@ -34,7 +34,7 @@ export type AppPolicyOptions = {
 };
 
 /**
- * Was die App, die Frames der Engine und ihre Worker laden und ausführen dürfen (docs/installation.md,
+ * Was die App, die Frames der Engine und ihre Worker laden und ausführen dürfen (docs/server-setup.md,
  * „Hardening“). Skripte nur von diesem Server, nie aus einem Dokument: Ein Skript, das ein Dokument in
  * die Seite schmuggelt, ein `<object>` oder ein `<base>`, das woandershin zeigt, läuft nicht.
  */

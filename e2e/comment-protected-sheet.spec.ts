@@ -4,6 +4,8 @@ import { expect, test } from "@playwright/test";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 import { goTo, protectSheet } from "./sheet";
 
+/** Ein Kommentar auf einem geschützten Blatt. */
+
 const preise = join(import.meta.dirname, "../test-files/preise.xlsx");
 
 test("a comment on a protected sheet, which the engine does not take, stays in its field", async ({

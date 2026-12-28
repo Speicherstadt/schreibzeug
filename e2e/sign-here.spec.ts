@@ -5,7 +5,7 @@ import { collectErrors, openDocument, openFileId, openOwnFolder, upload } from "
 import { drawAndFinish, openRequests } from "./signing";
 
 /**
- * Vor Ort unterschreiben (docs/pdf.md, „Signing on this device“, issue #106): Die Person, die
+ * Vor Ort unterschreiben (docs/internals/pdf-signatures.md, „Signing on this device“, issue #106): Die Person, die
  * angefordert hat, gibt ihr Gerät weiter; aus der Liste des Vorgangs öffnet sich die Seite des Links
  * in einem neuen Tab, nur zum Lesen und Unterschreiben, und das fertige PDF liegt danach als neue
  * Datei neben dem Original.

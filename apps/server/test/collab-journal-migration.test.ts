@@ -7,6 +7,8 @@ import { createJournal } from "../src/collab/journal";
 import { migrateDatabase } from "../src/db/database";
 import { databaseUpTo } from "./migration-harness";
 
+/** Sitzungen von vor der Migration 0012. */
+
 it("lädt offene und beendete Sitzungen von vor 0012_collab_cuts, mit null Kürzungen", async () => {
   const dir = await mkdtemp(join(tmpdir(), "schreibzeug-migration-"));
   const { db } = await databaseUpTo(dir, 12);

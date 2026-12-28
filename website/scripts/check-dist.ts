@@ -19,5 +19,6 @@ await runCheck(join(import.meta.dirname, "../dist"), {
     ["de/index.html", 'url=../"'],
     ["de/installation.html", 'url=../installation.html"'],
     ["entdecken.html", 'url=./"'],
+    ["engine.html", "docs/internals/engine.md"],
   ],
 });

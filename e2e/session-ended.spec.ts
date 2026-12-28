@@ -12,7 +12,7 @@ import { runSql } from "./database";
 import { test } from "./test";
 
 /**
- * Die Sitzung endet, während die App offen ist (#355, docs/accounts.md „Web app“): Die Anmeldung führt
+ * Die Sitzung endet, während die App offen ist (#355, docs/internals/accounts-internals.md „Web app“): Die Anmeldung führt
  * danach auf die Seite zurück, die man öffnen wollte, und nie auf eine fremde.
  */
 

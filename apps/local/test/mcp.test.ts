@@ -1,3 +1,5 @@
+/** /mcp des lokalen Servers: ohne Token, die Antwort beim Teilen, fremder Host und Origin abgewiesen. */
+
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";

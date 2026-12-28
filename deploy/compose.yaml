@@ -15,7 +15,7 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     # Hardened: the file system read-only except the volume below and /tmp, no capabilities, no
-    # new privileges (docs/installation.md#hardening)
+    # new privileges (docs/server-setup.md#hardening)
     read_only: true
     tmpfs:
       - /tmp
@@ -37,7 +37,7 @@ services:
     volumes:
       - schreibzeug-data:/data
       # Your own certificate for signed PDFs, the file SCHREIBZEUG_SIGNING_P12 names
-      # (docs/installation.md#signing-certificate)
+      # (docs/server-setup.md#signing-certificate)
       #- /etc/schreibzeug/company.p12:/run/secrets/company.p12:ro
 
   caddy:
