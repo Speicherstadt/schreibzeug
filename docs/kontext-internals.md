@@ -116,3 +116,8 @@ close: the editor stops relaying and shows that the session has ended).
 
 Kontext calls it when someone leaves the company or is locked out, so Documents closes along with Kontext. For someone
 without an account here it does nothing and creates none.
+
+## Why `SCHREIBZEUG_URL` is required { #why-the-url-is-required }
+
+With the OIDC settings the server does not start without it: Better Auth would otherwise take its base URL, and with
+it the sign-in's `redirect_uri`, from the `Host` of every request (`apps/server/src/config.ts`).

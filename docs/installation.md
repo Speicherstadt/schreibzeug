@@ -43,6 +43,9 @@ skip this page: its `deploy/compose.yaml` brings Schreibzeug along.
     docker compose -f deploy/compose.yaml up -d               # Caddy too: https://<domain>
     ```
 
+Caddy is the only proxy the server trusts (`SCHREIBZEUG_TRUSTED_PROXIES`, its fixed address in
+`compose.yaml`), so sign-in attempts are counted per client. Port 3000 stays on 127.0.0.1 for the tunnel.
+
 After that, new people join through [share links](accounts.md#sharing), which open sign-up for whoever
 follows them. To let anyone sign up, set `SCHREIBZEUG_OPEN_SIGNUP=true` ([Sign-up](accounts.md#sign-up)).
 
