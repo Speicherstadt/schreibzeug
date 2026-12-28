@@ -11,7 +11,8 @@ One container serves the app and stores everything in one data folder. You need 
 Podman, a DNS record for its address, and ports 80 and 443 open.
 
 No server or IT of your own? See [Hosted or with a partner](hosted.md). With [Kontext](kontext.md) you
-skip the installation steps, as its `deploy/compose.yaml` brings Schreibzeug along; [backups](backups.md) still apply.
+skip the installation steps, as its `deploy/compose.yaml` brings Schreibzeug along; its data is part of
+[Kontext's backup](https://github.com/Speicherstadt/kontext/blob/main/docs/installation-backups.md).
 
 ## Install with Docker Compose { #with-docker-compose }
 

@@ -18,13 +18,11 @@ its own) and `SCHREIBZEUG_CLIENT_SECRET` in Kontext's `deploy/.env`, and keep `d
 1. At the provider, register the callback `<SCHREIBZEUG_URL>/api/auth/callback/oidc`.
 2. Set these variables on Schreibzeug:
 
-    | Variable | Value |
-    |---|---|
-    | `SCHREIBZEUG_URL` | Where browsers reach Schreibzeug; **without it the server does not start** |
-    | `OIDC_ISSUER` | The provider's issuer, for Kontext `https://kontext.firma.de/api/auth` |
-    | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | As registered; Kontext: `schreibzeug` and its `SCHREIBZEUG_CLIENT_SECRET` |
-    | `OIDC_NAME` | Name on the sign-in button, default `Kontext` |
-    | `SCHREIBZEUG_EMBED_ORIGIN` | The one origin that may show Schreibzeug in a frame |
+    - `SCHREIBZEUG_URL`: Where browsers reach Schreibzeug; **without it the server does not start**
+    - `OIDC_ISSUER`: The provider's issuer, for Kontext `https://kontext.firma.de/api/auth`
+    - `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`: As registered; Kontext: `schreibzeug` and its `SCHREIBZEUG_CLIENT_SECRET`
+    - `OIDC_NAME`: Name on the sign-in button, default `Kontext`
+    - `SCHREIBZEUG_EMBED_ORIGIN`: The one origin that may show Schreibzeug in a frame
 
 3. Run both under one site, such as `kontext.firma.de` and `dokumente.firma.de`, so no third-party cookies are needed.
 

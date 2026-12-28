@@ -45,7 +45,7 @@ A cell you are still typing in is not saved on its own: leave it, or press **Sav
 - **Slides:** if one person deletes a slide while another moves it, the later action counts. A slide that comes back has lost its comments.
 - **A cell holds one comment.** If two people comment on the same empty cell, the second text becomes an answer.
 - **A new comment on text** waits until your paragraph is free. If it cannot be added within 10 seconds, the panel says so and keeps the text.
-- **In “Final”, “Original” or a mail merge preview,** replies, resolving and deleting wait until you leave that view. Close before, and they are lost.
+- **In “Final”, “Original” or a mail merge preview,** replies, resolving and deleting wait until you leave that view. Close the document before then, and they are lost.
 
 ## Saving { #saving }
 
@@ -63,11 +63,9 @@ that were still waiting.
 The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
 long enough for a server update.
 
-This also applies if it asks you to reload, if something went wrong in the editor, or if a save fails:
-
 !!! warning "Download a copy before you reload"
-    What the server has not taken is only in this tab, and what you typed last may be missing. Use **Download
-    copy** in the notice or *File → Download* ([when the editor stops](editors.md#when-the-editor-stops)).
+    If it asks you to reload, something went wrong in the editor, or a save fails: what the server has not taken is
+    only in this tab, and what you typed last may be missing. Use **Download copy** in the notice or *File → Download* ([when the editor stops](editors.md#when-the-editor-stops)).
 
 ??? note "Why a document sometimes has to be reopened"
     Someone else changed the document while you were away, your right to edit was withdrawn, or the

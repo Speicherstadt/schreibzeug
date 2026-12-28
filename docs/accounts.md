@@ -28,8 +28,8 @@ A share on a folder applies to everything inside it, and everything stays the pr
 | Save, restore a version, rename, create in a folder | | ✓ | ✓ |
 | Move, move to trash, share | | | ✓ |
 
-**Renaming** also needs access to the folder it is in. A file or folder shared on its own keeps its name; only upper
-and lower case can change.
+**Renaming** also needs access to the folder it is in. Someone you share a single file or
+folder with can only change upper and lower case in its name.
 
 !!! warning "An address is not proof of a person"
     On a server with passwords only, nobody confirms addresses. The share list then marks the account

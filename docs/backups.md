@@ -97,17 +97,21 @@ docker run --rm -e ARCHIVE="$ARCHIVE" -v schreibzeug_schreibzeug-data:/data -v "
 docker compose -f deploy/compose.yaml start schreibzeug
 ```
 
-Without Compose, unpack the archive into a new, empty volume and start the container on it; the
-old volume stays until you remove it. The `chown` gives everything, including the volume's top
+Without Compose, unpack the archive into a volume of its own and start the container on it; the
+volume `schreibzeug-data` stays until you remove it. The `chown` gives everything, including the volume's top
 folder, to uid 1000, which the server runs as:
 
 ```bash
 ARCHIVE=schreibzeug-YYYY-MM-DD.tar.gz
-docker rm -f schreibzeug
+docker stop schreibzeug
 docker volume create schreibzeug-restored
 docker run --rm -e ARCHIVE="$ARCHIVE" -v schreibzeug-restored:/data -v "$PWD":/backup alpine \
-  sh -c 'tar -xzf "/backup/$ARCHIVE" -C /data && chown -R 1000:1000 /data'
+  sh -c 'tar -tzf "/backup/$ARCHIVE" >/dev/null && find /data -mindepth 1 -delete &&
+    tar -xzf "/backup/$ARCHIVE" -C /data && chown -R 1000:1000 /data' && docker rm schreibzeug
 ```
+
+If the archive cannot be read, the old container is still there: `docker start schreibzeug`. Never start a
+container on a volume the command did not fill.
 
 Then start it as under [Without Compose](installation.md#without-compose), with `-v schreibzeug-restored:/data`.
 From then on, write `schreibzeug-restored` wherever this page says `schreibzeug-data`.

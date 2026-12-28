@@ -95,7 +95,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | Route | What it does |
 |---|---|
 | `POST /nodes/:id/trash` | Move to the trash (owner only) |
-| `POST /nodes/:id/restore` | Bring back from the trash |
+| `POST /nodes/:id/restore` | Bring back from the trash (owner only) |
 | `DELETE /nodes/:id` | Delete an entry of the user's own trash for good; `404` for anything else |
 | `DELETE /trash` | Delete the whole trash for good ([trash](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md#trash)) |
 | `GET /trash` | What is in the user's own trash |
