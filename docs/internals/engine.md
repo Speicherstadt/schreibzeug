@@ -473,3 +473,4 @@ The PDF view and its tools build on this; see [PDFs](https://schreibzeug.app/pdf
 - <a id="presentations"></a>[Presentations](engine-sheets.md#presentations)
 - <a id="shapes-designs-and-transitions"></a>[Shapes designs and transitions](engine-sheets.md#shapes-themes-and-transitions)
 - <a id="slide-show"></a>[Slide show](engine-sheets.md#slide-show)
+- <a id="tests"></a>[Tests](../development.md#checks)
