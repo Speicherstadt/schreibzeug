@@ -209,7 +209,7 @@ A copy button says by itself that the link was copied, or that copying failed an
   In a request in order (`ordered`), a person signs only once everyone before them has (otherwise `409`, checked again
   in the transaction that records the signature); their link works from the start, shows how many are still before
   them, without names, and lets them decline at any time (`apps/server/test/signing-order.test.ts`).
-- **The end:** once everyone has signed, the signed PDF becomes a new file beside the original, “<Name>
+- **The end:** once everyone has signed, the signed PDF becomes a new file beside the original, “\<Name>
   (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the last signature, and the
   request is completed.
 

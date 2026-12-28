@@ -1,7 +1,7 @@
 ---
 description: >-
-  Schreibzeug hosted or with a partner: hosted service on request, a partner for setup
-  and support, and the partner program for IT service providers and hosting companies.
+  Schreibzeug as a hosted service or through an IT partner who sets it up and supports it. Also the
+  partner program for providers.
 ---
 
 # Hosted or with a partner { #hosted-or-partner }

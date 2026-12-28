@@ -188,7 +188,7 @@ images.
 come in (`CPDFDoc.MergePagesBinary` in one step of the history); forms and annotations of both files remain.
 
 “Save as new PDF” turns the selected pages, with whatever was changed on them, into a PDF (`CPDFDoc.GetPagesBinary`,
-which `drawingfile.wasm` `SplitPages` writes) and saves it next to the file as “<Name> – Pages 1–2.pdf” (in “My files”
+which `drawingfile.wasm` `SplitPages` writes) and saves it next to the file as “\<Name> – Pages 1–2.pdf” (in “My files”
 if the folder belongs to someone else).
 
 ## E-invoices (ZUGFeRD) { #e-invoices-zugferd }
@@ -252,7 +252,7 @@ A digitally signed PDF is not changed: the text layer would break the signature.
 
 ## PDF/A { #pdfa }
 
-“File → Download as PDF/A” delivers the PDF with the changes made as PDF/A-2 for archiving, as “<Name> (PDF-A).pdf”;
+“File → Download as PDF/A” delivers the PDF with the changes made as PDF/A-2 for archiving, as “\<Name> (PDF-A).pdf”;
 the saved file stays as it is. x2t redraws the PDF into a PDF/A (`X2tConverter/src/lib/pdf_image.h`: with `m_bIsPDFA`,
 a PDF is not copied into a PDF), with the changes file applied first, as on save, and the fonts the engine drew it
 with in `m_sFontDir` (`print.ts`).

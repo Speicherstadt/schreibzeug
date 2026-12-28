@@ -1,5 +1,5 @@
 ---
-title: Word, Excel, PowerPoint and PDF on your own server
+title: Word, Excel and PDF on your own server
 og_title: "Schreibzeug: the self-hosted, open-source alternative to Google Docs and Microsoft Office"
 description: >-
   Edit Word, Excel, PowerPoint and PDF together in the browser or as a desktop app – on

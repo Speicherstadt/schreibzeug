@@ -46,7 +46,7 @@ A click on a link opens web and mail addresses in a new tab; other addresses ope
 In the **Pages** menu you can rotate, insert blank pages and delete pages. The last page cannot be deleted.
 
 - **Append PDF…** adds the pages of a PDF from your computer at the end.
-- **Save as new PDF** saves the selected pages next to the file, as “<Name> – Pages 1–2.pdf”.
+- **Save as new PDF** saves the selected pages next to the file, as “\<Name> – Pages 1–2.pdf”.
 
 ## Sign a PDF yourself { #signing }
 
@@ -82,7 +82,7 @@ of their own; the file itself can go on being edited.
 4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
 5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
 
-Once everyone has signed, the result is a new file beside the original, “<Name> (unterschrieben).pdf”.
+Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”.
 If someone declines, the request ends for everyone. You can cancel an open request. A link stops working
 once the person has signed or declined, the request has ended or run out, or the file is in the trash.
 
