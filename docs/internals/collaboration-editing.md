@@ -1,15 +1,12 @@
----
-title: "Shared editing internals"
-description: >-
-  Cursor names, comments, typed input and undo when several people edit one file in Schreibzeug, and where the engine
-  needs help.
----
+<a id="collaboration-editing"></a>
 
-# Editing together, inside the engine { #collaboration-editing }
+# Editing together, inside the engine
 
 For developers: what `editor-core` adds so the engine copes with several people.
 
-## The names over the cursors { #names-over-the-cursors }
+<a id="names-over-the-cursors"></a>
+
+## The names over the cursors
 
 In a text document, each other person's name appears above their cursor, in their color
 (`packages/editor-core/src/cursor-labels.ts`, `apps/web/src/editor/cursor-labels.tsx`). The engine draws the foreign
@@ -34,7 +31,7 @@ label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), 
 foreign text cursor only while you are in a text box yourself
 (`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
 
-## Comments { #comments }
+## Comments
 
 The engine sends a comment whole, answers included, as it was before a change and after it, and puts the new state in.
 So of two answers written at the same moment one was lost, and undoing an answer took the later ones of others with
@@ -114,7 +111,9 @@ engine sends, unless the others' changes need a font not loaded yet: then the ot
 A comment that is moved or sorted onto the cell at that moment is treated the same way. In merged cells two comments
 can still meet, if one person merges them while the other comments.
 
-### Commenting on text together { #commenting-together }
+<a id="commenting-together"></a>
+
+### Commenting on text together
 
 A new comment on text in a text document waits for the paragraph when several people have it open. For its marks the
 engine splits the run at the word: it puts a copy of everything behind it into a new run and takes that out of the old
@@ -149,7 +148,7 @@ lost, and with a late one a second try made a second comment.
 
 A deletion that waited came too late when the comment had become an answer meanwhile.
 
-## Typing while the engine is busy { #typing-while-the-engine-is-busy }
+## Typing while the engine is busy
 
 In a text document, presentation or spreadsheet the engine repeatedly takes no input for a moment and drops
 what is typed then:
@@ -279,7 +278,9 @@ Cutting and pasting are dropped while something waits, and in someone else's par
 engine does: both depend on the clipboard at the moment of the key, and handed over later they could bring its old
 content into the document. Copying takes its turn; if the browser refuses it by then, nothing is copied.
 
-### Joining and deleting paragraphs { #joining-paragraphs }
+<a id="joining-paragraphs"></a>
+
+### Joining and deleting paragraphs
 
 In a text document Backspace and Delete ask for no lock during fast co-editing (`word/Editor/Document.js` `OnKeyDown`,
 `DontLockInFastMode`), not even when they take a paragraph out of the document. If one person deleted a paragraph
@@ -302,7 +303,7 @@ is left out, and the selection is dropped before anything typed after it goes in
 
 Typing over a selection of several paragraphs still asks for no lock, and presentations are not covered.
 
-### Undo with several people { #undo-with-several-people }
+### Undo with several people
 
 With several people, the engine takes back an already sent change only with its next save
 (`_onSaveCallbackInner` in `word/api.js`, `slide/api.js`, `cell/api.js`). It first takes in the others'

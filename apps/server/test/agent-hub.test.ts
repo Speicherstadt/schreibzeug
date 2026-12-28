@@ -5,7 +5,7 @@ import { createAgentHub } from "../src/agent/hub";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-// docs/mcp-internals.md, „The hub“: Wer schon begonnen hat, bekommt nach den zwei Minuten noch fünf Sekunden.
+// docs/internals/mcp-internals.md, „The hub“: Wer schon begonnen hat, bekommt nach den zwei Minuten noch fünf Sekunden.
 it("passes on the answer of a tab that had begun and finishes within the grace period", async () => {
   const hub = createAgentHub();
   const got: AgentRequest[] = [];

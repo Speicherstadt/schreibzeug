@@ -1,13 +1,8 @@
----
-title: "Files and versions internals"
-description: >-
-  How the Schreibzeug server stores folders, files and versions, thins old versions out and how the file pages behave
-  in detail.
----
+<a id="files-internals"></a>
 
-# Files and versions, inside { #files-internals }
+# Files and versions, inside
 
-For developers. For using it, see [Files and versions](files.md).
+For developers. For using it, see [Files and versions](https://schreibzeug.app/files.html).
 
 `apps/server` stores folders and files and every version of a file. It is a Hono app on
 Bun (`src/app.ts`) over SQLite (`bun:sqlite` with Drizzle, `src/db/schema.ts`) and a folder of
@@ -23,16 +18,16 @@ every few seconds, which one writer at a time handles easily.
 `bun:sqlite` is synchronous, so the repository functions are too: a function that does not wait (`await`) is not
 interleaved with other requests, and a transaction must not wait (`src/db/database.ts`).
 
-## Data { #data }
+## Data
 
 | Table | What it contains |
 |---|---|
-| `nodes` | Folders and files in a tree (`parent_id`, `null` is the root of the owner's files, `owner_id`, who they belong to; see [Accounts](accounts.md)). A file has `mime`, `size` and its newest `version`. |
+| `nodes` | Folders and files in a tree (`parent_id`, `null` is the root of the owner's files, `owner_id`, who they belong to; see [Accounts](https://schreibzeug.app/accounts.html)). A file has `mime`, `size` and its newest `version`. |
 | `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `author_deleted`, `via_token`). |
 | `media` | Which image belongs to which file: the file and the SHA-256 of an image that was inserted into it while editing. |
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts-internals.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
-| `pending_shares` | Shares with an address that has no account yet, taken over at its first sign-in; see [Accounts](accounts.md). |
+| `pending_shares` | Shares with an address that has no account yet, taken over at its first sign-in; see [Accounts](https://schreibzeug.app/accounts.html). |
 | `signature_requests`, `signature_signers`, `signature_fields` | [Signatures from others](pdf-signatures.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, and their fields as shares of the page |
 | `access_tokens` | Personal access tokens for MCP clients: only their SHA-256, name, scope, expiry, last use; see [the MCP server](mcp-internals.md#access-tokens). |
 
@@ -54,7 +49,7 @@ file can be downloaded under its name on every system (`packages/files-api/src/s
 Saving adds a version. Simultaneous saves of a file lock its row and
 get consecutive numbers.
 
-## Versions { #versions }
+## Versions
 
 The editor saves a few seconds after every change (`AUTOSAVE_DELAY` in
 `packages/editor-core/src/session-progress.ts`); so a working day produces hundreds of
@@ -70,9 +65,9 @@ versions. After every save and restore, the server thins out the file's older on
 
 The newest version always stays, and so does every version someone wanted to keep (“Keep
 version” in the versions dialog, `PATCH /files/:id/versions/:number` with `{ "kept": true }`, for
-everyone who may edit), and every version that was [saved to an archive](files-api.md#saving-to-an-archive):
+everyone who may edit), and every version that was [saved to an archive](https://schreibzeug.app/files-api.html#saving-to-an-archive):
 the invoice that was sent, the signed contract. With `SCHREIBZEUG_VERSIONS=all` every version
-stays ([Installation](installation.md#settings)).
+stays ([Installation](https://schreibzeug.app/installation.html#settings)).
 
 While a file has an open editing session, the version the session began at stays too: whoever
 joins loads that one ([Collaboration](collaboration-protocol.md#joining-a-session)). Once the session has
@@ -89,7 +84,7 @@ Collection reads the time when it lists the blobs and hands it to the removal, w
 the blob's lock, the same one that storing holds: bytes stored again in between are kept.
 
 The hour counts from storing, not from thinning: the blob of an old version goes with the next collection, which is
-why the [backup](installation.md#backups) checks its blobs.
+why the [backup](https://schreibzeug.app/installation.html#backups) checks its blobs.
 
 Collection also removes the temporary files (`blobs/.tmp-…`) that a save leaves behind when the process ends between
 writing the bytes and renaming them (kill, out of memory, power failure). Only those last written more than an hour
@@ -99,10 +94,12 @@ Collection tries every blob and every file on its own: one that cannot be remove
 after a restored backup) is logged by name with its error, together with the number removed, and the rest are still
 collected on that run.
 
-### Who saved a version { #version-authors }
+<a id="version-authors"></a>
+
+### Who saved a version
 
 Every version records the account that saved, created, uploaded, imported, copied or restored it (`author_id`), and
-whether that came with a [personal access token](mcp.md) (`via_token`), as from an MCP client, rather than from the
+whether that came with a [personal access token](https://schreibzeug.app/mcp.html) (`via_token`), as from an MCP client, rather than from the
 app.
 
 In shared editing that is the person whose editor saved; an edit an MCP client makes in an
@@ -119,7 +116,7 @@ account is visible anyway: the person themselves, and everyone with the file as 
 Once its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead, and “Gelöschtes
 Konto” (deleted account, `deleted: true`) for an account that no longer exists (`src/files/version-authors.ts`).
 
-### Looking at a version { #looking-at-a-version }
+### Looking at a version
 
 The versions dialog shows day and time, author and size of each version.
 
@@ -137,7 +134,7 @@ The link of the current version opens the editor as usual, and a version that do
 link) says so at once, below the same bar. While the view is open, the dialog marks that version as shown. There is no
 comparison of two versions.
 
-## Trash { #trash }
+## Trash
 
 When a node is moved to the trash, it and everything below it get `trashed_at` with the same time, and it is marked as
 `trash_root`. Everywhere else, “not in the trash” is then a single column.
@@ -154,11 +151,13 @@ takes the deleted folder's place. A backup made before still holds the files.
 
 By default nothing leaves the trash on its own. With `SCHREIBZEUG_TRASH_DAYS=30` the server deletes, in every account,
 what has been in the trash for more than 30 days; it looks every six hours, before the collection
-([Installation](installation.md#settings)). The app does not announce this, so tell the people who use the server.
+([Installation](https://schreibzeug.app/installation.html#settings)). The app does not announce this, so tell the people who use the server.
 
 The MCP server has no tool for deleting for good.
 
-## The file list { #file-list }
+<a id="file-list"></a>
+
+## The file list
 
 Every list of files (a folder, *Recent*, *Shared with me*, the trash and the search) is the same table
 (`apps/web/src/files/node-table.tsx`). A click or Enter on the head of *Name*, *Modified* or *Size* sorts by that
@@ -259,7 +258,7 @@ On this computer and in the demo the list needs no network.
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
 
-## Search { #search }
+## Search
 
 The field at the top of the file pages (`apps/web/src/files/search-field.tsx`, the key `/` puts the cursor there)
 searches by name from the second character on, once typing pauses for a quarter of a second, or at once on Enter; a
@@ -281,7 +280,7 @@ at its start, so the folder stays in view. Only names are searched, not what is 
 
 The local server of the desktop app has no search; there the field is left out.
 
-## Storage { #storage }
+## Storage
 
 `GET /api/storage` answers how much the user's own files take up and how much space
 is left (`src/files/storage.ts`, `src/disk.ts`):
@@ -306,9 +305,9 @@ saves may soon fail (`apps/web/src/lib/storage.ts`); a share of the drive would 
 is still plenty.
 
 The local server of the desktop app answers the same route with the drive of its folder and without `usage`, and the
-app shows only this notice ([Desktop app](desktop.md)).
+app shows only this notice ([Desktop app](https://schreibzeug.app/desktop.html)).
 
-## Templates { #templates }
+## Templates
 
 “New → From template…” (`apps/web/src/files/template-dialog.tsx`) starts a file from a
 template:

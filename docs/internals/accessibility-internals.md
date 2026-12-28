@@ -1,14 +1,10 @@
----
-title: "Accessibility internals"
-description: >-
-  Focus, roles and announcements of the Schreibzeug interface in detail, and the automated checks against WCAG 2.2 AA.
----
+<a id="accessibility-internals"></a>
 
-# Accessibility, in detail { #accessibility-internals }
+# Accessibility, in detail
 
-For developers and auditors. The short version is under [Accessibility](accessibility.md).
+For developers and auditors. The short version is under [Accessibility](https://schreibzeug.app/accessibility.html).
 
-## The interface { #the-interface }
+## The interface
 
 - Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
   screen readers, and messages like an error are read out
@@ -105,7 +101,7 @@ For developers and auditors. The short version is under [Accessibility](accessib
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
 
-## How it is checked { #how-it-is-checked }
+## How it is checked
 
 `e2e/accessibility.spec.ts` checks sign-in, the file list, the search, the settings and every editor (document,
 spreadsheet, presentation, note) with [axe-core](https://github.com/dequelabs/axe-core) against the WCAG 2.2 AA rules,

@@ -168,6 +168,16 @@ bun run build && bun run typecheck && bun run check:dist
 
 A new page in `docs/` needs a `description:` in its front matter and its entry in `website/src/nav.ts`.
 
+## Database changes { #database-changes }
+
+`bun run server` starts the server with reload; on startup it applies the migrations in `apps/server/drizzle`.
+After a change to the schema, `bun run --filter @schreibzeug/server db:generate` writes the next migration.
+
+Check the generated file, because drizzle-kit 0.31:
+
+- **puts the expressions of an SQLite index in quotes** like column names; `nodes_name_per_parent` in `0000_init.sql` is corrected by hand.
+- **leaves out `ON DELETE`** of a column added with a reference; `0008_version_authors.sql` has it added by hand.
+
 ## Releases { #releases }
 
 The release is one click: **Actions → Bump version → Run workflow**, with `patch`, `minor` or `major` (or a
@@ -219,7 +229,7 @@ every new release of what Schreibzeug builds on and lists what is open in the
 |---|---|
 | Euro-Office engine | the engine's `version` in `engine/engine.json` (releases of the Euro-Office Document Server; release candidates are left out); `engine-pin.yml` adds `asset` and `sha256`. Like every engine update, it only passes if the format fidelity screenshots stay the same |
 | x2t converter | `converter.version` in `engine/engine.json` (cryptpad/onlyoffice-x2t-wasm), the same way |
-| Tauri | the Tauri 3 alphas of `apps/desktop` (crates and npm packages together); `scripts/tauri.ts` aborts if the CLI patch no longer fits ([Patched Tauri CLI](desktop-internals.md#patched-tauri-cli)) |
+| Tauri | the Tauri 3 alphas of `apps/desktop` (crates and npm packages together); `scripts/tauri.ts` aborts if the CLI patch no longer fits ([Patched Tauri CLI](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/desktop-internals.md#patched-tauri-cli)) |
 | Bun | the Bun images in `docker/Dockerfile`, `BUN_VERSION` in the workflows and `@types/bun` |
 | Caddy | the reverse proxy in `deploy/compose.yaml` |
 | Mustang CLI | the validator of the `einvoice` job in `ci.yml`; Renovate cannot update its SHA-256 (see below) |
@@ -249,4 +259,4 @@ A React SPA with TanStack Router and Query, Tailwind and components in the style
 (`apps/server`); Tauri 3 (alpha) for the desktop app (`apps/desktop`).
 
 Why it is built this way: [Architecture](architecture.md); how the interface talks to the engine:
-[The editing engine](engine.md).
+[The editing engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine.md).

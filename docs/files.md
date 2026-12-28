@@ -18,6 +18,9 @@ Your files live in folders on the server, or in a folder on your computer with t
 - **Create** a document, spreadsheet, presentation or note with *New*, or upload files.
 - **Sort** by clicking *Name*, *Modified* or *Size*. Folders stay on top, and each list remembers its order.
 - **More actions** are in the “…” menu of a row: download, make a copy, rename, move, versions, move to the trash.
+- **A copy** goes into your own files if you may not add to the folder.
+- **Offline,** actions fail at once and are not sent later.
+- **Uploads** are limited to 512 MB unless the server [sets another size](installation.md#settings-server).
 - **Share** is a button of its own for the owner ([Sharing](accounts.md#sharing)).
 
 Names are unique per folder, regardless of upper and lower case. They may not contain `/ \ : * ? " < > |`.
@@ -62,12 +65,12 @@ in the trash that long, for every account, without announcing it: **tell your us
 ## Search { #search }
 
 Press `/` or use the field at the top, and type at least two characters. Only **names** are searched,
-not the contents. The first 50 hits are shown.
+not the contents. The first 50 hits are shown. It finds your files and what is shared with you.
 
 ## Start from a template { #templates }
 
 **New → From template…** offers a letter (DIN 5008), a quote, an invoice with what § 14 UStG requires,
-a cost calculation, a project plan and a presentation.
+a cost calculation, a project plan and a presentation. Fill in what stands in [square brackets].
 
 **Your own templates** are the documents, spreadsheets and presentations in a folder called “Vorlagen”
 at the top level of your files.
@@ -89,7 +92,9 @@ your files; the original stays. The server's administrator has to
 
 ## Storage space { #storage }
 
-The bottom of the navigation shows how much your files take up. A notice warns when the server's drive
-is nearly full and saves may soon fail.
+The bottom of the navigation shows how much your files take up, with older versions and trash; the settings
+split it up. A shared file counts for its owner.
 
-How it works inside: [files and versions](files-internals.md) and the [files API](files-api.md).
+A notice warns when less than 1 GB, or less than the upload limit, is free on the server.
+
+How it works inside: [files and versions](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md) and the [files API](files-api.md).

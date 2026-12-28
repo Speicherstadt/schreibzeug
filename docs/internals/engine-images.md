@@ -1,15 +1,10 @@
----
-title: "Engine: images"
-description: >-
-  How Schreibzeug inserts, converts and saves pictures, what happens to linked files and how pasted images reach the
-  server.
----
+<a id="engine-images"></a>
 
-# Images in the engine { #engine-images }
+# Images in the engine
 
 For developers: pictures and linked files in the editors.
 
-## Images { #images }
+## Images
 
 The converter keeps a document's images separate from its binary form: when opening a .docx x2t writes them to
 `media/` next to the output, and when saving or printing it reads them from there (`engine/frame/x2t/worker.js`;
@@ -83,7 +78,9 @@ Still not saved: an .ods or .odp with an SVG, an .odt with an SVG and no PNG bes
 PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x2t leaves out when opening, or with a
 linked sound or film whose icon is an SVG, because x2t loses the link.
 
-### Pictures the editor cannot show { #hidden-pictures }
+<a id="hidden-pictures"></a>
+
+### Pictures the editor cannot show
 
 Three kinds of pictures in a .docx, .xlsx or .pptx do not get through x2t. It turns an **EMF or WMF** into an SVG when
 opening, and whether it crashes at that depends on how its memory happens to be used, so on the single file
@@ -131,7 +128,9 @@ pictures behind them. A TIFF whose list of pages never ends becomes a grey box, 
 `newKeeper` (`packages/ooxml/src/keeper.ts`, called in `apps/web/src/editor/engine.ts`) puts these steps together for
 an open document. A file with nothing of this kind goes to x2t byte by byte as it is.
 
-### Linked sheets, films and sounds { #linked-files }
+<a id="linked-files"></a>
+
+### Linked sheets, films and sounds
 
 Of a film or sound that is only linked, x2t saves the last part of the address (`film.mp4`), and of a linked sheet it
 drops the address when opening. So before opening, the app appends a key where x2t and the engine keep it: to the
@@ -170,7 +169,9 @@ new.
 In a paragraph someone else has locked none of this is written, except for Enter: with a picture selected the engine
 checks only the picture's own lock (`word/Editor/GraphicObjects/GraphicObjects.js` `documentIsSelectionLocked`).
 
-### Pasted and dropped images { #pasted-images }
+<a id="pasted-images"></a>
+
+### Pasted and dropped images
 
 When pasted content has images, the engine locks itself, sends their addresses to the Document Server and waits for
 the answer, without a time limit (`common/wordcopypaste.js` `sendImgUrls`). A dropped file it uploads there itself
@@ -195,7 +196,7 @@ The browser reads each image and stores it the way “Insert → Image…” doe
 
   Every editor has this box from the start (`providePlaceholder`), so nobody in the session has to load it.
 - **Images from any other address** are left out. The server never gets the address, so nobody can make it fetch one,
-  and the [Content-Security-Policy](server-setup.md#hardening) keeps the browser from loading it.
+  and the [Content-Security-Policy](https://schreibzeug.app/server-setup.html#hardening) keeps the browser from loading it.
 
   “Copy image” in a browser puts the image file next to such an address; then the file is stored. The spreadsheet
   editor would still send the address to the others, so `renameSources` replaces it first.

@@ -1,15 +1,10 @@
----
-title: "Engine: documents"
-description: >-
-  Mail merge, comments, layout, tracked changes, spell check, search and printing: which engine calls Schreibzeug
-  uses.
----
+<a id="engine-documents"></a>
 
-# Text documents in the engine { #engine-documents }
+# Text documents in the engine
 
 For developers: the engine calls behind the text editor.
 
-## Mail merge { #mail-merge }
+## Mail merge
 
 “Mail merge” in the text editor: a letter with merge fields and a spreadsheet of recipients become
 a new document with one letter per recipient, each after a page break, stored next to the
@@ -44,7 +39,7 @@ saved letters; a second test takes a Windows-1252 CSV from the computer and chec
 fields the spreadsheet lacks.
 Two more let a spreadsheet fail to load and check that the dialog says why and takes another try.
 
-## Comments { #comments }
+## Comments
 
 `src/comments.ts` reads and writes `asc_CCommentDataWord` (`word/api.js`) the way web-apps does
 (`common/mobile/lib/controller/collaboration/Comments.jsx`). A comment carries two times: `Time`,
@@ -224,7 +219,7 @@ list presets are the first bullet and numbering presets of web-apps (`documented
 
 The engine takes target values, not toggles; so a toggle command first reads the current state.
 
-## Page layout and spacing { #page-layout-and-spacing }
+## Page layout and spacing
 
 The “Layout” menu sets the orientation, the paper size and the margins of the section at the cursor; “Format” and the
 toolbar set the line spacing and the indent of the paragraphs (`src/layout.ts`).
@@ -240,7 +235,7 @@ What the section and paragraph at the cursor have comes from `asc_onSectionProps
 `asc_onParaSpacingLine`; a preset counts as selected if every value matches to a tenth of a millimeter, the way
 web-apps checks it.
 
-## Headers, footers and page numbers { #headers-footers-and-page-numbers }
+## Headers, footers and page numbers
 
 “Insert” opens the header or footer of the current page (`GoToHeader(page)`, `GoToFooter(page)` with
 `getCurrentPage()`, like web-apps' `HeaderFooterTab.js`) and closes it when you are in it (`asc_CancelHdrFtrEditing`),
@@ -253,7 +248,9 @@ Page numbers go in with `put_PageNum(part, align)`, with the numbers of `c_pageN
 The menu is outside the frame, so going into the header or coming out of it gives the keys back to the engine. Whether
 the cursor is in a header or footer comes from `asc_onFocusObject` (a `Header` element).
 
-## Table of contents, footnotes, breaks and text boxes { #table-of-contents-notes-breaks-and-text-boxes }
+<a id="table-of-contents-notes-breaks-and-text-boxes"></a>
+
+## Table of contents, footnotes, breaks and text boxes
 
 “Insert” inserts what the “References” tab and the toolbar of web-apps offer (`src/word-insert.ts`,
 after `documenteditor/mobile` `controller/add/AddTableContents.jsx`, `controller/add/AddOther.jsx`,
@@ -279,7 +276,7 @@ The menu is outside the frame, so after each of these steps the keys go back to 
 engine, as with header and footer: what you type next lands in the note, in the text box or on
 the page.
 
-## Links { #links }
+## Links
 
 “Link…” (Ctrl+K, the toolbar, the context menu) works like the link dialog of web-apps (`controller/Links.js`,
 `view/HyperlinkSettingsDialog.js`): if `can_AddHyperlink()` returns the selected text, a new link goes in with
@@ -294,7 +291,7 @@ link already has stays as it is. Ctrl+K reaches the app as `asc_onDialogAddHyper
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses in a new tab. It
 leaves out invalid ones: `window.open` would throw, and the [engine would count as failed](engine-interface.md#when-the-engine-fails).
 
-## Highlight and format painter { #highlight-and-format-painter }
+## Highlight and format painter
 
 “Highlight” highlights the selection in one of the first colors of web-apps' palette or removes the highlighting:
 `SetMarkerFormat(true, isColor, r, g, b)` (`CDocument.SetParagraphHighlight`), then `SetMarkerFormat(false)`, so that
@@ -307,7 +304,7 @@ arrives, as web-apps' `onApiHighlightColor` does, because the event itself repor
 mouse, and reports the brush as off (`asc_onPaintFormatChanged`), but not as on; so the button keeps this state itself
 (`src/marking.ts`).
 
-## Tracked changes { #tracked-changes }
+## Tracked changes
 
 `src/review.ts`, after web-apps' review (`common/main` `controller/ReviewChanges.js`,
 `common/mobile` `controller/collaboration/Review.jsx`). The “Review” menu turns tracking
@@ -328,9 +325,11 @@ paragraph added or removed, formatting), `get_Value` (the text or a list of text
 relative to the view element (`#editor_sdk`).
 
 As in web-apps the balloon only appears for the cursor (`isShow`), not for a selection, and only while changes are
-being tracked. The author is the name the relay gives the session (see [Collaboration](collaboration.md)).
+being tracked. The author is the name the relay gives the session (see [Collaboration](https://schreibzeug.app/collaboration.html)).
 
-## Spell check { #spell-checking }
+<a id="spell-checking"></a>
+
+## Spell check
 
 `src/spelling.ts`. Without the address of a spell check service the engine checks in a worker of its own
 (`common/apiBase.js` `_coSpellCheckInit` → `CSpellchecker`, `common/spell/spell.js`: Hunspell as
@@ -373,7 +372,7 @@ WebAssembly) and loads `<lang>/<lang>.aff` and `.dic` from `engine/dist/dictiona
 The format fidelity images and the screenshots are made with spell check switched off, so that a
 dictionary update does not change them.
 
-## Find and replace { #find-and-replace }
+## Find and replace
 
 `src/search.ts` fills a `CSearchSettings` in the engine's frame (`common/api/searchSettings.js`: text,
 match case, whole words) and calls `asc_findText(settings, isNext)`,
@@ -405,7 +404,7 @@ search.
 On a rotated page the match can stay out of view, because the engine scrolls as if the page were upright
 (`pdf/src/viewer.js` `ToSearchResult`).
 
-## PDF and printing { #pdf-and-printing }
+## PDF and printing
 
 This build of x2t does not turn a document into a PDF by itself; it writes a PDF from the engine's
 drawing commands, the way the Document Server does for printing. `exportPdf` (`src/document.ts`)
@@ -420,7 +419,7 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
   They name a picture as the document does (`media/image1.png`), and x2t finds it there.
 
   For a blob URL, which every picture of an opened file has ([Images](engine-images.md#images)) and in the
-  [demo](development.md#the-demo) an inserted one too, the engine would write the URL itself: the picture became a
+  [demo](https://schreibzeug.app/development.html#the-demo) an inserted one too, the engine would write the URL itself: the picture became a
   black area, and at one used as a bullet the PDF broke off.
 
   So `namePicturesInCommands` (`src/print.ts`) gives it the name first. An SVG crashes x2t, so under its name lies the

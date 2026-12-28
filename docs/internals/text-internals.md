@@ -1,20 +1,15 @@
----
-title: "Text editor internals"
-description: >-
-  How the text editor of Schreibzeug keeps Markdown as typed, detects encoding and line endings and saves only over
-  the version it came from.
----
+<a id="text-internals"></a>
 
-# Markdown and text files, inside { #text-internals }
+# Markdown and text files, inside
 
-For developers. For using it, see [Markdown and text files](text.md).
+For developers. For using it, see [Markdown and text files](https://schreibzeug.app/text.html).
 
 Schreibzeug opens Markdown notes (`.md`) and plain text files (`.txt`) in an editor of their own,
 creates them through “New” and saves them as what they are: the same encoding, the same
 line endings, no format of its own. A file that nobody has edited is never written.
 
 
-## Writing Markdown { #writing-markdown }
+## Writing Markdown
 
 The editor is [CodeMirror 6](https://codemirror.net) (MIT), in `packages/text-editor`. It keeps
 the text as Markdown and only displays it formatted; there is no rich text model that would rewrite
@@ -41,7 +36,7 @@ only lead to `http(s)`, `mailto` or a relative address (`src/preview.ts`).
 A `.txt` file opens in the same editor in a monospace font, without toolbar, preview
 or Markdown.
 
-## Keeping the file as it is { #keeping-the-file-as-it-is }
+## Keeping the file as it is
 
 `src/codec.ts` reads the bytes and writes them back:
 
@@ -62,7 +57,7 @@ differently, a save gives all of them the most common ending.
 That is why an unchanged file is never written: saving without a change saves nothing, and `write_text` appends to the
 bytes as they are.
 
-## Saving { #saving }
+## Saving
 
 A text file has no editing session and no relay: the editor saves the whole file, by hand or two seconds after the
 last change (15 seconds after a failed save).
@@ -109,4 +104,4 @@ text files by several people, with the others' cursors, would need a relay of it
 WebSocket route); that isn't part of it yet.
 
 Versions, restoring, sharing, links, copies and renaming work as for any other
-file ([Files](files.md)).
+file ([Files](https://schreibzeug.app/files.html)).

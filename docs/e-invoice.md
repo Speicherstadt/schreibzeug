@@ -34,8 +34,9 @@ It rather leaves a field empty than guesses. Fill in:
 - **The VAT rate**, if the document names several or a foreign one. If it names none, the dialog starts with 19 %.
 - **The country** of the buyer and seller; it starts as Germany.
 - **For a small business** (§ 19 UStG) no rate is needed.
+- **A quantity of 0** is not accepted. Without an IBAN the invoice carries no payment instructions.
 
-The exact rules: [how the invoice is read](e-invoice-internals.md).
+The exact rules: [how the invoice is read](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/e-invoice-internals.md).
 
 ## Not possible yet { #not-yet }
 
@@ -47,4 +48,4 @@ The exact rules: [how the invoice is read](e-invoice-internals.md).
 ## Checked against the rules { #checked-against-the-rules }
 
 The XML follows EN 16931. In CI, the Mustang and KoSIT validators check the PDFs Schreibzeug creates
-([details](e-invoice-internals.md#checked-against-the-rules)).
+([details](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/e-invoice-internals.md#checked-against-the-rules)).

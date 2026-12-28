@@ -1,15 +1,10 @@
----
-title: "PDF signatures internals"
-description: >-
-  How Schreibzeug signs PDFs: certificate signatures in the browser, signature requests with links and the signature
-  of the server.
----
+<a id="pdf-signatures"></a>
 
-# PDF signatures, inside { #pdf-signatures }
+# PDF signatures, inside
 
 For developers. For using it, see [Signing a PDF](pdf-editor.md#signing).
 
-## Digital signatures { #digital-signatures }
+## Digital signatures
 
 “Annotate → Sign digitally…” signs the PDF with the person's own certificate, a
 PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate never leaves it
@@ -124,7 +119,7 @@ signatures.
 The signing code (node-forge and pdf-lib, about 700 KB before compression) loads when someone
 signs or opens a PDF with a signature, not with the app.
 
-## Signatures from others { #signatures-from-others }
+## Signatures from others
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
 an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). After each
@@ -167,8 +162,10 @@ happened: created, cancelled, a person moved.
 
 A copy button says by itself that the link was copied, or that copying failed and the link is to be selected by hand.
 
-![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../screenshots/signature-request-dark.png">
+  <img src="../screenshots/signature-request-light.png" alt="The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy">
+</picture>
 
 - **The request** (`apps/server/src/signing/`, tables in [Files](files-internals.md#data)) freezes the saved version the owner
   sees and works on its own copy of it: every signature is appended to that copy, and the file itself can go on being
@@ -264,8 +261,10 @@ If requesting or cancelling fails, it loads its list again, since the server may
 request without an answer the form says to look in the list before trying again, and a request the list shows as
 cancelled counts as cancelled.
 
-![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../screenshots/signing-dark.png">
+  <img src="../screenshots/signing-light.png" alt="The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it">
+</picture>
 
 The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
 so the bytes before stay as they are and every earlier digital signature stays valid.
@@ -292,7 +291,9 @@ so the bytes before stay as they are and every earlier digital signature stays v
   annotation (Table 254), and what [signing](#digital-signatures) refuses (step 2), the check of the finished file
   included.
 
-### The server's signature { #server-signature }
+<a id="server-signature"></a>
+
+### The server's signature
 
 After each person's signature the server signs the PDF with a certificate of its own, as a further incremental update
 (`apps/server/src/signing/server-signature.ts`); the signatures before stay valid. Whoever changes signed bytes later
@@ -305,7 +306,7 @@ names whose signature it follows (“Nach der Unterschrift von Anna Berger”).
 It does not prove who the person was, and the certificate is the server's, not theirs.
 
 - **The certificate** is the PKCS#12 file the operator sets up, otherwise a self-signed one the server makes on its
-  first start and keeps in its data folder ([Installation](server-setup.md#signing-certificate)).
+  first start and keeps in its data folder ([Installation](https://schreibzeug.app/server-setup.html#signing-certificate)).
 
   Readers show a self-signed one as an unknown identity: the signature still reveals a change, but no one vouches for
   the name “Schreibzeug”.
@@ -328,7 +329,7 @@ It does not prove who the person was, and the certificate is the server's, not t
 - **Requests that were open before the server signed** go on: the next signature covers everything
   in the PDF so far. PDFs completed before stay as they are.
 
-### Signing on this device { #signing-on-this-device }
+### Signing on this device
 
 Someone who signs on the spot, say a customer signing a delivery note on the owner's tablet, needs no link passed on
 to them ([issue #106](https://github.com/Speicherstadt/schreibzeug/issues/106)).

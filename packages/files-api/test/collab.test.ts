@@ -3,7 +3,7 @@ import { collabMessageSchema } from "../src/index";
 
 const read = (value: unknown) => collabMessageSchema.safeParse(value).data;
 
-// Die beiden Nachrichten, wie docs/collaboration-protocol.md und collaboration-saving.md sie nennen („Joining a session“, „Saving“).
+// Die beiden Nachrichten, wie docs/internals/collaboration-protocol.md und docs/internals/collaboration-saving.md sie nennen („Joining a session“, „Saving“).
 describe("collabMessageSchema", () => {
   it("reads the start of a session and the index of a save", () => {
     const session = { type: "schreibzeug:session", baseVersion: 3, key: "key-1" };

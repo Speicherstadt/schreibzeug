@@ -34,6 +34,8 @@ It is **off until you switch it on**: *Help → Screen reader support*, or **Ctr
 In the document, Tab is a tab, so **F6 is the way out**. In a window narrower than 640 px, F6 goes to the
 *Tools* button, which unfolds the menus. All shortcuts of an editor are under *Help → Keyboard shortcuts*.
 
+“Saved” is not read out; problems with saving are.
+
 ## Where it falls short { #where-it-falls-short }
 
 - **The document is a canvas.** You hear what is announced but cannot browse it: no reading mode, no “read all”, no jumping between headings.
@@ -44,4 +46,4 @@ In the document, Tab is a tab, so **F6 is the way out**. In a window narrower th
 - **No full test** with NVDA, VoiceOver and TalkBack yet.
 
 For an accessibility statement this means **“partially compliant”**, with the points above as the content
-that is not accessible. Details and automated checks: [accessibility internals](accessibility-internals.md).
+that is not accessible. Details and automated checks: [accessibility internals](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accessibility-internals.md).

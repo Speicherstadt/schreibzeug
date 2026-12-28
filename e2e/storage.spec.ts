@@ -46,7 +46,7 @@ test.describe("storage", () => {
     );
     await page.emulateMedia({ colorScheme: "light" });
     await signUp(page, credentialsFor(testInfo));
-    // --primary, --warning ab 80 % und --danger ab 95 % (docs/files-internals.md, DESIGN.md).
+    // --primary, --warning ab 80 % und --danger ab 95 % (docs/internals/files-internals.md, DESIGN.md).
     for (const [free, colour] of [
       [50, "rgb(9, 9, 11)"],
       [13, "rgb(180, 83, 9)"],

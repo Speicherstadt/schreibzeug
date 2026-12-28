@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /*
  * Die eigenen Nachrichten des Relays an die Editoren (`schreibzeug:…`), neben denen von sdkjs auf
- * demselben WebSocket (docs/collaboration-protocol.md): apps/server src/collab sendet sie,
+ * demselben WebSocket (docs/internals/collaboration-protocol.md): apps/server src/collab sendet sie,
  * packages/editor-core liest sie. Während eines Updates können beide Seiten verschieden alt sein.
  * Deshalb bleiben unbekannte Felder erlaubt, und die Prüfung eines Feldes wird nicht strenger: Eine
  * Nachricht, die nicht passt, übergeht der Editor. Ohne `schreibzeug:session` öffnet er dann nicht,

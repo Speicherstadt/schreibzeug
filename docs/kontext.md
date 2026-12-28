@@ -56,4 +56,4 @@ shares it with the mailbox's people; they find it under “Shared with me”. No
 When someone leaves or is locked out in Kontext, Kontext signs them out of Schreibzeug too: sessions and
 access tokens end and open editors close.
 
-How it works inside: [Kontext integration](kontext-internals.md).
+How it works inside: [Kontext integration](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/kontext-internals.md).

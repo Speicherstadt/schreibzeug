@@ -9,13 +9,19 @@ export const nav: Nav = [
   ["overview", "Documentation"],
   ["hosted", "Hosted or with a partner"],
   {
-    label: "Using it",
+    label: "Editing",
     items: [
-      ["files", "Files and versions"],
-      ["collaboration", "Working together"],
+      ["editors", "Documents, sheets, slides"],
       ["pdf", "PDFs"],
       ["text", "Markdown and text files"],
       ["e-invoice", "E-invoices"],
+    ],
+  },
+  {
+    label: "Files and teamwork",
+    items: [
+      ["files", "Files and versions"],
+      ["collaboration", "Working together"],
       ["mcp", "AI assistants (MCP)"],
       ["accessibility", "Accessibility"],
     ],
@@ -36,52 +42,9 @@ export const nav: Nav = [
     label: "Development",
     items: [
       ["architecture", "Architecture"],
+      ["files-api", "Files API"],
       ["development", "Development"],
       ["mitwirken", "Contributing"],
-    ],
-  },
-  {
-    label: "Inside: the engine",
-    collapsed: true,
-    items: [
-      ["engine", "Loading and saving"],
-      ["engine-interface", "Commands and input"],
-      ["engine-documents", "Text documents"],
-      ["engine-images", "Images"],
-      ["engine-sheets", "Sheets and slides"],
-    ],
-  },
-  {
-    label: "Inside: together and PDF",
-    collapsed: true,
-    items: [
-      ["collaboration-protocol", "Relay protocol"],
-      ["collaboration-editing", "Editing together"],
-      ["collaboration-saving", "Saving and reconnecting"],
-      ["pdf-editor", "PDF editor"],
-      ["pdf-signatures", "PDF signatures"],
-      ["pdf-together", "PDF together"],
-    ],
-  },
-  {
-    label: "Inside: server",
-    collapsed: true,
-    items: [
-      ["files-internals", "Files and versions"],
-      ["files-api", "Files API"],
-      ["accounts-internals", "Accounts"],
-      ["mcp-internals", "MCP server"],
-      ["kontext-internals", "Kontext"],
-    ],
-  },
-  {
-    label: "Inside: editors and apps",
-    collapsed: true,
-    items: [
-      ["e-invoice-internals", "E-invoice rules"],
-      ["text-internals", "Text editor"],
-      ["desktop-internals", "Desktop app"],
-      ["accessibility-internals", "Accessibility"],
     ],
   },
 ];

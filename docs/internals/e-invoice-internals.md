@@ -1,15 +1,12 @@
----
-title: "E-invoice reading rules"
-description: >-
-  How Schreibzeug reads an invoice from a text document, when it leaves a field empty and how the ZUGFeRD XML is
-  written and checked.
----
+<a id="e-invoice-internals"></a>
 
-# How the e-invoice is read and written { #e-invoice-internals }
+# How the e-invoice is read and written
 
-For developers, and for anyone who wants to know why a field stayed empty. For using it, see [E-invoices](e-invoice.md).
+For developers, and for anyone who wants to know why a field stayed empty. For using it, see [E-invoices](https://schreibzeug.app/e-invoice.html).
 
-## From the document to the PDF { #from-document-to-pdf }
+<a id="from-document-to-pdf"></a>
+
+## From the document to the PDF
 
 
 1. The document as it is now (`editor.save()`, the .docx) is read as text:
@@ -118,7 +115,7 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
 
    Producer and Creator are “Schreibzeug”.
 
-## Checked against the rules { #checked-against-the-rules }
+## Checked against the rules
 
 When this was written, the XML was checked against the CII schema and the EN 16931 business rules from the CEN
 validation artifacts (ConnectingEurope/eInvoicing-EN16931: `cii/schema`, `cii/xslt/EN16931-CII-validation.xslt`, run

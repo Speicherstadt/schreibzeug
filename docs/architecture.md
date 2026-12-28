@@ -21,14 +21,14 @@ MCP client (Claude Code) ──HTTP /mcp────────▶└─ MCP to
 
 | Workspace | What it does |
 |---|---|
-| `packages/editor-core` | The only code that calls `sdkjs`: loads the engine, opens and saves files, turns engine events into a store, for the text, spreadsheet, presentation and PDF editors. No framework. See [the engine](engine.md) and [PDFs](pdf.md). |
+| `packages/editor-core` | The only code that calls `sdkjs`: loads the engine, opens and saves files, turns engine events into a store, for the text, spreadsheet, presentation and PDF editors. No framework. See [the engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine.md) and [PDFs](pdf.md). |
 | `packages/text-editor` | The editor for Markdown and plain text files on CodeMirror 6, without a UI framework: reads and writes a file's own encoding and line endings, the live preview, the toolbar's Markdown commands, the split view's preview. See [Markdown and text files](text.md). |
 | `packages/mcp` | The MCP server's tools for Claude Code and other clients: finding, reading, managing and creating files, each through the files API with the caller's token. See [the MCP server](mcp.md). |
 | `packages/files-api` | The contract between server and clients: Zod schemas for names, nodes, versions, errors and the relay's own messages. |
 | `packages/einvoice` | E-invoices: finds and reads the invoice XML that a ZUGFeRD or Factur-X PDF carries (CII and UBL, via `@speicherstadt/einvoice`), and writes one: reads an invoice from a document's text, writes Factur-X XML (EN 16931, also via `@speicherstadt/einvoice`) and turns the PDF/A into a ZUGFeRD PDF/A-3. See [E-invoices](e-invoice.md). |
 | `packages/pdf-ocr` | Searchable scans: finds the pages of a PDF without text and lays recognized text invisibly over them. See [PDFs](pdf.md#text-recognition). |
 | `packages/pdf-sign` | Digital signatures in PDFs: signs with a PKCS#12 certificate (PAdES), with a timestamp on request, checks the signatures a PDF contains, and puts a drawn signature into fields. See [PDFs](pdf.md#digital-signatures). |
-| `packages/ooxml` | Builds minimal Office Open XML packages (.docx, .xlsx, .pptx): empty files for the server, test files for the tests; reads the text of a .docx (for [e-invoices](e-invoice.md) and the [MCP server](mcp.md)), the sheets of an .xlsx and the slides of a .pptx; corrects what the converter writes ([pictures](engine-images.md#images), comments). |
+| `packages/ooxml` | Builds minimal Office Open XML packages (.docx, .xlsx, .pptx): empty files for the server, test files for the tests; reads the text of a .docx (for [e-invoices](e-invoice.md) and the [MCP server](mcp.md)), the sheets of an .xlsx and the slides of a .pptx; corrects what the converter writes ([pictures](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-images.md#images), comments). |
 | `apps/server` | The files API on Bun with Hono, Drizzle and SQLite (`bun:sqlite`). See [Files](files.md); accounts with Better Auth in `src/auth/`, see [Accounts](accounts.md). The relay for collaboration in `src/collab/`, see [Collaboration](collaboration.md). |
 | `apps/local` | The desktop app's local server: the same files API over a folder on the computer, for one person, without accounts. See [the desktop app](desktop.md#files-on-this-computer). |
 | `apps/desktop` | The desktop app (Tauri 3, alpha) for Windows, macOS and Linux: the files on this computer through `apps/local`, or a window to a Schreibzeug server. See [the desktop app](desktop.md). |
@@ -159,3 +159,14 @@ round trip through the engine and x2t must not change how a document looks.
 The references are taken in the CI by **Update screenshots** (`bun run fidelity:update`); the CI checks them on every
 push as part of `bun run test:e2e`, which runs them in eight shards at the same time. An engine update only passes if
 they stay the same.
+
+## How the parts work inside { #how-the-parts-work-inside }
+
+The detailed notes for developers live in the repository, under
+[`docs/internals`](https://github.com/Speicherstadt/schreibzeug/tree/main/docs/internals). They open on GitHub.
+
+- **Engine:** [loading and saving](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine.md), [commands and input](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-interface.md), [text documents](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-documents.md), [images](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-images.md), [sheets and slides](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-sheets.md).
+- **Working together:** [relay protocol](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-protocol.md), [editing together](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md), [saving and reconnecting](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md).
+- **PDF:** [editor](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-editor.md), [signatures](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-signatures.md), [several people in one PDF](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-together.md).
+- **Server:** [files and versions](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md), [accounts](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md), [MCP server](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/mcp-internals.md), [Kontext](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/kontext-internals.md).
+- **Editors and apps:** [e-invoice rules](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/e-invoice-internals.md), [text editor](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/text-internals.md), [desktop app](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/desktop-internals.md), [accessibility](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accessibility-internals.md).

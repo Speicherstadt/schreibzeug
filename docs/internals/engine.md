@@ -1,11 +1,4 @@
----
-title: "The engine"
-description: >-
-  Where the Euro-Office engine of Schreibzeug comes from, how it is loaded fast, and how documents open, convert and
-  save.
----
-
-# The editing engine { #the-editing-engine }
+# The editing engine
 
 For developers: how Schreibzeug runs `sdkjs` without a Document Server.
 
@@ -13,7 +6,7 @@ Schreibzeug edits documents with **sdkjs**, the JavaScript engine of Euro-Office
 It runs entirely in the browser; there is no Document Server. Only `packages/editor-core` talks to
 it.
 
-## Where it comes from { #where-it-comes-from }
+## Where it comes from
 
 `engine/engine.json` pins an official release of the Euro-Office Document Server.
 `bun run engine:prepare` (`engine/scripts/prepare.ts`, which `bun run dev` also runs) downloads this
@@ -34,20 +27,20 @@ download as it goes:
 
 A new release of Euro-Office or x2t comes as a pull request from Renovate that changes `version`;
 the `engine-pin.yml` workflow then sets `asset` and `sha256` of that release on its branch
-([Updating dependencies](development.md#dependency-updates)).
+([Updating dependencies](https://schreibzeug.app/development.html#dependency-updates)).
 
 `allfontsgen` is a program for Linux x86_64, so preparing the engine needs Linux (CI does it and
 caches the result, keyed by the hash of the spec, the scripts and the
 frame pages).
 
-## How it is loaded { #how-it-is-loaded }
+## How it is loaded
 
 sdkjs finds its own files relative to the page under `../../../../sdkjs/…` and `../../../../fonts/`
 (`common/libfont/loader.js`, `common/GlobalLoaders.js`, `common/zlib/zlib.js`). The host page therefore
 sits four folders below the engine root: `<engine>/frame/editor/<editor>/main/index.html`
 (`<engine>` is `/engine/<id>` in the build, see [below](#opening-fast-on-a-phone-too)),
 with `word` for text documents, `cell` for spreadsheets, `slide` for presentations and `pdf` for
-PDFs ([PDFs](pdf.md)).
+PDFs ([PDFs](https://schreibzeug.app/pdf.html)).
 
 `mountEngineFrame` loads this page into a same-origin iframe and checks that the
 editor's API constructor is there (`asc_docs_api` for text documents and presentations, `spreadsheet_api` for spreadsheets). The iframe keeps the engine's globals
@@ -59,7 +52,7 @@ for objects created in the app's window. So everything the engine receives is a
 primitive value, JSON text or an object created with the frame's own constructors
 (`new win.Asc.asc_CColor(…)`).
 
-### Opening fast, on a phone too { #opening-fast-on-a-phone-too }
+### Opening fast, on a phone too
 
 The engine is big: for a text document the browser loads about 68 MB (x2t.wasm 35 MB,
 `word/sdk-all.js` 18 MB, `fonts.wasm`, the fonts the document uses). The following makes sure
@@ -135,7 +128,7 @@ first open after a few seconds in the file list takes 2.7 s instead of 8.1 to 8.
 The second open in a new page takes 3.4 s and each further one about 1.1 s, once Chromium also has the engine's
 compiled code.
 
-### Code in documents does not run { #code-in-documents-does-not-run }
+### Code in documents does not run
 
 Because the frame has the same origin, it acts with the signed-in user's session. sdkjs can
 run code that a document brings along, in closures that hide `window` and `document`, but not
@@ -169,7 +162,7 @@ so `src/document-scripts.ts` switches all of this off:
 `engine/scripts/prepare.ts` (`checkScriptHooks`) counts, in the built bundles, the places these
 switches rely on, and aborts if an engine update moves one of them.
 
-A second layer is the server's Content-Security-Policy ([Hardening](server-setup.md#hardening),
+A second layer is the server's Content-Security-Policy ([Hardening](https://schreibzeug.app/server-setup.html#hardening),
 `apps/server/src/security-headers.ts`): the frame runs scripts only from the server and the three inline scripts of
 its pages, by their hash, so a script a document puts into the page as markup does not run.
 
@@ -177,7 +170,7 @@ It still allows `eval` in the text, spreadsheet and presentation editors' pages,
 builder script from a string (`src/agent.ts`); the switches above are what keeps a document's own code from reaching
 it.
 
-## Why a converter { #why-a-converter }
+## Why a converter
 
 The engine opens and saves its own binary format (“DOCY”, “XLSY”, “PPTY”). Reading and writing OOXML directly is an
 optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is not part of the Euro-Office build: setting the flag
@@ -189,7 +182,9 @@ it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
 After an error the next conversion gets a new worker: an abort damages x2t, and after some ten to thirty of them in
 one worker, depending on the document, saving fails.
 
-### The strings of a PDF { #pdf-strings }
+<a id="pdf-strings"></a>
+
+### The strings of a PDF
 
 When x2t saves a PDF, it copies the objects it changes from the old file. It turned a string in PDFDocEncoding into
 UTF-8 and wrote it as PDFDocEncoding again (core `PdfFile/PdfEditor.cpp` `DictToCDictObject`), so “ä” became “Ã¤”,
@@ -204,7 +199,7 @@ drop the script if x2t no longer needs it (`e2e/pdf-strings.spec.ts`).
 “Save as new PDF” for single pages does not go through x2t but through the engine's `drawingfile.wasm`, which has the
 same fault, compiled differently; it is not fixed.
 
-## How a document opens without a server { #how-a-document-opens-without-a-server }
+## How a document opens without a server
 
 Opening is the same for every editor (`src/document.ts` `openDocument`); each editor contributes its part as an
 `EditorBinding`: the format, how its API is created, its state and its events, its commands, what it sets once as soon
@@ -223,23 +218,23 @@ The flow converts the file (`docx → bin`, `xlsx → bin`, `pptx → bin`) and 
    connect” and an empty license instead of opening a socket (`common/apiBase.js`, `common/docscoapi.js`).
 
    In a shared session the URL is instead a blob URL of the converted document, and `window.io` in the frame is a
-   stand-in for socket.io that talks to Schreibzeug's relay; see [Collaboration](collaboration.md).
+   stand-in for socket.io that talks to Schreibzeug's relay; see [Collaboration](https://schreibzeug.app/collaboration.html).
 4. `asc_getEditorPermissions()`; the permissions callback calls `asc_LoadDocument()`.
 5. In offline mode sdkjs asks for the file via `_openChartOrLocalDocument`, which would open an empty
    document. Schreibzeug replaces that on the API instance with `asc_openDocumentFromBytes(binary)`.
 6. `asc_onDocumentContentReady` → the editor is ready.
 
-## How it saves { #how-it-saves }
+## How it saves
 
 `asc_nativeGetFile()` (`word/api.js`) returns the document in the binary format as `DOCY;v5;<size>;<base64>`; x2t
 converts it to a .docx (`bin → docx`). The web app stores the result on the server as a new version
-(`PUT /api/files/:id/content`, see [Files](files.md)) and then calls `markSaved(saved)`, that is
+(`PUT /api/files/:id/content`, see [Files](https://schreibzeug.app/files.html)) and then calls `markSaved(saved)`, that is
 `SetUnchangedDocument()`: “modified” becomes false until the next change.
 
 In a shared session it also tells the relay how much of the change log the saved copy contains; see
 [Collaboration](collaboration-saving.md#saving).
 
-## Other formats { #other-formats }
+## Other formats
 
 x2t reads more than the Office formats, and the file list opens these files too:
 
@@ -360,7 +355,7 @@ saved files (their `mimetype` part and their text), and it opens a .doc, an .rtf
 and a .ppt via their copy. LibreOffice reads the saved .odt back in with its text. The
 test files are Schreibzeug's own, converted with LibreOffice (`test-files/README.md`).
 
-## PDFs { #pdfs }
+## PDFs
 
 The engine's PDF editor (`pdf/api.js` `PDFEditorApi`) is built into the bundle for text documents,
 `word/sdk-all-min.js`; `sdkjs/pdf/src/engine/` adds its renderer, `drawingfile.wasm`, which reads and draws
@@ -430,4 +425,4 @@ With several people in a PDF, form fields are filled in without asking the relay
 `src/pdf-form-together.ts` also keeps the order of the relay's log for their values
 ([PDFs](pdf-together.md#together)).
 
-The PDF view and its tools build on this; see [PDFs](pdf.md).
+The PDF view and its tools build on this; see [PDFs](https://schreibzeug.app/pdf.html).

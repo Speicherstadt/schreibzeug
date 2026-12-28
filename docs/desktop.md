@@ -34,12 +34,16 @@ server, your browser can [install it as an app](installation.md#install-as-an-ap
     A save overwrites the file, and there is nothing to go back to. Keep your own backup.
 
 - **Files are just files.** New folders, renaming and moving happen on your disk.
+- **Hidden files** and Office lock files are not listed.
 - **Deleting** moves to your system's trash.
 - **Missing here:** sharing, links, search and editing by an AI assistant in an open document.
 - **Two windows** on the same file edit it together.
 - **Text files** changed by another program are not overwritten: the app asks.
 
 AI assistants can use the folder too: see [MCP on this computer](mcp.md#on-this-computer).
+
+Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system
+and does not update itself: install a new release yourself. It switches off Chromium's own calls to Google.
 
 ## Open files by double-click { #opening-a-file }
 
@@ -53,4 +57,4 @@ On Windows and Linux, a file opened while the app runs starts a second app.
     This happens with a protected folder, such as an attachment opened from Mail. Save the file somewhere
     else first.
 
-How it is built and packaged: [desktop app internals](desktop-internals.md).
+How it is built and packaged: [desktop app internals](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/desktop-internals.md).

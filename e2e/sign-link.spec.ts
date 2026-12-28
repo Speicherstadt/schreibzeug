@@ -8,7 +8,7 @@ import { openSignDialog } from "./signing";
 import { test } from "./test";
 
 /**
- * Unterschreiben über einen Link, ohne Konto (docs/pdf-signatures.md, „Signatures from others“): Die Person,
+ * Unterschreiben über einen Link, ohne Konto (docs/internals/pdf-signatures.md, „Signatures from others“): Die Person,
  * der das PDF gehört, legt den Vorgang über die API an; die angefragte Person öffnet ihren Link in
  * einem Browser ohne Sitzung, sieht das PDF und unterschreibt oder lehnt ab.
  */

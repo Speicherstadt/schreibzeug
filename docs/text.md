@@ -40,11 +40,12 @@ If someone else saved in the meantime, it asks:
 
 ??? note "Signed out while you had unsaved text?"
     Sign in again in the same tab: the text is back. Closing or reloading the tab before that loses it;
-    the browser asks first.
+    the browser asks first. It is also dropped if someone else signs in there, you sign out, or you may now only
+    read the file.
 
 ## Encoding and line endings { #keeping-the-file-as-it-is }
 
-- **Encoding:** a byte order mark decides; otherwise UTF-8, or Windows-1252 for older files. A character the encoding cannot hold makes saving fail, with a message.
+- **Encoding:** a byte order mark decides (UTF-8 or UTF-16); otherwise UTF-8, or Windows-1252 for older files. A character the encoding cannot hold makes saving fail, with a message.
 - **Line endings:** kept. A file with mixed endings gets the most common one on save. New files use LF.
 
 AI assistants can read, create and change notes ([MCP](mcp.md)).

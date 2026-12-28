@@ -6,7 +6,7 @@ import { accountMenu, accountRow, accountsSection, choose, makeAdmin } from "./m
 import { test } from "./test";
 
 /**
- * Ein Konto löschen (#153, docs/accounts-internals.md „Deleting an account“): Der Dialog nennt vorher, was
+ * Ein Konto löschen (#153, docs/internals/accounts-internals.md „Deleting an account“): Der Dialog nennt vorher, was
  * dazugehört, und bietet das Übertragen zuerst an.
  */
 

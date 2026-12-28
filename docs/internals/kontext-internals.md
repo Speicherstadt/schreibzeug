@@ -1,13 +1,8 @@
----
-title: "Kontext integration internals"
-description: >-
-  OpenID Connect sign-in, the messages between Kontext and Schreibzeug and the bearer tokens between both servers, in
-  detail.
----
+<a id="kontext-internals"></a>
 
-# Schreibzeug and Kontext, inside { #kontext-internals }
+# Schreibzeug and Kontext, inside
 
-For developers and operators. For setting it up, see [Schreibzeug in Kontext](kontext.md).
+For developers and operators. For setting it up, see [Schreibzeug in Kontext](https://schreibzeug.app/kontext.html).
 
 [Kontext](https://github.com/Speicherstadt/kontext) (mail, calendar, contacts, tasks and chat on Stalwart) shows
 Schreibzeug as its “Documents” module. Both remain separate services, each with its own sessions, data and releases;
@@ -25,7 +20,7 @@ Kontext's server ── bearer token ──▶ Schreibzeug's API (/api/nodes, /a
 Both run under one site (`kontext.firma.de`, `dokumente.firma.de`), so Schreibzeug's cookies
 count in Kontext's frame (`SameSite=Lax`) and no third-party cookies are needed.
 
-## Signing in through Kontext { #signing-in-through-kontext }
+## Signing in through Kontext
 
 Kontext is an OpenID Connect provider (`@better-auth/oauth-provider` from Better Auth), Schreibzeug
 its client (Better Auth's Generic OAuth plugin, `apps/server/src/auth/auth.ts`): discovery
@@ -49,7 +44,7 @@ Kontext registers `<SCHREIBZEUG_URL>/api/auth/callback/oidc`.
 The same works with other providers (Microsoft Entra, Google, Keycloak): issuer, client ID
 and secret are all it takes.
 
-## Embedded { #embedded }
+## Embedded
 
 Kontext opens the frame at `<page>?embedded=kontext`. Schreibzeug only counts as embedded in a
 frame, only when `SCHREIBZEUG_EMBED_ORIGIN` is set, and remembers it for the frame
@@ -62,10 +57,10 @@ frame, only when `SCHREIBZEUG_EMBED_ORIGIN` is set, and remembers it for the fra
   go along through `color-scheme` (`apps/web/src/styles.css`);
 - the server allows embedding in a frame only to itself and this origin: its
   `Content-Security-Policy` ends in `frame-ancestors 'self' <SCHREIBZEUG_EMBED_ORIGIN>`
-  (`apps/server/src/security-headers.ts`, [Hardening](server-setup.md#hardening)); the development
+  (`apps/server/src/security-headers.ts`, [Hardening](https://schreibzeug.app/server-setup.html#hardening)); the development
   server takes the same setting from its own `SCHREIBZEUG_EMBED_ORIGIN` (`apps/web/csp-plugin.ts`).
 
-### Messages { #messages }
+### Messages
 
 Every message is `{ source, type, … }`. Schreibzeug only accepts them from its parent window at
 `SCHREIBZEUG_EMBED_ORIGIN` and only sends them there (`embed/messages.ts`); Kontext checks
@@ -83,7 +78,7 @@ the same in the other direction (`src/features/documents/messages.ts` in Kontext
 | Kontext | `navigate` | Open a page of the app (`path`; only paths of the app, never another site) |
 | Kontext | `logout` | Kontext signs out: Schreibzeug does too, before Kontext removes the frame |
 
-## Tokens from Kontext { #tokens-from-kontext }
+## Tokens from Kontext
 
 Where mail and documents touch (an attachment into a folder, a document onto an email), Kontext's server calls
 Schreibzeug's API itself, never through the browser. It sends `Authorization: Bearer <token>`: a JWT that Kontext
@@ -117,7 +112,9 @@ close: the editor stops relaying and shows that the session has ended).
 Kontext calls it when someone leaves the company or is locked out, so Documents closes along with Kontext. For someone
 without an account here it does nothing and creates none.
 
-## Why `SCHREIBZEUG_URL` is required { #why-the-url-is-required }
+<a id="why-the-url-is-required"></a>
+
+## Why `SCHREIBZEUG_URL` is required
 
 With the OIDC settings the server does not start without it: Better Auth would otherwise take its base URL, and with
 it the sign-in's `redirect_uri`, from the `Host` of every request (`apps/server/src/config.ts`).

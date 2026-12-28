@@ -16,38 +16,135 @@ sample files, without a server.
 
 ## Set up { #start-here }
 
-| | |
-|---|---|
-| [Installation](installation.md) | Docker Compose, HTTPS, first account, all settings |
-| [Backups and updates](backups.md) | back up, restore, move to a new version |
-| [Proxy and certificate](server-setup.md) | your own reverse proxy, hardening, signing certificate |
-| [Sign-in with Kontext](kontext.md) | OpenID Connect, Schreibzeug as “Documents” |
-| [Desktop app](desktop.md) | files on your computer without a server |
-| [Troubleshooting](troubleshooting.md) | sign-in fails, documents do not open |
+<div class="grid cards" markdown>
+
+- :material-server-outline:{ .lg .middle } **[Installation](installation.md)**
+
+    ---
+
+    Docker Compose, HTTPS, first account · [Hosted or with a partner](hosted.md)
+
+- :material-database-outline:{ .lg .middle } **[Backups and updates](backups.md)**
+
+    ---
+
+    Back up, restore, move to a new version
+
+- :material-shield-check-outline:{ .lg .middle } **[Proxy and certificate](server-setup.md)**
+
+    ---
+
+    Your own reverse proxy, hardening, signing certificate
+
+- :material-login:{ .lg .middle } **[Sign-in with Kontext](kontext.md)**
+
+    ---
+
+    OpenID Connect, Schreibzeug as “Documents”
+
+- :material-monitor:{ .lg .middle } **[Desktop app](desktop.md)**
+
+    ---
+
+    Files on your computer, without a server
+
+- :material-lifebuoy:{ .lg .middle } **[Troubleshooting](troubleshooting.md)**
+
+    ---
+
+    Sign-in fails, documents do not open
+
+</div>
 
 ## Use { #using-it }
 
-| | |
-|---|---|
-| [Files and versions](files.md) | folders, restore, trash, templates, archive |
-| [Working together](collaboration.md) | several people, comments, lost connection |
-| [PDFs](pdf.md) | forms, signatures, black out, scans |
-| [Accounts and sharing](accounts.md) | share, sign-up, manage accounts |
-| [E-invoices](e-invoice.md) | ZUGFeRD from your invoice |
-| [AI assistants](mcp.md) | Claude Code and other MCP clients |
+<div class="grid cards" markdown>
 
-Also: [Markdown and text files](text.md), [accessibility](accessibility.md) and
-[hosted or with a partner](hosted.md).
+- :material-file-word-outline:{ .lg .middle } **[Documents, sheets and slides](editors.md)**
+
+    ---
+
+    Formats, mail merge, charts, slide show, printing
+
+- :material-file-document-outline:{ .lg .middle } **[Files and versions](files.md)**
+
+    ---
+
+    Folders, restore, trash, templates, archive
+
+- :material-account-group-outline:{ .lg .middle } **[Working together](collaboration.md)**
+
+    ---
+
+    Several people, comments, lost connection
+
+- :material-file-certificate-outline:{ .lg .middle } **[PDFs](pdf.md)**
+
+    ---
+
+    Forms, signatures, black out, scans
+
+- :material-language-markdown-outline:{ .lg .middle } **[Markdown and text files](text.md)**
+
+    ---
+
+    Write Markdown, keep the file as it is
+
+- :material-receipt-text-outline:{ .lg .middle } **[E-invoices](e-invoice.md)**
+
+    ---
+
+    ZUGFeRD from your invoice
+
+</div>
+
+### Accounts, assistants and access { #accounts-and-help }
+
+<div class="grid cards" markdown>
+
+- :material-key-outline:{ .lg .middle } **[Accounts and sharing](accounts.md)**
+
+    ---
+
+    Share, sign-up, manage accounts
+
+- :material-robot-outline:{ .lg .middle } **[AI assistants](mcp.md)**
+
+    ---
+
+    Claude Code and other MCP clients
+
+- :material-human:{ .lg .middle } **[Accessibility](accessibility.md)**
+
+    ---
+
+    Keyboard, screen reader, high contrast
+
+</div>
 
 ## Develop { #how-it-is-built }
 
-| | |
-|---|---|
-| [Architecture](architecture.md) | how the parts fit together |
-| [Development](development.md) | build from source, checks, releases |
-| [Contributing](mitwirken.md) | report bugs, pick up a task |
+<div class="grid cards" markdown>
 
-![The Schreibzeug editor with a Word document open, the toolbar above the page](screenshots/editor-light.png)
+- :material-sitemap-outline:{ .lg .middle } **[Architecture](architecture.md)**
+
+    ---
+
+    How the parts fit together · [Files API](files-api.md)
+
+- :material-code-tags:{ .lg .middle } **[Development](development.md)**
+
+    ---
+
+    Build from source, checks, releases
+
+- :material-source-pull:{ .lg .middle } **[Contributing](mitwirken.md)**
+
+    ---
+
+    Report bugs, pick up a task
+
+</div>
 
 ## Browsers { #browsers }
 

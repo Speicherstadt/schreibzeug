@@ -17,7 +17,10 @@ they have [no real-time editing](text.md#saving).
 2. **Open it.** Everyone who opens it joins the same session and sees the others' changes about a second later.
 3. **Comment** in the margin. Answers and resolving reach the others live.
 
-People with `view` follow along but change nothing.
+People with `view` follow along but change nothing; they can read comments and switch sheets.
+
+If your right to edit is withdrawn, the file reopens view-only, and your last input may be missing. Signing out
+or changing your password closes your editors.
 
 The second person may wait a moment until the first editor's copy is ready, usually only milliseconds
 and at most 45 seconds.
@@ -30,10 +33,13 @@ no name labels.
 In a spreadsheet, a cell belongs to whoever starts typing in it first. If someone else was faster,
 your cell closes and your text is dropped.
 
+A cell you are still typing in is not saved on its own: leave it, or press **Save** (Ctrl+S).
+
 ## Comments { #comments }
 
 - **Two answers at the same moment** are both kept.
 - **Deleting a comment** also takes away an answer that someone writes at the same moment.
+- **Slides:** if one person deletes a slide while another moves it, the later action counts. A slide that comes back has lost its comments.
 - **A cell holds one comment.** If two people comment on the same empty cell, the second text becomes an answer.
 - **A new comment on text** waits until your paragraph is free. If it cannot be added within 10 seconds, the panel says so and keeps the text.
 
@@ -50,7 +56,7 @@ that were still waiting.
 
 ## Lost the connection? { #losing-the-connection }
 
-The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
+The status line says “Reconnecting…” and the editor accepts no edits. Cut and paste do nothing while it waits. It retries for about 90 seconds,
 long enough for a server update.
 
 If it says that the page has to be reloaded, or if a save fails:
@@ -61,16 +67,23 @@ If it says that the page has to be reloaded, or if a save fails:
 
 ??? note "Why a document sometimes has to be reopened"
     Someone else changed the document while you were away, your right to edit was withdrawn, or the
-    editor stopped after an error. The others go on as usual.
+    editor stopped after an error. The others go on as usual. What had reached the server is there again after
+    **Reload**.
 
 ## Limits { #limits }
+
+!!! warning "Unsaved changes are kept for one hour"
+    If everyone leaves before a version holds all changes, the server keeps them for an hour (the desktop app only
+    while it runs). After that they are gone.
+
+- **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and reload.
 
 - **Same paragraph, same moment:** if two people start typing there at once, or add sheets to a spreadsheet at once, the copies can differ until the page is reloaded.
 - **A very fast cell entry** can, in rare cases, leave two people with different values in one cell.
 - **A broken connection at the wrong moment** can, rarely, leave copies that differ, or insert a change twice. Nobody is told.
 - **Track changes:** text you type while the editor waits for someone else's paragraph can get lost. It can also be deleted with a paragraph someone removes.
 - **Just before leaving:** if the server has not answered within two seconds, your last words may end up only in an older [version](files.md#versions).
-- **Undo** only takes back your own changes. In a spreadsheet it can be dropped without a message ([why](collaboration-editing.md#undo-with-several-people)).
+- **Undo** only takes back your own changes. In a spreadsheet it can be dropped without a message ([why](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md#undo-with-several-people)).
 
-How it works inside: [relay protocol](collaboration-protocol.md),
-[editing in the engine](collaboration-editing.md) and [saving and reconnecting](collaboration-saving.md).
+How it works inside: [relay protocol](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-protocol.md),
+[editing in the engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md) and [saving and reconnecting](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md).

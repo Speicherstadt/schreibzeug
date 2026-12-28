@@ -25,7 +25,7 @@ function attempt<T>(use: () => T): T | null {
 }
 
 /**
- * Ungespeicherter Text, während die Person sich wieder anmeldet (docs/text-internals.md „Saving“). Er bleibt im
+ * Ungespeicherter Text, während die Person sich wieder anmeldet (docs/internals/text-internals.md „Saving“). Er bleibt im
  * Arbeitsspeicher dieses Tabs und nur für ihr Konto. Allein der Weg über einen anderen Dienst lädt die Seite
  * neu: Dafür liegt er so lange im `sessionStorage` des Tabs, bis die App wieder da ist.
  */

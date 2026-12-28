@@ -66,7 +66,7 @@ the app (a `frame-ancestors` without Kontext, a `Referrer-Policy: no-referrer` o
 
 The server compresses the app and the editing engine itself (Brotli or gzip) and tells
 browsers to keep the engine for good
-([opening fast](engine.md#opening-fast-on-a-phone-too)); the proxy needs no compression of its own
+([opening fast](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine.md#opening-fast-on-a-phone-too)); the proxy needs no compression of its own
 and must pass on `Cache-Control`, `ETag` and `Content-Encoding`, as Caddy and
 nginx do with the settings above.
 

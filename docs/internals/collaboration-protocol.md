@@ -1,13 +1,8 @@
----
-title: "Relay protocol"
-description: >-
-  How the Schreibzeug relay joins editors into a session, which messages it answers and why only one of them may save
-  at a time.
----
+<a id="collaboration-protocol"></a>
 
-# The relay protocol { #collaboration-protocol }
+# The relay protocol
 
-For developers: how the relay in the server replaces a Document Server. For using it, see [Editing together](collaboration.md).
+For developers: how the relay in the server replaces a Document Server. For using it, see [Editing together](https://schreibzeug.app/collaboration.html).
 
 Several people edit the same file at the same time. Each editor has its own engine; what
 one person types reaches the others as engine changes, through a relay in the Schreibzeug server.
@@ -20,10 +15,10 @@ browser A: engine ──fake socket.io──▶ CollabChannel ──WebSocket /a
 browser B: engine ◀─fake socket.io─── CollabChannel ◀───────────────────── apps/server: hub ─▶ session
 ```
 
-## Joining a session { #joining-a-session }
+## Joining a session
 
 The relay needs a session, like the rest of the API, and checks every connection against the file;
-the name the others see is that of the signed-in user ([Accounts](accounts.md)).
+the name the others see is that of the signed-in user ([Accounts](https://schreibzeug.app/accounts.html)).
 
 1. The editor page opens a WebSocket to `/api/collab/:fileId` (`joinSession` in
    `packages/editor-core/src/collab.ts`).
@@ -40,7 +35,7 @@ Everyone opens the same bytes and applies the same changes in the same order, so
 all copies match, except in the rare cases under [One saves at a time](#one-saves-at-a-time). A PDF takes the same path, without the conversion: the engine opens
 the PDF itself, and saving writes the changes into it ([PDFs](pdf-together.md#together)).
 
-### Waiting for the first editor { #waiting-for-the-first-editor }
+### Waiting for the first editor
 
 Whoever edits alone takes back an undo by cutting the log, and the engine sends that only up to two seconds later
 ([Undo after a save](collaboration-saving.md#undo-after-a-save)). Someone who got the log before that would keep the undone change in their
@@ -114,7 +109,7 @@ Two gaps are left, both only when a connection breaks at the wrong moment. Nobod
   save as the undone ones: both have the same time, and their copy keeps the undone change. That also holds for
   viewers.
 
-## The engine side { #the-engine-side }
+## The engine side
 
 `sdkjs` talks to the Document Server over socket.io (`common/docscoapi.js`). It takes the socket.io client from
 `window.io` if that is a function (`common/editorscommon.js` `getSocketIO`), so Schreibzeug puts a stand-in there
@@ -137,7 +132,7 @@ For someone who may only view the file, `asc_SetFastCollaborative(true)` also co
 (`startViewing` in `packages/editor-core/src/document.ts`): on opening, a PDF viewer plays in the changes made so far
 only if fast co-editing is already on (`pdf/api.js` `_openDocumentEndCallback`).
 
-## Messages { #messages }
+## Messages
 
 The relay (`apps/server/src/collab/session.ts`) answers the messages `sdkjs` sends,
 in the form `DocService/sources/DocsCoServer.js` uses:
@@ -211,7 +206,7 @@ The job socket of the [MCP server](mcp-internals.md#editing-in-the-open-tab) is 
 
 A connection also ends with the sign-in session it was opened with: on sign-out, a
 revoked session, a password change that signs out the other devices, or when Kontext signs the
-person out everywhere ([Accounts](accounts.md)), the engine gets `drop` with `sessionAbsolute`,
+person out everywhere ([Accounts](https://schreibzeug.app/accounts.html)), the engine gets `drop` with `sessionAbsolute`,
 and the socket closes with 4401.
 
 The hub (`hub.ts`) keeps one session per file in memory, writes its log to the database
@@ -220,7 +215,9 @@ does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket
 4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
 
-### Two people in one cell { #two-in-one-cell }
+<a id="two-in-one-cell"></a>
+
+### Two people in one cell
 
 A spreadsheet asks for a lock with a new key every time. DocsCoServer compares the ranges only if one of the keys is
 already taken, so two people who start typing in the same cell at the same moment both get it, and each keeps seeing
@@ -257,7 +254,7 @@ began in that cell meanwhile.
 
 Then both hold the cell, and if both leave it at the same moment, each keeps seeing their own value.
 
-## One saves at a time { #one-saves-at-a-time }
+## One saves at a time
 
 Before it sends changes, the engine asks for the save lock. When it gets it, it first takes in the others' changes and
 then sends its own (`common/apiBase.js` `_onSaveCallback`). The relay gives the lock to one person at a time, as

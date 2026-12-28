@@ -1,13 +1,8 @@
----
-title: "MCP server internals"
-description: >-
-  The MCP endpoint of Schreibzeug: transport, safeguards for sharing and how changes reach a document that is open in
-  a browser tab.
----
+<a id="mcp-internals"></a>
 
-# The MCP server, inside { #mcp-internals }
+# The MCP server, inside
 
-For developers. For using it, see [MCP server](mcp.md).
+For developers. For using it, see [MCP server](https://schreibzeug.app/mcp.html).
 
 Claude Code and any other client of the [Model Context Protocol](https://modelcontextprotocol.io)
 works in Schreibzeug like a person: it finds and manages files, reads them and creates new
@@ -20,7 +15,7 @@ MCP client ──POST /mcp (Bearer token)──▶ apps/server src/mcp.ts ──
                                                               the files API (src/app.ts)
 ```
 
-## Connecting { #connecting }
+## Connecting
 
 In the app under **Settings → Access tokens**: give the token a name, choose its
 scope and how long it is valid, and create it. The token is shown once, together with
@@ -31,12 +26,12 @@ claude mcp add --transport http schreibzeug https://<server>/mcp --header "Autho
 ```
 
 `SCHREIBZEUG_URL`, the server's address (also the base of the callback after signing in,
-[Kontext](kontext.md)), is what the tools write into links (e.g.
+[Kontext](https://schreibzeug.app/kontext.html)), is what the tools write into links (e.g.
 `https://office.example.org`); without it they use the address the request went to, and
 take `X-Forwarded-Proto` and `X-Forwarded-Host` into account behind a reverse proxy. In
 development the Vite server forwards `/mcp`, like `/api`, to the API server.
 
-### On this computer { #on-this-computer }
+### On this computer
 
 The local server of the desktop app (`apps/local src/mcp.ts`) also has `/mcp`, for the files in its folder. There is
 one person and no account, so no token either: like the rest of the local server, it only answers requests to
@@ -57,7 +52,7 @@ claude mcp add --transport http schreibzeug-lokal http://127.0.0.1:3300/mcp
 
 A fixed port in the desktop app's settings comes later.
 
-## Access tokens { #access-tokens }
+## Access tokens
 
 A personal access token (`src/auth/tokens.ts`, table `access_tokens`) is `sz_` and 32 random bytes in base64url. The
 server stores only its SHA-256: the token has too much entropy to be guessed, so a slow password hash would gain
@@ -88,7 +83,7 @@ cannot create another one, and a short-lived one cannot become a lasting one. Wh
 OAuth comes later, as the MCP specification describes it for remote servers, so that a
 client can connect without a copied token.
 
-## The endpoint { #the-endpoint }
+## The endpoint
 
 `/mcp` (`apps/server src/mcp.ts`) speaks MCP's Streamable HTTP transport through `@speicherstadt/mcp` on the official
 TypeScript SDK v2 (`@modelcontextprotocol/server`), supporting both `2026-07-28` and older protocol versions. It
@@ -124,7 +119,7 @@ A client can only be asked if it announced elicitation in `initialize` to the sa
 `/mcp` gets a new server per request, which has seen no `initialize`; there, the client's own approval of the call,
 guided by the annotations, is the safeguard (`packages/mcp/src/tool.ts` `confirmWith`).
 
-## Tools { #tools }
+## Tools
 
 | Tool | What it does | Scope |
 |---|---|---|
@@ -148,7 +143,7 @@ guided by the annotations, is the safeguard (`packages/mcp/src/tool.ts` `confirm
 | `append_rows` | Rows below the last row of a sheet, as a new version | write |
 | `einvoice_xml` | Factur-X XML (EN 16931) from the data of an invoice, checked first (`draftProblems`) | write |
 | `upload_file` | A small file from the conversation (up to 1 MB), as text or base64; with `text` and a name ending in `.md`, a Markdown note | write |
-| `write_text` | The text of a Markdown note or text file, replaced or appended, in the file's encoding and with its line endings; based on the version it read, so a save in between is not overwritten ([Markdown and text files](text.md)) | write |
+| `write_text` | The text of a Markdown note or text file, replaced or appended, in the file's encoding and with its line endings; based on the version it read, so a save in between is not overwritten ([Markdown and text files](https://schreibzeug.app/text.html)) | write |
 | `outline` | The open document as it is in the editor: numbered paragraphs (with their style) and tables, sheets with their used range, slides with their text | read |
 | `replace_text` | Find and replace in an open .docx; answers how often | write |
 | `insert_content` | Markdown (headings, paragraphs, lists, bold, italic) into an open .docx, before or after element n of the outline or at the end | write |
@@ -190,7 +185,7 @@ it as an upload from the interface would (`POST /api/files`; `append_rows` saves
   integers, as `packages/einvoice` does. The ZUGFeRD PDF needs the engine for the PDF/A and
   comes with editing in the open tab.
 
-## Editing in the open tab { #editing-in-the-open-tab }
+## Editing in the open tab
 
 Whatever changes an existing document runs where the engine is: in the browser tab that has the document open. The
 person sees the change and can undo it, and whoever is editing along gets it through the relay; it is saved right away

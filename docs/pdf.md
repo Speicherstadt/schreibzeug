@@ -22,6 +22,12 @@ Forms are filled in and notes added; the page content itself stays as it is.
 
 Every save is a new version. **File → Download** downloads the PDF, **Print** prints it.
 
+!!! warning "Form scripts do not run"
+    Calculations and formats made by JavaScript do not run, so such a field shows its raw value. The saved PDF keeps
+    the scripts.
+
+While a font loads for a character outside German and English, single keystrokes can get lost: check what you typed.
+
 ## Notes, markers and drawing { #the-tools }
 
 - **Mark text:** highlight, underline or strike it through.
@@ -30,6 +36,10 @@ Every save is a new version. **File → Download** downloads the PDF, **Print** 
 - **Undo and redo** work as usual.
 
 A click on a link opens web and mail addresses in a new tab; other addresses open nothing.
+
+??? note "PDFs from other programs"
+    A stamp without a stored appearance can lose its place and size when you save. A resolved mark or shape without
+    answers is open again after reopening.
 
 ## Black out confidential text { #redacting }
 
@@ -45,15 +55,21 @@ A click on a link opens web and mail addresses in a new tab; other addresses ope
 
 In the **Pages** menu you can rotate, insert blank pages and delete pages. The last page cannot be deleted.
 
-- **Append PDF…** adds the pages of a PDF from your computer at the end.
-- **Save as new PDF** saves the selected pages next to the file, as “\<Name> – Pages 1–2.pdf”.
+- **Append PDF…** adds the pages of a PDF from your computer at the end, with their forms and notes.
+- **Save as new PDF** saves the selected pages next to the file, as “\<Name> – Pages 1–2.pdf” (in “My files” if the folder is not yours).
+
+Rotate and delete act on the pages selected in the thumbnails, otherwise on the page you see.
+
+!!! warning "A deleted page can stay in the file"
+    Undoing an appended PDF while others edit can remove the pages but keep their content in the file, unseen. The
+    same goes for deleted pages. To share without it, use **Save as new PDF**.
 
 ## Sign a PDF yourself { #signing }
 
-Choose **Sign…**, draw your signature with mouse, pen or finger, and move or resize it on the page.
-You can reuse the last one drawn in this browser.
+Choose **Annotate → Sign…**, draw your signature with mouse, pen or finger, and move or resize it on the page.
+You can reuse the last one; it is kept only in this browser.
 
-This is a signature to look at, not a digital signature.
+There is no image upload: you draw it. It is a signature to look at, not a digital signature.
 
 ### Sign with your certificate { #digital-signatures }
 
@@ -69,7 +85,10 @@ change other than another signature makes it invalid, and editing a signed PDF b
     files. A signed PDF that was changed since you opened it is not signed again.
 
 When you open a signed PDF, Schreibzeug shows above the pages who signed and when. It does not check
-the chain of trust, so a self-signed certificate confirms no name.
+the chain of trust, so a self-signed certificate confirms no name. It also checks no timestamp.
+
+Several people can sign one after another. An earlier signature does not cover what came later, and Schreibzeug
+does not check whether later changes only added signatures.
 
 ## Ask others to sign { #signatures-from-others }
 
@@ -77,7 +96,7 @@ The owner of a PDF on a server can ask up to 10 people to sign, without accounts
 of their own; the file itself can go on being edited.
 
 1. Choose **Annotate → Request signatures…**.
-2. Add each person's name and address, and click on the page to place their fields.
+2. Add each person's name and address (up to 20 fields each), and click on the page to place their fields.
 3. Optionally choose **Sign in order, person 1 first**.
 4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
 5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
@@ -86,11 +105,20 @@ Once everyone has signed, the result is a new file beside the original, “\<Nam
 If someone declines, the request ends for everyone. You can cancel an open request. A link stops working
 once the person has signed or declined, the request has ended or run out, or the file is in the trash.
 
+Changes not yet saved are saved first, and the request freezes that version. The preview in the dialog shows no
+form fields or notes. If the file was saved from outside meanwhile, open it again.
+
 If the server cannot sign, for example because its certificate has expired, nothing is recorded: the
 person can try again later with the same link.
 
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+
+The signer needs no account: the link shows who asks, the PDF and their fields. They sign or decline, with a
+reason if they like. A link allows ten attempts a minute.
+
+![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
 ### Sign on your own device { #signing-on-this-device }
 
@@ -108,13 +136,15 @@ takes a qualified electronic signature ([§ 126a BGB](https://www.gesetze-im-int
 
 - **Later changes show.** After every signature the server signs the PDF itself, so changed bytes make it invalid.
 - **It is not proof of identity.** The name is the one you typed, and you hold every link.
+- **The time** is in the PDF's data, not printed on the page.
 - **The certificate is the server's.** A self-signed one shows as an unknown identity ([Certificate](server-setup.md#signing-certificate)).
 
 ## Make scans searchable { #text-recognition }
 
 Open a scanned PDF and choose **Recognize text** above the pages, or **Pages → Recognize text (OCR)…**.
 German and English are recognized on your computer; nothing is sent elsewhere. The page looks as
-before, pages with text stay untouched, and the result is a new version.
+before, pages with text stay untouched, and the result is a new version. Characters outside Western European
+writing become “?”.
 
 A digitally signed PDF is not changed, because that would break the signature.
 
@@ -128,7 +158,8 @@ same but can no longer be searched or copied.
 ## E-invoices in PDFs { #e-invoices-zugferd }
 
 A ZUGFeRD, Factur-X or XRechnung invoice can travel inside a PDF as XML. Schreibzeug shows a card
-above the pages: sender, recipient, amounts and due date, with **Details** for the rest.
+above the pages: sender, recipient, amounts and due date. **Details** adds IBAN, payment reference, VAT ID,
+service period and line items. UBL invoices are read too.
 
 - **Download XML** gives your accounting software the data as it is.
 - The card shows what the XML says, not the page. Changing the PDF does not change the invoice data.
@@ -139,12 +170,18 @@ To create one, see [E-invoices](e-invoice.md).
 
 - **Form fields and text boxes take plain text.** In a single line, line breaks become spaces.
 - **Password fields** give nothing to copy.
-- **Several people** can fill in and annotate the same PDF. If two fill the same field at once, the last value to reach the server wins.
+- **Marks** (highlight, underline, strike through) are not copied.
+- **A field with a character limit** keeps the beginning of a longer text.
+- **Several people** can fill in and annotate the same PDF. If two fill the same field at once, the last value to reach the server wins. Text you are typing also replaces a value someone else filled in.
+
+!!! warning "Wait for “Saved” before you leave"
+    If a font does not load, saving waits 30 seconds and then fails with a message. If you leave meanwhile, the text
+    still waiting is not saved.
 
 ## On a phone { #on-a-phone }
 
 Held upright, the pages use the full width and the thumbnails are hidden. Rotate and delete act on the
 page you see.
 
-How it works inside: [PDF editor](pdf-editor.md), [signatures](pdf-signatures.md) and
-[editing together](pdf-together.md).
+How it works inside: [PDF editor](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-editor.md), [signatures](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-signatures.md) and
+[editing together](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-together.md).

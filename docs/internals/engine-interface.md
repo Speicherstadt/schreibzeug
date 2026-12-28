@@ -1,15 +1,10 @@
----
-title: "Engine: commands and input"
-description: >-
-  How the Schreibzeug interface drives sdkjs: commands and state, engine failures, menus, touch, mobile mode and
-  keyboard.
----
+<a id="engine-interface"></a>
 
-# Commands, menus and input { #engine-interface }
+# Commands, menus and input
 
 For developers: the calls between the React interface and the engine.
 
-## Commands and state { #commands-and-state }
+## Commands and state
 
 The interface never calls the engine. `editor-core` translates engine events into `EditorState`
 (`src/events.ts`, `src/state.ts`) and offers commands (`src/commands.ts`):
@@ -38,7 +33,7 @@ The interface never calls the engine. `editor-core` translates engine events int
 | – | – | `asc_onStartAction` / `asc_onEndAction` with `c_oAscAsyncAction.Disconnect`: `document.connected` |
 | – | – | `asc_onError` with `EditingError` (-25): `document.failed` ([below](#when-the-engine-fails)) |
 
-## When the engine fails { #when-the-engine-fails }
+## When the engine fails
 
 The engine listens for errors in its frame that nobody caught (`common/apiBase.js`, `window.onerror` and
 `onunhandledrejection`). After the first one in an open document it reports `asc_onError` with `EditingError`, leaves
@@ -68,7 +63,7 @@ are not critical do not set this state; that the relay sends an engine away for 
 - The warning before closing the tab stays while something is not saved.
 - The sheet tabs still switch between the sheets; adding, renaming and deleting them is off.
 
-## Builder scripts { #builder-scripts }
+## Builder scripts
 
 `OpenedDocument.runBuilder` runs a script against the engine's Builder API (`word/apiBuilder.js`,
 `cell/apiBuilder.js`, `slide/apiBuilder.js`), via `callCommand` (`common/apiBase.js`), the way plugins do it: one
@@ -79,7 +74,7 @@ MCP server's jobs for an open document use this (`src/agent.ts`, see
 The script is evaluated as it is; so it is wrapped in a function to return a value, and only plain data comes back
 (`Asc.checkReturnCommand`).
 
-## Menus and the context menu { #menus-and-the-context-menu }
+## Menus and the context menu
 
 The editor's title bar carries a menu bar like a desktop office suite (`apps/web/src/ui/menu-bar.tsx`). “File” and
 “Help” are the same in every editor (`src/editor/file-menu.ts`); the editor inserts its own menus in between
@@ -155,7 +150,7 @@ then removes the selected page. A new text box, Tab into a form field and a jump
 that by themselves, so `leaveThumbnails` does.
 
 “Help” contains the editor's keyboard shortcuts, the switch for the engine's screen reader support
-([Accessibility](accessibility.md)) and “About Schreibzeug” with the license and the link to the
+([Accessibility](https://schreibzeug.app/accessibility.html)) and “About Schreibzeug” with the license and the link to the
 running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).
 
 Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js` `Button_Copy`, `Button_Cut`,
@@ -191,7 +186,9 @@ what is marked in the formula bar, in WebKit nothing at all.
 When the question is rejected and the browser has `ClipboardItem`, `src/view.ts` therefore sets `canUseNewCopy` while
 a menu entry runs. Ctrl+C keeps the engine's own way.
 
-## Scrolling on a touch screen { #touch-scrolling }
+<a id="touch-scrolling"></a>
+
+## Scrolling on a touch screen
 
 On a touch screen (`(pointer: coarse)`: phone and tablet, not a laptop that also does touch) Schreibzeug changes three
 things in the engine so that scrolling with a finger is smooth and shows no white pages.
@@ -241,7 +238,7 @@ intends.
 
 Spreadsheets draw without this loop and without pages.
 
-## Mobile mode on a phone { #mobile-mode-on-a-phone }
+## Mobile mode on a phone
 
 On a phone (screen narrower than 640 px, `isPhone` in `apps/web/src/editor/use-mobile-view.ts`)
 `editor-core` starts the engine of all four editors with `mobile: true`, like the mobile editors of
@@ -278,7 +275,7 @@ The mode hides rulers and scroll bars and switches off the presentation's notes
 `asc_onDocumentContentReady` (`WordControl.setNotesEnable(true)`), hidden, so that “View →
 Notes” shows them. Tablet and desktop stay in desktop mode.
 
-## Keyboard focus { #keyboard-focus }
+## Keyboard focus
 
 The engine receives keys through a hidden text field in its frame (`common/text_input2.js`, ID `area_id`) and cancels
 `mousedown` on its canvas. So a click into the page does not take the focus from the app: if a toolbar button had the
@@ -374,7 +371,7 @@ In Kontext's frame nothing gets the focus while the person is on Kontext's page.
 touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
 the on-screen keyboard would open. A tapped button keeps the focus there.
 
-## Keyboard shortcuts { #keyboard-shortcuts }
+## Keyboard shortcuts
 
 The engine looks up every key press in a table that is empty until its interface fills it. `document.ts` does so in
 every editor as soon as the document is shown, with the defaults (`asc_resetAllShortcutTypes`, as web-apps'
@@ -398,7 +395,7 @@ allowed or where it fails on them:
 “Only viewed” is what the engine says at each key press (`canEdit`): after an error of its own it
 disconnects and only shows the document, also to someone who may edit it.
 
-## Screen reader { #screen-reader }
+## Screen reader
 
 The engine's screen reader support (`common/workerspeech.js`) writes what the cursor passed over and what was selected
 into `div#area_id_screen_reader` (`role="region"`, `aria-live="assertive"`) next to its input. `src/screen-reader.ts`

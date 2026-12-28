@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createInviteSchema } from "./schemas";
 
 /**
- * Unterschriften anfordern (docs/pdf-signatures.md, „Signatures from others“): ein Vorgang über ein PDF, je
+ * Unterschriften anfordern (docs/internals/pdf-signatures.md, „Signatures from others“): ein Vorgang über ein PDF, je
  * Person ein Link und Felder auf den Seiten, die nur sie ausfüllt.
  */
 

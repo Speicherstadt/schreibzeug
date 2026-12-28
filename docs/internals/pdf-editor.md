@@ -1,13 +1,8 @@
----
-title: "PDF editor internals"
-description: >-
-  How Schreibzeug drives the engine for PDFs: opening and saving, repairs for files from other programs, tools, OCR
-  and PDF/A.
----
+<a id="pdf-editor"></a>
 
-# The PDF editor, inside { #pdf-editor }
+# The PDF editor, inside
 
-For developers. For using it, see [PDFs](pdf.md).
+For developers. For using it, see [PDFs](https://schreibzeug.app/pdf.html).
 
 Schreibzeug opens a PDF in the engine's PDF editor, in the browser, without a Document Server, and saves it back as a
 PDF.
@@ -32,7 +27,7 @@ fields or notes on a page without size.
 
 Zooming out below 50 % ends at the zoom that fits the whole page.
 
-## Opening and saving { #opening-and-saving }
+## Opening and saving
 
 A PDF opens like any other file: from the file list to `/edit/:id`, where the editing page picks the PDF view
 (`apps/web/src/editor/pdf-view.tsx`). `packages/editor-core` `openPdfDocument` (`src/pdf.ts`) hands the editor the
@@ -106,7 +101,9 @@ stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinar
 else has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts`
 checks it.
 
-## Annotating, not designing { #commenting-not-designing }
+<a id="commenting-not-designing"></a>
+
+## Annotating, not designing
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`: annotate,
 `asc_setRestriction(View)`). In it, forms are filled in, annotations added and pages rotated, inserted and removed;
@@ -114,7 +111,7 @@ the page content and the form's fields stay as they are.
 
 Without it, the editor is the form designer: every field shows its name, and a click selects the field to move it.
 
-## The tools { #the-tools }
+## The tools
 
 | Tool | Engine call (pdf/api.js) |
 |---|---|
@@ -124,7 +121,7 @@ Without it, the editor is the form designer: every field shows its name, and a c
 | rectangle, ellipse, line | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, off: `StartAddAnnot("", undefined, false)`; ended: `asc_onStartAddShapeChanged(false)` |
 | text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page; the document gets the focus, so typing goes into the new box |
 | note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the page being read when it was begun, or on the page that was right-clicked. That also holds after a click on a link, which the engine would otherwise write the text into. The engine would take whatever page lies under the last pointer position; that is often another one once the panel has narrowed the pages, or before anyone has clicked into them (`pdf/src/document.js` `AddComment`, `src/pdf-note-page.ts`) |
-| redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
+| redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](https://schreibzeug.app/files.html)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
@@ -161,7 +158,7 @@ typed into the field is left; when several people edit, it closes a form field f
 What others change meanwhile stays out of the field's history, and when “undo” closes the field, it shows its value
 again, also one that someone else has written into it (`src/pdf-history.ts`).
 
-## Signing { #signing }
+## Signing
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the signature with the mouse, a pen or a
 finger (on a narrow screen the pad is shown smaller and the points are scaled back to it), or to take the one last
@@ -182,7 +179,7 @@ of x2t hangs while writing the stamp. So the dialog offers only drawing.
 On save it still hands x2t the document's images in “media/” next to the changes file, for changes that refer to
 images.
 
-## Pages between files { #pages-between-files }
+## Pages between files
 
 “Pages → Append PDF…” adds the pages of a PDF from your computer at the end, the way pages pasted into the thumbnails
 come in (`CPDFDoc.MergePagesBinary` in one step of the history); forms and annotations of both files remain.
@@ -191,7 +188,7 @@ come in (`CPDFDoc.MergePagesBinary` in one step of the history); forms and annot
 which `drawingfile.wasm` `SplitPages` writes) and saves it next to the file as “\<Name> – Pages 1–2.pdf” (in “My files”
 if the folder belongs to someone else).
 
-## E-invoices (ZUGFeRD) { #e-invoices-zugferd }
+## E-invoices (ZUGFeRD)
 
 A ZUGFeRD or Factur-X invoice is a PDF for humans with the invoice for machines attached as XML (CII; an XRechnung or
 a UBL invoice can be attached the same way).
@@ -218,9 +215,9 @@ so.
 On save the attachment stays: x2t writes the changes into the PDF itself (see “Opening and
 saving”), and `e2e/pdf-invoice.spec.ts` reads the invoice back from the saved file after rotating
 a page. How ZUGFeRD invoices are created from a text document is described under
-[E-invoices](e-invoice.md).
+[E-invoices](https://schreibzeug.app/e-invoice.html).
 
-## Text recognition { #text-recognition }
+## Text recognition
 
 A scanned PDF consists of images of pages: its words can be neither searched nor copied.
 
@@ -250,7 +247,7 @@ It looks as before; the text lies invisibly over the page, where its letters are
 
 A digitally signed PDF is not changed: the text layer would break the signature.
 
-## PDF/A { #pdfa }
+## PDF/A
 
 “File → Download as PDF/A” delivers the PDF with the changes made as PDF/A-2 for archiving, as “\<Name> (PDF-A).pdf”;
 the saved file stays as it is. x2t redraws the PDF into a PDF/A (`X2tConverter/src/lib/pdf_image.h`: with `m_bIsPDFA`,
@@ -268,14 +265,14 @@ looks the same but cannot be searched or copied.
 
 Text in fonts the PDF embeds stays text.
 
-## Pens { #pens }
+## Pens
 
 Pens are `asc_CStroke` objects, the way web-apps builds them (`Toolbar.js`
 `onInsertShapeComment`): a solid color, a width in millimeters, opaque. Only one
 tool is on at a time; switching ends the previous one the way it was started. The last page cannot
 be removed; the toolbar says so.
 
-## Typing into forms { #typing-into-forms }
+## Typing into forms
 
 The editor looks up a font for every new character and loads it while you type. Until it is there, the engine drops
 every further key (`common/text_input2.js` `checkTextInput`, `onKeyDown`), so with fast typing the second key got
@@ -297,7 +294,7 @@ A form's JavaScript (format, keystroke, calculation and link actions) does not
 run, so a field formatted by script shows its raw value; the saved PDF keeps the scripts
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
-## Links { #links }
+## Links
 
 A click on a link, or on a button with an address, opens http, https and mailto addresses in a new tab;
 other addresses open nothing. In a [text document](engine-documents.md#links) it takes Ctrl+click. On the page behind
@@ -313,7 +310,9 @@ a link to sign, links in the PDF open nothing.
   `finishFailedActions` ends it and the next one runs. `resetKnownFields` leaves out fields that “reset”
   names but the PDF doesn't have.
 
-## Copying and pasting { #copying }
+<a id="copying"></a>
+
+## Copying and pasting
 
 `packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
 `asc_CheckCopy`, `asc_SelectionCut`):

@@ -14,7 +14,7 @@ import { startServer, type TestServer } from "./harness";
 import { databaseUpTo } from "./migration-harness";
 
 /**
- * Konten verwalten (#153, docs/accounts-internals.md „Managing accounts“): die Admin-Rolle, Sperren und der
+ * Konten verwalten (#153, docs/internals/accounts-internals.md „Managing accounts“): die Admin-Rolle, Sperren und der
  * Link zum Zurücksetzen. Jeder Angriff hier muss scheitern: ein Nicht-Admin auf Admin-Routen, ein
  * Admin mit Zugangsschlüssel oder Kontext-Token statt Sitzung, ein gesperrtes Konto auf jedem Weg
  * hinein, der letzte Admin, der sich selbst die Rolle nimmt, ein Link, der zweimal oder zu spät kommt.

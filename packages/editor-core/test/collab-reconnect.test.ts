@@ -94,7 +94,7 @@ describe("joinSession, Versuche und Verlassen", () => {
         at.last().onopen?.();
         at.drop(code);
       }
-      // docs/collaboration-saving.md: 20 Versuche; 0,5 + 1 + 2 + 4 + 16 × 5 s.
+      // docs/internals/collaboration-saving.md: 20 Versuche; 0,5 + 1 + 2 + 4 + 16 × 5 s.
       expect(at.waits).toHaveLength(20);
       expect(sum(at.waits)).toBe(87_500);
       expect(at.events).toEqual(["open", "lost", "restarted"]);

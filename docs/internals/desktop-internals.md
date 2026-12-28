@@ -1,15 +1,10 @@
----
-title: "Desktop app internals"
-description: >-
-  How the Schreibzeug desktop app is built with Tauri: start page, local server, its settings, installers and file
-  associations.
----
+<a id="desktop-internals"></a>
 
-# The desktop app, inside { #desktop-internals }
+# The desktop app, inside
 
-For developers. For using it, see [Desktop app](desktop.md).
+For developers. For using it, see [Desktop app](https://schreibzeug.app/desktop.html).
 
-## How it fits together { #how-it-fits-together }
+## How it fits together
 
 - **The start page** (`apps/desktop/index.html`, `src/main.ts`, `src/servers.ts`, `src/start.ts`) is the app's own
   page. “Open” starts the local server and opens the folder; “Change folder…” picks another one.
@@ -47,7 +42,7 @@ For developers. For using it, see [Desktop app](desktop.md).
   system's Documents folder (the Windows Known Folder, `~/Documents` on macOS, the XDG one on Linux), called
   “Documents” or “Dokumente” in the app.
 - **Content-Security-Policy**: the pages of a server and of the local server get the server's
-  ([Hardening](server-setup.md#hardening)): both serve the app with `webRoutes`, which sets it, and add the other
+  ([Hardening](https://schreibzeug.app/server-setup.html#hardening)): both serve the app with `webRoutes`, which sets it, and add the other
   headers with `securityHeaders` (`apps/server/src/security-headers.ts`), so the app and the engine run under the same
   rules as in a browser.
 
@@ -85,7 +80,7 @@ net log of the app (`--log-net-log`) then shows only requests to the app's own p
 In the Linux packages the bundler moves the app's binary to `/usr/share/Schreibzeug/` and leaves the local server in
 `/usr/bin/`; the app looks in both places (`local.rs`).
 
-## Files on this computer { #files-on-this-computer }
+## Files on this computer
 
 `apps/local` is a small server for working without a Schreibzeug server: it speaks the part of the files API a single
 person needs (the same routes and shapes as `apps/server`, from `@schreibzeug/files-api`), over a folder on the
@@ -117,7 +112,7 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
 - **Storage**: `/api/storage` reports the space on the folder's drive and no usage of its
   own; the app shows no bar for it, the system's file manager does that, only the
   notice when less than 1 GB is free ([Files](files-internals.md#storage)).
-- **Markdown and text files** open in the text editor ([Markdown and text files](text.md)): a save only goes through
+- **Markdown and text files** open in the text editor ([Markdown and text files](https://schreibzeug.app/text.html)): a save only goes through
   as long as the file on the disk is still the bytes it came from, so a change by another program (an editor, a sync
   tool) is not overwritten; the editor asks instead.
 - **Editing** uses the same relay as the server (`apps/server/src/collab`), so two windows on the same file edit
@@ -161,7 +156,7 @@ SCHREIBZEUG_API_URL=http://localhost:3300 bun run --filter @schreibzeug/web dev
 # then open http://localhost:5173/api/local/unlock?token=<the printed token>
 ```
 
-## Building { #building }
+## Building
 
 The app contains the built web app (`apps/web/dist`, with the engine) and the local server,
 compiled with `bun build --compile` into one executable per platform (`scripts/sidecar.ts`, run by
@@ -184,7 +179,7 @@ and .rpm; .msi and a setup .exe; a .dmg for Intel and Apple Silicon.
 
 It runs every night on `main`, in a pull request that changes `apps/desktop/`, `apps/local/` or the workflow once it
 is ready for review, and by hand, and keeps the installers as artifacts, so a failing build shows before the tag;
-every release (**Actions → Bump version**, see [Development](development.md#releases)) builds them as well and
+every release (**Actions → Bump version**, see [Development](https://schreibzeug.app/development.html#releases)) builds them as well and
 attaches them to the GitHub release.
 
 The version comes from `apps/desktop/package.json`, which the bump keeps at the release's version. The .rpm is
@@ -201,7 +196,7 @@ The catalog takes the icon named by the desktop entry's `Icon=` (`schreibzeug-de
 `icons/128x128@2x.png` (256 × 256) as `usr/share/icons/hicolor/256x256/apps/schreibzeug-desktop.png`. Without it the
 catalog falls back to `.DirIcon` and shows no icon, because a file whose name starts with a dot is not served.
 
-### Patched Tauri CLI { #patched-tauri-cli }
+### Patched Tauri CLI
 
 Temporary, until Tauri fixes it ([#12](https://github.com/Speicherstadt/schreibzeug/issues/12)): the Tauri 3 alpha
 bundler copies `libEGL.so` and `libGLESv2.so` from CEF into every Linux package, and CEF 154 no longer ships them, so
@@ -224,7 +219,7 @@ it: try to open the app once and then allow it under “System Settings” → �
 
 Linux packages need no signature.
 
-## Opening a file { #opening-a-file }
+## Opening a file
 
 The app registers with the system as an editor for the formats Schreibzeug opens (`kindOf` in
 `apps/web/src/lib/format.ts`): .docx, .doc, .rtf, .odt, .xlsx, .xls, .csv, .ods, .pptx, .ppt, .odp, .pdf, .md and .txt

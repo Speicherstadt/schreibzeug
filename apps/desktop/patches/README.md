@@ -35,7 +35,7 @@ Once a Tauri release copies the two only when they exist (issue
 - in `package.json`, call `tauri` directly again;
 - in `.github/workflows/desktop.yml`, remove the cache step for the patched CLI and set
   `tauriScript` back to `bunx tauri`;
-- remove the section "Patched Tauri CLI" from `docs/desktop-internals.md`.
+- remove the section "Patched Tauri CLI" from `docs/internals/desktop-internals.md`.
 
 `scripts/tauri.ts` stops with a pointer here when a patch no longer applies to a new CLI version,
 which is the usual sign that Tauri changed or fixed that code.

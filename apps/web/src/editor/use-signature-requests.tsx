@@ -27,7 +27,7 @@ const CREATE_KEY = ["files", "signature-requests", "create"];
 const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
 
 /**
- * Unterschriften für das offene PDF anfordern (docs/pdf-signatures.md, „Signatures from others“): nur auf einem
+ * Unterschriften für das offene PDF anfordern (docs/internals/pdf-signatures.md, „Signatures from others“): nur auf einem
  * Server und nur für den Eigentümer der Datei, wie Links. Ungespeicherte Änderungen werden vorher
  * gespeichert; der Vorgang friert die gespeicherte Version ein, deren Seiten der Dialog zeigt.
  */
@@ -169,7 +169,7 @@ const useRequestList = (openFile: string | undefined, opened: boolean) => {
     queryKey: requestsKey(fileId),
     queryFn: () => api.list(fileId),
     enabled: opened && Boolean(fileId),
-    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/pdf-signatures.md, „Signing on
+    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/internals/pdf-signatures.md, „Signing on
     // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
     refetchOnWindowFocus: "always",
   });
@@ -303,7 +303,7 @@ const useCreate = ({
 
 /**
  * Sagt an, wer seit dem letzten Laden unterschrieben oder abgelehnt hat, etwa zurück aus dem Tab, in
- * dem jemand an diesem Gerät unterschrieb (docs/pdf-signatures.md, „Signing on this device“). Beim ersten Laden
+ * dem jemand an diesem Gerät unterschrieb (docs/internals/pdf-signatures.md, „Signing on this device“). Beim ersten Laden
  * nichts: Da ist der Stand nichts Neues.
  */
 const useSettledNotice = (

@@ -6,6 +6,7 @@ import { version } from "../package.json";
 import { footer } from "./src/footer.ts";
 import { nav } from "./src/nav.ts";
 import { DESCRIPTION, LANGUAGES, REPO, SITE, structuredData } from "./src/site.ts";
+import { symbols } from "./src/symbols.ts";
 
 export default defineConfig(
   docsConfig({
@@ -20,6 +21,7 @@ export default defineConfig(
     repo: REPO,
     nav,
     footer,
+    symbols,
     files: ["robots.txt", "screenshots/**/*.png"],
     previewImage: "screenshots/editor-light.png",
     structuredData,

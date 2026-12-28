@@ -1,6 +1,6 @@
 /**
  * Wer dazukommt, während jemand allein bearbeitet, wartet, bis dessen Engine auf gemeinsames
- * Bearbeiten umgestellt hat (docs/collaboration-protocol.md, „Waiting for the first editor“). Allein nimmt sie
+ * Bearbeiten umgestellt hat (docs/internals/collaboration-protocol.md, „Waiting for the first editor“). Allein nimmt sie
  * ein Rückgängig zurück, indem sie das Protokoll kürzt, und sendet es erst nach bis zu zwei Sekunden;
  * beim Umstellen holt sie das nach (sdkjs common/apiBase.js _unlockDocument). Bekäme der Neue das
  * Protokoll vorher, behielte seine Kopie, was zurückgenommen ist. DocsCoServer lässt ihn genauso warten

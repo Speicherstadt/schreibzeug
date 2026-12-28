@@ -1,15 +1,10 @@
----
-title: "Saving and reconnecting"
-description: >-
-  When a shared session saves, what happens after a lost connection or a failed engine, and what survives a restart of
-  the server.
----
+<a id="collaboration-saving"></a>
 
-# Saving, lost connections and restarts { #collaboration-saving }
+# Saving, lost connections and restarts
 
 For developers: how a session keeps changes safe until a version holds them.
 
-## Losing the connection { #losing-the-connection }
+## Losing the connection
 
 The channel reconnects on its own, with a growing pause of up to five seconds, 20 times in a row (`RECONNECT_ATTEMPTS`
 in `packages/editor-core/src/collab.ts`). The pauses add up to some 90 seconds, and the attempts themselves come on
@@ -109,7 +104,7 @@ The relay cannot tell whether its answer arrived, so the stand-in for the socket
 after the `auth` that lets it back in. The two kinds of save never wait at the same time, so this answer cannot end a
 save the engine is about to repeat.
 
-## When an engine fails { #when-an-engine-fails }
+## When an engine fails
 
 After an error it did not catch, an engine leaves the session on its own
 ([The editing engine](engine-interface.md#when-the-engine-fails)): it takes no more changes from the others and sends none,
@@ -130,7 +125,7 @@ If the person leaves instead and nobody who may edit is in the session, nobody s
 too, the log waits an hour ([Saving](#saving)), in the desktop app only as long as the app runs. What had not reached
 the relay is only in the copy the person can download.
 
-## Saving { #saving }
+## Saving
 
 The session lives in the server's memory, and its log in the database as well
 ([Restarting the server](#restarting-the-server)).
@@ -231,7 +226,7 @@ When the log is ahead, the author of the newest change saves three seconds later
 that person has left. Every new change restarts the wait.
 
 While a text field of a PDF form or a text box on a PDF page is open for typing, that person's editor waits until it
-is left, because saving ends the typing and the keys after it would be lost ([PDF](pdf.md)); the others save as usual.
+is left, because saving ends the typing and the keys after it would be lost ([PDF](https://schreibzeug.app/pdf.html)); the others save as usual.
 A cell open for typing in a spreadsheet is another case ([below](#saving-with-an-open-cell)).
 
 A save requested while one is running follows it. Every save is a version, so a session leaves several versions
@@ -270,7 +265,7 @@ The engine's undo history tells: if its last step is no longer the one the copy 
 step before the font loads and fills it afterwards), the document stays “not saved yet” (`document.ts` `savedMarks`)
 and is saved again on its own.
 
-### Leaving the document { #leaving-the-document }
+### Leaving the document
 
 Once its editor has left, the server may refuse a copy that is still waiting: its session may have ended, or the copy
 may lack a change. And what no copy holds yet, such as the last words typed, would be gone.
@@ -287,7 +282,7 @@ they save it.
 - A dialog (`leave-dialog.tsx`) asks whether to stay or to leave without saving only if the save fails, takes longer
   than ten seconds, or is not possible: after [an engine failure](#when-an-engine-fails), once the engine is
   disconnected for good, also because the person may no longer edit or open the file, or when a text file has been
-  [saved by someone else](text.md#saving).
+  [saved by someone else](https://schreibzeug.app/text.html#saving).
 
   If a slow save arrives while the dialog is open, the person leaves without answering.
 - The way to the sign-in page is always free: without a session nothing could be saved.
@@ -298,7 +293,7 @@ they save it.
   If its author leaves then, the next save of someone else, whose copy never got that text, becomes the latest version
   without it. It is then only in the older version (#545).
 
-### Saving with an open cell { #saving-with-an-open-cell }
+### Saving with an open cell
 
 What is typed into a cell is not in the document until the cell is left, and as long as it is open the
 engine sends nothing, applies nothing of the others and calls the document modified
@@ -330,7 +325,7 @@ engine sends nothing, applies nothing of the others and calls the document modif
 Text in an open cell that no copy has counts as unsaved (`typing` in `core-state.ts`): the status says so, and
 the browser asks before the tab closes. A cell that is only open does not.
 
-### Undo after a save { #undo-after-a-save }
+### Undo after a save
 
 As long as someone edits alone, an undo makes the log shorter: the engine sends a `deleteIndex` and the relay cuts the
 changes it had already taken (`word/Editor/CollaborativeEditing.js` `Send_Changes`, `cell/api.js` `_onSaveChanges`;
@@ -376,7 +371,7 @@ The same goes if the engine has sent the text meanwhile and then cuts it again: 
 it, only with one more cut. Both hold too if the answer to the save is lost: the server may have stored the copy
 (`markMaybeSaved` in `document.ts`).
 
-## Restarting the server { #restarting-the-server }
+## Restarting the server
 
 The relay writes every change to a session's log into the database before it takes it, in one transaction per message
 (`src/collab/journal.ts`; tables `collab_sessions`, `collab_session_ids` and `collab_changes`). DocsCoServer keeps its
@@ -427,7 +422,7 @@ The log goes when its session ends. With everything saved, only the session IDs 
 the next session; an ended session older than an hour is dropped on the next start.
 
 The rows belong to the file and are deleted with it, overwritten rather than only freed (SQLite `secure_delete`);
-stopping the server empties the WAL (`src/db/database.ts`). A [backup](installation.md#backups) copies the database in
+stopping the server empties the WAL (`src/db/database.ts`). A [backup](https://schreibzeug.app/installation.html#backups) copies the database in
 one transaction and so holds whole messages only.
 
 Each message with changes costs a transaction. On the test machine that is about 0.2 ms for one change and 0.7 ms for

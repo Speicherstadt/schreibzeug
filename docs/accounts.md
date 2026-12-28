@@ -31,7 +31,7 @@ A share on a folder applies to everything inside it, and everything stays the pr
     “address not confirmed”: check that it really is the person you mean.
 
 With Kontext sign-in, you can share with an address that has no account yet. The share waits until that
-person signs in through Kontext for the first time.
+person signs in through Kontext for the first time. A sign-up with a password never receives such a share.
 
 ### Share by link { #links }
 
@@ -42,7 +42,8 @@ account, even if sign-up is closed.
 ## Change your password { #changing-the-password }
 
 In **Settings → Password**, enter the current one and the new one twice (12 to 128 characters). This
-signs out your other devices; access tokens stay valid until you revoke them.
+signs out your other devices; access tokens stay valid until you revoke them. Three wrong tries in ten seconds
+are the limit.
 
 If you sign in only through Kontext, change the password there.
 
@@ -60,10 +61,13 @@ The variables are listed under [Settings](installation.md#settings).
 
 Admins find **Accounts** in the settings, with role, lock, last sign-in and space used. Per account:
 
-- **Lock** or **Unlock.** A locked account cannot sign in or use tokens; what it shared stays usable.
+- **Lock** or **Unlock.** A locked account cannot sign in or use tokens. What it shared stays usable.
 - **Make admin** or **Remove admin role.** At least one admin who is not locked always remains.
-- **Link to reset the password.** Pass it on yourself; it works once, for 24 hours, and signs the account out.
+- **Link to reset the password.** Pass it on yourself; it works once, for 24 hours, replaces earlier links and signs the account out.
 - **Delete account.**
+
+Only admins in the app can do this, never an access token. One admin who is not locked always remains, and you
+cannot lock yourself. On a server updated from before admins, the oldest account became admin.
 
 ### Delete an account { #deleting-an-account }
 
@@ -73,8 +77,11 @@ Admins find **Accounts** in the settings, with role, lock, last sign-in and spac
 
 The dialog first counts the files and signature requests and asks what to do with them:
 
-- **Transfer to another account** (offered first): the files arrive in a folder named after the person.
+- **Transfer to another account** (offered first): the files arrive in a folder named after the person; shares and links stay.
 - **Delete for good:** at once, without the trash. This includes what **others** created in the account's folders, and open signature requests are cancelled.
+
+Deleting for good ends editing sessions on these files at once, and unsaved changes are lost. Completed
+signature requests and their signed PDFs go too.
 
 Either way, the account's sessions, password, tokens and the shares with it are gone.
 
@@ -134,4 +141,4 @@ Left to the operator:
 - **Signature data.** Name, address, status, times, reason for declining and the signature in the PDF stay until the file is deleted for good. The signed file at the end stays.
 - **An account's random id**, without name or address, can remain in an editing session for a while.
 
-How it works inside: [accounts](accounts-internals.md).
+How it works inside: [accounts](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md).

@@ -1,18 +1,13 @@
----
-title: "PDF editing together"
-description: >-
-  How several people fill in and annotate one PDF in Schreibzeug, and how the editor keeps typed input through changes
-  of others.
----
+<a id="pdf-together"></a>
 
-# PDFs edited together, inside { #pdf-together }
+# PDFs edited together, inside
 
 For developers. The relay is described under [The relay protocol](collaboration-protocol.md).
 
-## Together { #together }
+## Together
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens in the file's editing session
-([Collaboration](collaboration.md)), the PDF editor sends its changes through the relay and plays in those of the
+([Collaboration](https://schreibzeug.app/collaboration.html)), the PDF editor sends its changes through the relay and plays in those of the
 others (pdf/src/CollaborativeEditing.js), and every save writes everyone's changes into the PDF the session started
 with.
 

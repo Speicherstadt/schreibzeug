@@ -6,7 +6,7 @@ import { account } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
 /**
- * Das eigene Passwort in der App ändern: Better Auths `/change-password` (docs/accounts-internals.md,
+ * Das eigene Passwort in der App ändern: Better Auths `/change-password` (docs/internals/accounts-internals.md,
  * „Changing the password“). Jeder Angriff hier muss scheitern: ohne aktuelles Passwort, für jemand
  * anderen, ohne Sitzung, von fremder Origin, durch Raten.
  */

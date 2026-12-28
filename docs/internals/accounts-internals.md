@@ -1,15 +1,10 @@
----
-title: "Accounts internals"
-description: >-
-  How Schreibzeug checks sessions, tokens and origins for every request and WebSocket, and how the web app handles
-  sign-in.
----
+<a id="accounts-internals"></a>
 
-# Accounts, inside { #accounts-internals }
+# Accounts, inside
 
-For developers. For using it, see [Accounts and sharing](accounts.md).
+For developers. For using it, see [Accounts and sharing](https://schreibzeug.app/accounts.html).
 
-## Server { #server }
+## Server
 
 | Part | Where |
 |---|---|
@@ -56,7 +51,7 @@ engine shows that the session has ended.
 A change to shares, to the trash or a move checks every open socket against the file again
 ([Collaboration](collaboration-protocol.md#messages)).
 
-## Changing the password { #changing-the-password }
+## Changing the password
 
 Everyone with a password changes it in the settings, under “Password”: the current one, then the new one twice. The
 page uses Better Auth's `POST /api/auth/change-password`; only the signed-in person's own password changes, with a
@@ -80,7 +75,7 @@ listed beside it and revoked there ([the MCP server](mcp-internals.md#access-tok
 An account that signs in only through Kontext has no password here; the settings say so and that
 it is changed there.
 
-## Sharing { #sharing }
+## Sharing
 
 The owner shares a folder or a file with the account behind an email address, as `edit` or `view` (table `shares`;
 `src/files/shares.ts`).
@@ -91,7 +86,7 @@ gets an account the provider has confirmed, at its first sign-in through Kontext
 for it (`claimPendingShares`).
 
 A sign-up with a password never gets it, because anyone could sign up with someone else's address. Kontext uses this
-when a document goes into a chat, a task or an event ([Schreibzeug in Kontext](kontext.md#files-in-kontext)).
+when a document goes into a chat, a task or an event ([Schreibzeug in Kontext](https://schreibzeug.app/kontext.html#files-in-kontext)).
 
 An address is not an identity until someone has confirmed it. A sign-up with a password
 stores any address unconfirmed, even that of a colleague who has no account yet; a share
@@ -129,7 +124,7 @@ Trash and recently opened files list only the user's own nodes; “Shared with m
 been shared with them, and the path of a shared folder starts at the folder that was shared, each folder in it with
 the role the user has on it.
 
-### Links { #links }
+### Links
 
 Instead of an address, the owner can create a link (`src/files/invites.ts`, table
 `invites`): a random 24-byte token, a role and an expiry after 1, 7 or 30 days. It
@@ -160,14 +155,14 @@ comments and every sheet that is not hidden: the comments panel lists the commen
 leads to their places, without the fields and buttons that change them; the sheet tabs switch between the
 sheets, without adding, renaming or deleting.
 
-## Sign-up { #sign-up }
+## Sign-up
 
 | Variable | Default | |
 |---|---|---|
 | `SCHREIBZEUG_OPEN_SIGNUP` | `false` | `true`: anyone who can reach the server may create an account. Otherwise only the first account can be created there. |
 | `SCHREIBZEUG_AUTH_SECRET` | generated | Signs the session cookies, at least 32 characters. Without it, the server generates one on first start and keeps it in `SCHREIBZEUG_DATA_DIR/auth-secret` (mode 600). |
 | `SCHREIBZEUG_TRUSTED_ORIGINS` | – | Further origins that may sign in and change things with a session, separated by commas. |
-| `SCHREIBZEUG_TRUSTED_PROXIES` | – | The reverse proxies in front of the server (addresses or CIDR ranges). Sign-in and sign-up allow a few attempts per client in ten seconds; a client is the address of the connection, behind these proxies the first forwarded address that is none of them, never an `X-Forwarded-For` a client sends itself (`src/auth/client-ip.ts`, [Installation](server-setup.md#behind-a-reverse-proxy)). |
+| `SCHREIBZEUG_TRUSTED_PROXIES` | – | The reverse proxies in front of the server (addresses or CIDR ranges). Sign-in and sign-up allow a few attempts per client in ten seconds; a client is the address of the connection, behind these proxies the first forwarded address that is none of them, never an `X-Forwarded-For` a client sends itself (`src/auth/client-ip.ts`, [Installation](https://schreibzeug.app/server-setup.html#behind-a-reverse-proxy)). |
 
 The first account takes over the files from the time before accounts (nodes without an owner), so
 an existing installation keeps its files.
@@ -186,9 +181,9 @@ and gets nothing through it.
 An account has exactly one person at Kontext: a second `sub` is not linked (the account hook in `src/auth/auth.ts`),
 so that an address given to someone new does not pass on the previous person's files. From then on the account is
 found by Kontext's `sub`, so a changed address keeps it. The variables are in
-[Schreibzeug in Kontext](kontext.md#settings).
+[Schreibzeug in Kontext](https://schreibzeug.app/kontext.html#settings).
 
-## Managing accounts { #managing-accounts }
+## Managing accounts
 
 An account is either an admin or not. The first account of a server is admin; on a server that already had accounts,
 migration 0010 makes the oldest one admin.
@@ -232,7 +227,7 @@ The decisions behind this (#153) are listed in `src/accounts/policy.ts`: the old
 (`makeFirstAdmin` in `src/accounts/status.ts` and migration 0010), how long a link holds and that it
 signs out everywhere, and what a locked account keeps. With Kontext as sign-in the page stays the same.
 
-### Deleting an account { #deleting-an-account }
+### Deleting an account
 
 The dialog first says how many files the account has, the trash included, and how many signature
 requests, and asks what should happen to the files:
@@ -269,7 +264,7 @@ what others shared with it are gone, and its open editors close. The versions it
 or other people's, say “Deleted account” ([who saved a version](files-internals.md#version-authors)).
 
 It happens in one transaction (`src/accounts/delete.ts`): if a step fails, nothing has changed. There is no way back
-but a [backup](installation.md#backups), and backups made before still hold everything.
+but a [backup](https://schreibzeug.app/installation.html#backups), and backups made before still hold everything.
 
 Without a network, deleting fails at once, and the app does not send the request later on its own. If no
 answer comes back, because the connection breaks or a proxy gives up, the account may be gone all the same;
@@ -289,7 +284,7 @@ The routes are `GET /api/admin/accounts/:id/contents` (the numbers) and `POST /a
 The second refuses the last admin (`last_admin`), a new owner who is missing, locked or the account itself
 (`transfer_target`), and numbers that no longer match (`account_changed`), each with `409`.
 
-## Web app { #web-app }
+## Web app
 
 `src/api/account.ts` wraps Better Auth's client (`better-auth/client`); TanStack Query keeps track of who is signed
 in.
@@ -303,7 +298,7 @@ A `401` on a later query or mutation of TanStack Query does the same, and the si
 open (`src/main.tsx`). It comes at once, without waiting for a query's retries; only the editor waits for them,
 because signing in in another tab lets a retry succeed.
 
-Unsaved text of a text file waits for the same person to sign in again ([Markdown and text files](text.md#saving)). A
+Unsaved text of a text file waits for the same person to sign in again ([Markdown and text files](https://schreibzeug.app/text.html#saving)). A
 save in an editor calls the API directly and only shows the error. The editor opens documents as the signed-in user;
 the navigation shows the name and the way out.
 

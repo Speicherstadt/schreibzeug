@@ -1,15 +1,10 @@
----
-title: "Engine: sheets and slides"
-description: >-
-  The engine calls behind spreadsheets and presentations in Schreibzeug: filters, charts, pivot tables, CSV and the
-  slide show.
----
+<a id="engine-sheets"></a>
 
-# Spreadsheets and presentations { #engine-sheets }
+# Spreadsheets and presentations
 
 For developers: the engine calls behind the spreadsheet and presentation editors.
 
-## Spreadsheets { #spreadsheets }
+## Spreadsheets
 
 `src/cell.ts` binds the spreadsheet engine (`cell/api.js`), modeled on
 `spreadsheeteditor/mobile` from web-apps:
@@ -117,7 +112,7 @@ fails in this build (it calls a `_cleanFindResults` that `WorkbookView.js` lacks
 The spreadsheet has no `SetUnchangedDocument`; its “modified” flag drops as soon as the relay has the changes
 (`asc_isDocumentModified`, `History.Have_Changes`).
 
-### Sorting, filters and frozen panes { #sorting-filters-and-frozen-panes }
+### Sorting, filters and frozen panes
 
 `src/cell-data.ts`, after the desktop editor of web-apps (`spreadsheeteditor/main` `controller/Toolbar.js`
 `onSortType`, `onAutoFilter`, `onClearFilter`; `controller/ViewTab.js` `onFreeze`) and its mobile
@@ -150,7 +145,7 @@ column filter (`spreadsheeteditor/mobile` `controller/FilterOptions.jsx`):
 
   “OK” applies the checked values; at least one stays visible.
 
-### Charts { #charts }
+### Charts
 
 `src/cell-chart.ts`, after the mobile spreadsheet editor of web-apps (`controller/add/AddChart.jsx`
 `onInsertChart`, `controller/edit/EditChart.jsx` `onType`). “Insert” and the toolbar offer
@@ -167,7 +162,7 @@ column, bar, line, pie and area charts (`c_oAscChartTypeSettings` `barNormal`,
   `get_ObjectValue().get_ChartProperties()`; `changeType(type)` changes it right away. The menu then checks the
   type of the selected chart.
 
-### Dropdown lists and conditional formats { #dropdown-lists-and-conditional-formats }
+### Dropdown lists and conditional formats
 
 `src/cell-rules.ts`, after the desktop spreadsheet editor of web-apps (`controller/DataTab.js`
 `onDataValidation` with `view/DataValidationDialog.js`; `controller/Toolbar.js` for the choice of
@@ -186,7 +181,7 @@ conditional formats):
   preset from web-apps' choice: `asc_setCF([], [], [c_oAscCFRuleTypeSettings.dataBar | colorScale, 0])`.
   `asc_clearCF(c_oAscSelectionForCFType.selection)` removes them from the selected cells.
 
-### Pivot tables { #pivot-tables }
+### Pivot tables
 
 `src/cell-pivot.ts`, after the desktop spreadsheet editor of web-apps (`controller/PivotTable.js`,
 `view/PivotSettings.js`, `view/ValueFieldSettingsDialog.js`); the engine holds and calculates the table
@@ -228,7 +223,7 @@ conditional formats):
   passes them).
 - The engine changes the table without changing the selection, so every command reads the state again.
 
-### CSV files { #csv-files }
+### CSV files
 
 A .csv opens in the spreadsheet editor and is saved as CSV again, with the delimiter it came with (`src/csv.ts`
 `detectDelimiter`: the one that most of the first lines use outside of quotes, a quoted field that continues over a
@@ -252,7 +247,7 @@ The editor says once that only values are kept.
 
   “Download as CSV” on an .xlsx does the same with “;”.
 
-## Presentations { #presentations }
+## Presentations
 
 `src/slide.ts` binds the presentation engine (`slide/api.js`), set up the way web-apps' `presentationeditor/mobile`
 does it: `SetDrawingFreeze(true)` and `SetThemesPath` before loading, `SetDrawingFreeze(false)`, `zoomFitToPage()` as
@@ -285,7 +280,9 @@ Character formatting is named and reported exactly as in the text editor, so bot
 | clipboard, zoom, find and replace | as in the text editor (`Copy`, `zoom`, `asc_findText`, …) | as in the text editor |
 | PDF | `WordControl.m_oDrawingDocument.ToRendererPart(true, false)`: all slides, like `slide/api.js` `_downloadAs` | – |
 
-### Shapes, themes and transitions { #shapes-designs-and-transitions }
+<a id="shapes-designs-and-transitions"></a>
+
+### Shapes, themes and transitions
 
 `src/slide-design.ts`, after web-apps (`presentationeditor/mobile` `controller/add/AddShape.jsx`,
 `controller/edit/EditSlide.jsx`, `lib/editor.jsx`; main `controller/Transitions.js`):
@@ -320,7 +317,7 @@ New presentations come from `packages/ooxml` (`pptx.ts`): a master with the layo
 “Titelfolie”, “Titel und Inhalt”, “Nur Titel” and “Leer” (title slide, title and content, title only, blank),
 a theme with Office's standard colors and Calibri, 16:9.
 
-### Slide show { #slide-show }
+### Slide show
 
 “Present” (and “View → Slide show…”, from the beginning or from the current slide) shows the slides full screen, the
 way web-apps' preview does (`controller/Viewport.js` `onPreviewStart`, mobile `controller/Preview.jsx`). The engine

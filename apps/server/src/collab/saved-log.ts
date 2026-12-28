@@ -1,6 +1,6 @@
 /**
  * Wie viel vom Protokoll einer Sitzung die neueste gespeicherte Version enthält, auch wenn ein
- * Rückgängig es kürzt (docs/collaboration-saving.md, „Undo after a save“).
+ * Rückgängig es kürzt (docs/internals/collaboration-saving.md, „Undo after a save“).
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 
