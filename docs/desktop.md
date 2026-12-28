@@ -51,6 +51,8 @@ The app offers itself for .docx, .doc, .rtf, .odt, .xlsx, .xls, .csv, .ods, .ppt
 and .txt. It appears under “Open with” and does not replace Word or LibreOffice unless you set it as
 default.
 
+The app shows the file's folder and remembers it, like a folder you chose yourself.
+
 On Windows and Linux, a file opened while the app runs starts a second app.
 
 ??? note "macOS says “Operation not permitted”"

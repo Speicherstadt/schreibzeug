@@ -76,7 +76,11 @@ container stopped: `sudo sh -c 'umask 077 && tar -czf schreibzeug-$(date +%F).ta
 ## Restore { #restore }
 
 !!! warning "Restoring empties the volume"
-    Back up what is in it now ([above](#backing-up)) before you start.
+    - **Back up** what is in it now ([above](#backing-up)) before you start.
+    - **Use the image version** the backup was made with, or a newer one: the schema never goes back.
+
+In the first line of the commands, replace `schreibzeug-YYYY-MM-DD.tar.gz` with the name of your archive
+(`ls schreibzeug-*.tar.gz`). If the archive cannot be read, nothing is deleted.
 
 With Compose the volume is the one named in `compose.yaml`, so the archive goes in there: empty it
 and unpack, with the server stopped.
@@ -84,10 +88,12 @@ The `chown` gives everything, including the volume's top folder, to uid 1000, wh
 server runs as:
 
 ```bash
+ARCHIVE=schreibzeug-YYYY-MM-DD.tar.gz
 cd /opt/schreibzeug
 docker compose -f deploy/compose.yaml stop schreibzeug
-docker run --rm -v schreibzeug_schreibzeug-data:/data -v "$PWD":/backup alpine \
-  sh -c 'find /data -mindepth 1 -delete && tar -xzf /backup/schreibzeug-2026-10-27.tar.gz -C /data && chown -R 1000:1000 /data'
+docker run --rm -e ARCHIVE="$ARCHIVE" -v schreibzeug_schreibzeug-data:/data -v "$PWD":/backup alpine \
+  sh -c 'tar -tzf "/backup/$ARCHIVE" >/dev/null && find /data -mindepth 1 -delete &&
+    tar -xzf "/backup/$ARCHIVE" -C /data && chown -R 1000:1000 /data'
 docker compose -f deploy/compose.yaml start schreibzeug
 ```
 
@@ -96,15 +102,15 @@ old volume stays until you remove it. The `chown` gives everything, including th
 folder, to uid 1000, which the server runs as:
 
 ```bash
+ARCHIVE=schreibzeug-YYYY-MM-DD.tar.gz
 docker rm -f schreibzeug
 docker volume create schreibzeug-restored
-docker run --rm -v schreibzeug-restored:/data -v "$PWD":/backup alpine \
-  sh -c 'tar -xzf /backup/schreibzeug-2026-10-27.tar.gz -C /data && chown -R 1000:1000 /data'
+docker run --rm -e ARCHIVE="$ARCHIVE" -v schreibzeug-restored:/data -v "$PWD":/backup alpine \
+  sh -c 'tar -xzf "/backup/$ARCHIVE" -C /data && chown -R 1000:1000 /data'
 ```
 
 Then start it as under [Without Compose](installation.md#without-compose), with `-v schreibzeug-restored:/data`.
-In both cases: use the same image version the backup was made with, or a newer one
-(the schema is moved forward on startup, never back).
+From then on, write `schreibzeug-restored` wherever this page says `schreibzeug-data`.
 
 ## Update { #updating }
 
@@ -113,12 +119,33 @@ What has changed and which updates need a step of their own is in the
 [backup](#backing-up) first: the database schema is brought up to date on startup
 (`apps/server/drizzle`) and never back, so the backup is the way back to the older version.
 
+!!! warning "Coming from an image up to 0.1.3? Change the owner of the data first"
+    Those images ran the server as root; newer ones run it as uid 1000 and cannot write to old data. Run this
+    once, before the update commands.
+
+    With Compose:
+
+    ```bash
+    cd /opt/schreibzeug
+    docker compose -f deploy/compose.yaml stop schreibzeug
+    docker run --rm --user root -v schreibzeug_schreibzeug-data:/data tristanteu/schreibzeug:0.1 chown -R 1000:1000 /data
+    ```
+
+    Without Compose:
+
+    ```bash
+    docker stop schreibzeug
+    docker run --rm --user root -v schreibzeug-data:/data tristanteu/schreibzeug:0.1 chown -R 1000:1000 /data
+    ```
+
+    For a folder mounted from the host: `sudo chown -R 1000:1000 /srv/schreibzeug`.
+
 With Compose, `git pull` fetches what has changed in `deploy/`, and the version in `.env` picks
 the image:
 
 ```bash
 cd /opt/schreibzeug && git pull
-nano deploy/.env    # SCHREIBZEUG_VERSION to the new version, e.g. 0.1.9; new lines from .env.example
+nano deploy/.env    # set SCHREIBZEUG_VERSION to the new release; add new lines from .env.example
 docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d
 ```
 
@@ -142,16 +169,3 @@ docker run -d --name schreibzeug --restart unless-stopped \
 
 To switch to another minor version, change the tag in both places (e.g. to
 `:0.2`).
-
-??? note "Coming from an image up to 0.1.3? Change the owner of the data"
-    Images up to 0.1.3 ran the server as root; since 0.1.4 it runs as `bun` (uid 1000). A
-    data volume from an older image belongs to root, and the server cannot write to it. Give it
-    to uid 1000 once, with the container stopped:
-
-    ```bash
-    docker stop schreibzeug
-    docker run --rm --user root -v schreibzeug-data:/data tristanteu/schreibzeug:0.1 chown -R 1000:1000 /data
-    ```
-
-    A folder mounted from the host (`-v /srv/schreibzeug:/data`) works the same way:
-    `sudo chown -R 1000:1000 /srv/schreibzeug`.

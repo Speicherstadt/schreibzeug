@@ -41,7 +41,7 @@ text field or combo box or a text box annotation is active for typing (`isTyping
 on its own; it saves once the field or box is left.
 
 “Save” and Ctrl+S do not wait for that and end the typing, once the font of the text is there
-([Copying and pasting](#copying)); a word that an input method has not confirmed yet is taken over first
+([Copying and pasting](#copying-and-pasting)); a word that an input method has not confirmed yet is taken over first
 (`finishWordBeforeSave` in `src/pdf-keyboard.ts`).
 
 With two people, the engine does not take over a word from an input method, confirmed or not, when a form field is

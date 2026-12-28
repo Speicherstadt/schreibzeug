@@ -18,6 +18,8 @@ service such as [Kontext](kontext.md). The desktop app's local folder needs no a
 1. Press **Share** in the file list. Only the owner can.
 2. Enter the email address of an account and choose `view` or `edit`.
 
+The other person finds it under **Shared with me**.
+
 A share on a folder applies to everything inside it, and everything stays the property of its owner.
 
 | | view | edit | owner |
@@ -26,12 +28,16 @@ A share on a folder applies to everything inside it, and everything stays the pr
 | Save, restore a version, rename, create in a folder | | ✓ | ✓ |
 | Move, move to trash, share | | | ✓ |
 
+**Renaming** also needs access to the folder it is in. A file or folder shared on its own keeps its name; only upper
+and lower case can change.
+
 !!! warning "An address is not proof of a person"
     On a server with passwords only, nobody confirms addresses. The share list then marks the account
     “address not confirmed”: check that it really is the person you mean.
 
 With Kontext sign-in, you can share with an address that has no account yet. The share waits until that
-person signs in through Kontext for the first time. A sign-up with a password never receives such a share.
+person signs in through Kontext for the first time. An account with a password under that
+address gets it only once it is connected to Kontext: **Sign in with Kontext**, then sign in once with the password.
 
 ### Share by link { #links }
 
@@ -42,8 +48,8 @@ account, even if sign-up is closed.
 ## Change your password { #changing-the-password }
 
 In **Settings → Password**, enter the current one and the new one twice (12 to 128 characters). This
-signs out your other devices; access tokens stay valid until you revoke them. Three wrong tries in ten seconds
-are the limit.
+signs out your other devices; access tokens stay valid until you revoke them. Three tries in ten seconds are the limit.
+If the server does not answer, the new password may already be in effect.
 
 If you sign in only through Kontext, change the password there.
 
@@ -61,13 +67,13 @@ The variables are listed under [Settings](installation.md#settings).
 
 Admins find **Accounts** in the settings, with role, lock, last sign-in and space used. Per account:
 
-- **Lock** or **Unlock.** A locked account cannot sign in or use tokens. What it shared stays usable.
+- **Lock** or **Unlock.** A locked account cannot sign in or use tokens; after unlocking, its tokens work again.
+- **While locked,** what it shared stays usable and its signature requests stay open.
 - **Make admin** or **Remove admin role.** At least one admin who is not locked always remains.
 - **Link to reset the password.** Pass it on yourself; it works once, for 24 hours, replaces earlier links and signs the account out.
 - **Delete account.**
 
-Only admins in the app can do this, never an access token. One admin who is not locked always remains, and you
-cannot lock yourself. On a server updated from before admins, the oldest account became admin.
+Only admins in the app can do this, never an access token. You cannot lock yourself. On a server updated from before admins, the oldest account became admin.
 
 ### Delete an account { #deleting-an-account }
 
@@ -85,6 +91,12 @@ signature requests and their signed PDFs go too.
 
 Either way, the account's sessions, password, tokens and the shares with it are gone.
 
+!!! warning "Reusing an address from Kontext"
+    An account belongs to one person at Kontext. Before a new person gets the same address, delete the old account
+    (transfer its files). Otherwise they cannot sign in to it.
+
+If the server does not answer a deletion, the account may be gone anyway: check the list.
+
 ## Forgotten password or no admin left { #for-administrators }
 
 There is no “forgot password” link, and the server sends no email. An admin creates a
@@ -92,11 +104,12 @@ There is no “forgot password” link, and the server sends no email. An admin 
 these commands.
 
 ??? note "Set a new password in the container"
-    The password is read from the terminal, so it stays out of the shell history.
+    The password is read from the terminal, so it stays out of the shell history. With Compose, run this in
+    `/opt/schreibzeug`:
 
     ```bash
     read -rsp "New password: " PASSWORD && export PASSWORD
-    docker exec -w /app/apps/server -e EMAIL=anna@example.org -e PASSWORD schreibzeug bun -e '
+    docker compose -f deploy/compose.yaml exec -w /app/apps/server -e EMAIL=anna@example.org -e PASSWORD schreibzeug bun -e '
     import { Database } from "bun:sqlite";
     import { hashPassword } from "better-auth/crypto";
     const { EMAIL, PASSWORD } = process.env;
@@ -111,14 +124,17 @@ these commands.
     unset PASSWORD
     ```
 
+    Without Compose, the first words of the `docker` line are `docker exec` instead of
+    `docker compose -f deploy/compose.yaml exec`.
+
     Signed-in devices stay signed in. An account that signs in only through Kontext has no password; the
     script says so and changes nothing.
 
 ??? note "Make another account admin in the container"
-    This also unlocks the account.
+    This also unlocks the account. With Compose, run this in `/opt/schreibzeug`:
 
     ```bash
-    docker exec -w /app/apps/server -e EMAIL=anna@example.org schreibzeug bun -e '
+    docker compose -f deploy/compose.yaml exec -w /app/apps/server -e EMAIL=anna@example.org schreibzeug bun -e '
     import { Database } from "bun:sqlite";
     const db = new Database("/data/schreibzeug.db");
     db.exec("PRAGMA busy_timeout = 5000");
@@ -129,6 +145,8 @@ these commands.
     '
     ```
 
+    Without Compose, start the command with `docker exec` instead of `docker compose -f deploy/compose.yaml exec`.
+
 ## Erase a person's data { #erasing-data }
 
 For GDPR (DSGVO) Art. 17, an admin [deletes the account](#deleting-an-account) with its files, and
@@ -138,7 +156,7 @@ Left to the operator:
 
 - **Backups** made before, and what the person wrote into other people's documents.
 - **Shares** still waiting for their address.
-- **Signature data.** Name, address, status, times, reason for declining and the signature in the PDF stay until the file is deleted for good. The signed file at the end stays.
+- **Signature data.** Name, address, status, times, reason for declining and the signature in the PDF stay until the file is deleted for good. This includes people without an account whom others asked to sign. The signed file at the end stays.
 - **An account's random id**, without name or address, can remain in an editing session for a while.
 
 How it works inside: [accounts](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md).

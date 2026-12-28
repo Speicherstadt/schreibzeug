@@ -249,7 +249,7 @@ requests, and asks what should happen to the files:
 
   What others created or saved in the account's folders belongs to the account ([Sharing](#sharing)) and goes with it;
   the dialog says in how many files others have saved, as far as the versions still there name them
-  ([who saved a version](files-internals.md#version-authors)).
+  ([who saved a version](files-internals.md#who-saved-a-version)).
 
   Editing sessions on the files end at once, for everyone, and what no version holds yet is lost.
 
@@ -261,7 +261,7 @@ requests, and asks what should happen to the files:
 
 Either way the account's sessions, password, link to Kontext, personal access tokens and reset links, its role, and
 what others shared with it are gone, and its open editors close. The versions it saved in files that stay, transferred
-or other people's, say “Deleted account” ([who saved a version](files-internals.md#version-authors)).
+or other people's, say “Deleted account” ([who saved a version](files-internals.md#who-saved-a-version)).
 
 It happens in one transaction (`src/accounts/delete.ts`): if a step fails, nothing has changed. There is no way back
 but a [backup](https://schreibzeug.app/installation.html#backups), and backups made before still hold everything.

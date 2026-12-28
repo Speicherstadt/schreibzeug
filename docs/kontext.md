@@ -10,21 +10,21 @@ description: >-
 [Kontext](https://github.com/Speicherstadt/kontext) (mail, calendar, contacts, tasks and chat) shows
 Schreibzeug as its **Documents** module. Both remain separate services. Without Kontext nothing changes.
 
-Kontext's `deploy/compose.yaml` runs Schreibzeug with the `documents` profile, so you set nothing up by
-hand there.
+Kontext's `deploy/compose.yaml` brings Schreibzeug along. There you only set `SCHREIBZEUG_URL` (a DNS record of
+its own) and `SCHREIBZEUG_CLIENT_SECRET` in Kontext's `deploy/.env`, and keep `documents` in `COMPOSE_PROFILES`.
 
 ## Set it up yourself { #settings }
 
 1. At the provider, register the callback `<SCHREIBZEUG_URL>/api/auth/callback/oidc`.
 2. Set these variables on Schreibzeug:
 
-| Variable | Value |
-|---|---|
-| `SCHREIBZEUG_URL` | Where browsers reach Schreibzeug; **without it the server does not start** |
-| `OIDC_ISSUER` | The provider's issuer, for Kontext `https://kontext.firma.de/api/auth` |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | As registered; Kontext: `schreibzeug` and its `SCHREIBZEUG_CLIENT_SECRET` |
-| `OIDC_NAME` | Name on the sign-in button, default `Kontext` |
-| `SCHREIBZEUG_EMBED_ORIGIN` | The one origin that may show Schreibzeug in a frame |
+    | Variable | Value |
+    |---|---|
+    | `SCHREIBZEUG_URL` | Where browsers reach Schreibzeug; **without it the server does not start** |
+    | `OIDC_ISSUER` | The provider's issuer, for Kontext `https://kontext.firma.de/api/auth` |
+    | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | As registered; Kontext: `schreibzeug` and its `SCHREIBZEUG_CLIENT_SECRET` |
+    | `OIDC_NAME` | Name on the sign-in button, default `Kontext` |
+    | `SCHREIBZEUG_EMBED_ORIGIN` | The one origin that may show Schreibzeug in a frame |
 
 3. Run both under one site, such as `kontext.firma.de` and `dokumente.firma.de`, so no third-party cookies are needed.
 
@@ -46,7 +46,8 @@ Schreibzeug hides its own name and account menu, follows Kontext's light or dark
 ## Files in Kontext { #files-in-kontext }
 
 Kontext puts documents into chats, tasks and events, and shares them for viewing as their owner.
-Colleagues without an account yet get access at their first sign-in.
+Colleagues without an account yet get access at their first sign-in, if the provider confirms the address
+(`email_verified`).
 
 A shared mailbox (info@, rechnung@) gets its own account and a folder named after its address. Kontext
 shares it with the mailbox's people; they find it under “Shared with me”. Nobody signs in as the mailbox.

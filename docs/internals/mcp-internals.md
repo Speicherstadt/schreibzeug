@@ -306,7 +306,7 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   the assistant to find out which ones are missing.
 
   The same goes for someone who began at the same moment: the relay gives the cells to whoever asked first
-  ([two people in one cell](collaboration-protocol.md#two-in-one-cell)).
+  ([two people in one cell](collaboration-protocol.md#two-people-in-one-cell)).
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`.
 
   In a shared session `ReplaceSearchElement` asks the relay for its locks and holds the global lock until the answer

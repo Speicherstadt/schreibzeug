@@ -19,6 +19,9 @@ otherwise.
 A request needs a session or a personal access token and acts for its user ([Accounts](accounts.md),
 [access tokens](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/mcp-internals.md#access-tokens)).
 
+- **Read-only token:** only `GET`, `HEAD` and `OPTIONS`; anything else answers `403 token_read_only`.
+- **Locked account:** `403 account_locked`.
+
 These routes need neither:
 
 - **Always open:** `/health`, `/info`, Better Auth's `/auth/*` and `GET /invites/:token`.
@@ -85,13 +88,13 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `GET /storage` | How much space there is ([storage](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md#storage)) |
 
 - **Path of a shared folder:** it starts at the folder that was shared, not at the owner's root.
-- **Renaming** needs edit on the node and on the folder it is in ([sharing](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md#sharing)).
+- **Renaming** needs `edit` on the node and any role on the folder it is in; without that only the case of the name can change ([sharing](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md#sharing)).
 
 ## Trash and search { #trash-and-search }
 
 | Route | What it does |
 |---|---|
-| `POST /nodes/:id/trash` | Move to the trash |
+| `POST /nodes/:id/trash` | Move to the trash (owner only) |
 | `POST /nodes/:id/restore` | Bring back from the trash |
 | `DELETE /nodes/:id` | Delete an entry of the user's own trash for good; `404` for anything else |
 | `DELETE /trash` | Delete the whole trash for good ([trash](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md#trash)) |
@@ -140,8 +143,8 @@ shown says the list was cut ([search](https://github.com/Speicherstadt/schreibze
 
 | Route | What it does |
 |---|---|
-| `GET /files/:id/versions` | All versions, newest first, each with [who saved it](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md#version-authors) |
-| `POST /files/:id/versions/:number/restore` | Make an older version the newest again |
+| `GET /files/:id/versions` | All versions, newest first, each with [who saved it](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md#who-saved-a-version) |
+| `POST /files/:id/versions/:number/restore` | Make an older version the newest again (edit) |
 | `PATCH /files/:id/versions/:number` | `{ "kept": true }` protects from thinning, `false` releases (edit) |
 
 Restoring creates a new version; the ones in between stay. A kept version is never removed by
@@ -152,11 +155,11 @@ Restoring creates a new version; the ones in between stay. A kept version is nev
 | Route | What it does |
 |---|---|
 | `GET /nodes/:id/shares` | Who the node is shared with (owner only) |
-| `PUT /nodes/:id/shares` | Share with the account behind `email`, or change its `role` (`edit`, `view`) |
-| `DELETE /nodes/:id/shares/:userId` | Revoke a share |
-| `GET /nodes/:id/invites` | The node's links that are still valid (owner only) |
-| `POST /nodes/:id/invites` | A new link (`role`, `days`: 1, 7 or 30) |
-| `DELETE /nodes/:id/invites/:token` | Delete a link |
+| `PUT /nodes/:id/shares` | Share with the account behind `email`, or change its `role` (`edit`, `view`) (owner only) |
+| `DELETE /nodes/:id/shares/:userId` | Revoke a share (owner only) |
+| `GET /nodes/:id/invites` | The node's links that are still valid (owner only, not for read-only tokens) |
+| `POST /nodes/:id/invites` | A new link (`role`, `days`: 1, 7 or 30) (owner only) |
+| `DELETE /nodes/:id/invites/:token` | Delete a link (owner only) |
 | `GET /invites/:token` | What a link shares; **no session needed** |
 | `POST /invites/:token/accept` | Accept a link: a share with its role |
 
@@ -186,6 +189,8 @@ The local server of the desktop app answers `{ "mode": "local", "rootName" }`
 
 | Route | Where it is described |
 |---|---|
+| `GET /me` | The signed-in user with their account role |
+| `/admin/accounts…` | Manage accounts, admins in the app only: [accounts](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md#managing-accounts) |
 | `GET /tokens`, `POST /tokens`, `DELETE /tokens/:id` | Access tokens, only with a session: [MCP internals](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/mcp-internals.md#access-tokens) |
 | `POST /files/:id/agent`, `GET /files/:id/outline` | A job for the open editor: [MCP internals](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/mcp-internals.md#editing-in-the-open-tab) |
 | `GET /agent/:fileId` (WebSocket) | An open editor that accepts jobs: [MCP internals](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/mcp-internals.md#editing-in-the-open-tab) |

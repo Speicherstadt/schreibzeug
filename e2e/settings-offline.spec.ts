@@ -1,3 +1,5 @@
+/** Der Grund, den ein Abschnitt der Einstellungen ohne Netz und bei Ablehnung durch den Server nennt. */
+
 import { expect, test } from "@playwright/test";
 import { credentialsFor, goOffline, goOnline, signUp } from "./app";
 import { accountRow, accountsSection, makeAdmin } from "./managed-accounts";

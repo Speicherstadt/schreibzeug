@@ -11,7 +11,7 @@ One container serves the app and stores everything in one data folder. You need 
 Podman, a DNS record for its address, and ports 80 and 443 open.
 
 No server or IT of your own? See [Hosted or with a partner](hosted.md). With [Kontext](kontext.md) you
-skip this page: its `deploy/compose.yaml` brings Schreibzeug along.
+skip the installation steps, as its `deploy/compose.yaml` brings Schreibzeug along; [backups](backups.md) still apply.
 
 ## Install with Docker Compose { #with-docker-compose }
 
@@ -53,7 +53,10 @@ Next: set up [backups](backups.md).
 
 ## Without Compose { #without-compose }
 
-One container behind your own [reverse proxy](server-setup.md#behind-a-reverse-proxy):
+One container behind your own [reverse proxy](server-setup.md#behind-a-reverse-proxy).
+
+!!! warning "Create your account before the proxy forwards to port 3000"
+    On a new server the first account can be created by whoever comes first. Use the SSH tunnel, as above.
 
 ```bash
 docker run -d --name schreibzeug --restart unless-stopped \
@@ -67,7 +70,6 @@ docker run -d --name schreibzeug --restart unless-stopped \
 - **Keep the port on 127.0.0.1.** Docker's firewall rules come before ufw or firewalld: `-p 3000:3000` would put plain HTTP on the internet.
 - **Set `SCHREIBZEUG_URL`** to the address people open. Behind HTTPS the server rejects sign-ins and changes without it.
 - **Set `SCHREIBZEUG_TRUSTED_PROXIES`** to the proxy as the container sees it, usually the Docker network.
-- **Create the first account first**, through the tunnel, as above.
 
 Just to try it on your own computer:
 
@@ -85,44 +87,38 @@ the server. Apply with `docker compose -f deploy/compose.yaml up -d`.
 
 ### Server and accounts { #settings-server }
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `SCHREIBZEUG_URL` | – | The address people open. Set it behind an HTTPS proxy; required for Kontext sign-in |
-| `SCHREIBZEUG_DATA_DIR` | `data` | Data folder: database, files, secret, certificate |
-| `PORT` | `3000` | Port the server listens on |
-| `SCHREIBZEUG_MAX_UPLOAD_MB` | `512` | Largest file to upload or save |
-| `SCHREIBZEUG_OPEN_SIGNUP` | `false` | `true`: anyone who reaches the server may create an account |
-| `SCHREIBZEUG_AUTH_SECRET` | generated | Signs session cookies, at least 32 characters; stored in the data folder if unset |
-| `SCHREIBZEUG_TRUSTED_ORIGINS` | – | Further origins that may sign in and make changes, comma-separated; rarely needed |
-| `SCHREIBZEUG_TRUSTED_PROXIES` | – | Reverse proxies as the server sees them: IPs or CIDR ranges ([proxy](server-setup.md#behind-a-reverse-proxy)) |
-| `SCHREIBZEUG_WEB_DIR` | – | The built web app, served next to the API (set in the image) |
+- **`SCHREIBZEUG_URL`**: The address people open. Set it behind an HTTPS proxy; required for Kontext sign-in
+- **`SCHREIBZEUG_DATA_DIR`** (default `data`): Data folder: database, files, secret, certificate
+- **`PORT`** (default `3000`): Port the server listens on
+- **`SCHREIBZEUG_MAX_UPLOAD_MB`** (default `512`): Largest file to upload or save
+- **`SCHREIBZEUG_OPEN_SIGNUP`** (default `false`): `true`: anyone who reaches the server may create an account
+- **`SCHREIBZEUG_AUTH_SECRET`** (default generated): Signs session cookies, at least 32 characters; stored in the data folder if unset
+- **`SCHREIBZEUG_TRUSTED_ORIGINS`**: Further origins that may sign in and make changes, comma-separated; rarely needed
+- **`SCHREIBZEUG_TRUSTED_PROXIES`**: Reverse proxies as the server sees them: IPs or CIDR ranges ([proxy](server-setup.md#behind-a-reverse-proxy))
+- **`SCHREIBZEUG_WEB_DIR`**: The built web app, served next to the API (set in the image)
 
 The image sets `PORT=3000`, `SCHREIBZEUG_DATA_DIR=/data` and `SCHREIBZEUG_WEB_DIR=/app/web`.
 
 ### Files and retention { #settings-files }
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `SCHREIBZEUG_VERSIONS` | `thin` | `thin`: old versions are [thinned out](files.md#versions); `all`: every save is kept |
-| `SCHREIBZEUG_TRASH_DAYS` | `0` | Delete [trash](files.md#trash) for good after this many days, in every account; `0`: never |
-| `SCHREIBZEUG_IMPORT_ORIGINS` | – | Other apps whose links may [hand over a file](files-api.md#opening-a-file-from-another-app), comma-separated |
-| `SCHREIBZEUG_ARCHIVE_URL` | – | Origin of an [archive](files-api.md#saving-to-an-archive), without a path; needs the token too |
-| `SCHREIBZEUG_ARCHIVE_TOKEN` | – | The archive's API key with the right to write; a secret that stays on the server |
-| `SCHREIBZEUG_ARCHIVE_NAME` | – | What the interface calls the archive; without it “archive” |
+- **`SCHREIBZEUG_VERSIONS`** (default `thin`): `thin`: old versions are [thinned out](files.md#versions); `all`: every save is kept
+- **`SCHREIBZEUG_TRASH_DAYS`** (default `0`): Delete [trash](files.md#trash) for good after this many days, in every account; `0`: never
+- **`SCHREIBZEUG_IMPORT_ORIGINS`**: Other apps whose links may [hand over a file](files-api.md#opening-a-file-from-another-app), comma-separated
+- **`SCHREIBZEUG_ARCHIVE_URL`**: Origin of an [archive](files-api.md#saving-to-an-archive), without a path; needs the token too
+- **`SCHREIBZEUG_ARCHIVE_TOKEN`**: The archive's API key with the right to write; a secret that stays on the server
+- **`SCHREIBZEUG_ARCHIVE_NAME`**: What the interface calls the archive; without it “archive”
 
 With [Belegt](https://github.com/Speicherstadt/belegt), the archive key is a token with the right
 “schreiben” (write) under “Quellen und Schnittstellen”.
 
 ### Signing and sign-in { #settings-signing }
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `SCHREIBZEUG_SIGNING_P12` | generated | PKCS#12 file the server [signs PDFs](server-setup.md#signing-certificate) with |
-| `SCHREIBZEUG_SIGNING_PASSWORD` | – | Password of that file, a secret |
-| `SCHREIBZEUG_TSA_URL` | – | Timestamp service (RFC 3161) for every signature of the server |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | – | Sign-in through OpenID Connect, all three together ([Kontext](kontext.md)) |
-| `OIDC_NAME` | `Kontext` | Name on the sign-in button |
-| `SCHREIBZEUG_EMBED_ORIGIN` | – | The one website that may show Schreibzeug in a frame |
+- **`SCHREIBZEUG_SIGNING_P12`** (default generated): PKCS#12 file the server [signs PDFs](server-setup.md#signing-certificate) with
+- **`SCHREIBZEUG_SIGNING_PASSWORD`**: Password of that file, a secret
+- **`SCHREIBZEUG_TSA_URL`**: Timestamp service (RFC 3161) for every signature of the server
+- **`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`**: Sign-in through OpenID Connect, all three together ([Kontext](kontext.md))
+- **`OIDC_NAME`** (default `Kontext`): Name on the sign-in button
+- **`SCHREIBZEUG_EMBED_ORIGIN`**: The one website that may show Schreibzeug in a frame
 
 ## Install as an app { #install-as-an-app }
 
@@ -145,7 +141,7 @@ desktop app and its local server it is not offered.
 Releases from before the move to Speicherstadt stay under `ghcr.io/firsttris/schreibzeug`, which gets no
 new versions.
 
-- **Tags:** the version (`:0.1.7`), the minor version (`:0.1`, moves with patches) and `:latest`; a pre-release gets `:next`.
+- **Tags:** the version (`:0.1.7`), the minor version (`:0.1`, moves with patches) and `:latest`; a pre-release gets its version and `:next`.
 - **Pin a version** (`SCHREIBZEUG_VERSION`), so an update happens when you want it, after the [changelog](https://github.com/Speicherstadt/schreibzeug/blob/main/CHANGELOG.md) and a backup.
 - **One server per data folder.** A second instance would not see the first one's editors.
 
@@ -159,7 +155,9 @@ new versions.
     docker build -f docker/Dockerfile -t tristanteu/schreibzeug .
     ```
 
-    The first stage always runs on amd64 (font tool). On ARM every build needs QEMU for it. Podman works too.
+    The build downloads the pinned Euro-Office release and generates its fonts with a tool for Linux x86_64, so that
+    stage always runs on amd64 (`--platform linux/arm64` for the arm64 image). On ARM every build needs QEMU for it;
+    on amd64 only the arm64 image does, for its last stage. Podman works too.
 
 ## Backups { #backups }
 

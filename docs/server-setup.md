@@ -84,7 +84,7 @@ the server (mode 600).
 It does not expire. PDF programs call its owner unknown.
 
 With a certificate of your own, PDF programs show your name; whether they trust it depends on who issued it. The
-PKCS#12 file needs an RSA key with its certificate; the authorities above may use other keys.
+PKCS#12 file needs an RSA key with its certificate; certificate authorities may use other key types.
 
 All certificates of the file go into the signature, except one with the same issuer and serial number as the signer's;
 it has room for 16 KB, a timestamp included. If they do not fit, the server starts, but no one can sign. Mount the
@@ -117,7 +117,8 @@ SCHREIBZEUG_SIGNING_PASSWORD='…'
 
 ## Hardening { #hardening }
 
-`deploy/compose.yaml` starts the server hardened, and so do the `docker run` examples below: the container's file
+`deploy/compose.yaml` starts the server hardened, and so do the `docker run` commands in
+[Installation](installation.md#without-compose) and [Updates](backups.md#updating): the container's file
 system is read-only except for `/data` and `/tmp` (`--read-only --tmpfs /tmp`), the process has no capabilities
 (`--cap-drop ALL`) and cannot gain new privileges (`--security-opt no-new-privileges:true`); with Podman Quadlet
 `ReadOnly=true`, `DropCapability=ALL` and `NoNewPrivileges=true`.
@@ -151,16 +152,3 @@ The server sends its own security headers with every answer, whatever proxy is i
 - `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
 
 A proxy in front passes them on ([Behind a reverse proxy](#behind-a-reverse-proxy)).
-
-To build the image yourself from the repository:
-
-```bash
-git clone https://github.com/Speicherstadt/schreibzeug && cd schreibzeug
-docker build -f docker/Dockerfile -t tristanteu/schreibzeug .
-```
-
-The build downloads the pinned Euro-Office release and generates its fonts with a tool for Linux x86_64, so that build
-stage always runs on amd64, also for the arm64 image (`--platform linux/arm64`). On an ARM machine every build needs
-QEMU for it; on an amd64 machine only the arm64 image does, for its last stage.
-
-It works the same with Podman.

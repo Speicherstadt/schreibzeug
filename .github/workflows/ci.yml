@@ -179,7 +179,7 @@ jobs:
           curl -fsS -o /dev/null http://localhost:3000/
           docker exec schreibzeug test -f /data/schreibzeug.db
           docker exec -i schreibzeug sh -c 'cat > /tmp/check-imports.ts && bun /tmp/check-imports.ts' < docker/check-imports.ts
-      # Backup im laufenden Betrieb wie in docs/installation.md#backups: im gehärteten Container als
+      # Backup im laufenden Betrieb wie in docs/backups.md#backing-up: im gehärteten Container als
       # uid 1000, ein vorhandenes Ziel bleibt (Exit-Code 2), und ein Server startet auf der Sicherung.
       - run: |
           docker exec schreibzeug bun apps/server/src/backup.ts /data/backup

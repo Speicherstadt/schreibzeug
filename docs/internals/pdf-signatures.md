@@ -33,7 +33,7 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    6.3): SHA-256 with RSA, content type, message digest and the hash of the certificate (signing-certificate-v2, RFC
    5035) as signed attributes, the claimed time in /M and not in the signature.
 
-   With a timestamp (`src/timestamp.ts`), as [the server](#server-signature) can add one, it is level B-T.
+   With a timestamp (`src/timestamp.ts`), as [the server](#the-servers-signature) can add one, it is level B-T.
 
     It refuses:
 
@@ -123,7 +123,7 @@ signs or opens a PDF with a signature, not with the app.
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
 an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). After each
-signature the server [signs the PDF itself](#server-signature). Not yet: a record
+signature the server [signs the PDF itself](#the-servers-signature). Not yet: a record
 of who opened and signed when, and the API for Kontext; they follow in further steps of the issue.
 
 “Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file only
@@ -177,7 +177,7 @@ A copy button says by itself that the link was copied, or that copying failed an
   Before it is created, the server tries a signature in every field of the frozen PDF and refuses the request if one
   would not go in (a field off its page, an encrypted PDF, one whose certification permits no annotation, a page
   without area or whose /Rotate is no number; the dialog refuses the last two already when it reads the pages), or if
-  the server could not [sign it](#server-signature) now.
+  the server could not [sign it](#the-servers-signature) now.
 - **The link** is a random 24-byte token per person, shown to the owner with the request to pass on.
 
   It opens only that person's part: the PDF as the request holds it, their own fields, their name and the requester's;
@@ -198,7 +198,7 @@ A copy button says by itself that the link was copied, or that copying failed an
   link gets ten more tries for 50,000 requests of other keys, which is not worth it); beyond the limits the answer is
   `429` with `Retry-After`.
 - **Signing** puts the drawn strokes into every field of the person (below), as an incremental update to the request's
-  copy, and the [server's signature](#server-signature) over it; the link then no longer holds.
+  copy, and the [server's signature](#the-servers-signature) over it; the link then no longer holds.
 
   If two people sign at the same time, the second signature is put onto the first one's result (the copy moves on only
   from the state it was signed on). Declining ends the whole request: no other link holds.
@@ -359,7 +359,7 @@ What the result shows and what it does not:
 
   No view shows the checksums yet; the API gives the SHA-256 of each version of a file (`GET /files/:id/versions`),
   the signed file's among them. A reader learns nothing of them.
-- A reader recognizes a later change by the [server's signature](#server-signature): changed bytes
+- A reader recognizes a later change by the [server's signature](#the-servers-signature): changed bytes
   make it invalid, and something appended is shown as not covered.
 - The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells the owner's hand
   from the person's: the PDF shows a drawing, not an identity.

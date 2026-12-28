@@ -1,3 +1,5 @@
+/** Endgültiges Löschen: wer darf, was geht und was bleibt, sehr tiefe Ordner, die Frist. */
+
 import { mediaSchema, nodeSchema, storageSchema } from "@schreibzeug/files-api";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

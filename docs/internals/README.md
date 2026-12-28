@@ -22,5 +22,5 @@ For developers. These files are read here in the repository; they are not part o
 | [kontext-internals.md](kontext-internals.md) | Single sign-on, embedding in a frame and tokens from Kontext. |
 | [e-invoice-internals.md](e-invoice-internals.md) | How an e-invoice (ZUGFeRD) is built from a document and checked. |
 | [text-internals.md](text-internals.md) | The editor for Markdown and text files: saving, drafts and working together. |
-| [desktop-internals.md](desktop-internals.md) | The desktop app: files on this computer, the local server, updates and the patched Tauri CLI. |
+| [desktop-internals.md](desktop-internals.md) | The desktop app: files on this computer, the local server and the patched Tauri CLI. |
 | [accessibility-internals.md](accessibility-internals.md) | Keyboard, focus and screen reader support, and the tests that hold them. |

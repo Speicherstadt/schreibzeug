@@ -77,7 +77,7 @@ For developers and auditors. The short version is under [Accessibility](https://
   keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
 - **The file list** is a table whose column heads are buttons that sort it, with `aria-sort` on
   the sorted one and the new order read out; a row's actions besides *Share* are in a menu button
-  ([files.md](files-internals.md#file-list)).
+  ([files.md](files-internals.md#the-file-list)).
 - **Menu buttons** follow the [ARIA menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/):
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus goes back to the
   button (`src/ui/menu.tsx`); in an editor, used with the mouse, it goes into the document.

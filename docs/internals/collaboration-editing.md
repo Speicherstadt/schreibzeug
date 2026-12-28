@@ -98,7 +98,7 @@ came in meanwhile. A spreadsheet refuses no change to a comment then, but while 
 commands wait too: afterwards the engine sends only the undo and clears its history
 (`cell/model/CollaborativeEditing.js` `sendChanges`).
 
-A new comment does not wait for that, except [in a text document](#commenting-together) that several people have open:
+A new comment does not wait for that, except [in a text document](#commenting-on-text-together) that several people have open:
 when the engine refuses it, the panel says so and keeps the text.
 
 A cell holds one comment, but two people can comment on the same empty cell at the same moment. The first to send

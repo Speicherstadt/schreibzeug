@@ -7,7 +7,14 @@ description: >-
 
 # Troubleshooting { #troubleshooting }
 
-Whatever makes the server stop, it writes to its log: `docker logs schreibzeug`.
+Whatever makes the server stop, it writes to its log. With Compose:
+
+```bash
+cd /opt/schreibzeug
+docker compose -f deploy/compose.yaml logs schreibzeug
+```
+
+Without Compose: `docker logs schreibzeug`.
 
 - **Sign-in fails, or saving, uploading and sharing answer with 403** (“Invalid origin”, “Diese Anfrage kommt nicht
   von Schreibzeug.” – this request does not come from Schreibzeug): behind an HTTPS proxy the server sees `http://`,

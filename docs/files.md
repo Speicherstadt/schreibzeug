@@ -48,7 +48,7 @@ The newest version always stays, as does every version saved to an archive. To k
 
 ??? note "Who saved a version"
     The dialog names who saved each one, also through an access token. If that person can no longer open
-    the file, it says “Jemand ohne Zugriff”; for a deleted account, “Gelöschtes Konto”.
+    the file, it says **Someone without access**; for a deleted account, **Deleted account**.
 
 ## Trash { #trash }
 
