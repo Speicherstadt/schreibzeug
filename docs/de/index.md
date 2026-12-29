@@ -4,13 +4,13 @@ og_title: "Schreibzeug: die selbst gehostete Open-Source-Alternative zu Google D
 description: >-
   Word, Excel, PowerPoint und PDF gemeinsam im Browser oder als Desktop-App bearbeiten, auf
   eigenem Server und ohne Gebühren pro Person. Mit Rundgang.
-image: screenshots/editor-light.png
+image: screenshots/de/editor-light.png
 hide:
   - navigation
   - toc
 ---
 
-<!-- Die deutsche Fassung von ../index.md: gleiche Anker, gleiche Bilder. -->
+<!-- Die deutsche Fassung von ../index.md: gleiche Anker, die Bilder mit der deutschen Oberfläche. -->
 
 <div class="showcase-hero" markdown>
 
@@ -25,8 +25,8 @@ sind: .docx, .xlsx, .pptx.</p>
 </div>
 
 <div class="showcase-shot" markdown>
-![Schreibzeug im Browser: ein Word-Dokument mit der Werkzeugleiste](../screenshots/editor-light.png#only-light){ width="1280" height="800" }
-![Schreibzeug im Browser: ein Word-Dokument mit der Werkzeugleiste](../screenshots/editor-dark.png#only-dark){ width="1280" height="800" }
+![Schreibzeug im Browser: ein Word-Dokument mit der Werkzeugleiste](../screenshots/de/editor-light.png#only-light){ width="1280" height="800" }
+![Schreibzeug im Browser: ein Word-Dokument mit der Werkzeugleiste](../screenshots/de/editor-dark.png#only-dark){ width="1280" height="800" }
 </div>
 
 <div class="showcase-feature" id="rundgang" markdown>
@@ -40,8 +40,8 @@ Fußzeilen, Inhaltsverzeichnis, deutsche Rechtschreibprüfung. Serienbrief und P
 sind dabei. Hell oder dunkel, wie du magst.
 </div>
 <div class="showcase-shot" markdown>
-![Ein Word-Dokument im Browser im dunklen Design](../screenshots/editor-dark.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein Word-Dokument im Browser im hellen Design](../screenshots/editor-light.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Ein Word-Dokument im Browser im dunklen Design](../screenshots/de/editor-dark.png#only-light){ width="1280" height="800" loading="lazy" }
+![Ein Word-Dokument im Browser im hellen Design](../screenshots/de/editor-light.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -55,8 +55,8 @@ Alle sehen die Cursor der anderen, Kommentare kommen live an, Änderungen lassen
 und annehmen. Schluss mit „Angebot_final_v3_wirklich_final.docx“.
 </div>
 <div class="showcase-shot" markdown>
-![Ein Angebot mit einem Kommentar zu einem markierten Wort und dem Feld zum Antworten](../screenshots/comments-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein Angebot mit einem Kommentar zu einem markierten Wort und dem Feld zum Antworten](../screenshots/comments-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Ein Angebot mit einem Kommentar zu einem markierten Wort und dem Feld zum Antworten](../screenshots/de/comments-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Ein Angebot mit einem Kommentar zu einem markierten Wort und dem Feld zum Antworten](../screenshots/de/comments-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -70,8 +70,8 @@ Formeln, Zahlenformate, Filter, Diagramme, Pivot-Tabellen und bedingte Formatier
 bleibt eine echte .xlsx – deine Steuerberatung öffnet sie in Excel wie immer.
 </div>
 <div class="showcase-shot" markdown>
-![Eine Preisliste als Tabelle mit einer Summenformel](../screenshots/spreadsheet-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Eine Preisliste als Tabelle mit einer Summenformel](../screenshots/spreadsheet-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Eine Preisliste als Tabelle mit einer Summenformel](../screenshots/de/spreadsheet-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Eine Preisliste als Tabelle mit einer Summenformel](../screenshots/de/spreadsheet-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -85,8 +85,8 @@ Folien, Layouts, Designs und Übergänge, Notizen und die Bildschirmpräsentatio
 aus dem Browser. PowerPoint-Dateien bleiben PowerPoint-Dateien.
 </div>
 <div class="showcase-shot" markdown>
-![Eine Präsentation mit Folienliste und Titelfolie](../screenshots/presentation-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Eine Präsentation mit Folienliste und Titelfolie](../screenshots/presentation-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Eine Präsentation mit Folienliste und Titelfolie](../screenshots/de/presentation-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Eine Präsentation mit Folienliste und Titelfolie](../screenshots/de/presentation-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -100,8 +100,8 @@ Formulare ausfüllen und unterschreiben, markieren und kommentieren, Seiten einf
 entfernen, Vertrauliches schwärzen. Gescannte Briefe werden mit Texterkennung durchsuchbar.
 </div>
 <div class="showcase-shot" markdown>
-![Ein Auftragsformular als PDF, das im Browser ausgefüllt wird](../screenshots/pdf-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein Auftragsformular als PDF, das im Browser ausgefüllt wird](../screenshots/pdf-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Ein Auftragsformular als PDF, das im Browser ausgefüllt wird](../screenshots/de/pdf-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Ein Auftragsformular als PDF, das im Browser ausgefüllt wird](../screenshots/de/pdf-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -115,8 +115,8 @@ Markdown mit Live-Vorschau, Checklisten und Tabellen – für Protokolle, Aufgab
 Projektnotizen. Die Datei bleibt Text, Byte für Byte.
 </div>
 <div class="showcase-shot" markdown>
-![Projektnotizen als Markdown mit Checkliste und Tabelle](../screenshots/text-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Projektnotizen als Markdown mit Checkliste und Tabelle](../screenshots/text-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Projektnotizen als Markdown mit Checkliste und Tabelle](../screenshots/de/text-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Projektnotizen als Markdown mit Checkliste und Tabelle](../screenshots/de/text-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -130,8 +130,8 @@ Ordner, Hochladen, zuletzt Geöffnetes, Papierkorb. Jede gespeicherte Version l�
 wiederherstellen – auch die von letzter Woche, bevor jemand den halben Vertrag gelöscht hat.
 </div>
 <div class="showcase-shot" markdown>
-![Meine Dateien: Ordner, Word-, Excel-, PDF-, Markdown- und PowerPoint-Dateien](../screenshots/files-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Meine Dateien: Ordner, Word-, Excel-, PDF-, Markdown- und PowerPoint-Dateien](../screenshots/files-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Meine Dateien: Ordner, Word-, Excel-, PDF-, Markdown- und PowerPoint-Dateien](../screenshots/de/files-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Meine Dateien: Ordner, Word-, Excel-, PDF-, Markdown- und PowerPoint-Dateien](../screenshots/de/files-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -146,8 +146,8 @@ Ablaufdatum. Gäste legen mit einem Klick ein Konto an – keine Installation, k
 Microsoft-Konto. Schluss mit dem Hin und Her von Anhängen.
 </div>
 <div class="showcase-shot" markdown>
-![Einen Ordner mit einem Kollegen und per Link teilen](../screenshots/share-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Einen Ordner mit einem Kollegen und per Link teilen](../screenshots/share-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Einen Ordner mit einem Kollegen und per Link teilen](../screenshots/de/share-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Einen Ordner mit einem Kollegen und per Link teilen](../screenshots/de/share-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -161,8 +161,8 @@ Neu, Namen eingeben, los. Word, Excel, PowerPoint oder eine Notiz – direkt im 
 Ordner.
 </div>
 <div class="showcase-shot" markdown>
-![Ein neues Dokument anlegen](../screenshots/new-document-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein neues Dokument anlegen](../screenshots/new-document-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Ein neues Dokument anlegen](../screenshots/de/new-document-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Ein neues Dokument anlegen](../screenshots/de/new-document-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 

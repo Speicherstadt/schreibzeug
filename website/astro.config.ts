@@ -25,7 +25,7 @@ export default defineConfig(
     footer,
     symbols,
     files: ["screenshots/**/*.png"],
-    previewImage: "screenshots/editor-light.png",
+    previewImage: { en: "screenshots/editor-light.png", de: "screenshots/de/editor-light.png" },
     structuredData,
     starlight: { logo: { src: "../apps/web/public/favicon.svg" } },
   }),

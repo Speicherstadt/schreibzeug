@@ -156,7 +156,8 @@ workspace: it has its own `package.json` and lockfile. The home page is the tour
 overview.
 
 Three pages are in German too, under `/de/`: `docs/de/index.md`, `overview.md` and `hosted.md`, with the same anchors.
-Change them in the same pull request as the English page; changed text alone fails no check. Under `/de/`, every other page shows the
+Change them in the same pull request as the English page; changed text alone fails no check. Their pictures show the
+German app ([Screenshots](architecture.md#screenshots)). Under `/de/`, every other page shows the
 English text with a notice and a canonical link to the English page, so former German addresses keep working. Fonts come from the site itself, so it
 loads nothing from Google Fonts or a CDN; the footer links the Impressum (legal notice) and privacy policy
 (`website/src/footer.ts`).
