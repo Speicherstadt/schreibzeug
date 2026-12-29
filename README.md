@@ -177,7 +177,7 @@ XRechnung is read and displayed, but not created yet. See [E-invoices](https://s
 
 Check for yourself, the code is open: have your agent run Cloudflare's [Security Audit Skill](https://github.com/cloudflare/security-audit-skill) or
 Claude Code's `/security-review` over this repository.
-Report security vulnerabilities confidentially, as described in [SECURITY.md](SECURITY.md).
+Report or fix security vulnerabilities as described in [SECURITY.md](SECURITY.md).
 </details>
 
 ## Documentation
@@ -234,7 +234,7 @@ attach a file that shows it (or a small one that reproduces it), and say which
 program created it. Schreibzeug is a German project: issues and pull requests are in German; issues in English are welcome too. Before a pull request, please
 run `bun run lint && bun run typecheck && bun run test`; the checks, conventions and how
 contributions are licensed are in [CONTRIBUTING.md](CONTRIBUTING.md).
-Please report security vulnerabilities confidentially ([SECURITY.md](SECURITY.md)).
+Please never report security vulnerabilities as an issue ([SECURITY.md](SECURITY.md)).
 
 ---
 
