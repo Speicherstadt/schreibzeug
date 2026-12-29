@@ -1,50 +1,50 @@
 import type { Nav } from "@speicherstadt/docs";
 
 /**
- * The sidebar: file without .md, then its name, also the title of a page without its own `title:`. A new page in docs/
- * is added here.
+ * The sidebar: file without .md, then its English name (also the title of a page without its own `title:`) and its
+ * German one. A new page in docs/ is added here.
  */
 export const nav: Nav = [
-  ["index", "Start"],
-  ["overview", "Documentation"],
-  ["hosted", "Hosted or with a partner"],
+  ["index", "Start", "Start"],
+  ["overview", "Documentation", "Dokumentation"],
+  ["hosted", "Hosted or with a partner", "Gehostet oder mit Partner"],
   {
-    label: "Editing",
+    label: ["Editing", "Bearbeiten"],
     items: [
-      ["editors", "Documents, sheets, slides"],
-      ["pdf", "PDFs"],
-      ["text", "Markdown and text files"],
-      ["e-invoice", "E-invoices"],
+      ["editors", "Documents, sheets, slides", "Dokumente, Tabellen, Folien"],
+      ["pdf", "PDFs", "PDFs"],
+      ["text", "Markdown and text files", "Markdown- und Textdateien"],
+      ["e-invoice", "E-invoices", "E-Rechnungen"],
     ],
   },
   {
-    label: "Files and teamwork",
+    label: ["Files and teamwork", "Dateien und Team"],
     items: [
-      ["files", "Files and versions"],
-      ["collaboration", "Working together"],
-      ["mcp", "AI assistants (MCP)"],
-      ["accessibility", "Accessibility"],
+      ["files", "Files and versions", "Dateien und Versionen"],
+      ["collaboration", "Working together", "Zusammenarbeiten"],
+      ["mcp", "AI assistants (MCP)", "KI-Assistenten (MCP)"],
+      ["accessibility", "Accessibility", "Barrierefreiheit"],
     ],
   },
   {
-    label: "Running it",
+    label: ["Running it", "Betrieb"],
     items: [
-      ["installation", "Installation"],
-      ["backups", "Backups and updates"],
-      ["server-setup", "Proxy and certificate"],
-      ["accounts", "Accounts and sharing"],
-      ["kontext", "Sign-in with Kontext"],
-      ["desktop", "Desktop app"],
-      ["troubleshooting", "Troubleshooting"],
+      ["installation", "Installation", "Installation"],
+      ["backups", "Backups and updates", "Sicherungen und Updates"],
+      ["server-setup", "Proxy and certificate", "Proxy und Zertifikat"],
+      ["accounts", "Accounts and sharing", "Konten und Freigaben"],
+      ["kontext", "Sign-in with Kontext", "Anmeldung mit Kontext"],
+      ["desktop", "Desktop app", "Desktop-App"],
+      ["troubleshooting", "Troubleshooting", "Fehlersuche"],
     ],
   },
   {
-    label: "Development",
+    label: ["Development", "Entwicklung"],
     items: [
-      ["architecture", "Architecture"],
-      ["files-api", "Files API"],
-      ["development", "Development"],
-      ["mitwirken", "Contributing"],
+      ["architecture", "Architecture", "Architektur"],
+      ["files-api", "Files API", "Dateien-API"],
+      ["development", "Development", "Entwicklung"],
+      ["mitwirken", "Contributing", "Mitwirken"],
     ],
   },
 ];

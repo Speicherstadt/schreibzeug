@@ -155,7 +155,9 @@ page:
 workspace: it has its own `package.json` and lockfile. The home page is the tour in pictures, `overview.md` the
 overview.
 
-Former addresses under `/de/` redirect to the same page (`website/src/pages/`). Fonts come from the site itself, so it
+Three pages are in German too, under `/de/`: `docs/de/index.md`, `overview.md` and `hosted.md`, with the same anchors.
+Change them in the same pull request as the English page; changed text alone fails no check. Under `/de/`, every other page shows the
+English text with a notice and a canonical link to the English page, so former German addresses keep working. Fonts come from the site itself, so it
 loads nothing from Google Fonts or a CDN; the footer links the Impressum (legal notice) and privacy policy
 (`website/src/footer.ts`).
 
