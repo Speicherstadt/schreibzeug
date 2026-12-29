@@ -19,7 +19,7 @@ import {
 
 /*
  * Rückgängig nach dem Speichern (#303): Die Engine streicht dabei Änderungen, die sie schon gesendet
- * hat, aus dem Protokoll des Relays (`deleteIndex`, docs/collaboration.md). Danach entsteht genau
+ * hat, aus dem Protokoll des Relays (`deleteIndex`, docs/internals/collaboration-saving.md). Danach entsteht genau
  * eine neue Version, mit dem Stand nach dem Rückgängig.
  */
 

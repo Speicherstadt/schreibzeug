@@ -6,6 +6,8 @@ import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 import { violations } from "./axe";
 import { openDialog, readEmbeddedInvoice } from "./einvoice";
 
+/** E-Rechnung aus test-files/rechnung.docx: Dialog, Download, Zurücklesen; fehlende und falsche Angaben. */
+
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
 
 const xmpOf = async (pdf: Uint8Array) => {

@@ -2,6 +2,8 @@ import type { Storage } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
 import { diskLevel, freeText, isLow } from "./storage";
 
+/** Wann die Meldung zum knappen Speicherplatz kommt. */
+
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const storage = (free: number, total = 100 * GB): Storage => ({

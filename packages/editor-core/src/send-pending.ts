@@ -68,7 +68,7 @@ export const sendPending = async (
 /**
  * Sendet vor einem Speichern, was offen ist; allein, ohne `channel`, gibt es nichts zu senden. Fällt die
  * Engine dabei aus, fehlt ihrer Kopie, was die anderen seither schreiben: Als neueste Version nähme sie
- * es ihnen weg (docs/collaboration.md, „When an engine fails“).
+ * es ihnen weg (docs/internals/collaboration-saving.md, „When an engine fails“).
  */
 export const sendBeforeSave = async <Api extends SendingApi>(
   api: Api,

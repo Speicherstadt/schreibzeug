@@ -16,7 +16,7 @@ const blockOf = (ids: unknown): unknown => {
  * Document_Is_SelectionLocked), oder zehn Sekunden später die letzte Änderung zurück, weil keine kam
  * (common/docscoapi.js askLock, word/Editor/CollaborativeEditing.js OnCallback_AskLock); eine Zelle schließt
  * sie erst mit der Antwort (cell/model/CollaborativeEditing.js onCallbackAskLock). Hat inzwischen jemand
- * anderes dort geschrieben, lässt das Relay die Engine nicht zurück (docs/collaboration.md).
+ * anderes dort geschrieben, lässt das Relay die Engine nicht zurück (docs/internals/collaboration-saving.md).
  */
 export const followLocks = ({ CoAuthoringApi: relay }: LockApi) => {
   const { askLock } = relay;

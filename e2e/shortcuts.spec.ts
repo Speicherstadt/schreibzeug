@@ -15,7 +15,7 @@ import { partXml } from "./docx";
 import { formulaBar, goTo } from "./sheet";
 
 /**
- * Die Tastenkürzel der Engine in Präsentation, Tabelle und PDF (docs/engine.md „Keyboard
+ * Die Tastenkürzel der Engine in Präsentation, Tabelle und PDF (docs/internals/engine-interface.md „Keyboard
  * shortcuts“, #221). Die des Texteditors prüfen die Specs zu Word.
  */
 

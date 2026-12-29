@@ -5,6 +5,8 @@ import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDoc
 import { documentXml, partXml } from "./docx";
 import { goTo } from "./sheet";
 
+/** Kommentare mit Antworten, Erledigen und Löschen. */
+
 type CellWindow = {
   Asc: { editor: { wb: { getWorksheet: () => { visibleRange: { r1: number } } } } };
 };

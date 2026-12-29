@@ -8,6 +8,8 @@ import { SOCKET_CLOSE } from "../src/collab/limits";
 import { nodes, user } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
+/** Token aus Kontext: Zuordnung zum Konto und alles, was abgelehnt wird. */
+
 const ISSUER = "https://kontext.example.org/api/auth";
 const AUDIENCE = "https://dokumente.example.org";
 const CLIENT_ID = "schreibzeug";

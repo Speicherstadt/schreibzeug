@@ -11,6 +11,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   security release.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
   iterations to derive its key is now refused. Export it again with fewer, for example with the default of OpenSSL.
+- **Documentation in German**: the home page, the overview and "Hosted or with a partner" are now in German too,
+  at [schreibzeug.app/de/](https://schreibzeug.app/de/).
 - **Opening a folder**: its name stands above the list at once when you open it from a list, the path or the
   search. Before, "Ordner" stood there for a moment until the folder had loaded.
 - **SVG pictures**: icons and other SVG pictures of an opened document, sheet or presentation now show in the

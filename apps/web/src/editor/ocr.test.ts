@@ -2,6 +2,8 @@ import type { Block } from "tesseract.js";
 import { describe, expect, it } from "vitest";
 import { linesOf, makeSearchable } from "./ocr";
 
+/** Der Durchlauf der Texterkennung über die Seiten. */
+
 const word = (text: string, x0: number) => ({ text, bbox: { x0, y0: 10, x1: x0 + 40, y1: 30 } });
 const block = (lines: Array<Array<ReturnType<typeof word>>>) =>
   ({ paragraphs: [{ lines: lines.map((words) => ({ words })) }] }) as unknown as Block;

@@ -11,8 +11,10 @@ steht und was nie passieren darf. Sie gilt für jeden Agenten; `CLAUDE.md` verwe
 ## Doku
 
 Die Doku liegt in `docs/` (<https://schreibzeug.app/>). Vor dem Start die Seiten lesen, die die Änderung berühren:
-`architecture.md` für das Zusammenspiel, `engine.md` dafür, wie die Oberfläche mit `sdkjs` spricht,
-`collaboration.md` für das Protokoll des Relays. Links in README und Doku zeigen auf die Website, nicht auf `docs/*.md`.
+`architecture.md` für das Zusammenspiel, `internals/engine.md` und `internals/engine-*.md` dafür, wie die Oberfläche
+mit `sdkjs` spricht, `internals/collaboration-protocol.md`, `-editing.md` und `-saving.md` für das Relay.
+`docs/internals/` steht nur im Repo (Verzeichnis: `docs/internals/README.md`), der Rest von `docs/` auf der Website.
+Links in README und Doku zeigen auf die Website, nicht auf `docs/*.md`; nur `docs/internals/` wird auf GitHub verlinkt.
 
 ## Skills
 
@@ -71,7 +73,8 @@ Mitziehen, was die Änderung berührt, im selben Pull Request, und nur das:
 
 - die Tests (Unit, Integration, Engine, E2E, Zusammenarbeit, Formattreue); ein Bugfix beginnt mit einem
   fehlschlagenden Test;
-- die Seiten in `docs/`, die es beschreiben (Englisch, eine `x.md` je Seite);
+- die Seiten in `docs/`, die es beschreiben (Englisch, eine `x.md` je Seite); zu `index.md`, `overview.md` und
+  `hosted.md` gibt es eine deutsche Fassung in `docs/de/`, die mitgeändert wird;
 - `CHANGELOG.md` (Englisch): Eine Änderung, die Nutzer oder Betreiber sehen, und jede Migration bekommen einen
   Eintrag unter `## Unreleased`;
 - das README (nur Englisch), wenn eine Funktion, die Nutzer sehen, dazukommt, sich ändert oder wegfällt;

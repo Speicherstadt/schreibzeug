@@ -6,6 +6,8 @@ import { collectErrors, expectEditorReady, openAs, openOwnFolder, save, storedDo
 import { pagePoint } from "./pdf-page";
 import { test } from "./test";
 
+/** Zwei füllen dasselbe PDF aus und kommentieren es. */
+
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
 const notesOf = (pdf: PDFDocument) =>

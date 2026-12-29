@@ -127,7 +127,7 @@ const saveAll = async (
 };
 
 /**
- * Der eine Weg aus jedem Editor (docs/collaboration.md „Saving“): Knöpfe, Links, vor und zurück im Browser und
+ * Der eine Weg aus jedem Editor (docs/internals/collaboration-saving.md „Saving“): Knöpfe, Links, vor und zurück im Browser und
  * Kontext gehen alle über den Verlauf des Routers. Ist nichts offen, geht es sofort weiter. Sonst hält es die
  * Person auf, wartet auf ein laufendes Speichern, speichert den Rest und geht dann dorthin, wohin sie zuletzt
  * wollte. Scheitert es, geht es nicht oder dauert es zu lange, fragt ein Dialog (leave-dialog.tsx). Zur Anmeldung

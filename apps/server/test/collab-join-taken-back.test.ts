@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createHub } from "../src/collab/hub";
 import { RESTORE_CODE } from "../src/collab/session";
 
+/** Ein Undo, das andere schon haben, während jemand auf den ersten Bearbeiter wartet. */
+
 /*
  * Wer schon bearbeitet, übergeht eine Kürzung (sdkjs word/api.js onChangesIndex) und behielte, was ein
  * anderer zurücknimmt. Nimmt eine Engine beim Umstellen Eigenes zurück, das andere schon haben, muss sie

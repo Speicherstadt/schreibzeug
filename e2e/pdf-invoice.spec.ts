@@ -5,6 +5,8 @@ import { RECHNUNG_XML } from "../test-files/rechnung";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
 import { readEmbeddedInvoice } from "./einvoice";
 
+/** Eine ZUGFeRD-Rechnung als PDF: Karte, XML-Download, und dass die Rechnung beim Speichern bleibt. */
+
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.pdf");
 
 test("shows the e-invoice a ZUGFeRD PDF carries, gives its XML and keeps it on saving", async ({

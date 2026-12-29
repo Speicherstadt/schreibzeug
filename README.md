@@ -66,9 +66,9 @@ Briefly per area; the details are on the linked page of the [documentation](http
 
 | Area | What Schreibzeug can do |
 |---|---|
-| 📝 [Documents](https://schreibzeug.app/engine.html#mail-merge) (.docx) | **Comments and track changes**, headers and footers and a table of contents, spell check in German and English, templates, **mail merge**, **e-invoices** (ZUGFeRD), PDF and PDF/A |
-| 📊 [Spreadsheets](https://schreibzeug.app/engine.html#spreadsheets) (.xlsx) | Formulas, number formats, sorting and filters, frozen rows, **charts**, **pivot tables**, drop-down lists, conditional formatting, CSV |
-| 📽️ [Presentations](https://schreibzeug.app/engine.html#presentations) (.pptx) | Slide layouts, shapes, themes, transitions, speaker notes and a **slide show** |
+| 📝 [Documents](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-documents.md#mail-merge) (.docx) | **Comments and track changes**, headers and footers and a table of contents, spell check in German and English, templates, **mail merge**, **e-invoices** (ZUGFeRD), PDF and PDF/A |
+| 📊 [Spreadsheets](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-sheets.md#spreadsheets) (.xlsx) | Formulas, number formats, sorting and filters, frozen rows, **charts**, **pivot tables**, drop-down lists, conditional formatting, CSV |
+| 📽️ [Presentations](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-sheets.md#presentations) (.pptx) | Slide layouts, shapes, themes, transitions, speaker notes and a **slide show** |
 | 📄 [PDFs](https://schreibzeug.app/pdf.html) | **Fill in and sign forms**, by hand or **digitally** with your certificate, also one person after another (not qualified), **request signatures** from people without an account through links of their own or **on your own device**, signed by the server so that a later change shows, notes and highlighting, **redaction**, insert and remove pages, **text recognition (OCR)** for scans |
 | 🧾 [E-invoices](https://schreibzeug.app/e-invoice.html) | **ZUGFeRD invoices** straight from an invoice document; e-invoices in PDFs are read and displayed |
 | 🗒️ [Markdown & text](https://schreibzeug.app/text.html) (.md, .txt) | A **live view** in which the text stays Markdown, or source and preview side by side; character encoding and line endings stay byte for byte |
@@ -147,7 +147,7 @@ In Chrome, Edge or Safari, people can install it from there as an app with a win
 <summary><b>Does it need an ONLYOFFICE Document Server or Nextcloud?</b></summary>
 
 No. The Euro-Office engine runs in the browser, the Schreibzeug server stores the files and
-passes the changes on; there is nothing else to install. How that works is described under [Engine](https://schreibzeug.app/engine.html).
+passes the changes on; there is nothing else to install. How that works is described under [Engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine.md).
 </details>
 
 <details>

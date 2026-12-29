@@ -90,7 +90,7 @@ export const canUndo = async (page: Page) => {
     .toBe(true);
 };
 
-/** Ob das Relay damit etwas weitergibt, was jemand anderes geändert hat (docs/collaboration.md, saveChanges). */
+/** Ob das Relay damit etwas weitergibt, was jemand anderes geändert hat (docs/internals/collaboration-protocol.md, saveChanges). */
 const bringsChanges = (message: string | Buffer): boolean => {
   const { type, changes } = JSON.parse(message.toString()) as { type?: string; changes?: unknown };
   return type === "saveChanges" && JSON.stringify(changes).length > 4;

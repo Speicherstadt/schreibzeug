@@ -3,19 +3,33 @@
  * Actions → Update screenshots. The server is seeded with the same folders and files every run and
  * their dates are pinned, as is the browser's clock, so an unchanged page gives an unchanged picture.
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { collectErrors, expectEditorReady, row, withoutSpellCheck } from "./app";
 import { runSql } from "./database";
-import { en } from "./ui-text";
+import { PICTURE_LANGUAGE, ui } from "./ui-text";
 
 /**
  * Ahead of the real date: the server checks the invitation's expiry (NOW + 7 days) against its own
  * clock, which no picture can fix, and hides an expired one.
  */
 const NOW = new Date("2030-10-23T16:00:00+02:00");
-const out = (name: string) => join(import.meta.dirname, "../docs/screenshots", `${name}.png`);
+const docs = join(import.meta.dirname, "../docs");
+/** What the German pages of the website link to (docs/de/*.md): only that is kept in German. */
+const germanPictures = new Set(
+  readdirSync(join(docs, "de")).flatMap((page) =>
+    [...readFileSync(join(docs, "de", page), "utf8").matchAll(/screenshots\/de\/([\w-]+)\.png/g)].map(
+      ([, name]) => name,
+    ),
+  ),
+);
+/** Where this run keeps the picture; undefined: not in this language. */
+const out = (name: string) => {
+  if (PICTURE_LANGUAGE === "en") return join(docs, "screenshots", `${name}.png`);
+  return germanPictures.has(name) ? join(docs, "screenshots/de", `${name}.png`) : undefined;
+};
 const testFile = (name: string) => readFile(join(import.meta.dirname, "../test-files", name));
 
 const LETTER = "Angebot Lagerverwaltung.docx";
@@ -190,8 +204,10 @@ const fixAppTime = (page: Page, now: Date) =>
 
 const schemes = ["light", "dark"] as const;
 
-const shoot = async (page: Page, name: string, scheme: (typeof schemes)[number]) =>
-  page.screenshot({ path: out(`${name}-${scheme}`), animations: "disabled", caret: "hide" });
+const shoot = async (page: Page, name: string, scheme: (typeof schemes)[number], fullPage = false) => {
+  const path = out(`${name}-${scheme}`);
+  if (path) await page.screenshot({ path, fullPage, animations: "disabled", caret: "hide" });
+};
 
 for (const scheme of schemes) {
   test.describe(`${scheme}`, () => {
@@ -199,7 +215,7 @@ for (const scheme of schemes) {
 
     test("login", async ({ page }) => {
       await page.goto("/");
-      await expect(page.getByRole("heading", { name: en("login_page_sign_in") })).toBeVisible();
+      await expect(page.getByRole("heading", { name: ui("login_page_sign_in") })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "login", scheme);
     });
@@ -210,7 +226,7 @@ for (const scheme of schemes) {
       await expect(row(page, LETTER)).toBeVisible();
       // The room on the drive is the runner's, not the seed's; every run must show the same.
       await expect(page.getByTestId("storage-meter")).toContainText(
-        en("storage_meter_free", { free: "60 GB" }),
+        ui("storage_meter_free", { free: "60 GB" }),
       );
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "files", scheme);
@@ -220,19 +236,19 @@ for (const scheme of schemes) {
       await page.clock.setFixedTime(NOW);
       await page.goto("/");
       await expect(row(page, LETTER)).toBeVisible();
-      await page.getByRole("button", { name: en("common_new"), exact: true }).click();
-      await page.getByRole("menuitem", { name: en("new_files_document") }).click();
-      await expect(page.getByLabel(en("new_files_document_label"))).toBeFocused();
+      await page.getByRole("button", { name: ui("common_new"), exact: true }).click();
+      await page.getByRole("menuitem", { name: ui("new_files_document") }).click();
+      await expect(page.getByLabel(ui("new_files_document_label"))).toBeFocused();
       await shoot(page, "new-document", scheme);
     });
 
     test("share", async ({ page }) => {
       await page.clock.setFixedTime(NOW);
       await page.goto("/");
-      await page.getByRole("button", { name: en("node_actions_share", { name: SHARED }) }).click();
+      await page.getByRole("button", { name: ui("node_actions_share", { name: SHARED }) }).click();
       await expect(page.getByRole("dialog").locator(`[data-share="${COLLEAGUE.email}"]`)).toBeVisible();
       await expect(page.getByRole("dialog").locator(`[data-invite="${INVITE_TOKEN}"]`)).toBeVisible();
-      await page.getByRole("dialog").getByLabel(en("share_dialog_email")).blur();
+      await page.getByRole("dialog").getByLabel(ui("share_dialog_email")).blur();
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "share", scheme);
     });
@@ -266,12 +282,7 @@ for (const scheme of schemes) {
         timeout: 90_000,
       });
       await page.waitForTimeout(2_000);
-      await page.screenshot({
-        path: out(`signing-phone-${scheme}`),
-        fullPage: true,
-        animations: "disabled",
-        caret: "hide",
-      });
+      await shoot(page, "signing-phone", scheme, true);
     });
 
     test("editor", async ({ page }) => {
@@ -315,9 +326,9 @@ for (const scheme of schemes) {
       await expectEditorReady(page, errors);
       await page
         .getByRole("menubar")
-        .getByRole("menuitem", { name: en("pdf_menus_annotate"), exact: true })
+        .getByRole("menuitem", { name: ui("pdf_menus_annotate"), exact: true })
         .click();
-      await page.getByRole("menuitem", { name: en("pdf_menus_request_signatures") }).click();
+      await page.getByRole("menuitem", { name: ui("pdf_menus_request_signatures") }).click();
       // The request Anna made for Clara and Dora in turn (requestSignature above), with the links to pass on.
       await expect(page.getByTestId("signature-request")).toHaveCount(1);
       await page.waitForTimeout(1_000);
@@ -363,11 +374,11 @@ for (const scheme of schemes) {
       await page.waitForTimeout(2_000);
       // Selects the word "Lagerverwaltung" in the title, where the editor picture shows it.
       await page.getByTestId("engine-frame").dblclick({ position: { x: 440, y: 212 } });
-      await page.getByRole("button", { name: en("toolbar_add_comment") }).click();
+      await page.getByRole("button", { name: ui("toolbar_add_comment") }).click();
       await page
-        .getByRole("textbox", { name: en("comments_panel_on_selection") })
+        .getByRole("textbox", { name: ui("comments_panel_on_selection") })
         .fill("Können wir hier den Namen des Kunden ergänzen?");
-      await page.getByRole("button", { name: en("comments_panel_submit"), exact: true }).click();
+      await page.getByRole("button", { name: ui("comments_panel_submit"), exact: true }).click();
       await expect(page.getByRole("article")).toHaveCount(1);
       await page.waitForTimeout(1_000);
       await shoot(page, "comments", scheme);
