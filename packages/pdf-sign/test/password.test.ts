@@ -84,6 +84,17 @@ it("a file from node-forge, which leaves the password as it is, still opens", as
   expect(await readIdentity(makeP12("Anna Berger", "Schlüssel"), "Schlüssel")).toMatchObject({ ok: true });
 }, 60_000);
 
+it("a file with too many iterations is not called a wrong password", async () => {
+  // node-forge liest höchstens 1 000 000 Durchläufe und prüft das vor der Prüfsumme (RFC 7292, 4: MacData).
+  const file = forge.asn1.fromDer(toBinary(makeP12("Anna Berger", "geheim")));
+  child(child(file, 2), 2).value = forge.asn1.integerToDer(2_000_000).getBytes();
+  expect(await readIdentity(fromBinary(toDer(file)), "geheim")).toMatchObject({
+    ok: false,
+    code: "certificate_unreadable",
+    detail: expect.stringContaining("iteration count"),
+  });
+}, 60_000);
+
 /** Was node-forge mit genau diesem Passwort sagt. */
 const forgeSays = (file: Uint8Array, password: string): string => {
   try {

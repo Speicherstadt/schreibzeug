@@ -46,6 +46,12 @@ const dictionaryDate = (dictionary: string): Date | null => {
   }
 };
 
+/** signingTime (RFC 5652, 11.3); null, wenn es kein Datum ist: node-forge gibt dann ein ungültiges Date. */
+const signingDate = (value: string): Date | null => {
+  const date = forge.asn1.utcTimeToDate(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
 /** What the CMS signature itself says; the rest stands in the signature dictionary. */
 type Checked = Pick<SignatureCheck, "intact" | "problem" | "signedAt"> & {
   certificate: forge.pki.Certificate | undefined;
@@ -88,7 +94,7 @@ const checkCms = (der: string, data: Uint8Array): Checked => {
   }
   const messageDigest = signer.attributes.get(forge.pki.oids.messageDigest as string)?.value;
   const signingTime = signer.attributes.get(forge.pki.oids.signingTime as string);
-  const signedAt = signingTime ? forge.asn1.utcTimeToDate(signingTime.value as string) : null;
+  const signedAt = signingTime ? signingDate(signingTime.value as string) : null;
 
   if (messageDigest !== digest().update(toBinary(data)).digest().getBytes()) {
     return { certificate, intact: false, problem: "Das PDF wurde nach dem Signieren verändert.", signedAt };

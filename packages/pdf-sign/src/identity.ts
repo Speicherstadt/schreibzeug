@@ -41,8 +41,8 @@ const sameKey = (key: forge.pki.rsa.PrivateKey, certificate: forge.pki.Certifica
   return publicKey.n?.equals(key.n) ?? false;
 };
 
-/** Woran node-forge ein falsches Passwort meldet. */
-const WRONG_PASSWORD = /mac|password|decrypt/i;
+/** Woran node-forge ein falsches Passwort meldet; „MAC iteration count“ (über 1 000 000) ist keins. */
+const WRONG_PASSWORD = /^(?!.*iteration count).*(mac|password|decrypt)/i;
 
 /**
  * So beanstandet node-forge ASN.1, das es lesen, aber nicht verwenden kann. Ein falsches Passwort trifft manchmal
