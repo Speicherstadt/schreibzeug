@@ -137,6 +137,9 @@ Unit tests read the German texts (`apps/web/vitest.setup.ts`), the E2E specs run
 `e2e/screenshots.shot.ts` (`bun run screenshots`), in the CI by **Update screenshots**, which commits the changed
 images.
 
+`bun run screenshots` runs twice, each on a fresh server: the English app, then the German one (`SCREENSHOT_LANG=de`).
+The second run keeps only what `docs/de/*.md` links to as `screenshots/de/<name>.png`.
+
 It runs after each successful release if something that shapes the look (`apps/web`, `packages`, `engine`,
 `test-files`, the screenshot and fidelity specs) changed since the last images, and by hand with **Actions → Update
 screenshots** in between.
