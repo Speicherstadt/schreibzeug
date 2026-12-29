@@ -12,8 +12,8 @@ PDFs, im Browser oder als Desktop-App. Deine Dateien bleiben .docx, .xlsx, .pptx
 .pdf, dazu Markdown- und Textdateien.
 
 Einen Rundgang in Bildern findest du auf der [Startseite](index.md), zum Ausprobieren mit
-Beispieldateien und ohne Server die [Demo](https://schreibzeug.app/demo/). Die hier verlinkten Seiten
-gibt es bis auf [Gehostet oder mit Partner](hosted.md) nur auf Englisch.
+Beispieldateien und ohne Server die [Demo](https://schreibzeug.app/demo/). Außer der
+Startseite und [Gehostet oder mit Partner](hosted.md) gibt es die verlinkten Seiten nur auf Englisch.
 
 ## Einrichten { #start-here }
 

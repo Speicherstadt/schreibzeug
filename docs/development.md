@@ -149,7 +149,7 @@ page:
 
 ## The documentation website { #documentation-website }
 
-`docs/` is published as <https://schreibzeug.app/>, in English, one file per page (`docs/x.md`), built with
+`docs/` is published as <https://schreibzeug.app/>, in English (three pages also in German, see below), one file per page (`docs/x.md`), built with
 [Astro Starlight](https://starlight.astro.build/) from `website/` and the package
 [`@speicherstadt/docs`](https://github.com/Speicherstadt/bausteine/tree/main/packages/docs). `website/` is not a
 workspace: it has its own `package.json` and lockfile. The home page is the tour in pictures, `overview.md` the
