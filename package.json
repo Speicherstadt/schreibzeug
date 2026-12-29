@@ -26,7 +26,7 @@
     "test:watch": "bun --bun vitest",
     "test:e2e": "playwright test -c e2e/playwright.config.ts --project=chromium --project=fidelity",
     "server": "bun run --filter @schreibzeug/server dev",
-    "screenshots": "playwright test -c e2e/playwright.config.ts --project=screenshots --workers 1",
+    "screenshots": "SCREENSHOT_LANG=en playwright test -c e2e/playwright.config.ts --project=screenshots --workers 1 && SCREENSHOT_LANG=de playwright test -c e2e/playwright.config.ts --project=screenshots --workers 1",
     "test:browsers": "playwright test -c e2e/playwright.config.ts --project=firefox --project=webkit",
     "test:fidelity": "playwright test -c e2e/playwright.config.ts --project=fidelity",
     "fidelity:update": "playwright test -c e2e/playwright.config.ts --project=fidelity --update-snapshots"

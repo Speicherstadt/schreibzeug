@@ -149,13 +149,16 @@ page:
 
 ## The documentation website { #documentation-website }
 
-`docs/` is published as <https://schreibzeug.app/>, in English, one file per page (`docs/x.md`), built with
+`docs/` is published as <https://schreibzeug.app/>, in English (three pages also in German, see below), one file per page (`docs/x.md`), built with
 [Astro Starlight](https://starlight.astro.build/) from `website/` and the package
 [`@speicherstadt/docs`](https://github.com/Speicherstadt/bausteine/tree/main/packages/docs). `website/` is not a
 workspace: it has its own `package.json` and lockfile. The home page is the tour in pictures, `overview.md` the
 overview.
 
-Former addresses under `/de/` redirect to the same page (`website/src/pages/`). Fonts come from the site itself, so it
+Three pages are in German too, under `/de/`: `docs/de/index.md`, `overview.md` and `hosted.md`, with the same anchors.
+Change them in the same pull request as the English page; changed text alone fails no check. Their pictures show the
+German app ([Screenshots](architecture.md#screenshots)). Under `/de/`, every other page shows the
+English text with a notice and a canonical link to the English page, so former German addresses keep working. Fonts come from the site itself, so it
 loads nothing from Google Fonts or a CDN; the footer links the Impressum (legal notice) and privacy policy
 (`website/src/footer.ts`).
 
