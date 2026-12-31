@@ -1279,7 +1279,7 @@
   "signature_field_page_field": "Feld für {name} auf Seite {page}; mit den Pfeiltasten verschieben, mit Entf entfernen",
   "signature_field_page_remove": "Feld für {name} entfernen",
   "signature_request_form_person": "Person {number}",
-  "signature_request_form_intro": "Wer soll unterschreiben und wo? Jede Person bekommt einen eigenen Link und unterschreibt ohne Konto nur in ihren Feldern. Der Vorgang hält das PDF so fest, wie es jetzt gespeichert ist.",
+  "signature_request_form_intro": "Wer soll unterschreiben und wo? Jede Person bekommt einen eigenen Link und unterschreibt ohne Konto nur in ihren Feldern. Die E-Mail-Adresse steht nur in deiner Liste; Schreibzeug verschickt keine Mails. Der Vorgang hält das PDF so fest, wie es jetzt gespeichert ist.",
   "signature_request_form_people": "Personen",
   "signature_request_form_name": "Name",
   "signature_request_form_name_of": "Name von Person {number}",

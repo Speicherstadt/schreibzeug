@@ -1279,7 +1279,7 @@
   "signature_field_page_field": "Field for {name} on page {page}; move it with the arrow keys, remove it with Delete",
   "signature_field_page_remove": "Remove the field for {name}",
   "signature_request_form_person": "Person {number}",
-  "signature_request_form_intro": "Who should sign, and where? Everyone gets a link of their own and signs without an account, only in their fields. The request keeps the PDF as it is saved now.",
+  "signature_request_form_intro": "Who should sign, and where? Everyone gets a link of their own and signs without an account, only in their fields. The email address only appears in your list; Schreibzeug sends no email. The request keeps the PDF as it is saved now.",
   "signature_request_form_people": "People",
   "signature_request_form_name": "Name",
   "signature_request_form_name_of": "Name of person {number}",
