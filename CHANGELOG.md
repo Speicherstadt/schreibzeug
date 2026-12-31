@@ -7,6 +7,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
+  most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
+  seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
+  container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
   when, from which IP address and over which state of the PDF; only the owner sees it. The signed PDF ends with an
   audit report made from it, without IP and email addresses. A PDF that was digitally signed before is left as

@@ -106,6 +106,13 @@ export const startAfter = (
 };
 
 /**
+ * Whether a save comes from this session: by its version and its key, or by its version alone from
+ * an editor loaded before sessions had a key (files-api SessionSave).
+ */
+export const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
+  session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
+
+/**
  * Der Index, den die Sitzung mit einer Kennung ausgab: Wer nach einer Unterbrechung zurückkommt, behält
  * ihn unter neuer Kennung (session.ts `restore`). Ein Speichern nennt noch die alte, wenn die
  * Verbindung während des Umwandelns und Hochladens kurz weg war.

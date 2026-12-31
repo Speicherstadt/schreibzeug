@@ -123,6 +123,11 @@ What has changed and which updates need a step of their own is in the
 [backup](#backing-up) first: the database schema is brought up to date on startup
 (`apps/server/drizzle`) and never back, so the backup is the way back to the older version.
 
+Documents can stay open. When it is told to stop, the server has the open editors save, for five seconds at most,
+and they reconnect if it is back within about 90 seconds; after that, the documents have to be reopened. Stopping
+takes up to eight seconds in all, less than the ten Docker and Podman give it. Stop it with `docker stop`, not
+`docker rm -f`, which ends it at once.
+
 !!! warning "Coming from an image up to 0.1.3? Change the owner of the data first"
     Those images ran the server as root; newer ones run it as uid 1000 and cannot write to old data. Run this
     once, before the update commands.
@@ -162,7 +167,7 @@ settings:
 
 ```bash
 docker pull tristanteu/schreibzeug:0.1
-docker rm -f schreibzeug
+docker stop schreibzeug && docker rm schreibzeug
 docker run -d --name schreibzeug --restart unless-stopped \
   -p 127.0.0.1:3000:3000 -v schreibzeug-data:/data \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \

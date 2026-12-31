@@ -3,7 +3,7 @@ import { collabMessageSchema } from "../src/index";
 
 const read = (value: unknown) => collabMessageSchema.safeParse(value).data;
 
-// Die beiden Nachrichten, wie docs/internals/collaboration-protocol.md und docs/internals/collaboration-saving.md sie nennen („Joining a session“, „Saving“).
+// Die Nachrichten, wie docs/internals/collaboration-protocol.md und docs/internals/collaboration-saving.md sie nennen („Joining a session“, „Saving“, „Stopping the server“).
 describe("collabMessageSchema", () => {
   it("reads the start of a session and the index of a save", () => {
     const session = { type: "schreibzeug:session", baseVersion: 3, key: "key-1" };
@@ -15,6 +15,12 @@ describe("collabMessageSchema", () => {
   it("reads that the newest version no longer fits a log cut by an undo", () => {
     const outdated = { type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 };
     expect(read(outdated)).toEqual(outdated);
+  });
+
+  it("reads that the server is shutting down, with or without a turn to save", () => {
+    const asked = { type: "schreibzeug:closing", saveAfter: 2_000 };
+    expect(read(asked)).toEqual(asked);
+    expect(read({ type: "schreibzeug:closing" })).toEqual({ type: "schreibzeug:closing" });
   });
 
   it("accepts fields it does not know: a newer server may send more", () => {
@@ -34,6 +40,7 @@ describe("collabMessageSchema", () => {
       { type: "schreibzeug:saved" },
       { type: "schreibzeug:saved", index: -2 },
       { type: "schreibzeug:saved", index: 1.5 },
+      { type: "schreibzeug:closing", saveAfter: -1 },
       null,
       "schreibzeug:saved",
     ];

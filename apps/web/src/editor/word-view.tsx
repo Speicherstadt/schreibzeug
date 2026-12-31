@@ -70,7 +70,7 @@ export const WordView = ({
     openWordDocument,
     initialEditorState,
   );
-  const saving = useDocumentSave(editor, state, onSave, readOnly);
+  const saving = useDocumentSave(editor, state, onSave, { readOnly, file });
   const archive = useArchive({
     fileId,
     name,

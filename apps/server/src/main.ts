@@ -20,12 +20,14 @@ import { hasVersion } from "./files/thinning";
 import { expireTrash } from "./files/trash";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
+import { shutDown, stopSignal } from "./shutdown";
 import { loadSigningIdentity } from "./signing/identity";
 import { createServerSignature, describeIdentity } from "./signing/server-signature";
 import { createTimestamp } from "./signing/timestamp";
 import { openSockets } from "./sockets";
 import { webRoutes } from "./web";
 
+const stopping = stopSignal();
 const config = readConfig(process.env);
 if (!config.ok) {
   console.error(`Invalid configuration:\n${config.error}`);
@@ -169,10 +171,7 @@ const server = Bun.serve({
 });
 console.log(`Schreibzeug server on http://localhost:${server.port}`);
 
-const shutdown = async () => {
-  await server.stop();
-  close();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+await stopping;
+await shutDown({ server, hub });
+close();
+process.exit(0);

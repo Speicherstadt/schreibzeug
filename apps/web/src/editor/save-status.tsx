@@ -22,6 +22,8 @@ export type DocumentStatus = {
   /** Changes the server does not have yet. */
   modified: boolean;
   connected: boolean;
+  /** Der Server hat angekündigt, dass er neu startet (use-server-closing.ts). */
+  restarting?: boolean;
   /** Der Editor nimmt nichts mehr an, bis die Seite neu geladen ist (editor-core `ended`). */
   ended?: boolean;
   /** The engine failed: nothing is edited or saved here until the file is opened again. */
@@ -31,10 +33,14 @@ export type DocumentStatus = {
 };
 
 /** An engine editor's state as the header shows it. */
-export const documentStatusOf = (state: CoreState, { finished }: { finished: boolean }): DocumentStatus => ({
+export const documentStatusOf = (
+  state: CoreState,
+  { finished, restarting }: { finished: boolean; restarting: boolean },
+): DocumentStatus => ({
   status: state.status,
   modified: !finished && hasUnsavedChanges(state),
   connected: state.document.connected,
+  restarting,
   ended: state.document.ended,
   failed: state.document.failed,
   pasting: state.document.pasting,
@@ -66,6 +72,7 @@ const factsOf = (props: SaveStatusProps) => {
   const ended = over && !noAccess;
   // Endgültig getrennt verbindet sich nichts mehr neu, auch wenn noch etwas offen ist.
   const reconnecting = !connected && !document.ended;
+  const restarting = Boolean(document.restarting);
   return {
     status,
     readOnly,
@@ -73,6 +80,7 @@ const factsOf = (props: SaveStatusProps) => {
     saving,
     connected,
     reconnecting,
+    restarting,
     failed,
     noAccess,
     ended,
@@ -89,7 +97,8 @@ const statusText = (facts: StatusFacts): string => {
   if (facts.saving) return m.save_status_saving();
   if (facts.status === "loading") return m.save_status_opening();
   // Vor dem Speicherfehler, den nennt `SaveNotice`: Getrennt speichert der Editor nicht von selbst.
-  if (facts.reconnecting) return m.save_status_reconnecting_short();
+  if (facts.reconnecting)
+    return facts.restarting ? m.save_status_restarting_short() : m.save_status_reconnecting_short();
   if (facts.unsaved) return m.save_status_not_saved();
   if (facts.readOnly) return m.save_status_read_only();
   return facts.modified ? m.save_status_unsaved() : m.save_status_saved();
@@ -144,7 +153,8 @@ export const SaveStatus = (props: SaveStatusProps) => {
  * speichert von selbst, ein paar Sekunden nach jeder Änderung.
  */
 export const SaveNotice = (props: SaveStatusProps) => {
-  const { failed, reconnecting, ended, noAccess, modified, readOnly } = factsOf(props);
+  const { failed, reconnecting, restarting, ended, noAccess, modified, readOnly } = factsOf(props);
+  const reconnectingWhy = restarting ? m.save_status_restarting() : m.save_status_reconnecting();
   const endedWhy = readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing();
   const noAccessWhy = modified ? m.save_status_no_access_unsaved() : m.save_status_no_access_why();
   const over = noAccess ? noAccessWhy : ended ? `${m.save_status_ended()}${endedWhy}` : null;
@@ -157,7 +167,7 @@ export const SaveNotice = (props: SaveStatusProps) => {
     >
       {!failed && shown}
       {!failed && over === null && reconnecting && (
-        <span className="sr-only">{`${shown ? " " : ""}${m.save_status_reconnecting()}`}</span>
+        <span className="sr-only">{`${shown ? " " : ""}${reconnectingWhy}`}</span>
       )}
     </p>
   );
