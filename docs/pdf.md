@@ -105,7 +105,8 @@ The owner of a PDF on a server can ask up to 10 people to sign, without accounts
 of their own; the file itself can go on being edited.
 
 1. Choose **Annotate → Request signatures…**.
-2. Add each person's name, and an email address if you like, and click on the page to place their fields (up to 20 each).
+2. Add each person's name and click on the page to place their fields (up to 20 each). An email address is optional; it
+   only appears beside the name in your list.
 3. Optionally choose **Sign in order, person 1 first**. Later signers cannot sign before their turn, but can decline.
 4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
 5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
