@@ -121,6 +121,19 @@ describe("signature requests for Kontext's server", () => {
     expect(requests[0]?.id).toBe(id);
   });
 
+  it("reads a request past its deadline as expired, by its id and in the list", async () => {
+    const nora = await kontextToken("nora");
+    const { id } = await newRequest(nora, "Frist.pdf");
+    server.db
+      .update(signatureRequests)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(signatureRequests.id, id))
+      .run();
+    const one = await call(nora, `/api/signature-requests/${id}`);
+    expect(signatureRequestSchema.parse(await one.json()).status).toBe("expired");
+    expect((await listed(nora)).map(({ status }) => status)).toEqual(["expired"]);
+  });
+
   it("shows no one else a request, not even that it exists, also not someone the file is shared with", async () => {
     const olga = await kontextToken("olga");
     const request = await newRequest(olga, "Geteilt.pdf");
