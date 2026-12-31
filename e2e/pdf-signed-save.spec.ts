@@ -187,6 +187,8 @@ for (const { signer, open } of [
     await save(page);
     expect(await nameIn(await stored(page))).toBe("Clara");
     expect(checkSignatures(await stored(page))).toMatchObject([extended]);
+    await expect(notice).toContainText(EXTENDED);
+    await expect(notice).not.toContainText("Signatur gültig");
 
     await page.reload();
     await expectEditorReady(page, errors);
@@ -316,4 +318,24 @@ test("a signed PDF without changes, or with all of them undone, is downloaded an
   await save(page);
   expect(await stored(page)).toEqual(original);
   expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
+});
+
+test("after saving a change, the open PDF no longer shows its signature as valid, until the change is undone and saved", async ({
+  page,
+}, testInfo) => {
+  const original = await signed(formular, "Auftrag");
+  await openPdf(page, testInfo, original);
+  const notice = page.getByTestId("signature-notice");
+  await expect(notice).toContainText("Signatur gültig");
+  await rotate(page);
+  await expect(notice).toContainText("Beim Speichern wird die Signatur ungültig.");
+  await save(page);
+  await expect(notice).not.toContainText("Beim Speichern");
+  await expect(notice).toContainText(EXTENDED);
+  await expect(notice).not.toContainText("Signatur gültig");
+
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await save(page);
+  expect(await stored(page)).toEqual(original);
+  await expect(notice).toContainText("Signatur gültig");
 });
