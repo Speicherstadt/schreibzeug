@@ -379,7 +379,8 @@ On SIGTERM or SIGINT, as with every update, the server lets the open editors sav
 
 1. The hub sends everyone `{"type":"schreibzeug:closing"}`. For the editors of a session it adds `saveAfter`, the
    milliseconds after which each saves what is still open then: 0 for the author of the newest change, two seconds more
-   for each of the others. One save usually stores everyone's changes, so the others have nothing left to do.
+   for each of the others. One save usually stores everyone's changes, so the others have nothing left to do. If the
+   first save takes longer than that, the next editor saves too, and there are two versions with the same content.
 
    Each editor saves early once; whoever goes on typing saves at the usual pace after that. Viewers save nothing. While
    someone types in a PDF field, their editor waits, and an open cell stays open, as with every save on its own
@@ -389,9 +390,9 @@ On SIGTERM or SIGINT, as with every update, the server lets the open editors sav
 
    It does not know of text an engine has not sent yet, nor of an open field or cell. That stays in the tab and is
    sent and saved after the restart.
-3. Then it takes no new requests, lets the running ones finish (two seconds at most), closes the sockets with code 1001
-   and closes the database, waiting at most a second for a backup that is reading it. Docker and Podman wait ten seconds
-   before they kill it.
+3. Then it takes no new requests and lets the running ones finish, such as the upload of a text file, until the five
+   seconds are over but for at least two. Last it closes the sockets with code 1001 and the database, waiting at most a
+   second for a backup that is reading it. Docker and Podman wait ten seconds before they kill it.
 
 The sessions stay open in the database, also those with everything saved, so their editors can come back
 ([Restarting the server](#restarting-the-server)). What was not saved in time is in the log. A second signal changes

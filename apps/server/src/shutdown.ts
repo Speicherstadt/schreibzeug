@@ -6,7 +6,10 @@ import type { Hub } from "./collab/hub";
  */
 const SAVE_GRACE_MS = 5_000;
 
-/** Wie lange danach laufende Anfragen Zeit haben, auch ein Speichern, das gerade noch hochlädt. */
+/**
+ * Wie lange danach laufende Anfragen mindestens Zeit haben, auch ein Speichern, das gerade noch hochlädt. Endet
+ * das Warten früher, bekommen sie den Rest der Frist: Ein Hochladen ohne Sitzung (eine Notiz) sieht der Hub nicht.
+ */
 const DRAIN_MS = 2_000;
 
 const POLL_MS = 50;
@@ -21,9 +24,8 @@ export const stopSignal = (): Promise<void> =>
     process.on("SIGTERM", () => resolve());
   });
 
-/** Wartet, solange `isPending` gilt, höchstens `ms`. */
-const waitWhile = async (isPending: () => boolean, ms: number): Promise<void> => {
-  const end = performance.now() + ms;
+/** Wartet, solange `isPending` gilt, höchstens bis `end` (`performance.now()`). */
+const waitWhile = async (isPending: () => boolean, end: number): Promise<void> => {
   while (isPending() && performance.now() < end) await Bun.sleep(POLL_MS);
 };
 
@@ -38,10 +40,11 @@ type Shutdown = {
  * offenen WebSocket kehrt es nie zurück (gemessen mit Bun 1.4.5); `stop(true)` schließt auch die, mit 1001.
  */
 export const shutDown = async ({ server, hub }: Shutdown): Promise<void> => {
+  const end = performance.now() + SAVE_GRACE_MS;
   hub.announceClosing();
-  await waitWhile(hub.awaitsSave, SAVE_GRACE_MS);
+  await waitWhile(hub.awaitsSave, end);
   void server.stop();
-  await waitWhile(() => server.pendingRequests > 0, DRAIN_MS);
+  await waitWhile(() => server.pendingRequests > 0, Math.max(end, performance.now() + DRAIN_MS));
   hub.letGo();
   await server.stop(true);
 };
