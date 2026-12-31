@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { hold } from "./app";
@@ -92,6 +93,45 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   await tell(page, { type: "logout" });
   await expect.poll(() => received(page)).toContainEqual({ source: "schreibzeug", type: "signed-out" });
   await expect(frame.getByRole("heading", { name: "Anmelden" })).toBeVisible();
+});
+
+test("tells Kontext about a new signature request by its id, without the links", async ({
+  page,
+}, testInfo) => {
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await expect(frame.getByRole("heading", { name: "Meine Dateien" })).toBeVisible();
+  const headers = { origin: E2E_EMBEDDED_URL };
+  const uploaded = await page.request.post(`${E2E_EMBEDDED_URL}/api/files`, {
+    headers,
+    multipart: {
+      file: {
+        name: "Vertrag.pdf",
+        mimeType: "application/pdf",
+        buffer: readFileSync(join(import.meta.dirname, "../test-files/formular.pdf")),
+      },
+    },
+  });
+  const file = (await uploaded.json()) as { id: string };
+  await tell(page, { type: "navigate", path: `/edit/${file.id}` });
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await frame.getByRole("menubar").getByRole("menuitem", { name: "Kommentieren", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Unterschriften anfordern …" }).click();
+  await frame.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await frame.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await frame.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await frame.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await frame.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(frame.getByTestId("signature-request")).toHaveCount(1);
+
+  const listed = await page.request.get(`${E2E_EMBEDDED_URL}/api/signature-requests`);
+  const [request] = (await listed.json()) as { id: string; signers: { token: string }[] }[];
+  const messages = (await received(page)).filter(({ type }) => type === "signature-request");
+  expect(messages).toEqual([{ source: "schreibzeug", type: "signature-request", id: request?.id }]);
+  expect(JSON.stringify(await received(page))).not.toContain(request?.signers[0]?.token);
 });
 
 test("a spreadsheet's formula bar follows Kontext's theme, not the device's", async ({ page }, testInfo) => {
