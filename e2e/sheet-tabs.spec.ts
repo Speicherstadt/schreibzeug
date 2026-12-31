@@ -92,31 +92,17 @@ test("a tab wider than the row shows the beginning of its name", async ({ page }
   await expect.poll(async () => Math.abs((await left(tab)) - (await left(row)))).toBeLessThan(2);
 });
 
-type SheetLocks = {
-  getLockInfo(type: number, subType: null, sheetId: string, id: string): object;
-  getLockIntersection(wanted: object, holder: number, onlyWholeSheets: boolean): unknown;
-};
-
 /**
- * Wartet, bis niemand sonst ein Blatt sperrt. Wer eines hinzufügt, hält die Sperre, bis sein Speichern beim Relay ist;
- * so lange lehnt die Engine der anderen das Umbenennen ab (cell/api.js asc_renameWorksheet fragt mit
- * c_oAscLockTypeElem.Sheet, 3; cell/model/CollaborativeEditing.js getLockIntersection mit kLockTypeOther, 3).
+ * Wartet, bis sich das erste Blatt umbenennen lässt. Wer allein ein Blatt hinzufügt, behält die Sperre auch nach dem
+ * Speichern (cell/api.js _onSaveChanges gibt sie nur zu zweit frei). Kommt jemand dazu, geht sie mit dem nächsten
+ * Senden zurück; bis dahin lehnt die Engine der anderen das Umbenennen ab (asc_renameWorksheet).
  */
-const expectSheetsFree = async (page: Page) => {
+const expectFirstSheetFree = async (page: Page) => {
   const engine = await engineFrame(page);
   const isLocked = () =>
     engine.evaluate(() => {
-      const { Asc } = window as unknown as {
-        Asc: {
-          editor: {
-            collaborativeEditing: SheetLocks;
-            wbModel: { getActiveWs(): { getId(): string } };
-          };
-        };
-      };
-      const { collaborativeEditing: locks, wbModel } = Asc.editor;
-      const id = wbModel.getActiveWs().getId();
-      return locks.getLockIntersection(locks.getLockInfo(3, null, id, id), 3, false) !== false;
+      type Api = { asc_isWorksheetLockedOrDeleted(index: number): boolean };
+      return (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_isWorksheetLockedOrDeleted(0);
     });
   await expect.poll(isLocked).toBe(false);
 };
@@ -139,7 +125,7 @@ test("the tab of the sheet shown stays in view when another person renames a she
   await tabs.last().click();
   await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
 
-  await expectSheetsFree(other.page);
+  await expectFirstSheetFree(other.page);
   await theirs.first().click();
   await theirs.first().dblclick();
   await other.page.getByRole("textbox", { name: "Name des Blatts" }).fill("Ein recht langer Name");
