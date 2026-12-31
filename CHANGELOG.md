@@ -8,7 +8,7 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 ## Unreleased
 
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
-  all of a person's requests (`GET /signature-requests`), with links, state and deadline, but not with a read-only
+  a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links
   by email once it supports that.
 - **PDF signatures, security**: the library that signs and checks them is updated to node-forge 1.5.0, a

@@ -125,7 +125,7 @@ Schreibzeug offers for it; Kontext's side is still to come.
    to Kontext, only on success.
 2. Kontext's server reads `GET /api/signature-requests/:id` with a [token for that person](#tokens-from-kontext): people,
    links, state of each, deadline ([Files API](https://schreibzeug.app/files-api.html#signing-owner)).
-3. For the state later on it reads the same again, or `GET /api/signature-requests` for all of the person's requests.
+3. For the state later on it reads the same again, or `GET /api/signature-requests` for the person's newest 100.
    There is no message when someone signs.
 
 The page's message holds no link, since a link lets its holder sign: the browser's part of Kontext does not need it. If
