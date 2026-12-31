@@ -124,7 +124,7 @@ signs or opens a PDF with a signature, not with the app.
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
 an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). After each
 signature the server [signs the PDF itself](#the-servers-signature). [Kontext](kontext-internals.md#signature-requests)
-reads requests over the API to send the links. Not yet: a record of who opened and signed when.
+can read requests over the API to send the links, once it supports that. Not yet: a record of who opened and signed when.
 
 “Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file only
 (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests

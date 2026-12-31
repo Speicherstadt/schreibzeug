@@ -141,7 +141,7 @@ export const listRequests = (
   return ok(viewsOf(db, requests, now));
 };
 
-/** So viele Vorgänge nennt `listOwnRequests`: Offen bleibt keiner länger als 30 Tage (files-api `days`). */
+/** So viele Vorgänge nennt `listOwnRequests`, beendete eingerechnet; einzeln ist jeder lesbar. */
 const REQUESTS_LISTED = 100;
 
 /**

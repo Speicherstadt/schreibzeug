@@ -117,8 +117,9 @@ without an account here it does nothing and creates none.
 
 ## Signature requests
 
-Kontext sends the links of a [signature request](pdf-signatures.md#signatures-from-others) by email; Schreibzeug has no
-SMTP ([issue #106](https://github.com/Speicherstadt/schreibzeug/issues/106)).
+Kontext is to send the links of a [signature request](pdf-signatures.md#signatures-from-others) by email, since
+Schreibzeug has no SMTP ([issue #106](https://github.com/Speicherstadt/schreibzeug/issues/106)). This is what
+Schreibzeug offers for it; Kontext's side is still to come.
 
 1. The person creates the request in the frame. The page posts `{ source: "schreibzeug", type: "signature-request", id }`
    to Kontext, only on success.
