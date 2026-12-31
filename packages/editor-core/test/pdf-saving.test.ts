@@ -72,6 +72,12 @@ describe("savePdf", () => {
     expect(applied).toEqual([]);
   });
 
+  it("keeps a file as it is when the engine has nothing for it", async () => {
+    const api = { getDocumentRenderer: () => ({ Save: () => null }) } as unknown as PdfEngineApi;
+    const options = { bytes: unsigned } as unknown as OpenOptions;
+    expect(await savePdf(api, options, (convert) => convert(media))).toBe(unsigned);
+  });
+
   // „Digital signieren“ braucht ein sauberes Dateiende, das x2t anhängt (ISO 32000-1 7.5.5).
   it("writes what the engine has for a file nobody has signed, also without changes", async () => {
     expect((await saving({}, undefined, unsigned)).saved).toBe(written);
