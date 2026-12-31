@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./timestamp": "./src/timestamp.ts",
+    "./report": "./src/report.ts",
     "./testing": "./test/identity.ts",
     "./testing/openssl": "./test/openssl.ts",
     "./testing/pdfs": "./test/pdfs.ts"
