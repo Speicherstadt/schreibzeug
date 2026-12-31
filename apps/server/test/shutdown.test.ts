@@ -61,9 +61,9 @@ describe("der Server bekommt SIGTERM", () => {
     }
     const base = printed.match(/http:\/\/localhost:\d+/)?.[0] as string;
     /** Schickt das Signal und wartet auf das Ende, höchstens so lange wie Docker. */
-    const stop = async ({ again }: { again?: number } = {}) => {
+    const stop = async ({ again, signal = "SIGTERM" }: { again?: number; signal?: NodeJS.Signals } = {}) => {
       const since = performance.now();
-      child.kill("SIGTERM");
+      child.kill(signal);
       if (again !== undefined) setTimeout(() => child.kill("SIGTERM"), again);
       const code = await Promise.race([child.exited, Bun.sleep(DOCKER_STOP_MS).then(() => "hängt" as const)]);
       return { code, ms: performance.now() - since };
@@ -217,6 +217,32 @@ describe("der Server bekommt SIGTERM", () => {
     expect(ms).toBeLessThan(5_000);
   }, 30_000);
 
+  it("endet auch, wenn nach der ganzen Frist noch eine Anfrage läuft, die nie fertig wird", async () => {
+    const first = await startWithFile();
+    const anna = await connect(first);
+    anna.socket.send(JSON.stringify(change(["c1"])));
+    await anna.heard("unSaveLock");
+    // Alle halbe Sekunde ein Byte: Sonst beendete Bun die stille Verbindung nach zehn Sekunden selbst.
+    const { base, cookie, fileId } = first;
+    const body = new ReadableStream({
+      pull: async (controller) => {
+        await Bun.sleep(500);
+        controller.enqueue(new Uint8Array(1));
+      },
+    });
+    const headers = { cookie, origin: base };
+    const upload = fetch(`${base}/api/files/${fileId}/content`, { method: "PUT", headers, body }).then(
+      ({ status }) => status,
+      () => "abgebrochen" as const,
+    );
+    await Bun.sleep(200);
+    const { code, ms } = await first.stop();
+    expect(await upload).toBe("abgebrochen");
+    expect(code).toBe(0);
+    expect(ms).toBeLessThan(DOCKER_STOP_MS - 1_500);
+    expect(await walBytes()).toBe(0);
+  }, 30_000);
+
   it("wartet auf niemanden, wenn alles gespeichert ist, und nicht ohne offene Sitzung", async () => {
     const first = await startWithFile();
     const anna = await connect(first);
@@ -225,7 +251,8 @@ describe("der Server bekommt SIGTERM", () => {
     expect(open.ms).toBeLessThan(1_500);
     expect(await anna.closed).toBe(1001);
 
-    const alone = await (await start()).stop();
+    // Strg+C im Terminal: derselbe Weg.
+    const alone = await (await start()).stop({ signal: "SIGINT" });
     expect(alone.code).toBe(0);
     expect(alone.ms).toBeLessThan(1_500);
   }, 30_000);
