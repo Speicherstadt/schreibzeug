@@ -89,6 +89,7 @@ describe("saveDespiteUnreadable", () => {
         return [];
       },
     };
+    const signatureField: { WriteToBinary?: (memory: object) => void } = {};
     const save = () => nativeFile.getAnnotationsInfo();
     const renderer = { file: { nativeFile }, Save: save, SaveForSplit: save };
     const win = {
@@ -96,6 +97,7 @@ describe("saveDespiteUnreadable", () => {
       AscPDF: {
         CPDFDoc: { prototype },
         CAnnotationStamp: { prototype: { SetRenderStructure: () => {} } },
+        CSignatureField: { prototype: signatureField },
         ReadAnnotFromJSON: () => ({}),
       },
     } as never;
@@ -105,6 +107,7 @@ describe("saveDespiteUnreadable", () => {
       failing,
       renderer,
       nativeFile,
+      signatureField,
       open: (infos = [NOTE]) => prototype.private_AddAnnotsByInfo(infos),
     };
   };
@@ -126,6 +129,14 @@ describe("saveDespiteUnreadable", () => {
     open([appended]);
     failing.file = true;
     expect(renderer.Save()).toEqual([NOTE, appended]);
+  });
+
+  it("writes nothing for a signature field, which the engine cannot write", () => {
+    const written: unknown[] = [];
+    const { signatureField } = windowWith();
+    signatureField.WriteToBinary?.({ WriteByte: (byte: number) => written.push(byte) });
+    expect(signatureField.WriteToBinary).toBeTypeOf("function");
+    expect(written).toEqual([]);
   });
 
   it("does not take annotations that never came into the document: they would be deleted", () => {

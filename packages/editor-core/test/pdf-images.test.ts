@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type CoreState, initialCoreState } from "../src/core-state";
 import { type EditorBinding, type OpenOptions, openDocument } from "../src/document";
 import type { CommonEventArgs, EngineApiBase, EngineWindow } from "../src/engine-types";
-import { savePdf } from "../src/pdf";
 import { savePdfA } from "../src/pdf-a";
+import { savePdf } from "../src/pdf-saving";
 import type { PdfEngineApi } from "../src/pdf-types";
 import { createFakeEngine } from "./fake-engine";
 
@@ -11,7 +11,13 @@ const original = new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]);
 const changes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9]);
 const picture = new Uint8Array([137, 80, 78, 71]);
 
-const pdfApi = { getDocumentRenderer: () => ({ Save: () => changes }) } as unknown as PdfEngineApi;
+const pdfApi = {
+  getDocumentRenderer: () => ({ Save: () => changes }),
+  getPDFDoc: () => ({
+    History: { Points: [{ Items: ["Bild"] }], Index: 0 },
+    CollaborativeEditing: { CoHistory: { Changes: [] } },
+  }),
+} as unknown as PdfEngineApi;
 
 type Binding = EditorBinding<
   EngineWindow,
