@@ -105,6 +105,16 @@ export const readDespiteUnreadable = (win: PdfWindow): void => {
 };
 
 /**
+ * Lässt Signaturfelder beim Speichern, wie sie in der Datei stehen (#726). Die Engine schreibt jedes Feld ohne Aussehen
+ * neu (pdf/src/forms/base/base.js IsNeedWriteOnSave, pdf/src/viewer.js Save), und jedes, das seinen Namen mit einem
+ * anderen teilt, auch für ein eigenes PDF (pdf/src/document.js private_AddFormsByInfo, viewer.js SaveForSplit). Nur dem
+ * Signaturfeld fehlt dafür `WriteToBinary` (pdf/src/forms/signature.js), und das Speichern bräche ab.
+ */
+const keepSignatureFields = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+  AscPDF.CSignatureField.prototype.WriteToBinary = () => {};
+};
+
+/**
  * Speichert auch, wenn die Engine die Anmerkungen der Datei dabei nicht noch einmal lesen kann. Sie vergleicht sie
  * mit dem Dokument, um die gelöschten zu finden (pdf/src/viewer.js Save, SaveForSplit). An einem Link auf eine Seite,
  * die fehlt, kann das scheitern, obwohl es beim Öffnen ging, und dann ließe sich gar nichts mehr speichern. Es gilt
@@ -113,6 +123,7 @@ export const readDespiteUnreadable = (win: PdfWindow): void => {
  * private_AddAnnotsByInfo; eine Löschung dort geht in diesem Fall nicht in die Datei.
  */
 export const saveDespiteUnreadable = ({ AscPDF }: PdfWindow, api: PdfEngineApi): void => {
+  keepSignatureFields({ AscPDF });
   const renderer = api.getDocumentRenderer();
   const withRead =
     <T>(save: () => T) =>

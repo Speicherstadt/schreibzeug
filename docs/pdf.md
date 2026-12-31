@@ -84,8 +84,9 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 2. Pick your certificate file (.p12 or .pfx, with an RSA key) and enter its password.
 3. The signed PDF is saved as a new version.
 
-The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Editing a signed PDF
-breaks its signatures; Schreibzeug says so before you save.
+The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you
+change a signed PDF and save it, no earlier signature shows as valid any more; Schreibzeug says so before you save.
+Signature fields still waiting to be signed stay in the file.
 
 ??? note "Which PDFs cannot be signed"
     Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
