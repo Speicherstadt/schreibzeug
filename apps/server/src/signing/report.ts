@@ -58,7 +58,7 @@ const wrap = (text: string, size: number, width: number): string[] => {
   const pieces = (word: string): string[] =>
     fits(word)
       ? [word]
-      : Array.from(word).reduce<string[]>((lines, char) => {
+      : (word.match(/\[U\+[0-9A-F]{4,6}\]|./gsu) ?? []).reduce<string[]>((lines, char) => {
           const last = lines.at(-1) ?? "";
           return fits(last + char) ? [...lines.slice(0, -1), last + char] : [...lines, char];
         }, []);
@@ -82,7 +82,7 @@ const clip = (lines: string[]) =>
     : lines;
 
 /** Eine Zeile mit ihrem Abstand zur vorigen; ein Block bleibt auf einer Seite zusammen. */
-type BlockLine = Omit<TextLine, "y"> & { drop: number; continued?: boolean };
+type BlockLine = Omit<TextLine, "y"> & { drop: number; spoken?: string };
 type Block = BlockLine[];
 
 const paragraph = (text: string, size: number, x = MARGIN, first = size * 1.4, hanging = 0): Block =>
@@ -91,18 +91,18 @@ const paragraph = (text: string, size: number, x = MARGIN, first = size * 1.4, h
     x: index === 0 ? x : x + hanging,
     size,
     drop: index === 0 ? first : size * 1.4,
-    continued: index > 0,
+    spoken: index === 0 ? font.shown(text) : "",
   }));
 
 /** Eine Angabe: die Bezeichnung klein, darunter der Wert. */
 const fact = (label: string, value: string): Block => [
-  { text: label, x: MARGIN, size: SMALL, drop: 16 },
-  ...clip(wrap(entered(value), BODY, RIGHT - MARGIN - HANGING)).map((text, index) => ({
+  { text: label, x: MARGIN, size: SMALL, drop: 16, spoken: `${label}: ${font.shown(entered(value))}` },
+  ...clip(wrap(entered(value), BODY, RIGHT - MARGIN - HANGING)).map((text) => ({
     text,
-    x: index === 0 ? MARGIN : MARGIN + HANGING,
+    x: MARGIN + HANGING,
     size: BODY,
     drop: 13,
-    continued: index > 0,
+    spoken: "",
   })),
 ];
 
@@ -153,11 +153,11 @@ const blocksOf = ({ document, requester, events, signedSha256 }: Report): Block[
 
 const heightOf = (block: Block): number => block.reduce((sum, { drop }) => sum + drop, 0);
 
-type PlacedLine = TextLine & Pick<BlockLine, "continued">;
+type PlacedLine = TextLine & Pick<BlockLine, "spoken">;
 
 /** Der Text am Stück für Screenreader: Nur was der Bericht selbst schreibt, beginnt eine Zeile. */
 const spoken = (lines: PlacedLine[]): string =>
-  lines.map(({ text, continued }, index) => `${index === 0 ? "" : continued ? " " : "\n"}${text}`).join("");
+  lines.flatMap(({ text, spoken = text }) => spoken || []).join("\n");
 
 /** Verteilt die Blöcke auf Seiten; einer, der nicht mehr passt, beginnt die nächste. */
 const paginate = (blocks: Block[]): PlacedLine[][] => {
