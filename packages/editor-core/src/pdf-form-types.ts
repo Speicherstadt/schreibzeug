@@ -152,7 +152,7 @@ export interface PdfOpenForm extends PdfPlaced {
 /** Was das Dokument von seinen Formularfeldern weiß (pdf/src/document.js `CPDFDoc`). */
 export interface PdfFormDocument {
   /** Alle Formularfelder, durch die Tab führt. */
-  widgets: readonly unknown[];
+  widgets: ReadonlyArray<{ GetType(): number }>;
   /** Die Felder dieses Namens auf den Seiten des Dokuments, ohne Namen alle. */
   GetAllWidgets(name?: string): unknown[];
   /** Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js). */

@@ -13,10 +13,7 @@ const picture = new Uint8Array([137, 80, 78, 71]);
 
 const pdfApi = {
   getDocumentRenderer: () => ({ Save: () => changes }),
-  getPDFDoc: () => ({
-    History: { Points: [{ Items: ["Bild"] }], Index: 0 },
-    CollaborativeEditing: { CoHistory: { Changes: [] } },
-  }),
+  getPDFDoc: () => ({ widgets: [] }),
 } as unknown as PdfEngineApi;
 
 type Binding = EditorBinding<

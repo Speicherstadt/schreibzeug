@@ -9,10 +9,15 @@ const written = new Uint8Array([7]);
 const media = { "image1.png": new Uint8Array([1]) };
 
 type Step = { Items: unknown[] };
+type History = { own?: Step[]; undone?: number; sent?: unknown[]; field?: number };
+
+/** pdf/src/defines.js FIELD_TYPES */
+const SIGNATURE = 33;
+const TEXT = 30;
 
 /** Speichert aus einer Engine mit diesem Verlauf; `onSave` läuft, während sie die Änderungen aufnimmt. */
 const saving = async (
-  { own = [], undone = 0, sent = [] }: { own?: Step[]; undone?: number; sent?: unknown[] },
+  { own = [], undone = 0, sent = [], field = SIGNATURE }: History,
   onSave: (points: Step[]) => void = () => {},
 ) => {
   const points = [...own];
@@ -24,6 +29,7 @@ const saving = async (
       },
     }),
     getPDFDoc: () => ({
+      widgets: [{ GetType: () => field }],
       History: {
         Points: points,
         get Index() {
@@ -62,9 +68,14 @@ describe("savePdf", () => {
     ["nothing done", {}],
     ["a step without a change", { own: [{ Items: [] }] }],
     ["everything undone", { own: [{ Items: ["Feld"] }], undone: 1 }],
-  ])("keeps the file as it is without changes: %s", async (_, history) => {
+  ])("keeps a file with a signature field as it is without changes: %s", async (_, history) => {
     const { saved, applied } = await saving(history);
     expect(saved).toBe(original);
     expect(applied).toEqual([]);
+  });
+
+  // „Digital signieren“ braucht ein sauberes Dateiende, das x2t anhängt (ISO 32000-1 7.5.5).
+  it("writes what the engine has for a file without a signature field, also without changes", async () => {
+    expect((await saving({ field: TEXT })).saved).toBe(written);
   });
 });

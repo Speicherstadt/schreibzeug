@@ -52,7 +52,7 @@ import { keepTyped } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping, prepareTyping, textArrived } from "./pdf-typing";
 import { undoOwnAppend } from "./pdf-undo-append";
-import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
+import { keepSignatureFields, readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
@@ -272,6 +272,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       finishFailedActions(win, api);
       resetKnownFields(win);
       keepFormValuesEqual(win);
+      keepSignatureFields(win);
       keepWholeText(win);
     });
   },

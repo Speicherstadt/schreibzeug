@@ -110,7 +110,7 @@ export const readDespiteUnreadable = (win: PdfWindow): void => {
  * anderen teilt, auch für ein eigenes PDF (pdf/src/document.js private_AddFormsByInfo, viewer.js SaveForSplit). Nur dem
  * Signaturfeld fehlt dafür `WriteToBinary` (pdf/src/forms/signature.js), und das Speichern bräche ab.
  */
-const keepSignatureFields = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+export const keepSignatureFields = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   AscPDF.CSignatureField.prototype.WriteToBinary = () => {};
 };
 
@@ -123,7 +123,6 @@ const keepSignatureFields = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
  * private_AddAnnotsByInfo; eine Löschung dort geht in diesem Fall nicht in die Datei.
  */
 export const saveDespiteUnreadable = ({ AscPDF }: PdfWindow, api: PdfEngineApi): void => {
-  keepSignatureFields({ AscPDF });
   const renderer = api.getDocumentRenderer();
   const withRead =
     <T>(save: () => T) =>

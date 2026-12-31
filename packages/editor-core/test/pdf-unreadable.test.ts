@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  keepSignatureFields,
   MOST_REREAD,
   readDespiteUnreadable,
   readStampsWithoutDrawing,
@@ -89,7 +90,6 @@ describe("saveDespiteUnreadable", () => {
         return [];
       },
     };
-    const signatureField: { WriteToBinary?: (memory: object) => void } = {};
     const save = () => nativeFile.getAnnotationsInfo();
     const renderer = { file: { nativeFile }, Save: save, SaveForSplit: save };
     const win = {
@@ -97,7 +97,6 @@ describe("saveDespiteUnreadable", () => {
       AscPDF: {
         CPDFDoc: { prototype },
         CAnnotationStamp: { prototype: { SetRenderStructure: () => {} } },
-        CSignatureField: { prototype: signatureField },
         ReadAnnotFromJSON: () => ({}),
       },
     } as never;
@@ -107,7 +106,6 @@ describe("saveDespiteUnreadable", () => {
       failing,
       renderer,
       nativeFile,
-      signatureField,
       open: (infos = [NOTE]) => prototype.private_AddAnnotsByInfo(infos),
     };
   };
@@ -131,20 +129,23 @@ describe("saveDespiteUnreadable", () => {
     expect(renderer.Save()).toEqual([NOTE, appended]);
   });
 
-  it("writes nothing for a signature field, which the engine cannot write", () => {
-    const written: unknown[] = [];
-    const { signatureField } = windowWith();
-    signatureField.WriteToBinary?.({ WriteByte: (byte: number) => written.push(byte) });
-    expect(signatureField.WriteToBinary).toBeTypeOf("function");
-    expect(written).toEqual([]);
-  });
-
   it("does not take annotations that never came into the document: they would be deleted", () => {
     const { failing, renderer, open } = windowWith();
     failing.document = true;
     expect(open).toThrow("document");
     failing.file = true;
     expect(() => renderer.Save()).toThrow("file");
+  });
+});
+
+describe("keepSignatureFields", () => {
+  it("lets the engine write a signature field without anything coming out", () => {
+    const prototype: { WriteToBinary?: (memory: object) => void } = {};
+    keepSignatureFields({ AscPDF: { CSignatureField: { prototype } } } as never);
+    const written: unknown[] = [];
+    expect(prototype.WriteToBinary).toBeTypeOf("function");
+    prototype.WriteToBinary?.({ WriteByte: (byte: number) => written.push(byte) });
+    expect(written).toEqual([]);
   });
 });
 
