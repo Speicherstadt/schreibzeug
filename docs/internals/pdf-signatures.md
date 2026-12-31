@@ -335,16 +335,18 @@ It does not prove who the person was, and the certificate is the server's, not t
 
 The table `signature_events` (`apps/server/src/signing/events.ts`) records per request: created, a link opened, signed,
 declined, cancelled; each with the time, the client's IP address (as for the
-[rate limit](accounts-internals.md#sign-up); empty if unknown) and the SHA-256 of the PDF as it was then, so for a
-signature the PDF the person signed. That a request ran out follows from its deadline and is no row.
+[rate limit](accounts-internals.md#sign-up); empty if unknown) and the SHA-256 of the PDF as it was then, for a
+signature the state it was put onto (if someone else signed at the same moment, one with their signature, and the time
+is taken anew). That a request ran out follows from its deadline and is no row.
 
-- **Opened** is recorded for the first `GET /sign/:token` per person, and separately for the first one in the
+- **Opened** is recorded for the first `GET /sign/:token` or `/content` per person, and separately for the first one in the
   requester's browser: an owner who tries a link does not hide when the person opened it.
 - **In the requester's browser** (`by_requester`): the request came with a session of the account that asked. Without a
   session nothing is said, which proves nothing: the owner can open a link in another browser.
 - **How a link was handed on:** by the requester, always; Schreibzeug sends none, and the report says so.
 - **Who sees it:** the owner of the file (`GET /signature-requests/:id/events`, “Log” in the dialog), not a read-only
-  token, for the same reason as the list. A link shows its person nothing of it.
+  token, for the same reason as the list. A link shows its person nothing of it; the page says that time and IP address are
+  stored.
 - **How long:** as long as the request, so until the file is deleted for good. In the trash it stays, and with a
   transferred file it moves on.
 - **Requests from before the log** got what the tables knew (migration 0013): created, signed, declined, cancelled,
@@ -368,12 +370,13 @@ each SHA-256 can be checked against it: it is that of the bytes up to and includ
   pyHanko's default policy accepts no annotation after a signature, so it calls the earlier signatures of these PDFs
   invalid, as it already did for the drawn signatures.
 - **How many pages** has to be known before anyone signs: the server lays the report out with every event that can
-  still come and the longest names. A page left over says that it was not needed.
+  still come and the longest names, and reckons with the worst place for page breaks, since the order in which people sign
+  is not known. A page left over says that it was not needed.
 - **A PDF that was signed before** (any `/ByteRange` in it) gets no pages, since they would invalidate that signature.
   The report is then a PDF of its own, signed by the server, with the SHA-256 of the signed PDF in it. The same goes for
   requests that were open before the report existed. With a timestamp service, that is a second stamp.
 - **The font** is Liberation Sans (OFL 1.1, `packages/pdf-sign/fonts/`), embedded with only the glyphs used
-  (`src/truetype.ts`), since pdf-lib embeds a font only with a further package. A PDF/A-2 stays one.
+  (`src/truetype.ts`), since pdf-lib embeds a font only with a further package. A PDF/A-2 with an output intent stays one.
 
   Characters it lacks, control and formatting characters (such as the reversal of the writing direction) and Hebrew,
   which would run the wrong way, are written as their code point: `[U+738B]`.

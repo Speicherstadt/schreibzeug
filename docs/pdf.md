@@ -111,7 +111,7 @@ of their own; the file itself can go on being edited.
 5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
 
 Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”, with an
-[audit report](#audit-report) on its last page.
+[audit report](#audit-report) at its end.
 If someone declines, the request ends for everyone. You can cancel an open request. A link stops working
 once the person has signed or declined, the request has ended or run out, or the file is in the trash.
 
@@ -142,7 +142,7 @@ addresses and checksums (SHA-256). Only the owner of the file sees it.
 The **audit report** at the end of the signed PDF lists the same in German and English, without IP or email
 addresses, because everyone who gets the PDF can read it. Signers see its page, still empty, from the start.
 
-- **Opened** counts the first time per person.
+- **Opened** counts the first time per person. The page to sign tells them that the time and IP address are stored.
 - **“In the requester's browser”** means the browser was signed in to your account, as when someone signs on your device.
 - **The PDF was signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
 - **Letters the report's font lacks**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.
