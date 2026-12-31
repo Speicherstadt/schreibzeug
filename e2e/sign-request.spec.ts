@@ -235,7 +235,9 @@ test("says at each person what is missing, and focuses the first gap", async ({ 
   await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
   await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@");
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
-  await expect(dialog.getByText("Person 1: Die E-Mail-Adresse fehlt oder ist nicht gültig.")).toBeVisible();
+  await expect(
+    dialog.getByText("Person 1: Die E-Mail-Adresse ist nicht gültig. Ohne Adresse lass das Feld leer."),
+  ).toBeVisible();
   await expect(dialog.getByLabel("E-Mail-Adresse von Person 1")).toBeFocused();
   await expect(dialog.getByLabel("E-Mail-Adresse von Person 1")).toHaveAttribute("aria-invalid", "true");
   await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");

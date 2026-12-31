@@ -74,6 +74,36 @@ test("the owner hands over the device, and the person signs on it", async ({ pag
   expect(date?.getTime()).toBeLessThanOrEqual(Date.now());
 });
 
+test("someone who signs on the spot needs no address", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  // Das Feld sagt selbst, dass es leer bleiben darf, sichtbar und im Namen.
+  const email = dialog.getByRole("textbox", { name: "E-Mail-Adresse von Person 1 (freiwillig)" });
+  await expect(email).toHaveAttribute("placeholder", "E-Mail-Adresse (freiwillig)");
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  // In der Liste steht nur der Name, ohne Lücke dahinter.
+  const person = dialog.getByTestId("signature-request").getByRole("listitem");
+  await expect(person.getByText("Clara Diehl", { exact: true }).first()).toHaveJSProperty(
+    "textContent",
+    "Clara Diehl",
+  );
+  const here = dialog.getByRole("link", { name: /^Hier unterschreiben lassen \(Clara Diehl, / });
+  const [signing] = await Promise.all([page.waitForEvent("popup"), here.click()]);
+  await drawAndFinish(signing);
+  await signing.close();
+  await page.getByRole("button", { name: "Schließen" }).click();
+  await openRequests(page);
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Fertig");
+});
+
 test("in order, only the person whose turn it is can sign on this device", async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
