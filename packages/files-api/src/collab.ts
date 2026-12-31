@@ -23,5 +23,10 @@ export const collabMessageSchema = z.discriminatedUnion("type", [
     length: z.number().int().nonnegative().optional(),
     cuts: z.number().int().nonnegative().optional(),
   }),
+  /**
+   * Der Server fährt herunter. `saveAfter`: nach wie vielen ms dieser Editor speichern soll, was dann noch
+   * offen ist; ohne soll er es nicht, etwa weil die Person nur zusieht.
+   */
+  z.object({ type: z.literal("schreibzeug:closing"), saveAfter: z.number().nonnegative().optional() }),
 ]);
 export type CollabMessage = z.infer<typeof collabMessageSchema>;

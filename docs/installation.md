@@ -167,8 +167,8 @@ restore: [Backups and updates](backups.md).
 
 ## Updates { #updates }
 
-Make a backup first: the database is upgraded on startup and never back. Steps:
-[Updates](backups.md#updating).
+Make a backup first: the database is upgraded on startup and never back. Documents can stay open: the server has
+their editors save before it stops. Steps: [Updates](backups.md#updating).
 
 ## Your own changes { #your-own-changes }
 

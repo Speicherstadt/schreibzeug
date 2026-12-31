@@ -134,7 +134,11 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, readOnly, editor?.typing);
+  const saving = useDocumentSave(editor, state, onSave, {
+    readOnly,
+    busy: editor?.typing,
+    channel: file.collaboration?.channel,
+  });
   const archive = useArchive({
     fileId,
     name,

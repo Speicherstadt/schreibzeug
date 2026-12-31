@@ -109,7 +109,8 @@ const OpenedPage = ({ fileId, file, node, noAccess, onRestored, onOnlyViewing }:
   const store = useCallback(
     async (bytes: Uint8Array, session?: SessionSave) => {
       await commands.save(fileId, bytes, session);
-      await refreshFiles(queryClient);
+      // Nicht abwarten: Gespeichert ist es schon, und fährt der Server gerade herunter, dauerte es Sekunden.
+      void refreshFiles(queryClient);
     },
     [commands, fileId, queryClient],
   );

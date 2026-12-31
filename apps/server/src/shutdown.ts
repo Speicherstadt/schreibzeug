@@ -1,0 +1,44 @@
+import type { Hub } from "./collab/hub";
+
+/**
+ * Wie lange der Server auf das Speichern der offenen Editoren wartet. Mit `DRAIN_MS` bleibt es unter den
+ * 10 Sekunden, nach denen Docker und Podman den Prozess hart beenden (`docker stop`, `--time`).
+ */
+const SAVE_GRACE_MS = 5_000;
+
+/** Wie lange danach laufende Anfragen Zeit haben, auch ein Speichern, das gerade noch hochlädt. */
+const DRAIN_MS = 2_000;
+
+const POLL_MS = 50;
+
+/** Erfüllt beim ersten SIGINT oder SIGTERM. Jedes weitere ändert nichts: Das Herunterfahren ist ohnehin begrenzt. */
+export const stopSignal = (): Promise<void> =>
+  new Promise((resolve) => {
+    process.on("SIGINT", () => resolve());
+    process.on("SIGTERM", () => resolve());
+  });
+
+/** Wartet, solange `isPending` gilt, höchstens `ms`. */
+const waitWhile = async (isPending: () => boolean, ms: number): Promise<void> => {
+  const end = performance.now() + ms;
+  while (isPending() && performance.now() < end) await Bun.sleep(POLL_MS);
+};
+
+type Shutdown = {
+  server: Pick<Bun.Server<unknown>, "stop" | "pendingRequests">;
+  hub: Pick<Hub, "announceClosing" | "awaitsSave" | "letGo">;
+};
+
+/**
+ * Fährt den Server herunter: Die offenen Editoren speichern, solange nimmt er Anfragen an, denn ein
+ * Speichern ist eine. Erst dann kommt `stop()`: Es lehnt neue sofort ab. Darauf warten geht nicht, mit einem
+ * offenen WebSocket kehrt es nie zurück (gemessen mit Bun 1.4.5); `stop(true)` schließt auch die, mit 1001.
+ */
+export const shutDown = async ({ server, hub }: Shutdown): Promise<void> => {
+  hub.announceClosing();
+  await waitWhile(hub.awaitsSave, SAVE_GRACE_MS);
+  void server.stop();
+  await waitWhile(() => server.pendingRequests > 0, DRAIN_MS);
+  hub.letGo();
+  await server.stop(true);
+};

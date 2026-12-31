@@ -64,7 +64,11 @@ export const SheetView = ({
     openSheetDocument,
     initialSheetState,
   );
-  const saving = useDocumentSave(editor, state, onSave, readOnly, editor?.copyLacks);
+  const saving = useDocumentSave(editor, state, onSave, {
+    readOnly,
+    busy: editor?.copyLacks,
+    channel: file.collaboration?.channel,
+  });
   const archive = useArchive({
     fileId,
     name,

@@ -7,6 +7,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
+  most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
+  seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
+  container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
 - **PDF signatures, security**: the library that signs and checks them is updated to node-forge 1.5.0, a
   security release.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000

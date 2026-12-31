@@ -36,7 +36,8 @@ Only if parts are still missing and someone else has saved, the engine has to re
 all parts with the last one.
 
 While the connection is gone, the engine starts its `Disconnect` action and accepts no edits (`common/apiBase.js`
-`CoAuthoringApi.onDisconnect`); the editor's status line says “Reconnecting…” until the action ends. The PDF editor
+`CoAuthoringApi.onDisconnect`); the editor's status line says “Reconnecting…” until the action ends, or
+“Server restarting…” if the server [announced it](#stopping-the-server). The PDF editor
 leaves an open form field or text box then and would drop what was typed there, so the editor takes it over just
 before (`document.ts` `leavesInputWhenLost`).
 
@@ -370,6 +371,36 @@ has nothing to send and the log has not moved, the document counts as changed an
 The same goes if the engine has sent the text meanwhile and then cuts it again: the log is back where the copy noted
 it, only with one more cut. Both hold too if the answer to the save is lost: the server may have stored the copy
 (`markMaybeSaved` in `document.ts`).
+
+## Stopping the server
+
+On SIGTERM or SIGINT, as with every update, the server lets the open editors save before it ends
+(`apps/server/src/shutdown.ts`, the hub's part in `src/collab/closing.ts`):
+
+1. The hub sends everyone `{"type":"schreibzeug:closing"}`. For the editors of a session it adds `saveAfter`, the
+   milliseconds after which each saves what is still open then: 0 for the author of the newest change, two seconds more
+   for each of the others. One save usually stores everyone's changes, so the others have nothing left to do.
+
+   Each editor saves early once; whoever goes on typing saves at the usual pace after that. Viewers save nothing. While
+   someone types in a PDF field, their editor waits, and an open cell stays open, as with every save on its own
+   ([Saving](#saving)).
+2. The server goes on taking requests as long as a save is running, or someone who may edit is in a session with changes
+   no version holds, for five seconds at most.
+
+   It does not know of text an engine has not sent yet, nor of an open field or cell. That stays in the tab and is
+   sent and saved after the restart.
+3. Then it takes no new requests, lets the running ones finish (two seconds at most), closes the sockets with code 1001
+   and closes the database, waiting at most a second for a backup that is reading it. Docker and Podman wait ten seconds
+   before they kill it.
+
+The sessions stay open in the database, also those with everything saved, so their editors can come back
+([Restarting the server](#restarting-the-server)). What was not saved in time is in the log. A second signal changes
+nothing.
+
+An editor from before this message skips it, saves at its usual pace and says “Reconnecting…”.
+
+The desktop app's local server ends the same way on a signal and when its stdin closes, but has no log in a database.
+When the app quits normally, it kills that server at once (`apps/desktop/src-tauri/src/local.rs`).
 
 ## Restarting the server
 

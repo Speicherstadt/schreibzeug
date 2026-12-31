@@ -1,6 +1,7 @@
 import {
   AUTOSAVE_DELAY,
   autosaveDelay,
+  type CollabChannel,
   type CoreState,
   hasUnsavedChanges,
   type OpenedDocument,
@@ -9,6 +10,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isLost, messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
+import { useServerClosing } from "./use-server-closing";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
 const BUSY_RETRY_MS = 1_000;
@@ -75,7 +77,8 @@ const useLastSave = (
  * Saving by hand and on its own. In a shared session no version holds the changes
  * until someone saves, so the editor saves a few seconds after the last change: the author
  * of the newest change first, everyone else later if that did not happen (editor-core
- * session-progress.ts). After a failed save it tries again at the slower pace, unless the engine
+ * session-progress.ts), and earlier when the server is about to stop and asks for it
+ * (use-server-closing.ts). After a failed save it tries again at the slower pace, unless the engine
  * is disconnected for good (`useLastSave`). A document opened read-only is never saved, nor one whose
  * engine failed (core-state.ts `failed`): its copy lacks what the others typed since, and as the
  * newest version it would take that away from them.
@@ -84,14 +87,24 @@ export const useDocumentSave = <S extends CoreState>(
   editor: OpenedDocument<S> | null,
   state: S,
   store: (bytes: Uint8Array, session?: SavedDocument["session"]) => Promise<unknown>,
-  readOnly = false,
-  /** Ob das Autosave warten soll: Es schnitte das Tippen ab (PDF: `typing`) oder brächte nichts (Tabelle: `copyLacks`). */
-  busy?: () => boolean,
+  {
+    readOnly = false,
+    busy,
+    channel,
+  }: {
+    readOnly?: boolean;
+    /** Ob das Autosave warten soll: Es schnitte das Tippen ab (PDF: `typing`) oder brächte nichts (Tabelle: `copyLacks`). */
+    busy?: (() => boolean) | undefined;
+    /** Die Verbindung zum Relay, wenn die Datei in einer Sitzung offen ist. */
+    channel?: Pick<CollabChannel, "observe"> | undefined;
+  } = {},
 ): DocumentSave & {
   /** Resolves with whether the document was stored; a failure shows as `failure`. */
   save: (options?: Partial<SaveOptions>) => Promise<boolean>;
   /** Die Engine ist endgültig getrennt, und ihr Rest ist gespeichert: Mehr kommt hier nicht. */
   finished: boolean;
+  /** Der Server hat angekündigt, dass er neu startet: Das ist der Grund, wenn die Verbindung fehlt. */
+  restarting: boolean;
 } => {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -130,6 +143,7 @@ export const useDocumentSave = <S extends CoreState>(
   );
 
   const { connected, ended } = state.document;
+  const { restarting, saveAfter, answer } = useServerClosing(channel, state);
   const { attempt, tried, finished } = useLastSave(ended, !hasUnsavedChanges(state), saveOnce);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
@@ -166,7 +180,8 @@ export const useDocumentSave = <S extends CoreState>(
     if (!open) setFailure(null);
   }, [open]);
 
-  const wait = delay === null ? null : ended ? 0 : failure ? AUTOSAVE_DELAY.fallback : delay;
+  const pause = failure ? AUTOSAVE_DELAY.fallback : (delay ?? 0);
+  const wait = delay === null ? null : ended ? 0 : Math.min(pause, saveAfter ?? pause);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {
@@ -176,11 +191,14 @@ export const useDocumentSave = <S extends CoreState>(
     // pdf.ts isTyping), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
     const saveWhenFree = () => {
       if (busy?.()) timer = setTimeout(saveWhenFree, Math.max(wait, BUSY_RETRY_MS));
-      else void save({ auto: true });
+      else {
+        answer();
+        void save({ auto: true });
+      }
     };
     timer = setTimeout(saveWhenFree, wait);
     return () => clearTimeout(timer);
-  }, [ready, saving, wait, save, busy, state.session.seen]);
+  }, [ready, saving, wait, save, busy, answer, state.session.seen]);
 
   // Wer selbst speichert, wartet auf eine Antwort: Auch derselbe Grund ist dann eine neue Ansage.
   const saveByHand = useCallback(() => {
@@ -188,5 +206,5 @@ export const useDocumentSave = <S extends CoreState>(
     return save();
   }, [save]);
 
-  return { save: saveByHand, saving, failure, finished };
+  return { save: saveByHand, saving, failure, finished, restarting };
 };

@@ -1,9 +1,10 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import { closingOf } from "./closing";
 import { CHANGING, withUser } from "./incoming";
 import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
-import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
+import { accepts, endedOf, isFrom, isOld, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
 import {
   admitWaiting,
@@ -86,13 +87,6 @@ const deliver = (
 export type Close = (code: number, reason: string) => void;
 
 type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; close: Close };
-
-/**
- * Whether a save comes from this session: by its version and its key, or by its version alone from
- * an editor loaded before sessions had a key (files-api SessionSave).
- */
-const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
-  session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
 
 /** Zählt um eins herunter; bei null fällt der Eintrag weg. */
 const countDown = (counts: Map<string, number>, key: string) => {
@@ -322,6 +316,8 @@ export const createHub = ({
 
     /** The connection's socket closed. */
     close: leave,
+
+    ...closingOf({ connections, sessions, saving }),
 
     /**
      * Checks every open connection against the files again, after something may have changed who
