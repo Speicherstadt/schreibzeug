@@ -54,7 +54,7 @@ export const RequestLog = ({ request }: { request: SignatureRequest }) => {
           ref={shown}
           tabIndex={-1}
           data-testid="signature-request-log"
-          className="flex flex-col gap-2 text-sm"
+          className="flex flex-col gap-2 text-sm outline-none"
         >
           {events.isPending && (
             <p role="status" className="m-0 text-[var(--muted-foreground)]">
