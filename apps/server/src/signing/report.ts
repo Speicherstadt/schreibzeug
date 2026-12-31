@@ -39,8 +39,18 @@ const SMALL = 7.5;
 
 /** Höchstens so viele Zeilen für Angaben, die sich bis zum Abschluss noch ändern können. */
 const MAX_LINES = 3;
+/** Mehr als so viele Zeichen passen kaum in diese Zeilen; der Umbruch kostet Zeit im Quadrat der Länge. */
+const MAX_CHARS = 500;
+/** So weit rücken Folgezeilen ein, damit kein Name eine eigene Zeile des Berichts vortäuscht. */
+const HANGING = 12;
 
 const font = loadReportFont();
+
+/** Eine Eingabe, wie der Bericht sie nennt: gekürzt, und Leerraum schiebt nichts in eine neue Zeile. */
+const entered = (text: string): string => {
+  const chars = Array.from(text.replace(/\p{Zs}+/gu, " "));
+  return chars.length > MAX_CHARS ? `${chars.slice(0, MAX_CHARS).join("")}…` : chars.join("");
+};
 
 /** Bricht an Leerzeichen um, ein zu langes Wort auch mitten darin. */
 const wrap = (text: string, size: number, width: number): string[] => {
@@ -69,21 +79,28 @@ const clip = (lines: string[]) =>
     : lines;
 
 /** Eine Zeile mit ihrem Abstand zur vorigen; ein Block bleibt auf einer Seite zusammen. */
-type BlockLine = Omit<TextLine, "y"> & { drop: number };
+type BlockLine = Omit<TextLine, "y"> & { drop: number; continued?: boolean };
 type Block = BlockLine[];
 
-const paragraph = (text: string, size: number, x = MARGIN, first = size * 1.4): Block =>
-  wrap(text, size, RIGHT - x).map((line, index) => ({
+const paragraph = (text: string, size: number, x = MARGIN, first = size * 1.4, hanging = 0): Block =>
+  wrap(text, size, RIGHT - x - hanging).map((line, index) => ({
     text: line,
-    x,
+    x: index === 0 ? x : x + hanging,
     size,
     drop: index === 0 ? first : size * 1.4,
+    continued: index > 0,
   }));
 
 /** Eine Angabe: die Bezeichnung klein, darunter der Wert. */
 const fact = (label: string, value: string): Block => [
   { text: label, x: MARGIN, size: SMALL, drop: 16 },
-  ...clip(wrap(value, BODY, RIGHT - MARGIN)).map((text) => ({ text, x: MARGIN, size: BODY, drop: 13 })),
+  ...clip(wrap(entered(value), BODY, RIGHT - MARGIN - HANGING)).map((text, index) => ({
+    text,
+    x: index === 0 ? MARGIN : MARGIN + HANGING,
+    size: BODY,
+    drop: 13,
+    continued: index > 0,
+  })),
 ];
 
 const EVENTS: Record<LoggedEvent["kind"], string> = {
@@ -99,9 +116,9 @@ const IN_REQUESTERS_BROWSER = "(im Browser der anfordernden Person / in the requ
 const timeOf = (at: Date) => `${at.toISOString().slice(0, 19).replace("T", " ")} UTC`;
 
 const eventBlock = ({ kind, at, sha256, byRequester, signerName }: Report["events"][number]): Block => {
-  const who = signerName === null ? "" : `: ${signerName}`;
+  const who = signerName === null ? "" : `: ${entered(signerName)}`;
   const where = signerName !== null && byRequester ? ` ${IN_REQUESTERS_BROWSER}` : "";
-  const [first, ...rest] = paragraph(`${EVENTS[kind]}${who}${where}`, BODY, EVENT, 0);
+  const [first, ...rest] = paragraph(`${EVENTS[kind]}${who}${where}`, BODY, EVENT, 0, HANGING);
   return [
     { text: timeOf(at), x: MARGIN, size: BODY, drop: 19 },
     ...(first ? [first] : []),
@@ -132,9 +149,15 @@ const blocksOf = ({ document, requester, events, signedSha256 }: Report): Block[
 
 const heightOf = (block: Block): number => block.reduce((sum, { drop }) => sum + drop, 0);
 
+type PlacedLine = TextLine & Pick<BlockLine, "continued">;
+
+/** Der Text am Stück für Screenreader: Nur was der Bericht selbst schreibt, beginnt eine Zeile. */
+const spoken = (lines: PlacedLine[]): string =>
+  lines.map(({ text, continued }, index) => `${index === 0 ? "" : continued ? " " : "\n"}${text}`).join("");
+
 /** Verteilt die Blöcke auf Seiten; einer, der nicht mehr passt, beginnt die nächste. */
-const paginate = (blocks: Block[]): TextLine[][] => {
-  const placed = blocks.reduce<{ pages: TextLine[][]; at: number }>(
+const paginate = (blocks: Block[]): PlacedLine[][] => {
+  const placed = blocks.reduce<{ pages: PlacedLine[][]; at: number }>(
     ({ pages, at }, block) => {
       const next = at + heightOf(block) > BOTTOM && at > TOP;
       const start = next ? TOP : at;
@@ -215,9 +238,7 @@ export const withReportPages = async (pdf: Uint8Array, signerNames: string[]) =>
 export const enterReport = async (pdf: Uint8Array, pages: number, report: Report, date: Date) => {
   const filled = paginate(blocksOf(report));
   if (filled.length > pages) return null;
-  const texts = filled.map(
-    (lines): StampPage => ({ lines, contents: lines.map(({ text }) => text).join("\n") }),
-  );
+  const texts = filled.map((lines): StampPage => ({ lines, contents: spoken(lines) }));
   // Gerechnet war mit dem längsten Bericht; eine Seite, die übrig bleibt, sagt das.
   const unused = Array.from({ length: pages - filled.length }, (): StampPage => ({ lines: [NOT_NEEDED] }));
   return stampTextPages(pdf, -pages, [...texts, ...unused], { font, author: "Schreibzeug", date });
