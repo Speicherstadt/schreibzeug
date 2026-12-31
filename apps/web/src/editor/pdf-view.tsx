@@ -8,6 +8,7 @@ import {
 } from "@schreibzeug/editor-core";
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isLost } from "../api/client";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { PdfToolbar } from "../toolbar/pdf-toolbar";
@@ -65,11 +66,15 @@ const useStoring = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
   useEffect(() => setStored(opened), [opened]);
   const store = useCallback<EditorViewProps["onSave"]>(
     async (bytes, session) => {
-      const answer = await onSave(bytes, session);
+      // Kam nur die Antwort nicht an, kann die Änderung gespeichert sein: Gültig heißt die Signatur dann nicht mehr.
+      const answer = await onSave(bytes, session).catch((error: unknown) => {
+        if (bytes !== opened && error instanceof Error && isLost(error)) setStored(bytes);
+        throw error;
+      });
       setStored(bytes);
       return answer;
     },
-    [onSave],
+    [onSave, opened],
   );
   return { store, isAsOpened: stored === opened };
 };
