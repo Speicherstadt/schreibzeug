@@ -124,8 +124,9 @@ What has changed and which updates need a step of their own is in the
 (`apps/server/drizzle`) and never back, so the backup is the way back to the older version.
 
 Documents can stay open. When it is told to stop, the server has the open editors save, for five seconds at most,
-and they reconnect once it is back. It needs up to eight seconds in all, less than the ten Docker and Podman give it.
-Stop it with `docker stop`, not `docker rm -f`, which ends it at once.
+and they reconnect if it is back within about 90 seconds; after that, the documents have to be reopened. Stopping
+takes up to eight seconds in all, less than the ten Docker and Podman give it. Stop it with `docker stop`, not
+`docker rm -f`, which ends it at once.
 
 !!! warning "Coming from an image up to 0.1.3? Change the owner of the data first"
     Those images ran the server as root; newer ones run it as uid 1000 and cannot write to old data. Run this
