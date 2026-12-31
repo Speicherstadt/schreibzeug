@@ -207,6 +207,16 @@ describe("der Server bekommt SIGTERM", () => {
     expect(ms).toBeLessThan(DOCKER_STOP_MS - 1_500);
   }, 30_000);
 
+  it("lässt innerhalb der Frist auch ein Hochladen ohne offene Sitzung zu Ende gehen", async () => {
+    const first = await startWithFile();
+    const upload = save(first, "", 0, 3_500);
+    await Bun.sleep(200);
+    const { code, ms } = await first.stop();
+    expect(await upload).toBe(200);
+    expect(code).toBe(0);
+    expect(ms).toBeLessThan(5_000);
+  }, 30_000);
+
   it("wartet auf niemanden, wenn alles gespeichert ist, und nicht ohne offene Sitzung", async () => {
     const first = await startWithFile();
     const anna = await connect(first);
