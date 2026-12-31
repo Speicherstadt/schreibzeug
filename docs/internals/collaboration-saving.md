@@ -401,7 +401,8 @@ nothing.
 An editor from before this message skips it, saves at its usual pace and says “Reconnecting…”.
 
 The desktop app's local server ends the same way on a signal and when its stdin closes, but has no log in a database.
-When the app quits normally, it kills that server at once (`apps/desktop/src-tauri/src/local.rs`).
+When the app quits normally or shows another folder, it kills that server at once
+(`apps/desktop/src-tauri/src/local.rs`).
 
 ## Restarting the server
 
