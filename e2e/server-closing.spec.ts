@@ -1,0 +1,58 @@
+import { join } from "node:path";
+import { expect, type WebSocketRoute } from "@playwright/test";
+import { collectErrors, expectEditorReady, openFileId, openOwnFolder, storedXml, upload } from "./app";
+import { paragraphTexts } from "./docx";
+import { test } from "./test";
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+
+/**
+ * Der Test kündigt das Ende an wie das Relay (apps/server collab/closing.ts) und trennt dann. Den Server
+ * selbst beendet apps/server/test/shutdown.test.ts: Hier teilen ihn sich alle Tests.
+ */
+test("vor einem Neustart speichert der Editor sofort, sagt ihn an und kommt danach zurück (#143)", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  const links: WebSocketRoute[] = [];
+  const server = { away: false };
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (server.away) return void socket.close();
+    socket.connectToServer();
+    links.push(socket);
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const fileId = openFileId(page);
+  const status = page.getByTestId("editor-status");
+
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("Kurz davor. ");
+  await expect(status).toHaveText("Noch nicht gespeichert");
+
+  // Wie der Server: Er beantwortet das letzte Speichern noch, danach ist er weg.
+  const link = links.at(-1) as WebSocketRoute;
+  await page.route(/\/api\//, async (route) => {
+    if (server.away) return route.abort();
+    if (route.request().method() !== "PUT") return route.continue();
+    const response = await route.fetch();
+    server.away = true;
+    await route.fulfill({ response });
+    await link.close({ code: 1001 });
+  });
+  link.send(JSON.stringify({ type: "schreibzeug:closing", saveAfter: 0 }));
+  // Früher als die drei Sekunden, nach denen er von selbst speichert.
+  await expect(status).toHaveText("Server startet neu …", { timeout: 2_900 });
+  await expect(page.getByTestId("save-notice")).toHaveText("Server wird neu gestartet, verbindet neu …");
+
+  server.away = false;
+  await expect(status).toHaveText("Gespeichert");
+  await expect(status).toHaveAttribute("data-connected", "true");
+  expect(paragraphTexts(await storedXml(page, fileId)).join("|")).toContain("Kurz davor. Hallo Schreibzeug");
+  // Ein Speichern reicht: Nach der Rückkehr entsteht keine zweite Version mit demselben Inhalt.
+  expect(await (await page.request.get(`/api/files/${fileId}/versions`)).json()).toHaveLength(2);
+  expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
