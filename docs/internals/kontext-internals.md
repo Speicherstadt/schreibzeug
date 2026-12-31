@@ -138,7 +138,7 @@ Who may read the links:
 | Kontext's token for a person | yes | It has that person's rights, holds for five minutes and is checked for this server; the person may create requests and gets the links then anyway |
 | Session, personal access token that may write | yes | The same |
 | Read-only personal access token | no, `403` | With a link it could sign, which is more than reading (`refuseReadToken`, as for links that share a file) |
-| Someone else's, also with the file shared to them | no, `404` | Only the owner of the file; the answer is the same as for an id that does not exist |
+| Someone else's, also with the file shared to them | no | Only the owner of the file: one request answers `404`, as for an id that does not exist, and the list holds only the person's own |
 
 <a id="why-the-url-is-required"></a>
 
