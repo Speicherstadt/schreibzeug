@@ -1,7 +1,9 @@
 import { join } from "node:path";
-import { expect, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { collectErrors, expectEditorReady, openFileId, openOwnFolder, storedXml, upload } from "./app";
 import { paragraphTexts } from "./docx";
+import { click, isInField, openField } from "./pdf-page";
+import { goTo } from "./sheet";
 import { test } from "./test";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
@@ -56,3 +58,62 @@ test("vor einem Neustart speichert der Editor sofort, sagt ihn an und kommt dana
   expect(await (await page.request.get(`/api/files/${fileId}/versions`)).json()).toHaveLength(2);
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
+
+const typeCell = async (page: Page) => {
+  await goTo(page, "A1");
+  await page.keyboard.type("Miete");
+  await page.keyboard.press("Enter");
+};
+const typeTitle = async (page: Page) => {
+  const frame = page.getByTestId("engine-frame");
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  // In den Titel, rechts von der Folienliste.
+  await frame.click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 } });
+  await page.keyboard.press("End");
+  await page.keyboard.type("Neu");
+};
+/** Füllt ein Feld aus und verlässt es: Solange es offen ist, wartet das Speichern. */
+const fillField = async (page: Page) => {
+  await openField(page, { name: "name", at: [240, 716] });
+  await page.keyboard.type("Tristan");
+  await expect(async () => {
+    await click(page, [500, 500]);
+    expect(await isInField(page)).toBe(false);
+  }).toPass({ timeout: 10_000 });
+};
+
+// Den Text prüft der Test oben; hier geht es darum, dass die Bitte auch in den anderen Editoren ankommt.
+for (const [kind, name, change] of [
+  ["Eine Tabelle", "umsatz.xlsx", typeCell],
+  ["Eine Präsentation", "vortrag.pptx", typeTitle],
+  ["Ein PDF", "formular.pdf", fillField],
+] as const)
+  test(`${kind} speichert vor einem Neustart auf die Bitte des Servers (#143)`, async ({
+    page,
+  }, testInfo) => {
+    const links: WebSocketRoute[] = [];
+    await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+      socket.connectToServer();
+      links.push(socket);
+    });
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", name), name);
+    await page.getByRole("link", { name, exact: true }).click();
+    await expectEditorReady(page, collectErrors(page));
+    const status = page.getByTestId("editor-status");
+
+    // Nach einem Fehlschlag versucht es der Editor von selbst erst nach 15 Sekunden wieder.
+    const isPut = (request: { method: () => string }) => request.method() === "PUT";
+    await page.route("**/content", (route) =>
+      isPut(route.request()) ? route.fulfill({ status: 503 }) : route.continue(),
+    );
+    await change(page);
+    await expect(status).toHaveText("Nicht gespeichert");
+    await page.unroute("**/content");
+
+    const saved = page.waitForRequest(isPut, { timeout: 10_000 });
+    links.at(-1)?.send(JSON.stringify({ type: "schreibzeug:closing", saveAfter: 0 }));
+    await saved;
+    await expect(status).toHaveText("Gespeichert");
+  });
