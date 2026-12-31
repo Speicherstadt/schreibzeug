@@ -216,7 +216,8 @@ The list has `ordered` for each request, and each person with their link and sta
 
 A new request takes:
 
-- **`signers`:** 1–10 of `{ name, email, fields }`, with 1–20 fields each.
+- **`signers`:** 1–10 of `{ name, email, fields }`, with 1–20 fields each. `email` is optional; without one
+  the answer has `""`.
 - **`fields`:** `{ page, x, y, width, height }`, as shares of the page as shown.
 - **`days`:** 1, 7 or 30.
 - **`version`:** the version the person saw.

@@ -244,7 +244,8 @@ const SignerItem = ({
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span className="min-w-0 truncate">
           {number !== null && `${number}. `}
-          {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
+          {signer.name}
+          {signer.email && <span className="text-[var(--muted-foreground)]"> {signer.email}</span>}
         </span>
         {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
         {(open || signer.status !== "pending") && (

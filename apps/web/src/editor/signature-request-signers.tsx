@@ -13,7 +13,7 @@ import { emptySigner, moveSigner, type SignerDraft, type SignerProblem } from ".
 
 const PROBLEMS: Record<SignerProblem, (number: string) => string> = {
   name: (number) => m.signature_request_form_missing_name({ number }),
-  email: (number) => m.signature_request_form_missing_email({ number }),
+  email: (number) => m.signature_request_form_invalid_email({ number }),
   fields: (number) => m.signature_request_form_missing_fields({ number }),
 };
 

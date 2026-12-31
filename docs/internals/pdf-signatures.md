@@ -135,7 +135,11 @@ If the file was saved from outside meanwhile (another program, the API), the edi
 newest: the server then refuses the request (`409`, collab/hub.ts `storedVersion`) and the dialog says to open the
 file again.
 
-For each person a name and an address; a click on a page places a field for the person chosen on the left, with its
+For each person a name and, optionally, an email address: when the request is made, nobody has to know yet who signs on
+the spot and who through the link. Schreibzeug only shows the address in the list; without one it is stored and answered
+as an empty string.
+
+A click on a page places a field for the person chosen on the left, with its
 middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with the arrow keys and removed
 with Delete, and “Add field” places one without a mouse.
 
