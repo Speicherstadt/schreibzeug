@@ -221,6 +221,25 @@ test("empty signature fields of other programs and several signatures stay as th
   }
 });
 
+test("a PDF with empty signature fields and something behind its end can still be signed", async ({
+  page,
+}, testInfo) => {
+  // signPdf nimmt nur ein sauberes Ende (ISO 32000-1 7.5.5); das hängt x2t beim Speichern an.
+  const pdf = await withEmptyFields();
+  await openPdf(page, testInfo, new Uint8Array(Buffer.concat([pdf, Buffer.from("\n% Rest\n")])));
+  await chooseMenu(page, "Kommentieren", "Digital signieren …");
+  const dialog = page.getByRole("dialog", { name: "Digital signieren" });
+  await dialog.getByLabel("Zertifikat (.p12 oder .pfx)").setInputFiles({
+    name: "anna.p12",
+    mimeType: "application/x-pkcs12",
+    buffer: Buffer.from(makeP12("Anna Berger", "geheim")),
+  });
+  await dialog.getByLabel("Passwort des Zertifikats").fill("geheim");
+  await dialog.getByRole("button", { name: "Signieren" }).click();
+  await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig");
+  expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
+});
+
 test("a redaction in a signed PDF writes the file anew, and its signature is invalid", async ({
   page,
 }, testInfo) => {

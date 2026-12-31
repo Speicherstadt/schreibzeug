@@ -3,7 +3,9 @@ import type { OpenOptions } from "../src/document";
 import { savePdf } from "../src/pdf-saving";
 import type { PdfEngineApi } from "../src/pdf-types";
 
-const original = new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]);
+const bytesOf = (text: string) => new TextEncoder().encode(text);
+const original = bytesOf("%PDF-1.7 /ByteRange [0 1 2 3]");
+const unsigned = bytesOf("%PDF-1.7");
 const changes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9]);
 const written = new Uint8Array([7]);
 const media = { "image1.png": new Uint8Array([1]) };
@@ -19,6 +21,7 @@ const TEXT = 30;
 const saving = async (
   { own = [], undone = 0, sent = [], field = SIGNATURE }: History,
   onSave: (points: Step[]) => void = () => {},
+  bytes = original,
 ) => {
   const points = [...own];
   const api = {
@@ -41,7 +44,7 @@ const saving = async (
   } as unknown as PdfEngineApi;
   const applied: unknown[][] = [];
   const options = {
-    bytes: original,
+    bytes,
     applyPdfChanges: async (...given: unknown[]) => {
       applied.push(given);
       return written;
@@ -76,6 +79,10 @@ describe("savePdf", () => {
 
   // „Digital signieren“ braucht ein sauberes Dateiende, das x2t anhängt (ISO 32000-1 7.5.5).
   it("writes what the engine has for a file without a signature field, also without changes", async () => {
-    expect((await saving({ field: TEXT })).saved).toBe(written);
+    expect((await saving({ field: TEXT }, undefined, unsigned)).saved).toBe(written);
+  });
+
+  it("writes what the engine has for a file whose signature fields are all empty, also without changes", async () => {
+    expect((await saving({}, undefined, unsigned)).saved).toBe(written);
   });
 });
