@@ -85,6 +85,16 @@ describe("the log of a signature request", () => {
     expect(entries()).toHaveLength(2);
   });
 
+  it("loads again on “try again” after a failure", async () => {
+    api.events.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue([created]);
+    await open();
+    expect(entries()).toHaveLength(0);
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] + button')?.click());
+    await settled();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(entries()).toHaveLength(1);
+  });
+
   it("names seconds and the time zone, since the report in the PDF gives the same times in UTC", async () => {
     api.events.mockResolvedValue([created]);
     await open();

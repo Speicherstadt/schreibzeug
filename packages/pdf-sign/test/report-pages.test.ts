@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { addInkSignature, checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
 import {
@@ -45,6 +45,8 @@ const stampsOf = async (pdf: Uint8Array, page: number) => {
     .map((ref) => doc.context.lookup(ref, PDFDict))
     .filter((annot) => annot.get(PDFName.of("Subtype")) === PDFName.of("Stamp"));
 };
+
+const ABOUT = { title: "Prüfbericht zu Vertrag.pdf", language: "de" };
 
 describe("pages of text at the end of a PDF", () => {
   it("appends A4 pages as an incremental update; the pages before stay as they are", async () => {
@@ -153,15 +155,21 @@ describe("the font of the report", () => {
     expect(font.shown("Ju\u0308rgen")).toBe("Jürgen");
   });
 
+  it("has a title and a language, for screen readers", async () => {
+    const doc = await PDFDocument.load(await makeTextPdf([[line("Prüfbericht")]], font, ABOUT));
+    expect(doc.getTitle()).toBe("Prüfbericht zu Vertrag.pdf");
+    expect(doc.catalog.lookup(PDFName.of("Lang"), PDFString).decodeText()).toBe("de");
+  });
+
   it("embeds only the glyphs it uses", async () => {
-    const pdf = await makeTextPdf([[line("Prüfbericht")]], font);
+    const pdf = await makeTextPdf([[line("Prüfbericht")]], font, ABOUT);
     // Die ganze Schrift hat 410 KB; elf Buchstaben mit Tabellen bleiben weit darunter.
     expect(pdf.length).toBeLessThan(40_000);
   });
 
   it.skipIf(!hasPoppler("pdfsig"))("can be read, searched and copied (Poppler)", async () => {
     const text = "Prüfbericht für Ødegård, Łukasz, Ελένη und Наталья (王)";
-    const separate = await makeTextPdf([[line(text)]], font);
+    const separate = await makeTextPdf([[line(text)]], font, ABOUT);
     expect(textOf(separate, 1)).toContain("Prüfbericht für Ødegård, Łukasz, Ελένη und Наталья ([U+738B])");
     const pages = value(await addTextPages(formular, [[line(text)]], font));
     expect(textOf(pages, 3)).toContain("Łukasz, Ελένη und Наталья");

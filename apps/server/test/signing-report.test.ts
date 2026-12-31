@@ -13,7 +13,7 @@ import {
 import { checkSignatures } from "@schreibzeug/pdf-sign";
 import { formular, hasPoppler, tempFile } from "@schreibzeug/pdf-sign/testing/pdfs";
 import { eq, sql } from "drizzle-orm";
-import { PDFDocument } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFHexString, PDFName } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CLIENT_IP_HEADER } from "../src/auth/client-ip";
 import { sha256Of } from "../src/blobs";
@@ -243,7 +243,7 @@ describe("the audit report in the signed PDF", () => {
       await (await call(`/api/signature-requests/${request.id}/content`, asOwner())).arrayBuffer(),
     );
     if (!hasPoppler("pdfsig")) return;
-    expect(textOf(pdf, 3)).toContain("Schreibzeug trägt den Bericht hier ein");
+    expect(textOf(pdf, 3)).toContain("Bis zur letzten Unterschrift ist die Seite leer.");
     expect(textOf(pdf, 3)).not.toContain("Anna Berger");
   });
 
@@ -318,6 +318,23 @@ describe("the audit report in the signed PDF", () => {
     await open(request, 2);
     await sign(request, 2, asOwner());
     expect(await listed(request)).toMatchObject({ status: "completed", reportFileId: null });
+  });
+
+  it("is read out under its title, and a page left over says so too", async () => {
+    const signers = [0, 1, 2].map((at) => ({ ...anna, fields: [{ ...field(0), x: 0.1 * at, width: 0.08 }] }));
+    const request = await newRequest("Vorgelesen.pdf", signers);
+    for (const index of [0, 1, 2]) await sign(request, index);
+    const doc = await PDFDocument.load(await contentOf((await listed(request))?.resultFileId));
+    const spoken = doc.getPages().flatMap((page) =>
+      (page.node.Annots()?.asArray() ?? [])
+        .map((ref) => doc.context.lookup(ref, PDFDict))
+        .filter((annotation) => annotation.get(PDFName.of("Subtype")) === PDFName.of("Stamp"))
+        .map((stamp) => stamp.lookup(PDFName.of("Contents"), PDFHexString).decodeText()),
+    );
+    expect(spoken).toEqual([
+      expect.stringMatching(/^Prüfbericht \/ Audit report\nDokument \/ Document\nVorgelesen\.pdf\n/),
+      "Diese Seite wurde nicht gebraucht. / This page was not needed.",
+    ]);
   });
 
   it("fits on one page for two people with usual names", () => {
