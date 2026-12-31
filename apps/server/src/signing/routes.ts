@@ -223,7 +223,9 @@ export const signingRoutes = (deps: GuestDeps) => {
       // Auch Lesen schreibt ins Protokoll: Ein Bild auf einer fremden Seite öffnet keinen Link für die Person davor.
       // Ohne Sec-Fetch-Site (http, ältere Browser) zählen Origin und Referer; „none“ ist die Adresszeile.
       const typed = c.req.method !== "POST" && c.req.header("sec-fetch-site") === "none";
-      if (!typed && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins)) {
+      // Auch ein Bild in einem Dokument hier öffnet keinen: Die Seite liest mit fetch („empty“).
+      const embedded = !["empty", "document"].includes(c.req.header("sec-fetch-dest") ?? "empty");
+      if (embedded || (!typed && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins))) {
         return c.json(notFromHere, 403);
       }
       await next();

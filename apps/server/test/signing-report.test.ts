@@ -252,6 +252,7 @@ describe("the audit report in the signed PDF", () => {
     if (!before.ok) throw new Error(before.error.message);
     const signedBefore = before.value;
     const request = await newRequest("Zweiter Vertrag.pdf", [anna], signedBefore);
+    await open(request, 0);
     await sign(request, 0);
     const done = await listed(request);
     const pdf = await contentOf(done?.resultFileId);
@@ -264,7 +265,10 @@ describe("the audit report in the signed PDF", () => {
     expect(checkSignatures(report)).toMatchObject([
       { intact: true, coversWholeFile: true, reason: "Prüfbericht" },
     ]);
-    if (hasPoppler("pdfsig")) expect(textOf(report, 1)).toContain(sha256Of(pdf));
+    if (hasPoppler("pdfsig")) {
+      expect(textOf(report, 1)).toContain(sha256Of(pdf));
+      expect(textOf(report, 1)).toContain("Link geöffnet / Link opened: Anna Berger");
+    }
   });
 
   it("holds ten people with the longest names in any script on the pages set aside for it", async () => {

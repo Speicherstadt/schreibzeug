@@ -350,8 +350,10 @@ is taken anew). That a request ran out follows from its deadline and is no row.
   requester's browser: an owner who tries a link does not hide when the person opened it.
 - **A page of another site** cannot load a link in the background (`Sec-Fetch-Site`, else `Origin` or `Referer`; `403`):
   an image there would log an opening by someone who never saw the link. Sending the browser to the page itself still
-  opens it, visibly. Requests with none of these headers count: programs such as mail scanners, and over plain HTTP a
-  page that suppresses the `Referer`.
+  opens it, visibly. Nor can an image in a document on this server, such as a shared note (`Sec-Fetch-Dest`).
+
+  Requests without these headers count: programs such as mail scanners, and, over plain HTTP or in older browsers, a page
+  that suppresses the `Referer` and an image in a document here.
 - **In the requester's browser** (`by_requester`): the request came with a session of the account that asked. Without a
   session nothing is said, which proves nothing: the owner can open a link in another browser. After a transfer the
   report names the new account, so it says “the requester at the time”.

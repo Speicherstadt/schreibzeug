@@ -338,3 +338,30 @@ describe("the origin of a request to a link, and the report of its own", () => {
     ).toBe("true");
   });
 });
+
+describe("an image in a document on this server", () => {
+  it("does not open a link in the browser of whoever looks at the document", async () => {
+    const owner = await signUp("Olga");
+    const request = await newRequest(owner, await upload(owner, "Vertrag.pdf"));
+    // Was ein Browser für `![Logo](/api/sign/<token>)` in der Vorschau einer geteilten Notiz sendet.
+    const image = {
+      ...owner,
+      referer: `${SELF}/edit/notiz`,
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "no-cors",
+      "sec-fetch-dest": "image",
+    };
+    const link = `/api/sign/${request.signers[0]?.token}`;
+    for (const path of [link, `${link}/content`])
+      expect((await server.app.request(path, { headers: image })).status).toBe(403);
+    expect((await logOf(owner, request)).map(({ kind }) => kind)).toEqual(["created"]);
+    // Die Seite selbst liest mit fetch, und wer die Adresse eintippt, sieht die Antwort.
+    for (const [dest, site] of [
+      ["empty", "same-origin"],
+      ["document", "none"],
+    ] as const) {
+      const headers = { "sec-fetch-site": site, "sec-fetch-dest": dest };
+      expect((await server.app.request(link, { headers })).status).toBe(200);
+    }
+  });
+});
