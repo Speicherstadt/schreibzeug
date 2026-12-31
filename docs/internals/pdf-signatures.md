@@ -343,6 +343,8 @@ is taken anew). That a request ran out follows from its deadline and is no row.
 
 - **Opened** is recorded for the first `GET /sign/:token` or `/content` per person, and separately for the first one in the
   requester's browser: an owner who tries a link does not hide when the person opened it.
+- **A page of another site** cannot make a browser open a link (`Sec-Fetch-Site`, `403`): an image there would log an
+  opening by someone who never saw the link. Programs that send no such header, such as mail scanners, count.
 - **In the requester's browser** (`by_requester`): the request came with a session of the account that asked. Without a
   session nothing is said, which proves nothing: the owner can open a link in another browser. After a transfer the
   report names the new account, so it says “the requester at the time”.
@@ -361,7 +363,8 @@ each SHA-256 can be checked against it: it is that of the bytes up to and includ
 
 - **Its pages come first, its text last.** When a request is created, `addTextPages` (`packages/pdf-sign/src/report.ts`)
   appends A4 pages with a heading and a note that the report follows to the frozen copy; before the last signature `stampTextPages` puts the text on
-  them as a stamp annotation (12.5.6.12) flagged Print, ReadOnly, Locked and LockedContents (Table 165).
+  them as a stamp annotation (12.5.6.12) flagged Print, ReadOnly, Locked and LockedContents (Table 165). Schreibzeug's own editor
+  ignores the last three: there the report can be moved or deleted, with the notice that saving breaks the signatures.
 
   The reason is what readers accept after a signature. ISO 32000-1 rules only certified PDFs (12.8.2.2); for others
   Adobe says “At most, form field values, additional signatures, and annotations can be changed or added”
@@ -383,8 +386,10 @@ each SHA-256 can be checked against it: it is that of the bytes up to and includ
 
   Characters it lacks, control and formatting characters (such as the reversal of the writing direction) and Hebrew,
   which would run the wrong way, are written as their code point: `[U+738B]`.
+- **Names cannot pose as an event:** runs of spaces become one, a second line of a name is indented, and in /Contents it
+  starts no line; more than 500 characters are cut.
 - **The same text is in /Contents**, for screen readers; the editor and other readers therefore list the report among
-  the comments.
+  the comments. The report as a file of its own also has a title and a language (German).
 
 ### Signing on this device
 
