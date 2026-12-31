@@ -201,7 +201,9 @@ export const signingRoutes = (deps: GuestDeps) => {
       await next();
     })
     .use("/sign/:token/*", async (c, next) => {
-      if (c.req.method === "POST" && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins)) {
+      // Auch Lesen schreibt ins Protokoll: Ein Bild auf einer fremden Seite öffnet keinen Link für die Person davor.
+      const foreign = ["cross-site", "same-site"].includes(c.req.header("sec-fetch-site") ?? "");
+      if ((c.req.method === "POST" || foreign) && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins)) {
         return c.json(notFromHere, 403);
       }
       await next();
