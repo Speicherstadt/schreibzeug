@@ -209,10 +209,16 @@ What they do: [signatures from others](pdf.md#signatures-from-others). Bodies an
 |---|---|
 | `POST /files/:id/signature-requests` | A new request (owner only) |
 | `GET /files/:id/signature-requests` | The file's requests, newest first (owner only, not with a read-only token) |
+| `GET /signature-requests/:id/events` | The request's log, oldest first (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/content` | The request's PDF as signed so far (owner only) |
 | `DELETE /signature-requests/:id` | Cancel an open request; an ended one stays as it is (owner only) |
 
-The list has `ordered` for each request, and each person with their link and status.
+The list has `ordered` for each request, and each person with their link and status. `resultFileId` is the signed PDF;
+`reportFileId` is the audit report if it is a [file of its own](pdf.md#audit-report).
+
+Each event of the log has `kind` (`created`, `opened`, `signed`, `declined`, `cancelled` or `expired`), `at`,
+`signerName` (whose link it was), `ip`, `sha256` (the PDF as it was then) and `byRequester` (the browser was signed in
+as the requester). `ip` and `sha256` are `null` where they are not known.
 
 A new request takes:
 

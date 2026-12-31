@@ -7,6 +7,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
+  when, from which IP address and over which state of the PDF; only the owner sees it. The signed PDF ends with an
+  audit report made from it, without IP and email addresses. A PDF that was signed before is left as it is and gets
+  the report as a second file. Open requests go on and get theirs as a second file too. The database is migrated on
+  the first start (0013). The server now stores the IP addresses of the people who sign, until the file is deleted
+  for good: check whether your privacy notice covers that.
 - **PDF signatures, security**: the library that signs and checks them is updated to node-forge 1.5.0, a
   security release.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000

@@ -69,7 +69,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | 📝 [Documents](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-documents.md#mail-merge) (.docx) | **Comments and track changes**, headers and footers and a table of contents, spell check in German and English, templates, **mail merge**, **e-invoices** (ZUGFeRD), PDF and PDF/A |
 | 📊 [Spreadsheets](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-sheets.md#spreadsheets) (.xlsx) | Formulas, number formats, sorting and filters, frozen rows, **charts**, **pivot tables**, drop-down lists, conditional formatting, CSV |
 | 📽️ [Presentations](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-sheets.md#presentations) (.pptx) | Slide layouts, shapes, themes, transitions, speaker notes and a **slide show** |
-| 📄 [PDFs](https://schreibzeug.app/pdf.html) | **Fill in and sign forms**, by hand or **digitally** with your certificate, also one person after another (not qualified), **request signatures** from people without an account through links of their own or **on your own device**, signed by the server so that a later change shows, notes and highlighting, **redaction**, insert and remove pages, **text recognition (OCR)** for scans |
+| 📄 [PDFs](https://schreibzeug.app/pdf.html) | **Fill in and sign forms**, by hand or **digitally** with your certificate, also one person after another (not qualified), **request signatures** from people without an account through links of their own or **on your own device**, signed by the server so that a later change shows, with an audit report at the end, notes and highlighting, **redaction**, insert and remove pages, **text recognition (OCR)** for scans |
 | 🧾 [E-invoices](https://schreibzeug.app/e-invoice.html) | **ZUGFeRD invoices** straight from an invoice document; e-invoices in PDFs are read and displayed |
 | 🗒️ [Markdown & text](https://schreibzeug.app/text.html) (.md, .txt) | A **live view** in which the text stays Markdown, or source and preview side by side; character encoding and line endings stay byte for byte |
 | 📁 [Files & teamwork](https://schreibzeug.app/files.html) | Folders, uploads, sorting, copying and downloading from the list, **search by name**, recently opened files and a trash to empty, **versions** to restore, **sharing** with accounts or by link, **together in real time** with cursors, opening a copy of a file that **another app** hands over by link, **saving to an archive** as PDF/A |
@@ -224,7 +224,7 @@ Checks and tests: [Development](https://schreibzeug.app/development.html), how i
 | `packages/mcp` | The tools of the MCP server: find, read, manage and create files |
 | `packages/einvoice` | E-invoices: read invoice XML in ZUGFeRD and Factur-X PDFs, write Factur-X XML and ZUGFeRD PDF/A-3 |
 | `packages/pdf-ocr` | Searchable scans: recognized text, invisible, over pages without text |
-| `packages/pdf-sign` | Digital signatures in PDFs with a PKCS#12 certificate, appended as incremental updates, verifying existing signatures, a drawn signature put into fields |
+| `packages/pdf-sign` | Digital signatures in PDFs with a PKCS#12 certificate, appended as incremental updates, verifying existing signatures, a drawn signature put into fields, pages of text for the audit report (with Liberation Sans, OFL 1.1) |
 | `packages/ooxml` | Build minimal Office Open XML packages (.docx, .xlsx, .pptx) and read their text, sheets and slides |
 
 ## Contributing

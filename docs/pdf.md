@@ -110,7 +110,8 @@ of their own; the file itself can go on being edited.
 4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
 5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
 
-Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”.
+Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”, with an
+[audit report](#audit-report) on its last page.
 If someone declines, the request ends for everyone. You can cancel an open request. A link stops working
 once the person has signed or declined, the request has ended or run out, or the file is in the trash.
 
@@ -132,6 +133,20 @@ a minute.
 
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+
+### Who did what: log and audit report { #audit-report }
+
+**Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with IP
+addresses and checksums (SHA-256). Only the owner of the file sees it.
+
+The **audit report** at the end of the signed PDF lists the same in German and English, without IP or email
+addresses, because everyone who gets the PDF can read it. Signers see its page, still empty, from the start.
+
+- **Opened** counts the first time per person.
+- **“In the requester's browser”** means the browser was signed in to your account, as when someone signs on your device.
+- **The PDF was signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
+- **Letters the report's font lacks**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.
+- **The PDF editor** lists the report among the comments too, so screen readers can read it.
 
 ### Sign on your own device { #signing-on-this-device }
 

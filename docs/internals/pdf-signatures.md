@@ -123,8 +123,8 @@ signs or opens a PDF with a signature, not with the app.
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
 an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). After each
-signature the server [signs the PDF itself](#the-servers-signature). Not yet: a record
-of who opened and signed when, and the API for Kontext; they follow in further steps of the issue.
+signature the server [signs the PDF itself](#the-servers-signature), and it keeps [a log](#audit-report) that ends up in
+the PDF as an audit report. Not yet: the API for Kontext, the next step of the issue.
 
 “Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file only
 (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests
@@ -208,13 +208,13 @@ A copy button says by itself that the link was copied, or that copying failed an
   them, without names, and lets them decline at any time (`apps/server/test/signing-order.test.ts`).
 - **The end:** once everyone has signed, the signed PDF becomes a new file beside the original, “\<Name>
   (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the last signature, and the
-  request is completed.
+  request is completed. The [audit report](#audit-report) is in it, or in a second new file.
 
   The owner can cancel an open request; a request past its deadline shows as expired. The level is a simple electronic
   signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)).
 
   What it proves is limited by who holds the links: the owner gets every link to pass on and could sign with any of
-  them, so the record of who signed when (step 3 in the issue's order) has to say how a link was handed on.
+  them. The [audit report](#audit-report) says so.
 
 The link opens `/sign/<token>` in the web app (`apps/web/src/signing/`), outside the sign-in; the server sends the
 page, as every page, with `Referrer-Policy: same-origin` (`apps/server/src/security-headers.ts`), so the link reaches
@@ -329,6 +329,57 @@ It does not prove who the person was, and the certificate is the server's, not t
 - **Requests that were open before the server signed** go on: the next signature covers everything
   in the PDF so far. PDFs completed before stay as they are.
 
+<a id="audit-report"></a>
+
+### The log and the audit report
+
+The table `signature_events` (`apps/server/src/signing/events.ts`) records per request: created, a link opened, signed,
+declined, cancelled; each with the time, the client's IP address (as for the
+[rate limit](accounts-internals.md#sign-up); empty if unknown) and the SHA-256 of the PDF as it was then, so for a
+signature the PDF the person signed. That a request ran out follows from its deadline and is no row.
+
+- **Opened** is recorded for the first `GET /sign/:token` per person, and separately for the first one in the
+  requester's browser: an owner who tries a link does not hide when the person opened it.
+- **In the requester's browser** (`by_requester`): the request came with a session of the account that asked. Without a
+  session nothing is said, which proves nothing: the owner can open a link in another browser.
+- **How a link was handed on:** by the requester, always; Schreibzeug sends none, and the report says so.
+- **Who sees it:** the owner of the file (`GET /signature-requests/:id/events`, “Log” in the dialog), not a read-only
+  token, for the same reason as the list. A link shows its person nothing of it.
+- **How long:** as long as the request, so until the file is deleted for good. In the trash it stays, and with a
+  transferred file it moves on.
+- **Requests from before the log** got what the tables knew (migration 0013): created, signed, declined, cancelled,
+  without addresses.
+
+The **audit report** (`apps/server/src/signing/report.ts`) goes into the PDF before the last signature of the server:
+document, requester and the log up to the last signature, in German and English, without IP and email addresses, which
+everyone who gets the PDF could read. The PDF contains every earlier state as its beginning (incremental updates), so
+each SHA-256 can be checked against it: it is that of the bytes up to and including one of its `%%EOF` lines.
+
+- **Its pages come first, its text last.** When a request is created, `addTextPages` (`packages/pdf-sign/src/report.ts`)
+  appends A4 pages with only a heading to the frozen copy; before the last signature `stampTextPages` puts the text on
+  them as a stamp annotation (12.5.6.12) flagged Print, ReadOnly, Locked and LockedContents (Table 165).
+
+  The reason is what readers accept after a signature. ISO 32000-1 rules only certified PDFs (12.8.2.2); for others
+  Adobe says “At most, form field values, additional signatures, and annotations can be changed or added”
+  ([Digital Signatures Workflow Guide](https://www.adobe.com/devnet-docs/acrobatetk/tools/DigSigDC/Acrobat_DigSig_WorkflowGuide.pdf),
+  3.1.1.2), and the [EU's DSS](https://github.com/esig/dss) fails a PDF whose number of pages changed (`PdfPageDifference`
+  in its default policy). Neither was tried with such a PDF; `pdfsig` and `checkSignatures` look at the signed bytes only.
+
+  pyHanko's default policy accepts no annotation after a signature, so it calls the earlier signatures of these PDFs
+  invalid, as it already did for the drawn signatures.
+- **How many pages** has to be known before anyone signs: the server lays the report out with every event that can
+  still come and the longest names. A page left over says that it was not needed.
+- **A PDF that was signed before** (any `/ByteRange` in it) gets no pages, since they would invalidate that signature.
+  The report is then a PDF of its own, signed by the server, with the SHA-256 of the signed PDF in it. The same goes for
+  requests that were open before the report existed. With a timestamp service, that is a second stamp.
+- **The font** is Liberation Sans (OFL 1.1, `packages/pdf-sign/fonts/`), embedded with only the glyphs used
+  (`src/truetype.ts`), since pdf-lib embeds a font only with a further package. A PDF/A-2 stays one.
+
+  Characters it lacks, control and formatting characters (such as the reversal of the writing direction) and Hebrew,
+  which would run the wrong way, are written as their code point: `[U+738B]`.
+- **The same text is in /Contents**, for screen readers; the editor and other readers therefore list the report among
+  the comments.
+
 ### Signing on this device
 
 Someone who signs on the spot, say a customer signing a delivery note on the owner's tablet, needs no link passed on
@@ -354,11 +405,11 @@ at the right end of the person's row. Everything else works as for any request.
 What the result shows and what it does not:
 
 - The PDF holds the date and time of the signature in /M of the ink annotation (ISO 32000-1,
-  12.5.2), not as text on the page.
+  12.5.2) and as text in the audit report.
 - The server keeps the SHA-256 of the frozen PDF and of the signed one, and when each person signed.
 
-  No view shows the checksums yet; the API gives the SHA-256 of each version of a file (`GET /files/:id/versions`),
-  the signed file's among them. A reader learns nothing of them.
+  [The log](#audit-report) shows the checksums and says when the browser was signed in as the requester, as it is here;
+  the audit report says it too.
 - A reader recognizes a later change by the [server's signature](#the-servers-signature): changed bytes
   make it invalid, and something appended is shown as not covered.
 - The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells the owner's hand
