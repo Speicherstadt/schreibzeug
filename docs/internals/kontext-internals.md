@@ -14,7 +14,7 @@ Without Kontext nothing changes: Schreibzeug looks and works as it does on its o
 ```
 kontext.firma.de (Kontext) ── frame ──▶ dokumente.firma.de (Schreibzeug)   postMessage both ways
 Schreibzeug ── OpenID Connect ──▶ Kontext's provider (/api/auth)            the sign-in
-Kontext's server ── bearer token ──▶ Schreibzeug's API (/api/nodes, /api/files)   files
+Kontext's server ── bearer token ──▶ Schreibzeug's API (/api/nodes, /api/files, /api/signature-requests)   files, signature requests
 ```
 
 Both run under one site (`kontext.firma.de`, `dokumente.firma.de`), so Schreibzeug's cookies
