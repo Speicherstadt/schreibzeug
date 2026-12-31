@@ -50,6 +50,12 @@ Colleagues without an account yet get access at their first sign-in, if the prov
 A shared mailbox (info@, rechnung@) gets its own account and a folder named after its address. Kontext
 shares it with the mailbox's people; they find it under “Shared with me”. Nobody signs in as the mailbox.
 
+## Request signatures { #signature-requests }
+
+When someone [requests signatures](pdf.md#signatures-from-others) inside Kontext's window, Schreibzeug tells Kontext.
+Kontext's server can then read the request with its links and send them by email, from the person's own mailbox.
+Schreibzeug itself sends no email. Without a Kontext version that does this, copy the links as usual.
+
 ## When someone leaves { #sign-out }
 
 When someone leaves or is locked out in Kontext, Kontext signs them out of Schreibzeug too: sessions and

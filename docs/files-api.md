@@ -209,10 +209,17 @@ What they do: [signatures from others](pdf.md#signatures-from-others). Bodies an
 |---|---|
 | `POST /files/:id/signature-requests` | A new request (owner only) |
 | `GET /files/:id/signature-requests` | The file's requests, newest first (owner only, not with a read-only token) |
+| `GET /signature-requests` | The person's requests over all their files, newest first, at most 100, without files in the trash (not with a read-only token) |
+| `GET /signature-requests/:id` | One request (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/content` | The request's PDF as signed so far (owner only) |
 | `DELETE /signature-requests/:id` | Cancel an open request; an ended one stays as it is (owner only) |
 
-The list has `ordered` for each request, and each person with their link and status.
+A request has `id`, `fileId`, `status`, `expiresAt`, `ordered`, `resultFileId` once it is completed, and in `signers`
+each person with `name`, `email` (it can be empty), `status`, `signedAt` and `token`. The link to pass on is
+`<SCHREIBZEUG_URL>/sign/<token>`.
+
+!!! warning "A link signs"
+    Whoever has a person's link can sign in their name. Pass it only to them, and keep it out of logs.
 
 A new request takes:
 
