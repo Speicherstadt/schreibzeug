@@ -6,6 +6,7 @@ import { isLost, messageOf, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
 import { askNow } from "../api/files";
 import { sentOnline } from "../api/lost";
+import { useEmbed } from "../embed/bridge";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { MIME } from "./opened-file";
@@ -258,6 +259,7 @@ const useCreate = ({
   onFailed: () => void;
 }) => {
   const { signatureRequests: api } = useFiles();
+  const embed = useEmbed();
   const queryClient = useQueryClient();
   // Das Formular, bei dem eine Antwort verloren ging: Ein zweiter Versuch legte einen zweiten Vorgang mit
   // eigenen Links an, also erst in der Liste nachsehen.
@@ -271,8 +273,11 @@ const useCreate = ({
     mutationFn: ({ input, prepared: { version } }: Creation) =>
       api.create(fileId ?? "", { ...input, version }),
     onMutate: sentOnline,
-    onSuccess: (_created, creation) =>
-      onCreated(shown.current === null || shown.current === creation.prepared),
+    onSuccess: (created, creation) => {
+      // Eingebettet verschickt Kontext die Links; hinaus geht nur die Id, die Links liest sein Server.
+      embed.post({ source: "schreibzeug", type: "signature-request", id: created.id });
+      return onCreated(shown.current === null || shown.current === creation.prepared);
+    },
     onError: (error, creation, online) => {
       if (online && isLost(error)) setUnsure(creation.prepared);
       onFailed();

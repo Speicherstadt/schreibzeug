@@ -50,6 +50,12 @@ describe("the people of a request", () => {
     expect(problemOf({ name: "Anna", email: "anna@example.org", fields: [field] })).toBeNull();
   });
 
+  it("need no address, but one that is given has to be one (#106)", () => {
+    expect(problemOf({ name: "Anna", email: "", fields: [field] })).toBeNull();
+    expect(problemOf({ name: "Anna", email: "", fields: [] })).toBe("fields");
+    expect(problemOf({ name: "Anna", email: "anna", fields: [field] })).toBe("email");
+  });
+
   it("show the fields of one page and change or remove one", () => {
     const signers = [
       { name: "Anna", email: "", fields: [field, { ...field, page: 1 }] },

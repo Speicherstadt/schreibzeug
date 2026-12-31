@@ -123,8 +123,8 @@ signs or opens a PDF with a signature, not with the app.
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
 an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). After each
-signature the server [signs the PDF itself](#the-servers-signature). Not yet: a record
-of who opened and signed when, and the API for Kontext; they follow in further steps of the issue.
+signature the server [signs the PDF itself](#the-servers-signature). [Kontext](kontext-internals.md#signature-requests)
+can read requests over the API to send the links, once it supports that. Not yet: a record of who opened and signed when.
 
 “Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file only
 (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests
@@ -135,9 +135,13 @@ If the file was saved from outside meanwhile (another program, the API), the edi
 newest: the server then refuses the request (`409`, collab/hub.ts `storedVersion`) and the dialog says to open the
 file again.
 
-For each person a name and an address; a click on a page places a field for the person chosen on the left, with its
-middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with the arrow keys and removed
-with Delete, and “Add field” places one without a mouse.
+For each person a name and, optionally, an email address: when the request is made, nobody has to know yet who signs on
+the spot and who through the link. Schreibzeug only shows the address in the list; without one it is stored and answered
+as an empty string.
+
+A click on a page places a field for the person chosen on the left, with its middle where the
+click was, about 6 cm wide on A4; a field can be dragged, or moved with the arrow keys and removed with Delete, and
+“Add field” places one without a mouse.
 
 With two people or more, “Sign in order, person 1 first” makes each wait for everyone before them; the arrows beside a
 person move them up or down, the focus moves along and a screen reader hears where they went. Schreibzeug tells no one
