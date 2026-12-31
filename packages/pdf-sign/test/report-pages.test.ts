@@ -83,6 +83,7 @@ describe("pages of text at the end of a PDF", () => {
     const stamped = value(
       await stampTextPages(first, 2, [{ lines: [line("Anna Berger", 200)], contents: "Anna Berger" }], {
         font,
+        author: "Schreibzeug",
         date: DATE,
       }),
     );
@@ -102,6 +103,7 @@ describe("pages of text at the end of a PDF", () => {
   it("refuses a page the PDF does not have", async () => {
     const result = await stampTextPages(formular, 2, [{ lines: [line("x")], contents: "x" }], {
       font,
+      author: "Schreibzeug",
       date: DATE,
     });
     expect(result).toMatchObject({ ok: false, code: "page_missing" });
@@ -123,7 +125,11 @@ describe("pages of text at the end of a PDF", () => {
       }),
     );
     const stamped = value(
-      await stampTextPages(inked, 2, [{ lines: [line("fertig")], contents: "fertig" }], { font, date: DATE }),
+      await stampTextPages(inked, 2, [{ lines: [line("fertig")], contents: "fertig" }], {
+        font,
+        author: "Schreibzeug",
+        date: DATE,
+      }),
     );
     expect(await stampsOf(stamped, 2)).toHaveLength(1);
   });

@@ -9,6 +9,7 @@ import { CopyButton } from "../ui/copy-button";
 import { Input } from "../ui/input";
 import { useFocusLater } from "../ui/use-focus-later";
 import { turnOf } from "./signature-fields";
+import { RequestLog } from "./signature-request-log";
 
 /** Wohin der Link führt: die Seite zum Unterschreiben dieser App (router.tsx /sign/$token). */
 export const signUrl = (token: string): string => `${window.location.origin}/sign/${token}`;
@@ -129,18 +130,24 @@ const RequestItem = ({ request, cancelling, downloading, onCancel, onDownload }:
           />
         ))}
       </People>
-      {request.resultFileId && (
-        <Link
-          to="/edit/$fileId"
-          params={{ fileId: request.resultFileId }}
-          className="self-start text-sm underline underline-offset-2 hover:text-[var(--muted-foreground)]"
-        >
-          {m.signature_request_list_result()}
-        </Link>
-      )}
+      <ResultLink fileId={request.resultFileId} label={m.signature_request_list_result()} />
+      <ResultLink fileId={request.reportFileId} label={m.signature_request_list_report()} />
+      <RequestLog request={request} />
     </li>
   );
 };
+
+/** Ein Link zu einer Datei, die am Ende des Vorgangs entstand; nichts, solange es sie nicht gibt. */
+const ResultLink = ({ fileId, label }: { fileId: string | null; label: string }) =>
+  fileId && (
+    <Link
+      to="/edit/$fileId"
+      params={{ fileId }}
+      className="self-start text-sm underline underline-offset-2 hover:text-[var(--muted-foreground)]"
+    >
+      {label}
+    </Link>
+  );
 
 /**
  * Stand und Daten des Vorgangs. Ändert sich der Stand (abgebrochen, jemand hat unterschrieben oder

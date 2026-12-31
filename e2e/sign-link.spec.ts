@@ -138,7 +138,7 @@ test("someone without an account signs the PDF in their fields through their lin
   expect(await guest.evaluate(() => localStorage.getItem("schreibzeug:signature"))).toBe(someoneElse);
 
   const signed = await page.request.get(`/api/signature-requests/${request.id}/content`);
-  expect(await inksPerPage(new Uint8Array(await signed.body()))).toEqual([0, 1]);
+  expect(await inksPerPage(new Uint8Array(await signed.body()))).toEqual([0, 1, 0]);
 
   await guest.reload();
   await expect(guest.getByRole("alert")).toHaveText(INVALID);

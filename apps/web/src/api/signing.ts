@@ -1,6 +1,7 @@
 import {
   type CreateSignatureRequest,
   type Sign,
+  signatureEventSchema,
   signatureRequestSchema,
   signingSchema,
 } from "@schreibzeug/files-api";
@@ -49,6 +50,8 @@ export const signatureRequestApi = (api: ApiClient) => ({
     ),
   cancel: (id: string) =>
     expectJson(api["signature-requests"][":id"].$delete({ param: { id } }), signatureRequestSchema),
+  events: (id: string) =>
+    expectJson(api["signature-requests"][":id"].events.$get({ param: { id } }), signatureEventSchema.array()),
   content: (id: string) => expectBytes(api["signature-requests"][":id"].content.$get({ param: { id } })),
 });
 

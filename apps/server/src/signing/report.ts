@@ -206,12 +206,12 @@ export const withReportPages = async (pdf: Uint8Array, signerNames: string[]) =>
 export const enterReport = async (pdf: Uint8Array, pages: number, report: Report, date: Date) => {
   const filled = paginate(blocksOf(report));
   if (filled.length > pages) return null;
-  // Gerechnet war mit dem längsten Bericht; eine Seite, die übrig bleibt, sagt das.
-  const unused = Array.from({ length: pages - filled.length }, (): TextLine[] => [NOT_NEEDED]);
-  const stamps = [...filled, ...unused].map(
+  const texts = filled.map(
     (lines): StampPage => ({ lines, contents: lines.map(({ text }) => text).join("\n") }),
   );
-  return stampTextPages(pdf, -pages, stamps, { font, date });
+  // Gerechnet war mit dem längsten Bericht; eine Seite, die übrig bleibt, sagt das.
+  const unused = Array.from({ length: pages - filled.length }, (): StampPage => ({ lines: [NOT_NEEDED] }));
+  return stampTextPages(pdf, -pages, [...texts, ...unused], { font, author: "Schreibzeug", date });
 };
 
 /** Der Bericht als eigenes PDF, für einen Vorgang ohne Platz dafür. */

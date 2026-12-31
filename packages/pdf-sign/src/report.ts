@@ -235,8 +235,11 @@ export const makeTextPdf = async (pages: TextLine[][], font: ReportFont): Promis
 /** Print, ReadOnly, Locked, LockedContents (12.5.3, Tabelle 165, Bits 3, 7, 8 und 10). */
 const LOCKED = 4 + 64 + 128 + 512;
 
-/** Eine Seite Text als Anmerkung; `contents` ist derselbe Text am Stück, für Vorlesen und Suche (12.5.2). */
-export type StampPage = { lines: TextLine[]; contents: string };
+/**
+ * Eine Seite Text als Anmerkung; `contents` ist derselbe Text am Stück, damit ein Screenreader ihn vorliest
+ * (12.5.2, Tabelle 164). Leser führen die Anmerkung damit auch unter den Kommentaren.
+ */
+export type StampPage = { lines: TextLine[]; contents?: string };
 
 /**
  * Legt den Text als gesperrte Stempel-Anmerkungen (12.5.6.12) auf die Seiten ab `from` (negativ vom
@@ -246,7 +249,7 @@ export const stampTextPages = (
   pdf: Uint8Array,
   from: number,
   stamps: StampPage[],
-  { font, date }: { font: ReportFont; date: Date },
+  { font, author, date }: { font: ReportFont; author: string; date: Date },
 ): Promise<Signed<Uint8Array>> =>
   asResult(async () => {
     const opened = await openForUpdate(pdf);
@@ -273,7 +276,8 @@ export const stampTextPages = (
           Type: "Annot",
           Subtype: "Stamp",
           Rect: MEDIA_BOX,
-          Contents: PDFHexString.fromText(contents),
+          ...(contents === undefined ? {} : { Contents: PDFHexString.fromText(contents) }),
+          T: PDFHexString.fromText(author),
           F: LOCKED,
           M: PDFString.fromDate(date),
           P: page.ref,
