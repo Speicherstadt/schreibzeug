@@ -17,6 +17,7 @@ vi.mock("../api/context", () => ({
     signatureRequests: api,
   }),
 }));
+vi.mock("../embed/bridge", () => ({ useEmbed: () => ({ post: () => {} }) }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, params }: { children: string; params: { fileId: string } }) => (
     <a href={`/edit/${params.fileId}`}>{children}</a>

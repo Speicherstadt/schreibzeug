@@ -25,17 +25,8 @@ const EVENT: Record<SignatureEvent["kind"], (person: { name: string }) => string
  * PDFs. Geladen wird es erst beim Aufklappen; sehen kann es nur, wem die Datei gehört.
  */
 export const RequestLog = ({ request }: { request: SignatureRequest }) => {
-  const { signatureRequests: api } = useFiles();
   const [open, setOpen] = useState(false);
   const panel = useId();
-  const shown = useRef<HTMLDivElement>(null);
-  const events = useQuery({
-    queryKey: [...requestsKey(request.fileId), request.id],
-    queryFn: () => api.events(request.id),
-    enabled: open,
-    // Wie die Liste darüber: Zurück im Tab kann inzwischen jemand unterschrieben haben.
-    staleTime: 0,
-  });
   return (
     <div className="flex flex-col gap-2">
       <Button
@@ -48,40 +39,52 @@ export const RequestLog = ({ request }: { request: SignatureRequest }) => {
         {open ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
         {m.signature_request_log_title()}
       </Button>
-      {open && (
-        <div
-          id={panel}
-          ref={shown}
-          tabIndex={-1}
-          data-testid="signature-request-log"
-          className="flex flex-col gap-2 text-sm outline-none"
-        >
-          {events.isPending && (
-            <p role="status" className="m-0 text-[var(--muted-foreground)]">
-              {m.signature_request_dialog_loading()}
-            </p>
-          )}
-          {events.isError && (
-            <div className="flex flex-wrap items-center gap-2">
-              <p role="alert" className="m-0 text-[var(--danger)]">
-                {messageOf(events.error)}
-              </p>
-              <Button
-                className="max-sm:h-11"
-                busy={events.isFetching}
-                onClick={() => {
-                  // Der Knopf verschwindet beim Laden; der Fokus bleibt im Protokoll.
-                  shown.current?.focus();
-                  void events.refetch();
-                }}
-              >
-                {m.move_dialog_retry()}
-              </Button>
-            </div>
-          )}
-          {events.data && <Events events={events.data} />}
+      {open && <LogPanel id={panel} request={request} />}
+    </div>
+  );
+};
+
+const LogPanel = ({ id, request }: { id: string; request: SignatureRequest }) => {
+  const { signatureRequests: api } = useFiles();
+  const shown = useRef<HTMLDivElement>(null);
+  const events = useQuery({
+    queryKey: [...requestsKey(request.fileId), request.id],
+    queryFn: () => api.events(request.id),
+    // Wie die Liste darüber: Zurück im Tab kann inzwischen jemand unterschrieben haben.
+    staleTime: 0,
+  });
+  return (
+    <div
+      id={id}
+      ref={shown}
+      tabIndex={-1}
+      data-testid="signature-request-log"
+      className="flex flex-col gap-2 text-sm outline-none"
+    >
+      {events.isPending && (
+        <p role="status" className="m-0 text-[var(--muted-foreground)]">
+          {m.signature_request_dialog_loading()}
+        </p>
+      )}
+      {events.isError && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="m-0 text-[var(--danger)]">
+            {messageOf(events.error)}
+          </p>
+          <Button
+            className="max-sm:h-11"
+            busy={events.isFetching}
+            onClick={() => {
+              // Der Knopf verschwindet beim Laden; der Fokus bleibt im Protokoll.
+              shown.current?.focus();
+              void events.refetch();
+            }}
+          >
+            {m.move_dialog_retry()}
+          </Button>
         </div>
       )}
+      {events.data && <Events events={events.data} />}
     </div>
   );
 };
