@@ -210,7 +210,7 @@ What they do: [signatures from others](pdf.md#signatures-from-others). Bodies an
 | `POST /files/:id/signature-requests` | A new request (owner only) |
 | `GET /files/:id/signature-requests` | The file's requests, newest first (owner only, not with a read-only token) |
 | `GET /signature-requests` | The person's requests over all their files, newest first, without files in the trash; at most 100, ended ones included (not with a read-only token) |
-| `GET /signature-requests/:id` | One request (owner only, not with a read-only token) |
+| `GET /signature-requests/:id` | One request; `404` while its file is in the trash (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/content` | The request's PDF as signed so far (owner only) |
 | `DELETE /signature-requests/:id` | Cancel an open request; an ended one stays as it is (owner only) |
 
