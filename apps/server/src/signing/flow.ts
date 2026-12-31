@@ -220,9 +220,11 @@ export const signWithLink = async (
   token: string,
   { strokes }: Sign,
   visitor: Visitor,
-  now: Date,
+  clock: () => Date,
 ): Promise<Result<{ completed: boolean }>> => {
   for (let attempt = 1; ; attempt += 1) {
+    // Je Versuch die Zeit von jetzt: Sonst stünde eine neu gesetzte Unterschrift vor der, auf die sie kam.
+    const now = clock();
     const found = findSigning(deps.db, token, now);
     if (!found.ok) return found;
     const signing = found.value;
@@ -255,14 +257,7 @@ export const declineWithLink = (
   return ok(null);
 };
 
-/** Der Stand des Vorgangs als PDF, für die Person mit dem Link. */
-export const signingContent = async (deps: StoreDeps, token: string, now: Date) => {
-  const found = findSigning(deps.db, token, now);
-  if (!found.ok) return found;
-  return ok({ name: found.value.node.name, bytes: await deps.blobs.get(found.value.request.currentSha256) });
-};
-
-/** Was die Person über ihren Link erfährt; das erste Mal steht im Protokoll. */
+/** Was der Link öffnet; das erste Mal je Person steht im Protokoll. */
 export const openWithLink = ({ db }: StoreDeps, token: string, visitor: Visitor, now: Date) => {
   const found = findSigning(db, token, now);
   if (!found.ok) return found;
@@ -273,4 +268,11 @@ export const openWithLink = ({ db }: StoreDeps, token: string, visitor: Visitor,
     now,
   );
   return found;
+};
+
+/** Der Stand des Vorgangs als PDF, für die Person mit dem Link; auch das heißt, dass sie ihn öffnete. */
+export const signingContent = async (deps: StoreDeps, token: string, visitor: Visitor, now: Date) => {
+  const found = openWithLink(deps, token, visitor, now);
+  if (!found.ok) return found;
+  return ok({ name: found.value.node.name, bytes: await deps.blobs.get(found.value.request.currentSha256) });
 };

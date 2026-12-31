@@ -210,7 +210,7 @@ export const signingRoutes = (deps: GuestDeps) => {
       respond(c, openWithLink(deps, c.req.valid("param").token, await visitorOf(c), new Date()), toSigning),
     )
     .get("/sign/:token/content", validate("param", tokenParam), async (c) => {
-      const found = await signingContent(deps, c.req.valid("param").token, new Date());
+      const found = await signingContent(deps, c.req.valid("param").token, await visitorOf(c), new Date());
       if (!found.ok) return c.json({ error: found.error }, statusOf(found.error.kind));
       return c.body(found.value.bytes as Uint8Array<ArrayBuffer>, 200, pdfHeaders(found.value.name));
     })
@@ -227,7 +227,7 @@ export const signingRoutes = (deps: GuestDeps) => {
             c.req.valid("param").token,
             c.req.valid("json"),
             await visitorOf(c),
-            new Date(),
+            () => new Date(),
           ),
           (done) => done,
         ),

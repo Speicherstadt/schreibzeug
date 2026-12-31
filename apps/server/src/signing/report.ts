@@ -116,7 +116,7 @@ const PAGES_NOTE =
   "Ab dem ersten Öffnen gehören die Seiten dieses Berichts dazu. / From the first opening on it includes the pages of this report.";
 const NOTES = [
   "Die Links hat die anfordernde Person weitergegeben, nicht Schreibzeug. Geprüft wurde nicht, wer sie benutzt hat. Die Zeiten sind die der Uhr des Servers. / The requester passed on the links, not Schreibzeug. Who used them was not verified. Times are those of the server's clock.",
-  "Einfache elektronische Signatur (eIDAS, Art. 3 Nr. 10 VO (EU) 910/2014). / Simple electronic signature (eIDAS, Art. 3(10) Regulation (EU) 910/2014).",
+  "Einfache elektronische Signatur (eIDAS, Art. 3 Nr. 10 VO (EU) 910/2014). Sie ersetzt nicht die Schriftform (§ 126 BGB); dafür braucht es eine qualifizierte elektronische Signatur (§ 126a BGB). / Simple electronic signature (eIDAS, Art. 3(10) Regulation (EU) 910/2014). It does not replace written form (§ 126 BGB), which takes a qualified electronic signature (§ 126a BGB).",
 ];
 
 const blocksOf = ({ document, requester, events, signedSha256 }: Report): Block[] => [
@@ -130,9 +130,10 @@ const blocksOf = ({ document, requester, events, signedSha256 }: Report): Block[
   ),
 ];
 
+const heightOf = (block: Block): number => block.reduce((sum, { drop }) => sum + drop, 0);
+
 /** Verteilt die Blöcke auf Seiten; einer, der nicht mehr passt, beginnt die nächste. */
 const paginate = (blocks: Block[]): TextLine[][] => {
-  const heightOf = (block: Block) => block.reduce((sum, { drop }) => sum + drop, 0);
   const placed = blocks.reduce<{ pages: TextLine[][]; at: number }>(
     ({ pages, at }, block) => {
       const next = at + heightOf(block) > BOTTOM && at > TOP;
@@ -174,7 +175,11 @@ const NOT_NEEDED: TextLine = {
 /** Länger als jeder Name: So viel Platz bekommt, was sich bis zum Abschluss noch ändern kann. */
 const LONGEST = "W".repeat(500);
 
-/** Wie viele Seiten der Bericht höchstens braucht, wenn diese Personen alle unterschreiben. */
+/**
+ * Wie viele Seiten der Bericht höchstens braucht, wenn diese Personen alle unterschreiben, gleich in
+ * welcher Reihenfolge: Bleibt ein Block zusammen, ist unten auf einer vollen Seite weniger Platz frei, als
+ * der höchste Block hoch ist. Jede volle Seite trägt also mindestens den Rest.
+ */
 export const reportPagesFor = (signerNames: string[]): number => {
   const event = { at: new Date(0), sha256: "0".repeat(64) };
   const events = signerNames.flatMap((signerName) =>
@@ -187,7 +192,11 @@ export const reportPagesFor = (signerNames: string[]): number => {
     })),
   );
   const created = { ...event, kind: "created" as const, signerName: null, byRequester: true };
-  return paginate(blocksOf({ document: LONGEST, requester: LONGEST, events: [created, ...events] })).length;
+  const report = { document: LONGEST, requester: LONGEST, events: [created, ...events] };
+  const heights = blocksOf(report).map(heightOf);
+  const total = heights.reduce((sum, height) => sum + height, 0);
+  const usable = BOTTOM - TOP;
+  return total <= usable ? 1 : Math.ceil(total / (usable - Math.max(...heights)));
 };
 
 /**

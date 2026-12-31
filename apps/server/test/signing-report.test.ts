@@ -286,10 +286,39 @@ describe("the audit report in the signed PDF", () => {
     const done = await listed(request);
     expect(done).toMatchObject({ status: "completed", reportFileId: null });
     const pdf = await contentOf(done?.resultFileId);
-    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(2 + reportPagesFor(names));
+    if (hasPoppler("pdfsig")) {
+      const pages = Array.from(
+        { length: (await PDFDocument.load(pdf)).getPageCount() - 2 },
+        (_, at) => at + 3,
+      );
+      const text = pages.map((page) => textOf(pdf, page)).join(" ");
+      expect(text.match(/Unterschrieben \/ Signed:/g)).toHaveLength(10);
+      expect(text.match(/Link geöffnet \/ Link opened:/g)).toHaveLength(20);
+    }
     expect(checkSignatures(pdf)).toHaveLength(10);
     expect(checkSignatures(pdf).every(({ intact }) => intact)).toBe(true);
   }, 60_000);
+
+  it("fits in any order in which people open and sign, on the pages counted beforehand", async () => {
+    // Hohe Blöcke, die zusammenbleiben: Je nach Reihenfolge bleibt unten auf einer Seite mehr Platz frei.
+    const names = ["王".repeat(100), "李".repeat(100), "王".repeat(40)];
+    const signers = names.map((name, index) => ({
+      ...anna,
+      name,
+      fields: [{ ...field(0), x: 0.1 * index, width: 0.08 }],
+    }));
+    const request = await newRequest("Reihenfolge.pdf", signers);
+    await open(request, 0, asOwner());
+    await open(request, 0);
+    await sign(request, 0, asOwner());
+    await open(request, 1, asOwner());
+    await open(request, 2, asOwner());
+    await open(request, 1);
+    await sign(request, 1, asOwner());
+    await open(request, 2);
+    await sign(request, 2, asOwner());
+    expect(await listed(request)).toMatchObject({ status: "completed", reportFileId: null });
+  });
 
   it("fits on one page for two people with usual names", () => {
     expect(reportPagesFor(["Anna Berger", "Bernd Krause"])).toBe(1);

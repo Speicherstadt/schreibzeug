@@ -7,11 +7,10 @@ import {
   PDFHexString,
   PDFName,
   PDFNumber,
-  type PDFObject,
   PDFRef,
   PDFString,
 } from "pdf-lib";
-import { addToAnnots } from "./placeholder";
+import { addToAnnots, indirect } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
 import { readTrueType, type TrueType } from "./truetype";
 import { appendUpdate, openForUpdate } from "./update";
@@ -195,8 +194,6 @@ const makePages = (context: PDFContext, parent: PDFRef, pages: TextLine[][], fon
   };
 };
 
-const refOf = (value: PDFObject | undefined): PDFRef[] => (value instanceof PDFRef ? [value] : []);
-
 /**
  * Hängt je Eintrag eine Seite A4 mit diesen Zeilen an, als inkrementelles Update. Nur für ein PDF ohne
  * Signatur (siehe oben); das prüft, wer aufruft.
@@ -219,7 +216,7 @@ export const addTextPages = (
     const kids = root.lookup(PDFName.of("Kids"), PDFArray);
     for (const page of made.pages) kids.push(page);
     root.set(PDFName.of("Count"), PDFNumber.of(before + pages.length));
-    return appendUpdate(pdf, opened, [...made.created, rootRef, ...refOf(root.get(PDFName.of("Kids")))]);
+    return appendUpdate(pdf, opened, [...made.created, rootRef, ...indirect(root, "Kids")]);
   });
 
 /** Ein PDF nur aus solchen Seiten. */
