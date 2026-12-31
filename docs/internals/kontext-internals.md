@@ -73,7 +73,7 @@ the same in the other direction (`src/features/documents/messages.ts` in Kontext
 | Schreibzeug | `title` | The name of the open document, `null` if none is open |
 | Schreibzeug | `unsaved` | Changes the server doesn't have yet; Kontext marks the module |
 | Schreibzeug | `shortcut` | One of Kontext's keys (1–9, `?`), pressed outside a field; in the document, the engine's frame keeps the keys |
-| Schreibzeug | `signature-request` | Someone asked for signatures: the request's `id`, without its links ([below](#signature-requests)) |
+| Schreibzeug | `signature-request` | Someone asked for signatures: the request's `id` ([below](#signature-requests)) |
 | Schreibzeug | `signed-out` | The answer to `logout` |
 | Kontext | `theme` | `light` or `dark` |
 | Kontext | `navigate` | Open a page of the app (`path`; only paths of the app, never another site) |
@@ -122,7 +122,7 @@ Schreibzeug has no SMTP ([issue #106](https://github.com/Speicherstadt/schreibze
 Schreibzeug offers for it; Kontext's side is still to come.
 
 1. The person creates the request in the frame. The page posts `{ source: "schreibzeug", type: "signature-request", id }`
-   to Kontext, only on success.
+   to Kontext.
 2. Kontext's server reads `GET /api/signature-requests/:id` with a [token for that person](#tokens-from-kontext): people,
    links, state of each, deadline ([Files API](https://schreibzeug.app/files-api.html#signing-owner)).
 3. For the state later on it reads the same again, or `GET /api/signature-requests` for the person's newest 100.
@@ -135,9 +135,9 @@ Who may read the links:
 
 | Token | Reads them | Why |
 |---|---|---|
-| Kontext's token for a person | yes | It has that person's rights, holds for five minutes and is checked for this server; the person may create requests and gets the links then anyway |
+| Kontext's token for a person | yes | It has exactly that person's rights ([above](#tokens-from-kontext)); the person may create requests and gets the links then anyway |
 | Session, personal access token that may write | yes | The same |
-| Read-only personal access token | no, `403` | With a link it could sign, which is more than reading (`refuseReadToken`, as for links that share a file) |
+| Read-only personal access token | no, `403` | [Access tokens](mcp-internals.md#access-tokens) |
 | Someone else's, also with the file shared to them | no | Only the owner of the file: one request answers `404`, as for an id that does not exist, and the list holds only the person's own |
 
 <a id="why-the-url-is-required"></a>

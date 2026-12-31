@@ -54,7 +54,7 @@ shares it with the mailbox's people; they find it under “Shared with me”. No
 
 When someone [requests signatures](pdf.md#signatures-from-others) inside Kontext's window, Schreibzeug tells Kontext.
 Kontext's server can then read the request with its links and send them by email, from the person's own mailbox.
-Schreibzeug itself sends no email. Without a Kontext version that does this, or in a tab of its own, copy the links as usual.
+Schreibzeug itself sends no email. Without a Kontext version that does this, or in a tab of its own, copy the links yourself.
 
 ## When someone leaves { #sign-out }
 
