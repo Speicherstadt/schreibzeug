@@ -1,7 +1,7 @@
 import type { SignatureEvent, SignatureRequest } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { formatEventTime } from "../lib/format";
@@ -28,6 +28,7 @@ export const RequestLog = ({ request }: { request: SignatureRequest }) => {
   const { signatureRequests: api } = useFiles();
   const [open, setOpen] = useState(false);
   const panel = useId();
+  const shown = useRef<HTMLDivElement>(null);
   const events = useQuery({
     queryKey: [...requestsKey(request.fileId), request.id],
     queryFn: () => api.events(request.id),
@@ -48,7 +49,13 @@ export const RequestLog = ({ request }: { request: SignatureRequest }) => {
         {m.signature_request_log_title()}
       </Button>
       {open && (
-        <div id={panel} data-testid="signature-request-log" className="flex flex-col gap-2 text-sm">
+        <div
+          id={panel}
+          ref={shown}
+          tabIndex={-1}
+          data-testid="signature-request-log"
+          className="flex flex-col gap-2 text-sm"
+        >
           {events.isPending && (
             <p role="status" className="m-0 text-[var(--muted-foreground)]">
               {m.signature_request_dialog_loading()}
@@ -59,7 +66,15 @@ export const RequestLog = ({ request }: { request: SignatureRequest }) => {
               <p role="alert" className="m-0 text-[var(--danger)]">
                 {messageOf(events.error)}
               </p>
-              <Button className="max-sm:h-11" busy={events.isFetching} onClick={() => void events.refetch()}>
+              <Button
+                className="max-sm:h-11"
+                busy={events.isFetching}
+                onClick={() => {
+                  // Der Knopf verschwindet beim Laden; der Fokus bleibt im Protokoll.
+                  shown.current?.focus();
+                  void events.refetch();
+                }}
+              >
                 {m.move_dialog_retry()}
               </Button>
             </div>
