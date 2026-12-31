@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { useId, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
-import { formatDayTime } from "../lib/format";
+import { formatEventTime } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 
@@ -25,8 +25,16 @@ const EVENT: Record<SignatureEvent["kind"], (person: { name: string }) => string
  * PDFs. Geladen wird es erst beim Aufklappen; sehen kann es nur, wem die Datei gehört.
  */
 export const RequestLog = ({ request }: { request: SignatureRequest }) => {
+  const { signatureRequests: api } = useFiles();
   const [open, setOpen] = useState(false);
   const panel = useId();
+  const events = useQuery({
+    queryKey: [...requestsKey(request.fileId), request.id],
+    queryFn: () => api.events(request.id),
+    enabled: open,
+    // Wie die Liste darüber: Zurück im Tab kann inzwischen jemand unterschrieben haben.
+    staleTime: 0,
+  });
   return (
     <div className="flex flex-col gap-2">
       <Button
@@ -41,50 +49,38 @@ export const RequestLog = ({ request }: { request: SignatureRequest }) => {
       </Button>
       {open && (
         <div id={panel} data-testid="signature-request-log" className="flex flex-col gap-2 text-sm">
-          <Events request={request} />
+          {events.isPending && (
+            <p role="status" className="m-0 text-[var(--muted-foreground)]">
+              {m.signature_request_dialog_loading()}
+            </p>
+          )}
+          {events.isError && (
+            <p role="alert" className="m-0 text-[var(--danger)]">
+              {messageOf(events.error)}
+            </p>
+          )}
+          {events.data && <Events events={events.data} />}
         </div>
       )}
     </div>
   );
 };
 
-const Events = ({ request }: { request: SignatureRequest }) => {
-  const { signatureRequests: api } = useFiles();
-  const events = useQuery({
-    queryKey: [...requestsKey(request.fileId), request.id],
-    queryFn: () => api.events(request.id),
-  });
-  if (events.isError)
-    return (
-      <p role="alert" className="m-0 text-[var(--danger)]">
-        {messageOf(events.error)}
-      </p>
-    );
-  if (!events.data)
-    return (
-      <p role="status" className="m-0 text-[var(--muted-foreground)]">
-        {m.signature_request_dialog_loading()}
-      </p>
-    );
-  return (
-    <>
-      <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label={m.signature_request_log_title()}>
-        {events.data.map((event) => (
-          <EventItem
-            key={`${event.at} ${event.kind} ${event.signerName} ${event.byRequester}`}
-            event={event}
-          />
-        ))}
-      </ol>
-      <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_log_hint()}</p>
-    </>
-  );
-};
+const Events = ({ events }: { events: SignatureEvent[] }) => (
+  <>
+    <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label={m.signature_request_log_title()}>
+      {events.map((event) => (
+        <EventItem key={`${event.at} ${event.kind} ${event.signerName} ${event.byRequester}`} event={event} />
+      ))}
+    </ol>
+    <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_log_hint()}</p>
+  </>
+);
 
 const EventItem = ({ event }: { event: SignatureEvent }) => (
   <li className="flex flex-col gap-x-3 sm:flex-row">
-    <time dateTime={event.at} className="shrink-0 text-[var(--muted-foreground)] sm:w-36">
-      {formatDayTime(event.at)}
+    <time dateTime={event.at} className="shrink-0 text-[var(--muted-foreground)] tabular-nums sm:w-52">
+      {formatEventTime(event.at)}
     </time>
     <span className="flex min-w-0 flex-col">
       <span className="break-words">
