@@ -1,9 +1,10 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import { closingOf } from "./closing";
 import { CHANGING, withUser } from "./incoming";
 import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
-import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
+import { accepts, endedOf, isFrom, isOld, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
 import {
   admitWaiting,
@@ -87,13 +88,6 @@ export type Close = (code: number, reason: string) => void;
 
 type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; close: Close };
 
-/**
- * Whether a save comes from this session: by its version and its key, or by its version alone from
- * an editor loaded before sessions had a key (files-api SessionSave).
- */
-const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
-  session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
-
 /** Zählt um eins herunter; bei null fällt der Eintrag weg. */
 const countDown = (counts: Map<string, number>, key: string) => {
   const left = (counts.get(key) ?? 0) - 1;
@@ -171,7 +165,6 @@ export const createHub = ({
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
   const saving = new Map<string, number>();
-  const saveDone = (fileId: string) => countDown(saving, fileId);
 
   /** Of each session nobody is in, its wait (`waitIdle`). */
   const idle = createWaits(setTimer, idleMs);
@@ -323,6 +316,8 @@ export const createHub = ({
     /** The connection's socket closed. */
     close: leave,
 
+    ...closingOf({ connections, sessions, saving }),
+
     /**
      * Checks every open connection against the files again, after something may have changed who
      * may open what (a share, the trash, a move): whoever lost the file is sent away, whoever may
@@ -374,14 +369,14 @@ export const createHub = ({
      * nobody is in waits for the next person or close.
      */
     stored: (fileId: string, version: number, save: SessionSave) => {
-      saveDone(fileId);
+      countDown(saving, fileId);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
       apply(fileId, "", (session) => markSaved(session, save));
     },
 
     /** A save begun stored nothing (it failed). */
-    abandon: (fileId: string) => saveDone(fileId),
+    abandon: (fileId: string) => countDown(saving, fileId),
 
     /**
      * The newest version the file's open session knows holds its document (`storedAt`, kept only

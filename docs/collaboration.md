@@ -63,6 +63,9 @@ that were still waiting.
 The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
 long enough for a server update.
 
+Before the server restarts, for an update for example, the open editors save at once. Then the status line says
+“Server restarting…” until you are connected again.
+
 !!! warning "Download a copy before you reload"
     If it asks you to reload, something went wrong in the editor, or a save fails: what the server has not taken is
     only in this tab, and what you typed last may be missing. Use **Download copy** in the notice or *File → Download* ([when the editor stops](editors.md#when-the-editor-stops)).

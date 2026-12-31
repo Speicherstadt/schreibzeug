@@ -44,7 +44,7 @@ const Probe = ({
   state: CoreState;
   store: () => Promise<unknown>;
 }) => {
-  save = useDocumentSave(editor, state, store, state.document.failed).save;
+  save = useDocumentSave(editor, state, store, { readOnly: state.document.failed }).save;
   return null;
 };
 

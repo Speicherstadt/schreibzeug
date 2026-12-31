@@ -25,7 +25,7 @@ const refusal = (message: string) =>
 
 const Probe = ({ connected, ...given }: { connected: boolean; modified?: boolean; ended?: boolean }) => {
   const document = { ...initialCoreState.document, connected, ...given };
-  saving = useDocumentSave(editor, { ...initialCoreState, status: "ready", document }, store, false, busy);
+  saving = useDocumentSave(editor, { ...initialCoreState, status: "ready", document }, store, { busy });
   return null;
 };
 

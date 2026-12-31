@@ -7,6 +7,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
+  most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
+  seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
+  container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
   a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links

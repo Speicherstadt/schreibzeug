@@ -162,7 +162,8 @@ inserted or deleted, and the relay moves the others' range locks along (`src/col
 
 Otherwise it would refuse the free cell a lock used to be on, and grant the one someone is typing in.
 
-The relay's own messages, `schreibzeug:session` and `schreibzeug:saved`, have one schema for both sides
+The relay's own messages, `schreibzeug:session`, `schreibzeug:saved` and `schreibzeug:closing`
+([Stopping the server](collaboration-saving.md#stopping-the-server)), have one schema for both sides
 (`packages/files-api/src/collab.ts`). During an update an open editor and the relay can be of different versions, so
 fields the editor does not know are fine, and it skips a `schreibzeug:…` message that does not fit: the engine never
 sees it, and the connection and the session go on.
