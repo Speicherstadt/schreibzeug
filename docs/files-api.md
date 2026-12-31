@@ -217,7 +217,7 @@ The list has `ordered` for each request, and each person with their link and sta
 `reportFileId` is the audit report if it is a [file of its own](pdf.md#audit-report).
 
 Each event of the log has `kind` (`created`, `opened`, `signed`, `declined`, `cancelled` or `expired`), `at`,
-`signerName` (whose link it was), `ip`, `sha256` (the PDF as it was then) and `byRequester` (the browser was signed in
+`signerName` (whose link it was; `null` for `created`, `cancelled` and `expired`), `ip`, `sha256` (the PDF as it was then) and `byRequester` (the browser was signed in
 as the requester). `ip` and `sha256` are `null` where they are not known.
 
 A new request takes:

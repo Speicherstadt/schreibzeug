@@ -137,15 +137,17 @@ a minute.
 ### Who did what: log and audit report { #audit-report }
 
 **Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with IP
-addresses and checksums (SHA-256). Only the owner of the file sees it.
+addresses and checksums (SHA-256). In the app only the owner of the file sees it; whoever runs the server can read
+it in the database.
 
 The **audit report** at the end of the signed PDF lists the same in German and English, without IP or email
-addresses, because everyone who gets the PDF can read it. Signers see its page, still empty, from the start.
+addresses, because everyone who gets the PDF can read it; an account without a name shows its address there.
+Signers see its pages from the start, with a note that the report follows.
 
-- **Opened** counts the first time per person. The page to sign tells them that the time and IP address are stored.
+- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign tells them that the time and IP address are stored.
 - **“In the requester's browser”** means the browser was signed in to your account, as when someone signs on your device.
-- **The PDF was signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
-- **Letters the report's font lacks**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.
+- **The PDF was digitally signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
+- **Letters the report cannot show**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.
 - **The PDF editor** lists the report among the comments too, so screen readers can read it.
 
 ### Sign on your own device { #signing-on-this-device }
@@ -165,7 +167,7 @@ takes a qualified electronic signature ([§ 126a BGB](https://www.gesetze-im-int
 - **Later changes show.** After every signature the server signs the PDF, so changed bytes make it invalid.
 - **Additions** leave it valid, but readers report that it no longer covers the whole file.
 - **It is not proof of identity.** The name is the one you typed, and you hold every link.
-- **The time** is in the PDF's data, not on the page. It is the server's clock unless a [timestamp service](installation.md#settings-server) is set up.
+- **The time** is in the audit report, by the server's clock, and in the signature's data, where a [timestamp service](installation.md#settings-server) can confirm it.
 - **The certificate is the server's.** A self-signed one shows as an unknown identity ([Certificate](server-setup.md#signing-certificate)).
 
 ## Search { #search }

@@ -55,8 +55,9 @@ The server counts a client by the address of the connection and ignores what a c
 itself; only behind a proxy named here does it take the forwarded chain and count by the first address in it, seen
 from the right, that is none of the proxies (`apps/server/src/auth/client-ip.ts`).
 
-If the setting is missing behind a proxy, every client counts as the proxy, and they all share those few attempts. If
-there is a proxy in front, publish the port only for it (`-p 127.0.0.1:3000:3000`), so nobody reaches the server
+If the setting is missing behind a proxy, every client counts as the proxy: they all share those few attempts, and the
+[log of a signature request](pdf.md#audit-report) shows the proxy's address for everyone.
+If there is a proxy in front, publish the port only for it (`-p 127.0.0.1:3000:3000`), so nobody reaches the server
 around it.
 
 The server sets `Content-Security-Policy`, `X-Content-Type-Options` and `Referrer-Policy` itself

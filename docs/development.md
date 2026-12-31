@@ -50,7 +50,8 @@ bun run build            # the web app
 ```
 
 Some unit tests use Poppler (Debian and Ubuntu: `poppler-utils`): `pdfsig` compares the PDF
-signatures, `pdftoppm` renders a signature drawn into a field; without them, these tests are
+signatures, `pdftoppm` renders a signature drawn into a field, `pdftotext` and `pdffonts` read the audit
+report; without them, these tests are
 skipped locally, and the CI installs them.
 
 `bun run build` and the E2E tests don't prepare the engine themselves, and the build silently leaves it out if

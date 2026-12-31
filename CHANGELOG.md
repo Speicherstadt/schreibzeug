@@ -9,10 +9,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
   when, from which IP address and over which state of the PDF; only the owner sees it. The signed PDF ends with an
-  audit report made from it, without IP and email addresses. A PDF that was signed before is left as it is and gets
-  the report as a second file. Open requests go on and get theirs as a second file too. The database is migrated on
-  the first start (0013). The server now stores the IP addresses of the people who sign, until the file is deleted
-  for good: check whether your privacy notice covers that.
+  audit report made from it, without IP and email addresses. A PDF that was digitally signed before is left as
+  it is and gets the report as a second file. Open requests go on and get theirs as a second file too.
 - **PDF signatures, security**: the library that signs and checks them is updated to node-forge 1.5.0, a
   security release.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
@@ -37,6 +35,14 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
   text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
   deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+
+**Upgrading:**
+
+- Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
+  of signature requests (migration 0013), and never goes back.
+- The server now stores the IP address of everyone who opens a link to sign, signs or declines, and of the owner who
+  requests or cancels, until the file is deleted for good. Check whether your privacy notice covers that. Behind your
+  own proxy, set `SCHREIBZEUG_TRUSTED_PROXIES`, or the log shows the proxy's address.
 
 ## 0.1.41 – 2026-12-26
 
