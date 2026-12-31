@@ -220,6 +220,20 @@ describe("der Server bekommt SIGTERM", () => {
     expect(alone.ms).toBeLessThan(1_500);
   }, 30_000);
 
+  it("überhört ein Signal nicht, das schon beim Start kommt", async () => {
+    const child = Bun.spawn(["bun", MAIN], {
+      env: { ...process.env, NODE_ENV: "test", PORT: await freePort(), SCHREIBZEUG_DATA_DIR: dataDir },
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    running.add(child);
+    // Die Datenbank liegt an, sobald der Start läuft; auf Port und Ausgabe wartet niemand.
+    while (!(await Bun.file(join(dataDir, "schreibzeug.db")).exists())) await Bun.sleep(1);
+    child.kill("SIGTERM");
+    // Ohne Handler endete der Prozess am Signal selbst (143), als erster Prozess im Container gar nicht.
+    expect(await child.exited).toBe(0);
+  }, 30_000);
+
   it("endet auch bei einer toten Verbindung, die das Schließen nie beantwortet", async () => {
     const first = await startWithFile();
     const { host, hostname, port } = new URL(first.base);
