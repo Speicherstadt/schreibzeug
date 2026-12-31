@@ -139,9 +139,9 @@ For each person a name and, optionally, an email address: when the request is ma
 the spot and who through the link. Schreibzeug only shows the address in the list; without one it is stored and answered
 as an empty string.
 
-A click on a page places a field for the person chosen on the left, with its
-middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with the arrow keys and removed
-with Delete, and “Add field” places one without a mouse.
+A click on a page places a field for the person chosen on the left, with its middle where the
+click was, about 6 cm wide on A4; a field can be dragged, or moved with the arrow keys and removed with Delete, and
+“Add field” places one without a mouse.
 
 With two people or more, “Sign in order, person 1 first” makes each wait for everyone before them; the arrows beside a
 person move them up or down, the focus moves along and a screen reader hears where they went. Schreibzeug tells no one

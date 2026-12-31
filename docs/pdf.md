@@ -140,7 +140,6 @@ a minute.
     over only for signing, and close the new tab once it says “Signed”.
 
 For a customer who signs on the spot, choose **Have them sign here** next to their name.
-They need no email address.
 
 ### What a signature proves { #server-signature }
 

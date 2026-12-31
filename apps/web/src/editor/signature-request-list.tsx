@@ -220,7 +220,7 @@ const People = ({ ordered, children }: { ordered: boolean; children: ReactNode }
 
 /**
  * Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben
- * und „An diesem Gerät unterschreiben“ (docs/internals/pdf-signatures.md, „Signing on this device“).
+ * und „Hier unterschreiben lassen“ (docs/internals/pdf-signatures.md, „Signing on this device“).
  */
 const SignerItem = ({
   signer,
