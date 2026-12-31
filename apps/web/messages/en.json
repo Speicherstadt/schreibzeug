@@ -1255,7 +1255,7 @@
   "sign_page_decline_no_answer": "No answer yet. Reload the page to see whether you declined: if you did, the link is no longer valid.",
   "sign_page_decline_lost": "The server cannot be reached. Reload the page to see whether you declined: if you did, the link is no longer valid.",
   "sign_page_level": "Simple electronic signature (eIDAS, Art.\u00a03(10) Regulation\u00a0(EU)\u00a0910/2014). It does not replace written form (§\u00a0126\u00a0BGB); that takes a qualified electronic signature (§\u00a0126a\u00a0BGB).",
-  "sign_page_log": "The time and your IP address are stored as evidence. Only the owner of the file sees the IP address.",
+  "sign_page_log": "As evidence, the server stores when you open the link and whether and when you sign or decline, with your name and IP address. Your name and the times are also in the finished PDF, so everyone who gets it sees them. The IP address is not in it; only the owner of the file and whoever runs this server can see it.",
   "sign_page_pad_intro": "Draw your signature with a mouse, pen or finger. It goes into all of your fields; after that the PDF is done for you.",
   "sign_page_sign_and_finish": "Sign and finish",
   "sign_page_signed": "Thank you, {name}. Your signature is in the PDF; this link is no longer valid.",

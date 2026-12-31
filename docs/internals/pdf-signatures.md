@@ -356,8 +356,8 @@ is taken anew). That a request ran out follows from its deadline and is no row.
   session nothing is said, which proves nothing: the owner can open a link in another browser. After a transfer the
   report names the new account, so it says “the requester at the time”.
 - **Who sees it:** the owner of the file (`GET /signature-requests/:id/events`, “Log” in the dialog), not a read-only
-  token, because it holds IP addresses. A link shows its person nothing of it; the page says that time and IP address are
-  stored.
+  token, because it holds IP addresses. A link shows its person nothing of it; the page says what is stored, that
+  name and times end up in the PDF, and that the owner and whoever runs the server can see the IP address.
 - **How long:** as long as the request, so until the file is deleted for good. In the trash it stays, and with a
   transferred file it moves on.
 - **Requests from before the log** got what the tables knew (migration 0013): created, signed, declined, cancelled,
