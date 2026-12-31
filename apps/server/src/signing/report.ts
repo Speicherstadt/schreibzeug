@@ -73,9 +73,12 @@ const wrap = (text: string, size: number, width: number): string[] => {
     }, []);
 };
 
+/** Was am Ende von „[U+738B]“ übrig bleibt, wenn die Kürzung mitten darin liegt. */
+const CUT_CODE_POINT = /\[(?:U(?:\+[0-9A-F]*)?)?$/;
+
 const clip = (lines: string[]) =>
   lines.length > MAX_LINES
-    ? [...lines.slice(0, MAX_LINES - 1), `${lines[MAX_LINES - 1]?.slice(0, -3)}…`]
+    ? [...lines.slice(0, MAX_LINES - 1), `${lines[MAX_LINES - 1]?.slice(0, -3).replace(CUT_CODE_POINT, "")}…`]
     : lines;
 
 /** Eine Zeile mit ihrem Abstand zur vorigen; ein Block bleibt auf einer Seite zusammen. */
