@@ -58,10 +58,12 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
 };
 
 /**
- * Speichert und merkt sich, ob die gespeicherte Fassung noch die geöffnete ist: Dann gibt `savePdf` dieselben
- * Bytes zurück (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die ganze Datei (#726).
+ * Die Signaturen der gespeicherten Fassung, und `store`, das sie speichert. Ist sie noch die geöffnete, gibt
+ * `savePdf` dieselben Bytes zurück (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die
+ * ganze Datei (#726).
  */
-const useStoring = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
+const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
+  const checks = useSignatureChecks(opened);
   const [stored, setStored] = useState(opened);
   useEffect(() => setStored(opened), [opened]);
   const store = useCallback<EditorViewProps["onSave"]>(
@@ -76,7 +78,10 @@ const useStoring = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
     },
     [onSave, opened],
   );
-  return { store, isAsOpened: stored === opened };
+  return {
+    store,
+    checks: stored === opened ? checks : checks.map((check) => ({ ...check, coversWholeFile: false })),
+  };
 };
 
 /** „Unterschreiben“: der Dialog zum Zeichnen; er geht zu, wenn das PDF nur noch zum Ansehen da ist. */
@@ -157,7 +162,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const { store, isAsOpened } = useStoring(file.bytes, onSave);
+  const { store, checks } = useStoredSignatures(file.bytes, onSave);
   const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
@@ -171,7 +176,6 @@ export const PdfView = ({
   useLinkOpening(editor);
   const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
-  const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);
   const digitalSigning = useDigitalSigning({
     editor,
@@ -252,10 +256,7 @@ export const PdfView = ({
           />
         }
       />
-      <SignatureNotice
-        checks={isAsOpened ? checks : checks.map((check) => ({ ...check, coversWholeFile: false }))}
-        modified={state.document.modified}
-      />
+      <SignatureNotice checks={checks} modified={state.document.modified} />
       {invoice && <InvoiceCard embedded={invoice} />}
       {ocr.scanned && <ScanNotice onRecognize={ocr.start} />}
       <div className="flex min-h-0 flex-1">
