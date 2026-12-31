@@ -95,6 +95,22 @@ describe("the log of a signature request", () => {
     expect(entries()).toHaveLength(1);
   });
 
+  it("keeps the focus in the log when “try again” makes way for the loading", async () => {
+    let answer = (_: SignatureEvent[]) => {};
+    api.events.mockRejectedValueOnce(new TypeError("offline")).mockReturnValue(
+      new Promise((done) => {
+        answer = done;
+      }),
+    );
+    await open();
+    const retry = host.querySelector<HTMLButtonElement>('[role="alert"] + button');
+    retry?.focus();
+    await act(async () => retry?.click());
+    await settled();
+    expect(document.activeElement?.closest("[data-testid=signature-request-log]")).not.toBeNull();
+    void answer;
+  });
+
   it("names seconds and the time zone, since the report in the PDF gives the same times in UTC", async () => {
     api.events.mockResolvedValue([created]);
     await open();

@@ -332,7 +332,7 @@ describe("the audit report in the signed PDF", () => {
         .map((stamp) => stamp.lookup(PDFName.of("Contents"), PDFHexString).decodeText()),
     );
     expect(spoken).toEqual([
-      expect.stringMatching(/^Prüfbericht \/ Audit report\nDokument \/ Document\nVorgelesen\.pdf\n/),
+      expect.stringMatching(/^Prüfbericht \/ Audit report\nDokument \/ Document: Vorgelesen\.pdf\n/),
       "Diese Seite wurde nicht gebraucht. / This page was not needed.",
     ]);
   });

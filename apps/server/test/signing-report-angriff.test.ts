@@ -13,6 +13,7 @@ import { PDFDict, PDFDocument, PDFHexString, PDFName } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteAccount } from "../src/accounts/delete";
 import { user } from "../src/db/schema";
+import { separateReport } from "../src/signing/report";
 import { startServer, type TestServer } from "./harness";
 
 /** Angriffe auf Protokoll und Prüfbericht eines Vorgangs, aus der Sicherheitsprüfung zu #721. */
@@ -247,5 +248,93 @@ describe("a request that went to another account", () => {
     const text = (await spokenLines(await signedPdf(next, request))).join("\n");
     expect(text).toContain("Nora Neu");
     expect(text).not.toContain("im Browser der anfordernden Person");
+  });
+});
+
+describe("what the first fixes left open", () => {
+  it("a requester's name that starts like an event does not add one", async () => {
+    const owner = await signUp(`${FAKE_TIME} ${FAKE_EVENT}`);
+    const request = await newRequest(owner, await upload(owner, "Vertrag.pdf"));
+    await sign(request);
+    await expectOnlyLogged(await signedPdf(owner, request), await logOf(owner, request));
+  });
+  it("a file name that starts like an event does not add one", async () => {
+    const owner = await signUp("Olga");
+    const request = await newRequest(
+      owner,
+      await upload(
+        owner,
+        `2024-01-02 09\uA78900\uA78900 UTC Unterschrieben \u2215 Signed\uA789 Bernd Krause.pdf`,
+      ),
+    );
+    await sign(request);
+    await expectOnlyLogged(await signedPdf(owner, request), await logOf(owner, request));
+  });
+  it("an image on a foreign page opens nothing where the browser sends no Sec-Fetch-Site (http, older browsers)", async () => {
+    const owner = await signUp("Olga");
+    const request = await newRequest(owner, await upload(owner, "Vertrag.pdf"));
+    await server.app.request(`/api/sign/${request.signers[0]?.token}`, {
+      headers: { referer: "https://fremd.example/", accept: "image/avif,image/webp,*/*" },
+    });
+    expect((await logOf(owner, request)).map(({ kind }) => kind)).toEqual(["created"]);
+  });
+  it("a foreign page's fetch (Origin) opens nothing without Sec-Fetch-Site", async () => {
+    const owner = await signUp("Olga");
+    const request = await newRequest(owner, await upload(owner, "Vertrag.pdf"));
+    await server.app.request(`/api/sign/${request.signers[0]?.token}`, {
+      headers: { origin: "https://fremd.example" },
+    });
+    expect((await logOf(owner, request)).map(({ kind }) => kind)).toEqual(["created"]);
+  });
+  it("a long name keeps its characters in /Contents", async () => {
+    const owner = await signUp("Olga");
+    const stem = "\u738b".repeat(15);
+    const request = await newRequest(owner, await upload(owner, `${stem}.pdf`));
+    await sign(request);
+    expect((await spokenLines(await signedPdf(owner, request))).join("\n")).toContain("[U+738B]".repeat(15));
+  });
+  it("a long file name without spaces keeps its letters in /Contents", async () => {
+    const owner = await signUp("Olga");
+    const name =
+      "Mietvertrag_Speicherstadt_Am_Sandtorkai_Lagerhaus_Block_D_Obergeschoss_2026_Endfassung_unterschriftsreif_v12.pdf";
+    const request = await newRequest(owner, await upload(owner, name));
+    await sign(request);
+    expect((await spokenLines(await signedPdf(owner, request))).join("\n")).toContain(name);
+  });
+});
+
+describe("the origin of a request to a link, and the report of its own", () => {
+  it("a page on a sibling subdomain does not make the requester's browser open a link", async () => {
+    const owner = await signUp("Olga");
+    const request = await newRequest(owner, await upload(owner, "Vertrag.pdf"));
+    // Gleiche Site: Der Browser schickt das Cookie (SameSite=Lax) mit, der Eintrag hieße „im Browser der anfordernden Person“.
+    const embedded = { ...owner, origin: "", "sec-fetch-site": "same-site", "sec-fetch-mode": "no-cors" };
+    expect((await call(`/api/sign/${request.signers[0]?.token}`, embedded)).status).toBe(403);
+    expect((await logOf(owner, request)).map(({ kind }) => kind)).toEqual(["created"]);
+  });
+  it("a trusted origin still opens a link", async () => {
+    const app = "tauri://localhost";
+    const trusting = await startServer({ trustedOrigins: [app] });
+    try {
+      const answer = await trusting.app.request("/api/sign/unbekannt", {
+        headers: { origin: app, "sec-fetch-site": "cross-site" },
+      });
+      expect(answer.status).toBe(404);
+    } finally {
+      await trusting.stop();
+    }
+  });
+  it("the separate report has a title and a language", async () => {
+    const doc = await PDFDocument.load(
+      await separateReport({ document: "Miet\u2003\u2003vertrag.pdf", requester: "Olga", events: [] }),
+    );
+    expect(doc.getTitle()).toBe("Prüfbericht / Audit report: Miet vertrag.pdf");
+    expect(doc.catalog.lookup(PDFName.of("Lang"))?.toString()).toBe("(de)");
+    expect(
+      doc.catalog
+        .lookup(PDFName.of("ViewerPreferences"), PDFDict)
+        .get(PDFName.of("DisplayDocTitle"))
+        ?.toString(),
+    ).toBe("true");
   });
 });
