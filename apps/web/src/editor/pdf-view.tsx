@@ -7,7 +7,7 @@ import {
   type SignatureCommands,
 } from "@schreibzeug/editor-core";
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { PdfToolbar } from "../toolbar/pdf-toolbar";
@@ -54,6 +54,24 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
     };
   }, [bytes]);
   return checks;
+};
+
+/**
+ * Speichert und merkt sich, ob die gespeicherte Fassung noch die geöffnete ist: Dann gibt `savePdf` dieselben
+ * Bytes zurück (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die ganze Datei (#726).
+ */
+const useStoring = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
+  const [stored, setStored] = useState(opened);
+  useEffect(() => setStored(opened), [opened]);
+  const store = useCallback<EditorViewProps["onSave"]>(
+    async (bytes, session) => {
+      const answer = await onSave(bytes, session);
+      setStored(bytes);
+      return answer;
+    },
+    [onSave],
+  );
+  return { store, isAsOpened: stored === opened };
 };
 
 /** „Unterschreiben“: der Dialog zum Zeichnen; er geht zu, wenn das PDF nur noch zum Ansehen da ist. */
@@ -134,7 +152,8 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, { readOnly, busy: editor?.typing, file });
+  const { store, isAsOpened } = useStoring(file.bytes, onSave);
+  const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
     name,
@@ -228,7 +247,10 @@ export const PdfView = ({
           />
         }
       />
-      <SignatureNotice checks={checks} modified={state.document.modified} />
+      <SignatureNotice
+        checks={isAsOpened ? checks : checks.map((check) => ({ ...check, coversWholeFile: false }))}
+        modified={state.document.modified}
+      />
       {invoice && <InvoiceCard embedded={invoice} />}
       {ocr.scanned && <ScanNotice onRecognize={ocr.start} />}
       <div className="flex min-h-0 flex-1">
