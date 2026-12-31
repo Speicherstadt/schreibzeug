@@ -8,7 +8,7 @@ import {
   signSchema,
 } from "@schreibzeug/files-api";
 import { rateLimitKey } from "@speicherstadt/auth-security";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../auth/client-ip";
@@ -18,22 +18,17 @@ import { respond, validate } from "../files/routes";
 import { contentDisposition } from "../files/serialize";
 import { statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
+import { logOf, type Visitor } from "./events";
 import {
   declineWithLink,
+  openWithLink,
   type RequestDeps,
   type SigningDeps,
   signingContent,
   signWithLink,
   startRequest,
 } from "./flow";
-import {
-  cancelRequest,
-  findOwnRequest,
-  findSigning,
-  listRequests,
-  type RequestView,
-  type Signing,
-} from "./requests";
+import { cancelRequest, findOwnRequest, listRequests, type RequestView, type Signing } from "./requests";
 import { createThrottle } from "./throttle";
 
 /**
@@ -52,6 +47,7 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
   createdAt: request.createdAt.toISOString(),
   expiresAt: request.expiresAt.toISOString(),
   resultFileId: request.resultFileId,
+  reportFileId: request.reportFileId,
   ordered: request.ordered,
   signers: request.signers.map((signer) => ({
     name: signer.name,
@@ -71,6 +67,8 @@ const toSigning = ({ node, requesterName, signer, request, fields, waitingFor }:
   fields,
   waitingFor,
 });
+
+const ipOf = (c: Context): string | null => c.req.header(CLIENT_IP_HEADER) ?? null;
 
 /** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */
 const pdfHeaders = (name: string) => ({
@@ -93,7 +91,14 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
       async (c) =>
         respond(
           c,
-          await startRequest(deps, c.var.user.id, c.req.valid("param").id, c.req.valid("json"), new Date()),
+          await startRequest(
+            deps,
+            c.var.user.id,
+            c.req.valid("param").id,
+            c.req.valid("json"),
+            { ip: ipOf(c), userId: c.var.user.id },
+            new Date(),
+          ),
           toSignatureRequest,
           201,
         ),
@@ -101,6 +106,11 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     .get("/files/:id/signature-requests", refuseReadToken, validate("param", idParam), (c) =>
       respond(c, listRequests(deps.db, c.var.user.id, c.req.valid("param").id, new Date()), (requests) =>
         requests.map(toSignatureRequest),
+      ),
+    )
+    .get("/signature-requests/:id/events", refuseReadToken, validate("param", idParam), (c) =>
+      respond(c, findOwnRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()), (request) =>
+        logOf(deps.db, request),
       ),
     )
     .get("/signature-requests/:id/content", validate("param", idParam), async (c) => {
@@ -117,7 +127,7 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     .delete("/signature-requests/:id", validate("param", idParam), (c) =>
       respond(
         c,
-        cancelRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()),
+        cancelRequest(deps.db, c.var.user.id, c.req.valid("param").id, ipOf(c), new Date()),
         toSignatureRequest,
       ),
     );
@@ -152,7 +162,17 @@ const tooMany = (retryAfter: number) => ({
   headers: { "retry-after": String(retryAfter) },
 });
 
-export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly string[] }) => {
+type GuestDeps = SigningDeps & {
+  trustedOrigins: readonly string[];
+  /** Das Konto, mit dem der Browser angemeldet ist: Das Protokoll sagt, wenn es das der anfordernden Person ist. */
+  signedInUser: (headers: Headers) => Promise<string | null>;
+};
+
+export const signingRoutes = (deps: GuestDeps) => {
+  const visitorOf = async (c: Context): Promise<Visitor> => ({
+    ip: ipOf(c),
+    userId: await deps.signedInUser(c.req.raw.headers),
+  });
   const perLink = createThrottle({ limit: SIGN_ATTEMPTS_PER_LINK, windowMs: MINUTE });
   const perAddress = createThrottle({ limit: REQUESTS_PER_ADDRESS, windowMs: MINUTE });
   const limit = bodyLimit({
@@ -186,8 +206,8 @@ export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly str
       }
       await next();
     })
-    .get("/sign/:token", validate("param", tokenParam), (c) =>
-      respond(c, findSigning(deps.db, c.req.valid("param").token, new Date()), toSigning),
+    .get("/sign/:token", validate("param", tokenParam), async (c) =>
+      respond(c, openWithLink(deps, c.req.valid("param").token, await visitorOf(c), new Date()), toSigning),
     )
     .get("/sign/:token/content", validate("param", tokenParam), async (c) => {
       const found = await signingContent(deps, c.req.valid("param").token, new Date());
@@ -202,7 +222,13 @@ export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly str
       async (c) =>
         respond(
           c,
-          await signWithLink(deps, c.req.valid("param").token, c.req.valid("json"), new Date()),
+          await signWithLink(
+            deps,
+            c.req.valid("param").token,
+            c.req.valid("json"),
+            await visitorOf(c),
+            new Date(),
+          ),
           (done) => done,
         ),
     )
@@ -211,10 +237,16 @@ export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly str
       limit,
       validate("param", tokenParam),
       validate("json", declineSchema),
-      (c) =>
+      async (c) =>
         respond(
           c,
-          declineWithLink(deps, c.req.valid("param").token, c.req.valid("json"), new Date()),
+          declineWithLink(
+            deps,
+            c.req.valid("param").token,
+            c.req.valid("json"),
+            await visitorOf(c),
+            new Date(),
+          ),
           () => ({ declined: true }),
         ),
     );

@@ -73,9 +73,25 @@ export const signatureRequestSchema = z.object({
   expiresAt: z.iso.datetime({ offset: true }),
   /** Das fertige PDF als neue Datei, sobald alle unterschrieben haben. */
   resultFileId: z.string().nullable(),
+  /** Der Prüfbericht als eigene Datei; null, solange es ihn nicht gibt oder wenn er im fertigen PDF steht. */
+  reportFileId: z.string().nullable(),
   /** Der Reihe nach, in der Reihenfolge von `signers`. */
   ordered: z.boolean(),
   signers: z.array(signerSchema),
+});
+
+/**
+ * Ein Ereignis im Protokoll des Vorgangs, nur für den Eigentümer der Datei. `signerName`: die Person, deren
+ * Link es war; `byRequester`: Der Browser war als die anfordernde Person angemeldet. `ip` und `sha256` (das
+ * PDF, wie es bei dem Ereignis vorlag) sind null, wo sie niemand kennt.
+ */
+export const signatureEventSchema = z.object({
+  kind: z.enum(["created", "opened", "signed", "declined", "cancelled", "expired"]),
+  at: z.iso.datetime({ offset: true }),
+  signerName: z.string().nullable(),
+  ip: z.string().nullable(),
+  sha256: z.string().nullable(),
+  byRequester: z.boolean(),
 });
 
 /** Was die Person über ihren Link erfährt: nur ihr Teil, keine anderen Personen. */
@@ -110,6 +126,7 @@ export type SignatureField = z.infer<typeof signatureFieldSchema>;
 export type CreateSignatureRequest = z.infer<typeof createSignatureRequestSchema>;
 export type SignatureRequest = z.infer<typeof signatureRequestSchema>;
 export type SignatureRequestStatus = z.infer<typeof signatureRequestStatusSchema>;
+export type SignatureEvent = z.infer<typeof signatureEventSchema>;
 export type Signer = z.infer<typeof signerSchema>;
 export type SignerStatus = z.infer<typeof signerStatusSchema>;
 export type Signing = z.infer<typeof signingSchema>;
