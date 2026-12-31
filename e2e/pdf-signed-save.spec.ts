@@ -358,3 +358,25 @@ test("after saving a change, the open PDF no longer shows its signature as valid
   expect(await stored(page)).toEqual(original);
   await expect(notice).toContainText("Signatur gültig");
 });
+
+test("a save that arrived without its answer no longer shows the signature as valid", async ({
+  page,
+}, testInfo) => {
+  let isLost = false;
+  await page.route("**/content", async (route) => {
+    if (isLost || route.request().method() !== "PUT") return route.continue();
+    isLost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await openPdf(page, testInfo, await signed(formular, "Auftrag"));
+  const notice = page.getByTestId("signature-notice");
+  await expect(notice).toContainText("Signatur gültig");
+  await rotate(page);
+  await expect(notice).toContainText("Beim Speichern wird die Signatur ungültig.");
+  await page.keyboard.press("Control+s");
+  await expect.poll(async () => rotationOf(await stored(page))).toBe(90);
+  await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
+  await expect(notice).toContainText(EXTENDED);
+  await expect(notice).not.toContainText("Signatur gültig");
+});
