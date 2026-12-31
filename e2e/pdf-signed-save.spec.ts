@@ -121,6 +121,13 @@ const rotate = (page: Page) =>
     .getByRole("button", { name: "Seite nach rechts drehen" })
     .click();
 
+const downloadPdf = async (page: Page): Promise<Uint8Array> => {
+  const { file } = await downloadWithName(page, () =>
+    page.getByRole("button", { name: "Herunterladen", exact: true }).click(),
+  );
+  return new Uint8Array(await readFile(await file.path()));
+};
+
 const chooseMenu = async (page: Page, menu: string, item: string) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
   await page.getByRole("menuitem", { name: item }).click();
@@ -203,11 +210,13 @@ test("empty signature fields of other programs and several signatures stay as th
   expect(fields).toHaveLength(5);
   await openPdf(page, testInfo, original);
   await fillName(page, "Clara");
+  const downloaded = await downloadPdf(page);
   await save(page);
-  const saved = await stored(page);
-  expect(await nameIn(saved)).toBe("Clara");
-  expect(await signatureFields(saved)).toEqual(fields);
-  expect(checkSignatures(saved)).toMatchObject([extended, extended]);
+  for (const pdf of [downloaded, await stored(page)]) {
+    expect(await nameIn(pdf)).toBe("Clara");
+    expect(await signatureFields(pdf)).toEqual(fields);
+    expect(checkSignatures(pdf)).toMatchObject([extended, extended]);
+  }
 });
 
 test("a redaction in a signed PDF writes the file anew, and its signature is invalid", async ({
@@ -279,17 +288,32 @@ test("a changed signed PDF goes out as PDF-A, as a new PDF and into a signature 
   expect(checkSignatures(extracted)).toMatchObject([{ intact: false }]);
 });
 
-test("a signed PDF without changes is downloaded and saved as it is, with its signature valid", async ({
+test("another signed PDF is appended to a signed one, and both are saved", async ({ page }, testInfo) => {
+  await openPdf(page, testInfo, await signed(await withEmptyFields(), "Auftrag"));
+  const appended = testInfo.outputPath("anhang.pdf");
+  await writeFile(appended, await signed(await withEmptyFields(), "Anhang"));
+  await page.getByTestId("append-pdf-input").setInputFiles(appended);
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 4$/);
+  await save(page);
+  const saved = await stored(page);
+  // Je vier Felder; die Signatur im Anhang gehört zu einer anderen Datei und passt nicht mehr.
+  expect(await signatureFields(saved)).toHaveLength(8);
+  expect(checkSignatures(saved)).toMatchObject([extended, { intact: false }]);
+});
+
+test("a signed PDF without changes, or with all of them undone, is downloaded and saved as it is, with its signature valid", async ({
   page,
 }, testInfo) => {
   const original = await signed(formular, "Auftrag");
   await openPdf(page, testInfo, original);
-  const { file } = await downloadWithName(page, () =>
-    page.getByRole("button", { name: "Herunterladen", exact: true }).click(),
+  expect(await downloadPdf(page)).toEqual(original);
+  await rotate(page);
+  await expect(page.getByTestId("signature-notice")).toContainText(
+    "Beim Speichern wird die Signatur ungültig.",
   );
-  expect(await readFile(await file.path())).toEqual(Buffer.from(original));
-
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await expect(page.getByTestId("signature-notice")).not.toContainText("Beim Speichern");
   await save(page);
-  expect(Buffer.from(await stored(page))).toEqual(Buffer.from(original));
+  expect(await stored(page)).toEqual(original);
   expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
