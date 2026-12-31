@@ -1,5 +1,6 @@
-Liberation Sans Regular 2.1.5, unchanged
+Liberation Sans Regular 2.1.5, unchanged from the Ubuntu package fonts-liberation 1:2.1.5-3
 https://github.com/liberationfonts/liberation-fonts
+SHA-256 4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144
 
 Digitized data copyright (c) 2010 Google Corporation with Reserved Font Arimo, Tinos and Cousine.
 Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation.
