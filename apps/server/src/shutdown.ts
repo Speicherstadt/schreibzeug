@@ -11,7 +11,10 @@ const DRAIN_MS = 2_000;
 
 const POLL_MS = 50;
 
-/** Erfüllt beim ersten SIGINT oder SIGTERM. Jedes weitere ändert nichts: Das Herunterfahren ist ohnehin begrenzt. */
+/**
+ * Erfüllt beim ersten SIGINT oder SIGTERM; jedes weitere ändert nichts, das Herunterfahren ist ohnehin begrenzt.
+ * Gleich zu Beginn des Starts aufrufen: Ein Signal ohne Handler überhört der erste Prozess eines Containers.
+ */
 export const stopSignal = (): Promise<void> =>
   new Promise((resolve) => {
     process.on("SIGINT", () => resolve());

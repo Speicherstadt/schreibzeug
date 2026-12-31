@@ -19,6 +19,7 @@ import { createTrash } from "./trash";
  * The local server the desktop app starts beside its window (docs/internals/desktop-internals.md). It prints one line,
  * `SCHREIBZEUG_LOCAL_READY <url>`, once it listens; the app opens `<url>/api/local/unlock?token=…`.
  */
+const stopping = stopSignal();
 const config = readConfig(process.env);
 if (!config.ok) {
   console.error(`Invalid configuration:\n${config.error}`);
@@ -70,6 +71,6 @@ const stdinClosed = new Promise<void>((resolve) => {
   process.stdin.resume();
 });
 
-await Promise.race([stopSignal(), stdinClosed]);
+await Promise.race([stopping, stdinClosed]);
 await shutDown({ server, hub });
 process.exit(0);
