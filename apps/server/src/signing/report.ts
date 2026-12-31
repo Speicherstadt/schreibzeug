@@ -129,11 +129,11 @@ const eventBlock = ({ kind, at, sha256, byRequester, signerName }: Report["event
 };
 
 const SHA_NOTE =
-  "SHA-256: das PDF, wie es bei dem Ereignis vorlag, beim Unterschreiben also vor der Unterschrift. / The PDF as it was at the event, so before the signature when signing.";
+  "SHA-256: die Prüfsumme des PDFs, wie es bei dem Ereignis vorlag, beim Unterschreiben also vor der Unterschrift. Ändert sich ein Zeichen, ändert sie sich. / The checksum of the PDF as it was at the event, so before the signature when signing. If one character changes, it changes.";
 const PAGES_NOTE =
   "Ab dem ersten Öffnen gehören die Seiten dieses Berichts dazu. / From the first opening on it includes the pages of this report.";
 const NOTES = [
-  "Die Links hat die anfordernde Person weitergegeben, nicht Schreibzeug. Geprüft wurde nicht, wer sie benutzt hat. Die Zeiten sind die der Uhr des Servers. / The requester passed on the links, not Schreibzeug. Who used them was not verified. Times are those of the server's clock.",
+  "Die Links hat die anfordernde Person weitergegeben, nicht Schreibzeug. Geprüft wurde nicht, wer sie benutzt hat. Die Zeiten sind die der Uhr des Servers, in UTC: In Deutschland ist es eine Stunde später, im Sommer zwei. / The requester passed on the links, not Schreibzeug. Who used them was not verified. Times are those of the server's clock, in UTC: Germany is one hour ahead, two in summer.",
   "Einfache elektronische Signatur (eIDAS, Art. 3 Nr. 10 VO (EU) 910/2014). Sie ersetzt nicht die Schriftform (§ 126 BGB); dafür braucht es eine qualifizierte elektronische Signatur (§ 126a BGB). / Simple electronic signature (eIDAS, Art. 3(10) Regulation (EU) 910/2014). It does not replace written form (§ 126 BGB), which takes a qualified electronic signature (§ 126a BGB).",
 ];
 
@@ -177,16 +177,19 @@ const paginate = (blocks: Block[]): PlacedLine[][] => {
   return placed.pages;
 };
 
+const TITLE = "Prüfbericht / Audit report";
+
 /** Was auf jeder Seite steht, auch solange der Bericht noch fehlt. */
 const heading = (page: number, of: number, note: string[]): TextLine[] => [
-  { text: "Prüfbericht / Audit report", x: MARGIN, y: 72, size: 17 },
+  { text: TITLE, x: MARGIN, y: 72, size: 17 },
   ...note.map((text, index) => ({ text, x: MARGIN, y: 88 + 10 * index, size: SMALL })),
-  { text: `${page} / ${of}`, x: MARGIN, y: PAGE.height - 36, size: SMALL },
+  { text: `${TITLE}, ${page} / ${of}`, x: MARGIN, y: PAGE.height - 36, size: SMALL },
 ];
 
+/** Steht auch im fertigen Bericht noch da, muss also vorher und nachher stimmen. */
 const ENTERED_LATER = [
-  "Schreibzeug trägt den Bericht hier ein, bevor es das PDF zum letzten Mal signiert.",
-  "Schreibzeug enters the report here before it signs the PDF for the last time.",
+  "Wer das PDF wann geöffnet und unterschrieben hat. Bis zur letzten Unterschrift ist die Seite leer.",
+  "Who opened and signed the PDF, and when. Until the last signature this page is empty.",
 ];
 
 const NOT_NEEDED: TextLine = {
@@ -239,9 +242,15 @@ export const withReportPages = async (pdf: Uint8Array, signerNames: string[]) =>
 export const enterReport = async (pdf: Uint8Array, pages: number, report: Report, date: Date) => {
   const filled = paginate(blocksOf(report));
   if (filled.length > pages) return null;
-  const texts = filled.map((lines): StampPage => ({ lines, contents: spoken(lines) }));
+  const texts = filled.map((lines): StampPage => ({ lines, contents: `${TITLE}\n${spoken(lines)}` }));
   // Gerechnet war mit dem längsten Bericht; eine Seite, die übrig bleibt, sagt das.
-  const unused = Array.from({ length: pages - filled.length }, (): StampPage => ({ lines: [NOT_NEEDED] }));
+  const unused = Array.from(
+    { length: pages - filled.length },
+    (): StampPage => ({
+      lines: [NOT_NEEDED],
+      contents: NOT_NEEDED.text,
+    }),
+  );
   return stampTextPages(pdf, -pages, [...texts, ...unused], { font, author: "Schreibzeug", date });
 };
 
@@ -251,5 +260,6 @@ export const separateReport = (report: Report): Promise<Uint8Array> => {
   return makeTextPdf(
     pages.map((lines, index) => [...heading(index + 1, pages.length, []), ...lines]),
     font,
+    { title: `${TITLE}: ${entered(report.document)}`, language: "de" },
   );
 };

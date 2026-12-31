@@ -219,9 +219,15 @@ export const addTextPages = (
     return appendUpdate(pdf, opened, [...made.created, rootRef, ...indirect(root, "Kids")]);
   });
 
-/** Ein PDF nur aus solchen Seiten. */
-export const makeTextPdf = async (pages: TextLine[][], font: ReportFont): Promise<Uint8Array> => {
+/** Ein PDF nur aus solchen Seiten, mit Titel und Sprache für Screenreader (WCAG 2.2, 2.4.2 und 3.1.1). */
+export const makeTextPdf = async (
+  pages: TextLine[][],
+  font: ReportFont,
+  { title, language }: { title: string; language: string },
+): Promise<Uint8Array> => {
   const doc = await PDFDocument.create();
+  doc.setTitle(title, { showInWindowTitleBar: true });
+  doc.setLanguage(language);
   const root = doc.catalog.Pages();
   const rootRef = doc.catalog.get(PDFName.of("Pages")) as PDFRef;
   for (const page of makePages(doc.context, rootRef, pages, font).pages) root.Kids().push(page);

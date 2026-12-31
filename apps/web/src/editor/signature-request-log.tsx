@@ -55,9 +55,14 @@ export const RequestLog = ({ request }: { request: SignatureRequest }) => {
             </p>
           )}
           {events.isError && (
-            <p role="alert" className="m-0 text-[var(--danger)]">
-              {messageOf(events.error)}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="m-0 text-[var(--danger)]">
+                {messageOf(events.error)}
+              </p>
+              <Button className="max-sm:h-11" busy={events.isFetching} onClick={() => void events.refetch()}>
+                {m.move_dialog_retry()}
+              </Button>
+            </div>
           )}
           {events.data && <Events events={events.data} />}
         </div>
@@ -89,7 +94,7 @@ const EventItem = ({ event }: { event: SignatureEvent }) => (
       </span>
       {event.ip && (
         <span className="text-xs text-[var(--muted-foreground)]">
-          {m.signature_request_log_ip({ ip: event.ip })}
+          {m.signature_request_log_ip()} <span className="font-mono break-all">{event.ip}</span>
         </span>
       )}
       {event.sha256 && (

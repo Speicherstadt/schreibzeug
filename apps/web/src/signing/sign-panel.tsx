@@ -196,7 +196,8 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
           failures={dialog ? [] : [sign.error && messageFor(sign.error, reasonForSigner), declineFailure]}
         />
       </div>
-      <p className="m-0 text-xs text-[var(--muted-foreground)]">{`${m.sign_page_level()} ${m.sign_page_log()}`}</p>
+      <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_log()}</p>
+      <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
       <SignatureDialog
         open={dialog === "sign"}
         onClose={() => {
