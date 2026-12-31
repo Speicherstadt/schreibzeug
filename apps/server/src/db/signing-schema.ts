@@ -110,7 +110,7 @@ export const signatureFields = sqliteTable(
 export const SIGNATURE_EVENTS = ["created", "opened", "signed", "declined", "cancelled"] as const;
 
 /**
- * Das Protokoll eines Vorgangs (signing/events.ts), in der Reihenfolge von `id`. Es geht mit dem Vorgang,
+ * Das Protokoll eines Vorgangs (signing/events.ts), in der Reihenfolge von `at`. Es geht mit dem Vorgang,
  * und mit ihm die IP-Adressen. Dass ein Vorgang abgelaufen ist, sagt `expires_at`, kein Eintrag.
  */
 export const signatureEvents = sqliteTable(

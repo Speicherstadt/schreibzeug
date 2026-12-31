@@ -160,16 +160,17 @@ const reportOf = (
 ): Report => ({
   document: node.name,
   requester: requesterName,
+  // Nach der Zeit wie das Protokoll: Inzwischen kann jemand einen Link geöffnet haben.
   events: [
     ...eventsOf(db, request.id),
     {
-      kind: "signed",
+      kind: "signed" as const,
       at: now,
       sha256: request.currentSha256,
       byRequester: visitor.userId === request.createdBy,
       signerName: signer.name,
     },
-  ],
+  ].sort((a, b) => a.at.getTime() - b.at.getTime()),
 });
 
 /**

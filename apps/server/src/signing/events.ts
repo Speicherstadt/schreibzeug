@@ -57,7 +57,8 @@ export const eventsOf = (db: Queryable, requestId: string): LoggedEvent[] =>
     .from(signatureEvents)
     .leftJoin(signatureSigners, eq(signatureSigners.id, signatureEvents.signerId))
     .where(eq(signatureEvents.requestId, requestId))
-    .orderBy(asc(signatureEvents.id))
+    // Eine Unterschrift trägt die Zeit, zu der sie begann, ihre Zeile entsteht erst nach dem Signieren.
+    .orderBy(asc(signatureEvents.at), asc(signatureEvents.id))
     .all();
 
 /** Das Protokoll, wie es die API zeigt; ein abgelaufener Vorgang endet darin mit seiner Frist. */
