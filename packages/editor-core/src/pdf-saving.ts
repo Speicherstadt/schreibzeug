@@ -2,11 +2,9 @@ import type { OpenOptions } from "./document";
 import type { WithMedia } from "./media";
 import type { PdfDocument, PdfEngineApi } from "./pdf-types";
 
-/** pdf/src/defines.js `FIELD_TYPES.signature` */
-const SIGNATURE_FIELD = 33;
-
-const hasSignatureField = ({ widgets }: PdfDocument): boolean =>
-  widgets.some((widget) => widget.GetType() === SIGNATURE_FIELD);
+/** Ob die Datei eine Signatur enthält (ISO 32000-1 12.8.1, `/ByteRange`); ein leeres Signaturfeld ist noch keine. */
+const isSigned = (bytes: Uint8Array): boolean =>
+  new TextDecoder("latin1").decode(bytes).includes("/ByteRange");
 
 /**
  * Ob seit dem Öffnen jemand etwas geändert hat: Gesendetes von allen steht im gemeinsamen Verlauf
@@ -18,7 +16,7 @@ const isChanged = ({ History, CollaborativeEditing }: PdfDocument): boolean =>
 
 /**
  * Nimmt die Änderungen sofort auf; ins PDF schreibt sie erst der Aufruf des Ergebnisses. Ohne Änderung bleibt
- * ein PDF mit Signaturfeld Byte für Byte, wie es ist: Die Engine schreibt auch dann etwas (pdf/src/viewer.js Save,
+ * ein signiertes PDF Byte für Byte, wie es ist: Die Engine schreibt auch dann etwas (pdf/src/viewer.js Save,
  * `checkMemory`), und eine Signatur deckte die Datei nicht mehr ganz ab (#726).
  */
 export const copyPdf = (
@@ -28,8 +26,7 @@ export const copyPdf = (
 ): (() => Promise<Uint8Array>) => {
   // Zuerst: `Save` übernimmt, was in einem offenen Feld steht, und erst dann steht es im Verlauf.
   const changes = api.getDocumentRenderer().Save();
-  const doc = api.getPDFDoc();
-  const isOriginal = !changes || (hasSignatureField(doc) && !isChanged(doc));
+  const isOriginal = !changes || (isSigned(options.bytes) && !isChanged(api.getPDFDoc()));
   return async () => {
     if (isOriginal) return options.bytes;
     const { applyPdfChanges } = options;

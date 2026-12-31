@@ -11,10 +11,7 @@ const original = new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]);
 const changes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9]);
 const picture = new Uint8Array([137, 80, 78, 71]);
 
-const pdfApi = {
-  getDocumentRenderer: () => ({ Save: () => changes }),
-  getPDFDoc: () => ({ widgets: [] }),
-} as unknown as PdfEngineApi;
+const pdfApi = { getDocumentRenderer: () => ({ Save: () => changes }) } as unknown as PdfEngineApi;
 
 type Binding = EditorBinding<
   EngineWindow,
