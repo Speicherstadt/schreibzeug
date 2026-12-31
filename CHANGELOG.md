@@ -11,6 +11,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   when, from which IP address and over which state of the PDF; only the owner sees it. The signed PDF ends with an
   audit report made from it, without IP and email addresses. A PDF that was digitally signed before is left as
   it is and gets the report as a second file. Open requests go on and get theirs as a second file too.
+- **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
+  a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
+  token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links
+  by email once it supports that.
 - **PDF signatures, security**: the library that signs and checks them is updated to node-forge 1.5.0, a
   security release.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
@@ -35,6 +39,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
   text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
   deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+- **PDFs, requesting signatures**: a person's email address is now optional, for example for a customer who signs
+  on your device. An address you do enter still has to be a valid one.
 
 **Upgrading:**
 

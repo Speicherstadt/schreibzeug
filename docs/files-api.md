@@ -209,20 +209,29 @@ What they do: [signatures from others](pdf.md#signatures-from-others). Bodies an
 |---|---|
 | `POST /files/:id/signature-requests` | A new request (owner only) |
 | `GET /files/:id/signature-requests` | The file's requests, newest first (owner only, not with a read-only token) |
+| `GET /signature-requests` | The person's requests over all their files, newest first, without files in the trash; at most 100, ended ones included (not with a read-only token) |
+| `GET /signature-requests/:id` | One request; `404` while its file is in the trash (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/events` | The request's log, oldest first (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/content` | The request's PDF as signed so far (owner only) |
 | `DELETE /signature-requests/:id` | Cancel an open request; an ended one stays as it is (owner only) |
 
-The list has `ordered` for each request, and each person with their link and status. `resultFileId` is the signed PDF;
-`reportFileId` is the audit report if it is a [file of its own](pdf.md#audit-report).
+A request has `id`, `fileId`, the frozen `version`, `status`, `createdAt`, `expiresAt`, `ordered`, and once it is
+completed `resultFileId` and, if the audit report is a [file of its own](pdf.md#audit-report), `reportFileId`. In
+`signers` it has each person with `name`, `email`, `status`, `signedAt`, `fields` and `token`. The link to pass on is
+`<SCHREIBZEUG_URL>/sign/<token>`.
+
+!!! warning "A link signs"
+    Whoever has a person's link can sign in their name. Pass it only to them, and keep it out of logs.
 
 Each event of the log has `kind` (`created`, `opened`, `signed`, `declined`, `cancelled` or `expired`), `at`,
-`signerName` (whose link it was; `null` for `created`, `cancelled` and `expired`), `ip`, `sha256` (the PDF as it was then) and `byRequester` (the browser was signed in
-as the requester). `ip` and `sha256` are `null` where they are not known.
+`signerName` (whose link it was; `null` for `created`, `cancelled` and `expired`), `ip`, `sha256` (the PDF as it was
+then) and `byRequester` (the browser was signed in as the requester). `ip` and `sha256` are `null` where they are not
+known.
 
 A new request takes:
 
-- **`signers`:** 1–10 of `{ name, email, fields }`, with 1–20 fields each.
+- **`signers`:** 1–10 of `{ name, email, fields }`, with 1–20 fields each. `email` is optional; without one
+  the answer has `""`.
 - **`fields`:** `{ page, x, y, width, height }`, as shares of the page as shown.
 - **`days`:** 1, 7 or 30.
 - **`version`:** the version the person saw.

@@ -1,8 +1,8 @@
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { collectErrors, denyClipboard, openDocument, openFileId, openOwnFolder, upload } from "./app";
 import { violations } from "./axe";
-import { openRequests } from "./signing";
+import { openForm, openRequests } from "./signing";
 
 /**
  * Der Dialog „Unterschriften anfordern“ mit der Tastatur (WCAG 2.4.3, 4.1.3): Nach jedem Schritt,
@@ -247,3 +247,35 @@ for (const width of [320, 360])
     expect(reached.length).toBeGreaterThan(10);
     expect(covered).toEqual([]);
   });
+
+/** Wie viel vom Platzhalter eines Felds rechts abgeschnitten ist, in px; höchstens 0, wenn er ganz zu lesen ist. */
+const placeholderCut = (field: Locator) =>
+  field.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const style = getComputedStyle(input);
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) throw new Error("No canvas.");
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const around = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth];
+    const room = around.reduce(
+      (left, px) => left - Number.parseFloat(px),
+      input.getBoundingClientRect().width,
+    );
+    return context.measureText(input.placeholder).width - room;
+  });
+
+test("says what an address is for, and in full at every width that it is optional (#106)", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const { dialog } = await openForm(page, testInfo);
+  await expect.soft(dialog.getByText("Die E-Mail-Adresse steht nur in deiner Liste")).toBeVisible();
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  // Der Reihe nach kommen die Pfeile dazu: Dann haben die Felder am wenigsten Platz.
+  await dialog.getByRole("checkbox", { name: /^Der Reihe nach unterschreiben/ }).check();
+  const email = dialog.getByRole("textbox", { name: "E-Mail-Adresse von Person 2 (freiwillig)" });
+  for (const width of [360, 640, 700, 768, 820, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.soft.poll(() => placeholderCut(email), { message: `${width} px` }).toBeLessThanOrEqual(0);
+  }
+});
