@@ -1335,7 +1335,7 @@
   "signature_request_log_declined": "Abgelehnt: {name}",
   "signature_request_log_cancelled": "Vorgang abgebrochen",
   "signature_request_log_expired": "Vorgang abgelaufen",
-  "signature_request_log_by_requester": "(im Browser der anfordernden Person)",
+  "signature_request_log_by_requester": "(im Browser der damals anfordernden Person)",
   "signature_request_log_ip": "IP-Adresse {ip}",
   "signature_request_log_sha256": "SHA-256",
   "signature_request_log_hint": "Die IP-Adressen stehen nur hier, nicht im Prüfbericht des PDFs. Wird die Datei endgültig gelöscht, geht auch dieses Protokoll.",

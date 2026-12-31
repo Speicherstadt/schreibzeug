@@ -145,7 +145,7 @@ addresses, because everyone who gets the PDF can read it; an account without a n
 Signers see its pages from the start, with a note that the report follows.
 
 - **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign tells them that the time and IP address are stored.
-- **“In the requester's browser”** means the browser was signed in to your account, as when someone signs on your device.
+- **“In the browser of the requester at the time”** means the browser was signed in to the account that then owned the request, as when someone signs on your device.
 - **The PDF was digitally signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
 - **Letters the report cannot show**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.
 - **The PDF editor** lists the report among the comments too, so screen readers can read it.

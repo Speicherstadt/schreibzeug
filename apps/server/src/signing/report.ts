@@ -110,7 +110,8 @@ const EVENTS: Record<LoggedEvent["kind"], string> = {
   declined: "Abgelehnt / Declined",
   cancelled: "Abgebrochen / Cancelled",
 };
-const IN_REQUESTERS_BROWSER = "(im Browser der anfordernden Person / in the requester's browser)";
+const IN_REQUESTERS_BROWSER =
+  "(im Browser der damals anfordernden Person / in the browser of the requester at the time)";
 
 /** Immer gleich lang: „2026-12-31 10:00:00 UTC“. */
 const timeOf = (at: Date) => `${at.toISOString().slice(0, 19).replace("T", " ")} UTC`;

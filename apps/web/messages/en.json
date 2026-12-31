@@ -1335,7 +1335,7 @@
   "signature_request_log_declined": "Declined: {name}",
   "signature_request_log_cancelled": "Request cancelled",
   "signature_request_log_expired": "Request expired",
-  "signature_request_log_by_requester": "(in the requester’s browser)",
+  "signature_request_log_by_requester": "(in the browser of the requester at the time)",
   "signature_request_log_ip": "IP address {ip}",
   "signature_request_log_sha256": "SHA-256",
   "signature_request_log_hint": "The IP addresses are only here, not in the audit report of the PDF. When the file is deleted for good, this log goes too.",

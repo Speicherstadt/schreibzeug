@@ -131,7 +131,7 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
     "Unterschrieben: Dora Engel",
   ]);
   await expect(log.getByText(/^IP-Adresse /)).toHaveCount(5);
-  await expect(log.getByText("im Browser der anfordernden Person")).toHaveCount(0);
+  await expect(log.getByText("anfordernden Person")).toHaveCount(0);
   await dialog.getByRole("link", { name: "Unterschriebenes PDF öffnen" }).click();
   await expect(page).toHaveURL(/\/edit\//);
   const resultId = openFileId(page);
