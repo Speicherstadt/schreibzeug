@@ -90,13 +90,13 @@ export const useDocumentSave = <S extends CoreState>(
   {
     readOnly = false,
     busy,
-    channel,
+    file,
   }: {
     readOnly?: boolean;
     /** Ob das Autosave warten soll: Es schnitte das Tippen ab (PDF: `typing`) oder brächte nichts (Tabelle: `copyLacks`). */
     busy?: (() => boolean) | undefined;
-    /** Die Verbindung zum Relay, wenn die Datei in einer Sitzung offen ist. */
-    channel?: Pick<CollabChannel, "observe"> | undefined;
+    /** Die Sitzung der Datei: Darüber bittet der Server um ein Speichern, bevor er endet. */
+    file?: { collaboration?: { channel: Pick<CollabChannel, "observe"> } };
   } = {},
 ): DocumentSave & {
   /** Resolves with whether the document was stored; a failure shows as `failure`. */
@@ -143,7 +143,7 @@ export const useDocumentSave = <S extends CoreState>(
   );
 
   const { connected, ended } = state.document;
-  const { restarting, saveAfter, answer } = useServerClosing(channel, state);
+  const { restarting, saveAfter, answer } = useServerClosing(file?.collaboration?.channel, state);
   const { attempt, tried, finished } = useLastSave(ended, !hasUnsavedChanges(state), saveOnce);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.

@@ -165,7 +165,6 @@ export const createHub = ({
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
   const saving = new Map<string, number>();
-  const saveDone = (fileId: string) => countDown(saving, fileId);
 
   /** Of each session nobody is in, its wait (`waitIdle`). */
   const idle = createWaits(setTimer, idleMs);
@@ -370,14 +369,14 @@ export const createHub = ({
      * nobody is in waits for the next person or close.
      */
     stored: (fileId: string, version: number, save: SessionSave) => {
-      saveDone(fileId);
+      countDown(saving, fileId);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
       apply(fileId, "", (session) => markSaved(session, save));
     },
 
     /** A save begun stored nothing (it failed). */
-    abandon: (fileId: string) => saveDone(fileId),
+    abandon: (fileId: string) => countDown(saving, fileId),
 
     /**
      * The newest version the file's open session knows holds its document (`storedAt`, kept only

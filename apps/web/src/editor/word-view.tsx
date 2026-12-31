@@ -70,10 +70,7 @@ export const WordView = ({
     openWordDocument,
     initialEditorState,
   );
-  const saving = useDocumentSave(editor, state, onSave, {
-    readOnly,
-    channel: file.collaboration?.channel,
-  });
+  const saving = useDocumentSave(editor, state, onSave, { readOnly, file });
   const archive = useArchive({
     fileId,
     name,

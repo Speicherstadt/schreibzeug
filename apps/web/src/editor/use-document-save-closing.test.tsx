@@ -43,7 +43,7 @@ const announce = (saveAfter?: number) => relay({ type: "schreibzeug:closing", sa
 let saving: ReturnType<typeof useDocumentSave>;
 type ProbeProps = { state: CoreState; readOnly?: boolean; busy?: () => boolean };
 const Probe = ({ state, readOnly = false, busy }: ProbeProps) => {
-  saving = useDocumentSave(editor, state, store, { readOnly, busy, channel });
+  saving = useDocumentSave(editor, state, store, { readOnly, busy, file: { collaboration: { channel } } });
   return null;
 };
 
