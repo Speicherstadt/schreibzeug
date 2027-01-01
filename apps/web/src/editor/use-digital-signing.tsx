@@ -36,8 +36,8 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
 
   /**
    * Signiert den gespeicherten Stand, speichert ihn als neueste Version und öffnet die. Ein
-   * signiertes PDF wird signiert, wie es geöffnet wurde: Über die Engine gespeichert, wäre es neu
-   * geschrieben und seine Signaturen ungültig; signPdf hängt die nächste als inkrementelles Update an.
+   * signiertes PDF wird signiert, wie es geöffnet wurde: Die Engine hängte ihre Änderungen an,
+   * und die Signaturen deckten die nicht ab; signPdf hängt die nächste als inkrementelles Update an.
    */
   const sign = async (request: SigningRequest): Promise<string | null> => {
     if (!editor || !onReplace) return m.use_digital_signing_unavailable();

@@ -7,7 +7,8 @@ import {
   type SignatureCommands,
 } from "@schreibzeug/editor-core";
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { isLost } from "../api/client";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { PdfToolbar } from "../toolbar/pdf-toolbar";
@@ -54,6 +55,33 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
     };
   }, [bytes]);
   return checks;
+};
+
+/**
+ * Die Signaturen der gespeicherten Fassung, und `store`, das sie speichert. Ist sie noch die geöffnete, gibt
+ * `savePdf` dieselben Bytes zurück (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die
+ * ganze Datei (#726).
+ */
+const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
+  const checks = useSignatureChecks(opened);
+  const [stored, setStored] = useState(opened);
+  useEffect(() => setStored(opened), [opened]);
+  const store = useCallback<EditorViewProps["onSave"]>(
+    async (bytes, session) => {
+      // Kam nur die Antwort nicht an, kann die Änderung gespeichert sein: Gültig heißt die Signatur dann nicht mehr.
+      const answer = await onSave(bytes, session).catch((error: unknown) => {
+        if (bytes !== opened && error instanceof Error && isLost(error)) setStored(bytes);
+        throw error;
+      });
+      setStored(bytes);
+      return answer;
+    },
+    [onSave, opened],
+  );
+  return {
+    store,
+    checks: stored === opened ? checks : checks.map((check) => ({ ...check, coversWholeFile: false })),
+  };
 };
 
 /** „Unterschreiben“: der Dialog zum Zeichnen; er geht zu, wenn das PDF nur noch zum Ansehen da ist. */
@@ -134,7 +162,8 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, { readOnly, busy: editor?.typing, file });
+  const { store, checks } = useStoredSignatures(file.bytes, onSave);
+  const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
     name,
@@ -147,7 +176,6 @@ export const PdfView = ({
   useLinkOpening(editor);
   const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
-  const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);
   const digitalSigning = useDigitalSigning({
     editor,
