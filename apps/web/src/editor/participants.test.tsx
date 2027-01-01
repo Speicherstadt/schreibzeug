@@ -89,6 +89,12 @@ describe("Participants", () => {
     await open([]);
     await act(async () => new Promise((resolve) => setTimeout(resolve)));
     expect(document.activeElement).toBe(field);
+    // Hatte der Knopf ihn nicht, bleibt er, wo er ist.
+    field.blur();
+    await open([ben]);
+    await open([]);
+    await act(async () => new Promise((resolve) => setTimeout(resolve)));
+    expect(document.activeElement).toBe(document.body);
     field.remove();
   });
 });
