@@ -48,6 +48,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
   text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
   deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+- **PDFs, comments on empty notes**: a comment on a note that has no text yet, for example from another program, or on
+  a shape or highlight that has only answers, now reaches the others with its text, and stays after their reply.
+  Before, they saw it empty, and replying deleted the text, also in the file. When two people comment on such a note
+  at the same moment, both comments stay.
 - **PDFs, saving a signed one**: a signed PDF can be changed and saved again, also one with a signature field nobody
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
