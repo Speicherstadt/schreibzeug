@@ -171,6 +171,16 @@ const party = <T extends DraftParty>(base: T, found: FoundAddress | undefined): 
   city: real(found?.city) ?? base.city,
 });
 
+/** Der letzte Betrag in der letzten Zeile, die eine Summe nennt. */
+const statedTotalIn = (texts: string[]): Cents | undefined => {
+  const line = texts.filter((text) => TOTAL.test(text)).at(-1) ?? "";
+  // Auch eine Zahl ohne Cent passt ganz, sonst suchte jede ihrer Ziffern noch einmal nach dem Komma.
+  return [...line.matchAll(/-?\d[\d.\s]*(,\d{2})?/g)]
+    .filter(([, cents]) => cents !== undefined)
+    .map(([amount]) => parseMoney(amount))
+    .at(-1);
+};
+
 /** The invoice the document's text describes, as far as it can be read. */
 export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
   const paragraphs = document.body.flatMap((block) =>
@@ -216,14 +226,6 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       return linesFromTable(rows.slice(1), { ...columns, rate, gross, isGross }, taxRate);
     }) ?? [];
 
-  const totalLine = all.filter((text) => TOTAL.test(text)).at(-1);
-  const statedTotal = totalLine
-    ? [...totalLine.matchAll(/-?\d[\d.\s]*(,\d{2})?/g)]
-        .filter(([, cents]) => cents !== undefined)
-        .map(([amount]) => parseMoney(amount))
-        .at(-1)
-    : undefined;
-
   const sellerFound = first(sellerLines, addressInLine);
   const seller: DraftSeller = {
     ...party({ ...emptyParty() }, sellerFound),
@@ -247,6 +249,6 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       lines,
       taxMode: smallBusiness ? "small-business" : "regular",
     },
-    statedTotal,
+    statedTotal: statedTotalIn(all),
   };
 };
