@@ -50,10 +50,12 @@ fn answer_of(text: &str) -> Answer {
     }
 }
 
-/// Worauf es bei einer Seite hinausläuft; `Free` auch, wenn ihre Frist vorbei ist.
+/// Worauf es bei einer Seite hinausläuft.
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     Free,
+    /// Ihre Frist ist vorbei, und die App macht ohne sie weiter.
+    GaveUp,
     /// Frei, nachdem sie die Person gefragt hat: Das kann Minuten gedauert haben.
     FreeAfterQuestion,
     Stays,
@@ -73,17 +75,28 @@ impl Haste {
             Haste::Calm => CALM_TIMEOUT,
         }
     }
+
+    /// Für jede weitere Runde ohne Rückfrage. Endet die App, ist ihre Frist da schon zum Teil vorbei.
+    fn patience_again(self) -> Duration {
+        match self {
+            Haste::Ends => BRIEF,
+            Haste::Calm => CALM_TIMEOUT,
+        }
+    }
 }
 
 /// Fragt mit `ask` alle Seiten zugleich, so lange geduldig und ohne die genannten. Scheitert mit den Namen der
-/// Fenster, in denen die Person bleibt. Hat eine Seite gefragt, folgt noch eine Runde: In den anderen
-/// Fenstern kann inzwischen jemand weitergetippt haben.
+/// Fenster, in denen die Person bleibt. Hat eine Seite gefragt oder lange gespeichert, folgt noch eine Runde:
+/// In den anderen Fenstern kann inzwischen jemand weitergetippt haben.
 pub fn in_rounds(
     haste: Haste,
     ask: impl Fn(Duration, &HashSet<String>) -> Vec<(String, Outcome)>,
 ) -> Result<(), Vec<String>> {
+    let mut patience = haste.patience();
+    let mut gave_up = HashSet::new();
     loop {
-        let outcomes = ask(haste.patience(), &HashSet::new());
+        let start = Instant::now();
+        let outcomes = ask(patience, &gave_up);
         let labels_of = |wanted: Outcome| -> Vec<String> {
             let with = outcomes.iter().filter(|(_, outcome)| *outcome == wanted);
             with.map(|(label, _)| label.clone()).collect()
@@ -92,8 +105,14 @@ pub fn in_rounds(
         if !staying.is_empty() {
             return Err(staying);
         }
-        if labels_of(Outcome::FreeAfterQuestion).is_empty() {
+        if !labels_of(Outcome::FreeAfterQuestion).is_empty() {
+            patience = haste.patience();
+            gave_up.clear();
+        } else if start.elapsed() < BRIEF {
             return Ok(());
+        } else {
+            patience = haste.patience_again();
+            gave_up.extend(labels_of(Outcome::GaveUp));
         }
     }
 }
@@ -132,7 +151,7 @@ fn wait_for_page(
             Ok(Answer::Slow) => haste == Haste::Calm,
             Ok(Answer::Saving) => false,
             Err(mpsc::RecvTimeoutError::Timeout) if !has_slept(start, planned) => {
-                return Outcome::Free;
+                return Outcome::GaveUp;
             }
             Err(mpsc::RecvTimeoutError::Timeout) => false,
             // Ohne offene Datei, oder das Fenster ist zu und verwirft die Frage.
@@ -145,7 +164,7 @@ fn wait_for_page(
         if is_question || has_slept(start, planned) {
             deadline = Instant::now() + patience;
         } else if Instant::now() >= deadline {
-            break;
+            return Outcome::GaveUp;
         }
         let pause = Instant::now();
         std::thread::sleep(POLL);
@@ -313,6 +332,31 @@ mod tests {
         assert_eq!(rounds.get(), 2);
     }
 
+    /// Sonst endete die App nicht nach rund zehn Sekunden.
+    #[test]
+    fn hurries_without_a_page_that_hangs_until_someone_had_to_answer() {
+        let rounds = Cell::new(0);
+        let ask = |patience: Duration, gave_up: &HashSet<String>| {
+            rounds.set(rounds.get() + 1);
+            let hangs = gave_up.contains("hangs");
+            let (expected, note) = match rounds.get() {
+                1 => ((SAVE_TIMEOUT, false), Outcome::Free),
+                2 => ((BRIEF, true), Outcome::FreeAfterQuestion),
+                3 => ((SAVE_TIMEOUT, false), Outcome::Free),
+                _ => ((BRIEF, true), Outcome::Free),
+            };
+            assert_eq!((patience, hangs), expected, "round {}", rounds.get());
+            let mut outcomes = vec![("note".to_owned(), note)];
+            if !hangs {
+                std::thread::sleep(BRIEF);
+                outcomes.push(("hangs".to_owned(), Outcome::GaveUp));
+            }
+            outcomes
+        };
+        assert_eq!(in_rounds(Haste::Ends, ask), Ok(()));
+        assert_eq!(rounds.get(), 4);
+    }
+
     #[test]
     fn asks_once_if_every_page_is_free_soon() {
         let rounds = Cell::new(0);
@@ -330,7 +374,7 @@ mod tests {
         let saving = |answer: mpsc::Sender<String>| say(&answer, "false");
         assert_eq!(
             wait_for_page(saving, || {}, SOON, Haste::Ends),
-            Outcome::Free
+            Outcome::GaveUp
         );
         assert!(start.elapsed() >= SOON);
         let kept = Cell::new(None);
