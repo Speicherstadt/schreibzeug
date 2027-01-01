@@ -1,3 +1,4 @@
+import { apiError } from "@schreibzeug/files-api";
 import { createOriginCheck } from "@speicherstadt/auth-security";
 import { createMiddleware } from "hono/factory";
 import type { AuthEnv } from "../session/context";
@@ -42,8 +43,5 @@ export const requireTrustedOrigin = (trusted: readonly string[]) =>
   createMiddleware<AuthEnv>(async (c, next) => {
     const changes = !READING.has(c.req.method) || isWebSocketUpgrade(c.req.raw.headers);
     if (c.var.via !== "session" || !changes || fromTrustedOrigin(c.req.raw, trusted)) return next();
-    return c.json(
-      { error: { kind: "forbidden" as const, message: "Diese Anfrage kommt nicht von Schreibzeug." } },
-      403,
-    );
+    return c.json({ error: apiError("forbidden", "foreign_origin") }, 403);
   });

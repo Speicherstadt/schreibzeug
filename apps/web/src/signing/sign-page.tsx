@@ -6,21 +6,13 @@ import { Brand } from "../account/brand";
 import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
+import { useDocumentTitle } from "../ui/document-title";
 import { GuestPdf } from "./guest-pdf";
-import { alertClass, SignPanel } from "./sign-panel";
+import { SignPanel } from "./sign-panel";
+
+const alertClass = "m-0 text-sm text-[var(--danger)]";
 
 export type Done = { kind: "signed" | "declined"; signing: Signing };
-
-/** Der Titel des Tabs, solange die Seite offen ist. */
-const useDocumentTitle = (title: string) => {
-  useEffect(() => {
-    const before = document.title;
-    document.title = title;
-    return () => {
-      document.title = before;
-    };
-  }, [title]);
-};
 
 /**
  * Die Seite hinter einem Link zum Unterschreiben, ohne Konto und ohne Anmeldung: wer bittet, welches

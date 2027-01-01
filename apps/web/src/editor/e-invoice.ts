@@ -1,5 +1,12 @@
-import type { InvoiceDraft, TaxMode, UnitCode } from "@schreibzeug/einvoice/draft";
-import { parseMoney, parseQuantity, parseRate } from "@schreibzeug/einvoice/german";
+import {
+  lineAmount,
+  type OpenPrice,
+  type TaxMode,
+  type UncheckedDraft,
+  type UncheckedLine,
+  type UnitCode,
+} from "@schreibzeug/einvoice/draft";
+import { parseExact, parseRate, soleNumber } from "@schreibzeug/einvoice/german";
 
 /** The e-invoice code (pdf-lib, the document reader) loads when someone makes one, not with the app. */
 export const loadEinvoiceWriter = () =>
@@ -10,7 +17,7 @@ export const loadEinvoiceWriter = () =>
 
 /*
  * The dialog edits text, as people type it ("2,5", "1.234,56"); the draft has numbers. These turn
- * one into the other: amounts in cents, quantities in thousandths, rates in hundredths of a percent.
+ * one into the other: prices and quantities in millionths, rates in hundredths of a percent.
  */
 
 export type LineForm = {
@@ -19,6 +26,8 @@ export type LineForm = {
   unit: UnitCode;
   unitPrice: string;
   taxRate: string;
+  /** Warum der Preis aus dem Dokument nicht übernommen ist; gilt, solange das Feld leer ist. */
+  openPrice?: OpenPrice | undefined;
 };
 
 export type PartyForm = {
@@ -54,8 +63,19 @@ const german = (value: number, decimals: number, minimum = decimals) =>
   }).format(value);
 
 export const centsText = (cents: number) => german(cents / 100, 2);
-export const millisText = (millis: number) => german(millis / 1000, 3, 0);
+export const quantityText = (micros: number) => german(micros / 1e6, 6, 0);
+export const priceText = (micros: number) => german(micros / 1e6, 6, 2);
 export const rateText = (rate: number) => german(rate / 100, 2, 0);
+
+/** Was statt eines Betrags dasteht, solange eine Zahl dafür fehlt. */
+export const NO_AMOUNT = "–";
+
+export const lineTotalText = ({ quantity, unitPrice }: UncheckedLine) =>
+  quantity === undefined || unitPrice === undefined ? NO_AMOUNT : centsText(lineAmount(quantity, unitPrice));
+
+/** Eine Zahl des Entwurfs im Feld; was fehlt, bleibt leer. */
+const textOf = (value: number | undefined, write: (value: number) => string) =>
+  value === undefined ? "" : write(value);
 
 export const emptyLine = (taxRate = "19"): LineForm => ({
   description: "",
@@ -65,7 +85,7 @@ export const emptyLine = (taxRate = "19"): LineForm => ({
   taxRate,
 });
 
-export const formFromDraft = (draft: InvoiceDraft): InvoiceForm => ({
+export const formFromDraft = (draft: UncheckedDraft): InvoiceForm => ({
   number: draft.number,
   issueDate: draft.issueDate,
   dueDate: draft.dueDate ?? "",
@@ -96,17 +116,24 @@ export const formFromDraft = (draft: InvoiceDraft): InvoiceForm => ({
   buyerReference: draft.buyerReference ?? "",
   lines: draft.lines.map((line) => ({
     description: line.description,
-    quantity: millisText(line.quantity),
+    quantity: textOf(line.quantity, quantityText),
     unit: line.unit,
-    unitPrice: line.unitPrice === 0 ? "" : centsText(line.unitPrice),
-    taxRate: rateText(line.taxRate),
+    unitPrice: textOf(line.unitPrice, priceText),
+    taxRate: textOf(line.taxRate, rateText),
+    openPrice: line.openPrice,
   })),
 });
 
 const optional = (value: string) => (value.trim() === "" ? undefined : value.trim());
 
-/** The draft the form describes; text that is no number counts as 0, which the checks then name. */
-export const draftFromForm = (form: InvoiceForm): InvoiceDraft => ({
+/** Gilt, solange das Feld leer ist; ohne Umsatzsteuer (§ 19 UStG) gibt es kein Brutto. */
+const openPriceOf = ({ unitPrice, openPrice }: LineForm, taxMode: TaxMode) =>
+  unitPrice.trim() !== "" || (taxMode === "small-business" && openPrice?.reason === "gross")
+    ? undefined
+    : openPrice;
+
+/** The draft the form describes; text that is no number stays open, which the checks then name. */
+export const draftFromForm = (form: InvoiceForm): UncheckedDraft => ({
   number: form.number.trim(),
   issueDate: form.issueDate,
   dueDate: optional(form.dueDate),
@@ -137,10 +164,11 @@ export const draftFromForm = (form: InvoiceForm): InvoiceDraft => ({
   buyerReference: optional(form.buyerReference),
   lines: form.lines.map((line) => ({
     description: line.description.trim(),
-    quantity: parseQuantity(line.quantity) ?? 0,
+    quantity: soleNumber(line.quantity, parseExact),
     unit: line.unit,
-    unitPrice: parseMoney(line.unitPrice) ?? 0,
-    taxRate: form.taxMode === "small-business" ? 0 : (parseRate(line.taxRate) ?? 0),
+    unitPrice: soleNumber(line.unitPrice, parseExact),
+    taxRate: form.taxMode === "small-business" ? 0 : soleNumber(line.taxRate, parseRate),
+    openPrice: openPriceOf(line, form.taxMode),
   })),
   taxMode: form.taxMode,
 });

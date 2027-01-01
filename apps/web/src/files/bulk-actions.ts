@@ -1,73 +1,104 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { useQueryClient } from "@tanstack/react-query";
+import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
+import { sending, wasLost } from "../api/lost";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
-import { eachOf, type Outcome } from "./selection";
-import { useTableNotice } from "./table-notice";
+import { byReason, eachOf, type Failed } from "./selection";
+import { isGone, shortName, type TableContext } from "./table-notice";
 
-type Count = (texts: { count: string }) => string;
+type Nodes = readonly FileNode[];
+/** Ein Ordner als Ziel; `id` leer: ganz oben. */
+export type Target = { id: string | null; name: string };
 
-/** "„Doppelt“: Der Name ist vergeben; „Neu“: …", for the alert that names what failed. */
-const failureList = (failed: Outcome<FileNode>["failed"]): string =>
-  failed.map(({ node, reason }) => m.selection_failure({ name: node.name, reason })).join("; ");
+const quoted = (names: readonly string[]): string =>
+  names.map((name) => m.selection_name({ name: shortName(name) })).join(", ");
+
+/** „„a“, „b“: Kein Zugriff. „c“: Der Name ist vergeben.“ */
+const reasonsOf = (failed: readonly { name: string; reason: string }[]): string =>
+  byReason(failed)
+    .map(({ names, reason }) => `${quoted(names)}: ${reason}`)
+    .join(" ");
+
+const named = ({ node, error }: Failed<FileNode>) => ({ name: node.name, reason: messageOf(error) });
+
+type Texts = {
+  done: (nodes: Nodes) => string;
+  failed: (texts: { list: string }) => string;
+  unsure: (texts: { names: string }) => string;
+};
 
 /**
- * The actions of the selection bar and of dragging: one request per node, so the server checks
- * the rights of each (files/access.ts), one after the other. What went through is said above the
- * table, what failed stays there as an alert naming each node and why; the rest is done.
+ * Was mit der Auswahl und beim Ziehen geschieht. Über der Liste (`table`) steht danach, was gelang, und als Fehler jeder
+ * Eintrag, bei dem es scheiterte, mit dem Grund des Servers; ging nur die Antwort verloren, steht dort „vielleicht“.
  */
 export const useBulkActions = () => {
   const { commands } = useFiles();
   const queryClient = useQueryClient();
-  const { announce, succeeded } = useTableNotice();
 
-  const report = (
-    outcome: Outcome<FileNode>,
-    done: { one: Count; other: Count } | null,
-    failed: (texts: { list: string }) => string,
+  /** Für Aktionen, nach denen die Zeilen gehen: Der Fokus geht dann mit der neuen Liste weiter (table-messages.tsx). */
+  const removing = async (
+    table: TableContext,
+    nodes: Nodes,
+    action: (node: FileNode) => Promise<unknown>,
+    texts: Texts,
   ) => {
-    const count = outcome.done.length;
-    if (done && count > 0)
-      announce({ look: "shown", text: (count === 1 ? done.one : done.other)({ count: String(count) }) });
-    else if (count > 0) succeeded();
-    if (outcome.failed.length > 0)
-      announce({ look: "error", text: failed({ list: failureList(outcome.failed) }) });
-  };
-
-  const move = async (nodes: FileNode[], parentId: string | null) => {
-    const outcome = await eachOf(nodes, (node) => commands.update(node.id, { parentId }));
-    await refreshFiles(queryClient);
-    report(outcome, { one: m.selection_moved_one, other: m.selection_moved_other }, m.selection_move_failed);
-  };
-
-  const trash = async (nodes: FileNode[]) => {
-    const outcome = await eachOf(nodes, (node) => commands.trash(node.id));
-    await refreshFiles(queryClient);
-    report(
-      outcome,
-      { one: m.selection_trashed_one, other: m.selection_trashed_other },
-      m.selection_trash_failed,
-    );
-  };
-
-  /** Each file on its own, as the server has no archive of several (a ZIP is an issue of its own). */
-  const download = async (nodes: FileNode[]) => {
-    const files = nodes.filter((node) => node.kind === "file");
-    const outcome = await eachOf(files, async (node) => {
-      const bytes = await commands.content(node.id);
-      downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream");
+    const { done, failed } = await eachOf(nodes, (node) => sending(() => action(node)));
+    const lost = failed.filter(({ error }) => wasLost(error));
+    const refused = failed.filter(({ error }) => !wasLost(error));
+    const gone = refused.filter(({ error }) => isGone(error));
+    for (const { id } of [...done, ...[...lost, ...gone].map(({ node }) => node)]) table.leaving(id);
+    void refreshFiles(queryClient);
+    if (done.length > 0) table.announce({ look: "shown", text: texts.done(done) });
+    if (failed.length === 0) return;
+    const text = [
+      refused.length > 0 && texts.failed({ list: reasonsOf(refused.map(named)) }),
+      lost.length > 0 && texts.unsure({ names: quoted(lost.map(({ node }) => node.name)) }),
+    ];
+    const stays = refused.find(({ error }) => !isGone(error))?.node.id;
+    const about = lost[0]?.node.id;
+    table.announce({
+      look: "error",
+      text: text.filter(Boolean).join(" "),
+      ...(stays ? { stays } : about ? { about } : {}),
     });
-    const folders = nodes
-      .filter((node) => node.kind === "folder")
-      .map((node) => ({ node, reason: m.selection_folder_not_downloaded() }));
-    report(
-      { done: outcome.done, failed: [...outcome.failed, ...folders] },
-      null,
-      m.selection_download_failed,
-    );
   };
 
-  return { move, trash, download };
+  return {
+    move: (table: TableContext, nodes: Nodes, { id: parentId, name: place }: Target) =>
+      removing(table, nodes, (node) => commands.update(node.id, { parentId }), {
+        done: ([first, ...rest]) =>
+          first && rest.length === 0
+            ? m.move_dialog_moved({ name: first.name, place })
+            : m.selection_moved({ count: String(rest.length + 1), place }),
+        failed: m.selection_move_failed,
+        unsure: m.selection_move_unsure,
+      }),
+    trash: (table: TableContext, nodes: Nodes) =>
+      removing(table, nodes, (node) => commands.trash(node.id), {
+        done: ([first, ...rest]) =>
+          first && rest.length === 0
+            ? m.node_actions_trashed({ name: first.name })
+            : m.selection_trashed({ count: String(rest.length + 1) }),
+        failed: m.selection_trash_failed,
+        unsure: m.selection_trash_unsure,
+      }),
+    /** Jede Datei einzeln: Ein Archiv aus mehreren gibt es nicht, Ordner bleiben aus und stehen in der Meldung. */
+    download: async (table: TableContext, nodes: Nodes) => {
+      const { done, failed } = await eachOf(
+        nodes.filter(({ kind }) => kind === "file"),
+        async ({ id, name, mime }) =>
+          downloadBytes(await commands.content(id), name, mime ?? "application/octet-stream"),
+      );
+      const folders = nodes
+        .filter(({ kind }) => kind === "folder")
+        .map(({ name }) => ({ name, reason: m.selection_folder_not_downloaded() }));
+      const left = [...failed.map(named), ...folders];
+      if (done.length > 0) table.succeeded();
+      if (left.length > 0)
+        table.announce({ look: "error", text: m.selection_download_failed({ list: reasonsOf(left) }) });
+    },
+  };
 };

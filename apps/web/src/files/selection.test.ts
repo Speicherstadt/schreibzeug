@@ -1,6 +1,6 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
-import { canDrop, eachOf, everyOrNone, kept, ranged, toggled } from "./selection";
+import { byReason, canDrop, eachOf, everyOrNone, ranged } from "./selection";
 
 const node = (name: string, extra: Partial<FileNode> = {}): FileNode => ({
   id: name,
@@ -20,19 +20,8 @@ const node = (name: string, extra: Partial<FileNode> = {}): FileNode => ({
 const folder = (name: string, extra: Partial<FileNode> = {}) =>
   node(name, { kind: "folder", size: null, ...extra });
 
-/** A refusal of the server, as api/client.ts makes it. */
-const conflict = (message: string) =>
-  Object.assign(new Error(message), { status: 409, error: { kind: "conflict", message } });
-
 const order = ["a", "b", "c", "d", "e"];
 const ids = (selection: ReadonlySet<string>) => [...selection].sort();
-
-describe("toggled", () => {
-  it("adds what is not selected and takes away what is", () => {
-    expect(ids(toggled(new Set(["a"]), "b"))).toEqual(["a", "b"]);
-    expect(ids(toggled(new Set(["a", "b"]), "a"))).toEqual(["b"]);
-  });
-});
 
 describe("ranged", () => {
   it("selects everything from the last box to this one, in the order on the screen", () => {
@@ -57,29 +46,29 @@ describe("everyOrNone", () => {
   });
 });
 
-describe("kept", () => {
-  it("forgets what is no longer in the list", () => {
-    const selection = new Set(["a", "gone"]);
-    expect(ids(kept(selection, order))).toEqual(["a"]);
-  });
-
-  it("stays the same set when nothing left, so React keeps its state", () => {
-    const selection = new Set(["a", "b"]);
-    expect(kept(selection, order)).toBe(selection);
+describe("eachOf", () => {
+  it("runs on every node one after the other and keeps the error of each failure", async () => {
+    const seen: string[] = [];
+    const error = new Error("vergeben");
+    const outcome = await eachOf(["a", "b", "c"], async (each) => {
+      seen.push(each);
+      if (each === "b") throw error;
+    });
+    expect(seen).toEqual(["a", "b", "c"]);
+    expect(outcome).toEqual({ done: ["a", "c"], failed: [{ node: "b", error }] });
   });
 });
 
-describe("eachOf", () => {
-  it("runs on every node one after the other and keeps the reason of each failure", async () => {
-    const seen: string[] = [];
-    const outcome = await eachOf([node("a"), node("b"), node("c")], async (each) => {
-      seen.push(each.id);
-      if (each.id === "b") throw conflict("Name schon vergeben");
-    });
-    expect(seen).toEqual(["a", "b", "c"]);
-    expect(outcome.done.map((each) => each.id)).toEqual(["a", "c"]);
-    expect(outcome.failed).toEqual([
-      { node: expect.objectContaining({ id: "b" }), reason: "Name schon vergeben" },
+describe("byReason", () => {
+  it("names a shared reason once, in the order it first came up", () => {
+    const failures = [
+      { name: "a", reason: "vergeben" },
+      { name: "b", reason: "kein Recht" },
+      { name: "c", reason: "vergeben" },
+    ];
+    expect(byReason(failures)).toEqual([
+      { reason: "vergeben", names: ["a", "c"] },
+      { reason: "kein Recht", names: ["b"] },
     ]);
   });
 });

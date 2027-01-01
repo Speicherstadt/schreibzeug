@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from "fflate";
 import {
   collectErrors,
   expectEditorReady,
+  menuEntry,
   openDocument,
   openFileId,
   openOwnFolder,
@@ -30,12 +31,7 @@ const openHello = async (page: Page, testInfo: TestInfo): Promise<{ fileId: stri
 /** Opens a menu of the menu bar and picks an entry. */
 const pick = async (page: Page, menu: string, entry: string) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
-  await page
-    .getByRole("menu", { name: menu })
-    .getByRole("menuitem", { name: entry })
-    .or(page.getByRole("menu", { name: menu }).getByRole("menuitemcheckbox", { name: entry }))
-    .first()
-    .click();
+  await menuEntry(page.getByRole("menu", { name: menu }), entry).click();
 };
 
 test.describe("menus of the text editor", () => {
@@ -72,10 +68,7 @@ test.describe("menus of the text editor", () => {
 
     await page.getByRole("menubar").getByRole("menuitem", { name: "Layout", exact: true }).click();
     for (const entry of ["Querformat", "A5", "Ränder schmal"]) {
-      await expect(page.getByRole("menuitemcheckbox", { name: entry })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      await expect(page.getByRole("menuitemradio", { name: entry })).toHaveAttribute("aria-checked", "true");
     }
     await page.keyboard.press("Escape");
 
@@ -179,6 +172,25 @@ test.describe("menus of the text editor", () => {
     );
   });
 
+  test("Strg+click on a link opens its address", async ({ page }, testInfo) => {
+    await page.context().route("https://example.org/**", (route) => route.fulfill({ body: "Ziel" }));
+    await openHello(page, testInfo);
+    const frame = page.getByTestId("engine-frame");
+    await frame.click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("Shift+End");
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Link einfügen" });
+    await dialog.getByLabel("Adresse").fill("https://example.org/");
+    await dialog.getByRole("button", { name: "Einfügen" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const opened: string[] = [];
+    page.context().on("page", (tab) => opened.push(tab.url()));
+    await frame.click({ position: { x: 230, y: 210 }, modifiers: ["Control"] });
+    await expect.poll(() => opened.length).toBe(1);
+  });
+
   test("highlights text and copies formatting with the format painter", async ({ page }, testInfo) => {
     const { fileId } = await openHello(page, testInfo);
     const frame = page.getByTestId("engine-frame");
@@ -220,10 +232,7 @@ test.describe("menus of the text editor", () => {
     await openHello(page, testInfo);
     await pick(page, "Ansicht", "150 %");
     await page.getByRole("menubar").getByRole("menuitem", { name: "Ansicht", exact: true }).click();
-    await expect(page.getByRole("menuitemcheckbox", { name: "150 %" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await expect(page.getByRole("menuitemradio", { name: "150 %" })).toHaveAttribute("aria-checked", "true");
   });
 
   test("renames the file in the title", async ({ page }, testInfo) => {
@@ -288,6 +297,23 @@ test.describe("find and replace", () => {
     await expect(bar.getByTestId("search-result")).toHaveText("1 ersetzt");
     await bar.getByRole("button", { name: "Suche schließen" }).click();
     await expect(bar).toHaveCount(0);
+
+    await save(page);
+    expect(await storedXml(page, fileId)).toContain("Hallo Ordner");
+  });
+
+  test("replaces all right after typing, before the search has run", async ({ page }, testInfo) => {
+    const { fileId } = await openHello(page, testInfo);
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+h");
+    const bar = page.getByRole("search", { name: "Suchen und ersetzen" });
+    await bar.getByLabel("Ersetzen durch").fill("Ordner");
+    await bar.getByLabel("Suchen", { exact: true }).fill("Schreibzeug");
+    await bar.getByRole("button", { name: "Alle ersetzen" }).click();
+    await expect(bar.getByTestId("search-result")).toHaveText("1 ersetzt");
+    // The waiting search would have overwritten it with "Keine Treffer" after 300 ms.
+    await page.waitForTimeout(600);
+    await expect(bar.getByTestId("search-result")).toHaveText("1 ersetzt");
 
     await save(page);
     expect(await storedXml(page, fileId)).toContain("Hallo Ordner");

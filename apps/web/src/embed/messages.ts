@@ -21,6 +21,8 @@ export type OutgoingMessage =
   | { source: "schreibzeug"; type: "unsaved"; unsaved: boolean }
   /** A key for Kontext (its 1–6 for the modules), pressed outside a field and the document. */
   | { source: "schreibzeug"; type: "shortcut"; key: string }
+  /** Someone asked for signatures: Kontext reads the request by its id and sends the links (docs/kontext.md). */
+  | { source: "schreibzeug"; type: "signature-request"; id: string }
   /** The answer to Kontext's sign-out: Schreibzeug's session is gone too. */
   | { source: "schreibzeug"; type: "signed-out" };
 

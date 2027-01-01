@@ -10,6 +10,8 @@ import { createBlobStore } from "../src/blobs";
 import { nodes } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
+/** Ohne Sitzung keine API, jeder sieht nur eigene Dateien, geschlossene Registrierung, Übernahme alter Dateien, Secret-Datei. */
+
 let server: TestServer;
 beforeAll(async () => {
   server = await startServer();
@@ -77,6 +79,8 @@ describe("sign-up", () => {
       const app = createApp({
         auth: closed,
         db: fresh.db,
+        dataDir: fresh.dataDir,
+        serverSignature: fresh.serverSignature,
         blobs: createBlobStore(fresh.dataDir),
         maxUploadBytes: 1024,
         disk: async () => null,

@@ -43,12 +43,22 @@ describe("readIdentity", () => {
 
   it("says when the password is wrong", async () => {
     const read = await readIdentity(p12, "falsch");
-    expect(read).toEqual({ ok: false, error: "Das Passwort passt nicht zur Zertifikatsdatei." });
+    expect(read).toEqual({
+      ok: false,
+      code: "wrong_password",
+      error: "Das Passwort passt nicht zur Zertifikatsdatei.",
+    });
   });
 
   it("says when the file is no certificate", async () => {
     const read = await readIdentity(new Uint8Array([1, 2, 3]), "geheim");
-    expect(read.ok).toBe(false);
+    // `detail`: what the certificate library said, for the interface's own sentence around it.
+    expect(read).toMatchObject({
+      ok: false,
+      code: "certificate_unreadable",
+      detail: expect.stringMatching(/\S/),
+      error: expect.stringContaining("Die Zertifikatsdatei lässt sich nicht lesen:"),
+    });
   });
 });
 
@@ -139,6 +149,33 @@ describe("signPdf and checkSignatures", () => {
     const changed = pdf.slice();
     changed.set(new TextEncoder().encode(hex.padEnd(end - start - 2, "0")), start + 1);
     expect(checkSignatures(changed)[0]).toMatchObject({ intact: true, problem: null });
+  });
+
+  it("takes the time from /M when signingTime is no date", async () => {
+    const pdf = await signed();
+    const text = new TextDecoder("latin1").decode(pdf);
+    const [, start = 0, end = 0] = (/\/ByteRange \[0 (\d+) (\d+) \d+\]/.exec(text) ?? []).map(Number);
+    const { asn1, util } = forge;
+    const message = asn1.fromDer(util.hexToBytes(text.slice(start + 1, end - 1)), {
+      parseAllBytes: false,
+    } as unknown as boolean);
+    const child = (node: forge.asn1.Asn1, index: number) =>
+      (node.value as forge.asn1.Asn1[]).at(index) as forge.asn1.Asn1;
+    const universal = (type: number, value: string | forge.asn1.Asn1[]) =>
+      asn1.create(asn1.Class.UNIVERSAL, type, Array.isArray(value), value);
+    // signedAttrs of the SignerInfo, plus a signingTime (RFC 5652 11.3) with a 13th month.
+    const attributes = child(child(child(child(child(message, 1), 0), -1), 0), 3);
+    (attributes.value as forge.asn1.Asn1[]).push(
+      universal(asn1.Type.SEQUENCE, [
+        universal(asn1.Type.OID, asn1.oidToDer("1.2.840.113549.1.9.5").getBytes()),
+        universal(asn1.Type.SET, [universal(asn1.Type.UTCTIME, "261324120000Z")]),
+      ]),
+    );
+    const hex = util.bytesToHex(asn1.toDer(message).getBytes());
+    const changed = pdf.slice();
+    changed.set(new TextEncoder().encode(hex.padEnd(end - start - 2, "0")), start + 1);
+    // An invalid Date would throw where the interface and read_pdf format it.
+    expect(checkSignatures(changed)[0]).toMatchObject({ signedAt: details.date, intact: false });
   });
 
   it("refuses anything but zero padding after the signature, and reads the reason only from signed bytes", async () => {

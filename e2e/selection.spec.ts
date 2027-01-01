@@ -44,6 +44,15 @@ test.describe("selecting several rows", () => {
     await expect(allBox(page)).not.toBeChecked();
     await expect(bar(page)).toHaveCount(0);
 
+    // Genauso mit dem Fokus auf einem Kästchen; aus der Leiste heraus geht er an das im Kopf.
+    await box(page, "Beta").focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect(allBox(page)).toBeChecked();
+    await bar(page).getByRole("button", { name: "Auswahl aufheben" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(bar(page)).toHaveCount(0);
+    await expect(allBox(page)).toBeFocused();
+
     await box(page, "Alpha").focus();
     await page.keyboard.press("Space");
     await box(page, "Gamma").focus();
@@ -55,8 +64,15 @@ test.describe("selecting several rows", () => {
     await expect(row(page, "Gamma")).toHaveCount(0);
     await expect(row(page, "Beta")).toBeVisible();
     await expect(status(page)).toHaveText("2 Einträge in den Papierkorb gelegt");
-    // The bar is gone with the selection; the keyboard goes on at the top of the list.
-    await expect(allBox(page)).toBeFocused();
+    // Die Leiste geht mit der Auswahl; die Tastatur geht in der Liste weiter.
+    await expect(row(page, "Beta").getByRole("link", { name: "Beta" })).toBeFocused();
+
+    // Nach dem letzten Eintrag steht der Fokus auf dem Hinweis, dass der Ordner leer ist.
+    await box(page, "Beta").check();
+    await bar(page).getByRole("button", { name: "In den Papierkorb" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(status(page)).toHaveText("„Beta“ in den Papierkorb gelegt");
+    await expect(page.getByTestId("node-table-empty")).toBeFocused();
   });
 
   test("selects a range with Shift and a click", async ({ page }, testInfo) => {
@@ -97,9 +113,27 @@ test.describe("selecting several rows", () => {
     await expect(page.getByRole("alert")).toHaveText(
       /Nicht verschoben: „Doppelt“: In diesem Ordner gibt es schon etwas mit diesem Namen\./,
     );
-    await expect(status(page)).toHaveText("1 Eintrag verschoben");
+    await expect(status(page)).toHaveText("„Neu“ nach „Ziel“ verschoben");
     // What failed stays selected, ready for another try.
     await expect(box(page, "Doppelt")).toBeChecked();
+    await expect(bar(page).getByRole("button", { name: "Verschieben" })).toBeFocused();
+  });
+
+  test("says „vielleicht“ when the answer got lost, and goes on with the rest", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Eins");
+    await createFolder(page, "Zwei");
+    const id = await row(page, "Eins").getAttribute("data-id");
+    await page.route(`**/api/nodes/${id}/trash`, (route) => route.abort());
+    await allBox(page).check();
+    await bar(page).getByRole("button", { name: "In den Papierkorb" }).click();
+    await expect(row(page, "Zwei")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toContainText(
+      "Keine Antwort vom Server, vielleicht schon im Papierkorb: „Eins“.",
+    );
+    await expect(page.getByRole("alert")).not.toContainText("Nicht in den Papierkorb");
   });
 
   test("downloads the selected files one by one and says it leaves the folder out", async ({
@@ -165,6 +199,30 @@ test.describe("the menu of a row at the pointer", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(link).toBeFocused();
+
+    // Ein Dialog der Zeile liegt in ihr, hat aber sein eigenes Menü: das des Browsers.
+    await page.keyboard.press("Shift+F10");
+    await menu.getByRole("menuitem", { name: "Umbenennen" }).click();
+    const field = page.getByRole("dialog").getByLabel("Neuer Name");
+    await field.click({ button: "right" });
+    await field.press("Shift+F10");
+    await field.press("ControlOrMeta+a");
+    await expect(menu).toHaveCount(0);
+    await expect(bar(page)).toHaveCount(0);
+    await page.getByRole("dialog").getByRole("button", { name: "Abbrechen" }).click();
+    await expect(link).toBeFocused();
+  });
+
+  test("the trash has neither boxes nor a menu at the pointer", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Weg");
+    await box(page, "Weg").check();
+    await bar(page).getByRole("button", { name: "In den Papierkorb" }).click();
+    await expect(row(page, "Weg")).toHaveCount(0);
+    await page.goto("/trash");
+    await row(page, "Weg").click({ button: "right" });
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
   });
 });
 
@@ -180,7 +238,7 @@ test.describe("dragging rows", () => {
     await row(page, "Eins").dragTo(row(page, "Ziel"));
     await expect(row(page, "Eins")).toHaveCount(0);
     await expect(row(page, "Zwei")).toHaveCount(0);
-    await expect(status(page)).toHaveText("2 Einträge verschoben");
+    await expect(status(page)).toHaveText("2 Einträge nach „Ziel“ verschoben");
 
     await page.getByRole("link", { name: "Ziel", exact: true }).click();
     await expect(row(page, "Eins")).toBeVisible();

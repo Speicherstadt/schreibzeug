@@ -1,3 +1,8 @@
+/**
+ * Rollen, Freigaben auf Ordnern, Widerruf, Papierkorb, die Markierung unbestätigter Adressen und die
+ * Suche (was wer findet, mit Pfad).
+ */
+
 import {
   folderListingSchema,
   nodeSchema,
@@ -190,7 +195,9 @@ describe("sharing", () => {
     const file = await createDocument(owner, "Brief", null);
     const unknown = await share(owner, file.id, "niemand@example.org", "view");
     expect(unknown.status).toBe(404);
-    expect(await unknown.json()).toMatchObject({ error: { message: "Kein Konto mit dieser E-Mail." } });
+    expect(await unknown.json()).toMatchObject({
+      error: { code: "no_account", message: "Kein Konto mit dieser E-Mail." },
+    });
     expect((await share(owner, file.id, "eowner@example.org", "view")).status).toBe(400);
   });
 

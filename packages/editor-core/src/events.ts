@@ -67,11 +67,26 @@ export type EventTranslators = Translators<WordEventArgs, EditorEvent>;
 const connectionEvent = (disconnect: number, connected: boolean) => (_type: number, id: number) =>
   id === disconnect ? ({ type: "connected", value: connected } as const) : null;
 
+/**
+ * common/errorCodes.js `c_oAscError.ID.EditingError`: an error in the engine's frame that nobody
+ * caught. Only common/apiBase.js `sendUnhandledError` sends it, for the first such error, and then
+ * leaves the session (`asc_coAuthoringDisconnect`) and goes to view mode for good, without a
+ * Disconnect action. Other errors that are not critical say nothing about the engine itself: after
+ * most it goes on, and one the relay sent away for good (`setViewModeDisconnect`) is a case of its own.
+ */
+export const EDITING_ERROR = -25;
+
 /** What every editor's engine tells the same way. */
 export const coreEvents = (disconnectAction: number): Translators<CommonEventArgs, CoreEvent> => ({
   asc_onStartAction: connectionEvent(disconnectAction, false),
   asc_onEndAction: connectionEvent(disconnectAction, true),
+  asc_onCoAuthoringDisconnect: () => ({ type: "ended" }),
+  asc_onError: (id) => (id === EDITING_ERROR ? { type: "failed" } : null),
 });
+
+/** null where the selection has several or no text: the text engine then tells undefined, the presentation engine "". */
+export const toFontSize = (told: number | string | undefined): number | null =>
+  typeof told === "number" && Number.isFinite(told) ? told : null;
 
 /** Character formatting, the fonts and the history, told the same by the text and the presentation engine. */
 export const textEvents = (
@@ -86,7 +101,7 @@ export const textEvents = (
     type: "fonts",
     value: uniqueSorted(fonts.map((font) => font.asc_getFontName())),
   }),
-  asc_onFontSize: (value) => (Number.isFinite(value) ? { type: "fontSize", value } : null),
+  asc_onFontSize: (value) => ({ type: "fontSize", value: toFontSize(value) }),
   asc_onFontFamily: (family) => ({ type: "fontName", value: family?.asc_getName() || null }),
   asc_onPrAlign: (value) => ({ type: "align", value: toAlign(value, constants) }),
   asc_onSetSearchCurrent: (current, total) => ({ type: "searchCurrent", current, total }),

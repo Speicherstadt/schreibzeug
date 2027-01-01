@@ -1,6 +1,6 @@
 import { AFRelationship, decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, PDFStream } from "pdf-lib";
 import type { Read } from "./types";
-import { escapeXml } from "./write-cii";
+import { escapeXml } from "./xml-text";
 
 /*
  * A ZUGFeRD 2 / Factur-X PDF: a PDF/A-3 with the invoice XML attached as "factur-x.xml"

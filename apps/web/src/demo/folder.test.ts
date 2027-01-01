@@ -37,6 +37,15 @@ describe("the demo's folder in memory", () => {
     expect(value(await folder.update(notes.id, { name: "ÜBERSICHT.md" })).name).toBe("ÜBERSICHT.md");
   });
 
+  it("says that the target is gone, not the entry", async () => {
+    const folder = createMemoryFolder();
+    const file = value(await folder.createFile(null, "a.docx", bytes("a")));
+    expect(await folder.update(file.id, { parentId: "weg" })).toMatchObject({
+      ok: false,
+      error: { kind: "not_found", code: "target_not_found" },
+    });
+  });
+
   it("moves, but never a folder into itself", async () => {
     const folder = createMemoryFolder();
     const outer = value(await folder.createFolder(null, "Außen"));
@@ -78,8 +87,8 @@ describe("the demo's folder in memory", () => {
   it("copies next to the original under a free name", async () => {
     const folder = createMemoryFolder();
     const offer = value(await folder.createFile(null, "Angebot.docx", bytes("x")));
-    expect(value(await folder.copy(offer.id)).name).toBe("Angebot (Kopie).docx");
-    expect(value(await folder.copy(offer.id)).name).toBe("Angebot (Kopie 2).docx");
+    expect(value(await folder.copy(offer.id, "Kopie")).name).toBe("Angebot (Kopie).docx");
+    expect(value(await folder.copy(offer.id, "Kopie")).name).toBe("Angebot (Kopie 2).docx");
   });
 
   it("deletes a folder with everything in it", async () => {

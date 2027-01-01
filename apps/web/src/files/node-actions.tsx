@@ -2,7 +2,6 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { useMutation } from "@tanstack/react-query";
 import { Ellipsis, Share2 } from "lucide-react";
 import { useState } from "react";
-import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { downloadBytes } from "../lib/download";
@@ -14,51 +13,35 @@ import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
 import { useRowMenu } from "./row-menu";
 import { ShareDialog } from "./share-dialog";
-import { useTableNotice } from "./table-notice";
+import { isGone, reportFailure, rowFailure, useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
 
 type ActionDialog = "rename" | "move" | "versions" | "share";
 
-/** The dialogs a row's actions open, as far as the role allows. */
-const NodeDialogs = ({
-  node,
-  dialog,
-  server,
-  onClose,
-}: {
-  node: FileNode;
-  dialog: ActionDialog | null;
-  server: boolean;
-  onClose: () => void;
-}) => {
+const RenameDialog = ({ node, open, onClose }: { node: FileNode; open: boolean; onClose: () => void }) => {
   const { commands } = useFiles();
-  const { succeeded } = useTableNotice();
-  const rename = useFileMutation((name: string) => commands.update(node.id, { name }));
-  const move = useFileMutation((parentId: string | null) => commands.update(node.id, { parentId }));
-  const owner = node.role === "owner";
-  const file = node.kind === "file";
+  const table = useTableNotice();
+  const rename = useFileMutation((name: string) => commands.update(node.id, { name }), {
+    waitForLists: false,
+  });
+  const report = reportFailure(table, node, m.node_actions_rename_failed, m.node_actions_rename_unsure);
   return (
-    <>
-      <NameDialog
-        open={dialog === "rename"}
-        title={m.common_rename()}
-        label={m.node_actions_new_name()}
-        initialName={node.name}
-        confirm={m.common_rename()}
-        onSubmit={(name) => rename.mutateAsync([name]).then(succeeded)}
-        onClose={onClose}
-      />
-      {owner && (
-        <MoveDialog
-          nodes={[node]}
-          open={dialog === "move"}
-          onClose={onClose}
-          onMove={(parentId) => move.mutateAsync([parentId]).then(succeeded)}
-        />
-      )}
-      {owner && server && <ShareDialog node={node} open={dialog === "share"} onClose={onClose} />}
-      {file && server && <VersionsDialog file={node} open={dialog === "versions"} onClose={onClose} />}
-    </>
+    <NameDialog
+      open={open}
+      title={m.common_rename()}
+      label={m.node_actions_new_name()}
+      initialName={node.name}
+      confirm={m.common_rename()}
+      onSubmit={(name) =>
+        rename.mutateAsync([name]).then(table.succeeded, (error) => {
+          // Mit der Zeile geht gleich der Dialog: Die Meldung gehört dann über die Liste.
+          if (!isGone(error)) throw error;
+          report(error);
+        })
+      }
+      onLateFailure={report}
+      onClose={onClose}
+    />
   );
 };
 
@@ -70,19 +53,17 @@ const NodeDialogs = ({
  * Anyone who may look downloads and copies a file: the copy goes next to it, or into the user's
  * own files where they may not add (repository.ts copyFile).
  *
- * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone. The
- * same entries open at the pointer with a right click on the row, or Shift+F10 (row-menu.ts).
+ * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone. The same
+ * entries open at the pointer with a right click on the row, or Shift+F10 (row-menu.ts).
  */
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
-  const { announce, leaving, succeeded } = useTableNotice();
-  const failed = (message: (texts: { name: string; reason: string }) => string) => (error: unknown) =>
-    announce({ look: "error", text: message({ name: node.name, reason: messageOf(error) }) });
+  const table = useTableNotice();
+  const { announce, leaving, succeeded } = table;
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
   const trash = useFileMutation(() => commands.trash(node.id));
   const copy = useFileMutation(() => commands.copy(node.id));
-  const menuAt = useRowMenu(node.id);
   // Through fetch, not a link: the demo answers in the page (demo/install.ts), only to fetch.
   const download = useMutation({ mutationFn: () => commands.content(node.id) });
   const owner = node.role === "owner";
@@ -103,7 +84,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
               succeeded();
               downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream");
             },
-            onError: failed(m.node_actions_download_failed),
+            onError: (error) => announce(rowFailure(error, node, m.node_actions_download_failed)),
           }),
       }),
       ...item(file, {
@@ -121,7 +102,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
                     ? m.node_actions_copied({ name: created.name })
                     : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
               }),
-            onError: failed(m.node_actions_copy_failed),
+            onError: reportFailure(table, node, m.node_actions_copy_failed, m.node_actions_copy_unsure),
           }),
       }),
     ],
@@ -137,16 +118,16 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
       onSelect: () => {
         // Before the request: once the list has refreshed, this row and its callbacks are gone.
         leaving(node.id);
-        trash
-          .mutateAsync([])
-          .then(
-            () => announce({ look: "shown", text: m.node_actions_trashed({ name: node.name }) }),
-            failed(m.node_actions_trash_failed),
-          );
+        trash.mutateAsync([]).then(
+          () => announce({ look: "shown", text: m.node_actions_trashed({ name: node.name }) }),
+          (error) =>
+            announce(rowFailure(error, node, m.node_actions_trash_failed, m.node_actions_trash_unsure)),
+        );
       },
     }),
   ];
   const more = m.node_actions_more({ name: node.name });
+  const menuAt = useRowMenu(node.id);
   const hasMenu = groups.some((group) => group.length > 0);
   return (
     <>
@@ -166,9 +147,12 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         </MenuButton>
       )}
       {hasMenu && menuAt && (
-        <ContextMenu x={menuAt.x} y={menuAt.y} label={more} groups={groups} onClose={menuAt.close} />
+        <ContextMenu at={menuAt.at} label={more} groups={groups} onClose={menuAt.close} />
       )}
-      <NodeDialogs node={node} dialog={dialog} server={server} onClose={close} />
+      <RenameDialog node={node} open={dialog === "rename"} onClose={close} />
+      {owner && <MoveDialog node={node} open={dialog === "move"} onClose={close} />}
+      {owner && server && <ShareDialog node={node} open={dialog === "share"} onClose={close} />}
+      {file && server && <VersionsDialog file={node} open={dialog === "versions"} onClose={close} />}
     </>
   );
 };

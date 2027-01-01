@@ -1,10 +1,14 @@
+import { API_MESSAGES } from "@schreibzeug/files-api";
 import { withBaseline } from "@speicherstadt/auth-baseline";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins";
 import { and, count, eq } from "drizzle-orm";
 import { decodeJwt } from "jose";
+import { ACCOUNT_POLICY } from "../accounts/policy";
+import { hashResetIdentifier, RESET_PREFIX } from "../accounts/reset-links";
+import { isLocked, makeFirstAdmin, recordSignIn } from "../accounts/status";
 import type { OidcConfig } from "../config";
 import type { Database } from "../db/database";
 import * as schema from "../db/schema";
@@ -95,6 +99,20 @@ const linkedSubject = (db: Database, userId: string): string | undefined =>
     .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, OIDC_PROVIDER)))
     .get()?.subject;
 
+/** Better Auths Route, die das Passwort der angemeldeten Person ändert (api/routes/update-user.mjs). */
+const CHANGE_PASSWORD_PATH = "/change-password";
+
+/**
+ * Ein neues Passwort meldet alle anderen Geräte ab, egal was die Anfrage verlangt: Wer es ändert,
+ * weil jemand anderes es kennt, darf diese Person nicht angemeldet lassen. Better Auth beendet dann
+ * alle Sitzungen der Person, der Sitzungs-Hook schließt die Sockets ihrer Editoren, und dieses Gerät
+ * bekommt eine neue Sitzung (update-user.mjs changePassword, `revokeOtherSessions`).
+ */
+const signOutOthersOnPasswordChange = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== CHANGE_PASSWORD_PATH) return;
+  return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+});
+
 const userCount = (db: Database): number => db.select({ value: count() }).from(schema.user).get()?.value ?? 0;
 
 /**
@@ -122,12 +140,23 @@ export const createAuth = ({
         ...(baseUrl ? { baseURL: baseUrl } : {}),
         basePath: "/api/auth",
         database: drizzleAdapter(db, { provider: "sqlite", schema }),
-        emailAndPassword: { enabled: true, autoSignIn: true },
+        emailAndPassword: {
+          enabled: true,
+          autoSignIn: true,
+          revokeSessionsOnPasswordReset: ACCOUNT_POLICY.resetEndsSessions,
+        },
+        // Tokens zum Zurücksetzen nur als Hash (accounts/reset-links.ts); alles andere wie bisher.
+        verification: {
+          storeIdentifier: { default: "plain", overrides: { [RESET_PREFIX]: { hash: hashResetIdentifier } } },
+        },
         trustedOrigins: (request) => [...trustedOrigins, ...(request ? [new URL(request.url).origin] : [])],
         telemetry: { enabled: false },
         // Cookies of their own name: beside Kontext on one host (localhost in development and tests),
         // Better Auth's default name would make each sign-in replace the other's (cookies know no ports).
-        advanced: { cookiePrefix: "schreibzeug" },
+        // Die Origin-Prüfung bleibt auch unter NODE_ENV=test oder mit gesetztem TEST an, damit die Tests
+        // sehen, was in Produktion gilt (better-auth context/create-context.mjs skipOriginCheck, isTest).
+        advanced: { cookiePrefix: "schreibzeug", disableOriginCheck: false },
+        hooks: { before: signOutOthersOnPasswordChange },
         // An account with a password is linked from its own session (login page: signing in with
         // the password after `account_not_linked` links Kontext right after, `linkSocial`).
         account: { accountLinking: { enabled: true, trustedProviders: [OIDC_PROVIDER] } },
@@ -137,7 +166,22 @@ export const createAuth = ({
           // hook per session (better-auth db/internal-adapter.mjs deleteSession, deleteSessions,
           // deleteUserSessions): sign-out, revoke-session(s), revoke-other-sessions, a password change
           // that revokes the others, an expired session found by getSession.
-          session: { delete: { after: async (ended) => onSessionEnded(ended) } },
+          session: {
+            // Jede Anmeldung legt eine Sitzung an, mit Passwort wie über Kontext: Ein gesperrtes Konto
+            // bekommt keine (#153), und die letzte Anmeldung steht in der Liste der Konten.
+            create: {
+              before: async (created) => {
+                if (isLocked(db, created.userId)) {
+                  throw new APIError("FORBIDDEN", {
+                    message: API_MESSAGES.account_locked,
+                    code: "ACCOUNT_LOCKED",
+                  });
+                }
+              },
+              after: async (created) => recordSignIn(db, created.userId, created.createdAt),
+            },
+            delete: { after: async (ended) => onSessionEnded(ended) },
+          },
           account: {
             create: {
               // One person at the provider per account: an address given to someone new at Kontext (a
@@ -192,6 +236,7 @@ export const createAuth = ({
               // "Einladung annehmen" after it changes nothing more).
               after: async (user, context) => {
                 if (userCount(db) === 1) adoptOwnerless(db, user.id);
+                makeFirstAdmin(db, user.id);
                 if (user.emailVerified) claimPendingShares(db, user.id, user.email);
                 const invite = context?.headers?.get(INVITE_HEADER);
                 if (invite) acceptInvite(db, user.id, invite);

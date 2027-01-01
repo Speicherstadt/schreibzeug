@@ -21,10 +21,6 @@ import { fail, ok, type Result } from "../result";
  * Alles hier ist synchron (bun:sqlite, db/database.ts); Blobs und PDF liegen in flow.ts.
  */
 
-/** Für jeden Link, der nicht (mehr) gilt, dieselbe Antwort: Wer rät, erfährt nichts. */
-export const LINK_INVALID = "Dieser Link zum Unterschreiben gilt nicht (mehr).";
-const NOT_FOUND = "Diesen Vorgang gibt es nicht.";
-
 export type SignerInput = { name: string; email: string; fields: SignatureField[] };
 
 export type SignerView = SignatureSignerRow & { fields: SignatureField[] };
@@ -145,12 +141,35 @@ export const listRequests = (
   return ok(viewsOf(db, requests, now));
 };
 
+/** So viele Vorgänge nennt `listOwnRequests`, beendete eingerechnet; einzeln ist jeder lesbar. */
+const REQUESTS_LISTED = 100;
+
+/**
+ * Die Vorgänge über alle Dateien der Person, neueste zuerst: Kontext sieht so, was noch zu verschicken und
+ * wie weit es ist. Ohne die im Papierkorb, deren Links nicht gelten.
+ */
+export const listOwnRequests = (db: Queryable, owner: UserId, now: Date): RequestView[] => {
+  const rows = db
+    .select({ request: signatureRequests })
+    .from(signatureRequests)
+    .innerJoin(nodes, eq(nodes.id, signatureRequests.fileId))
+    .where(and(eq(nodes.ownerId, owner), isNull(nodes.trashedAt)))
+    .orderBy(desc(signatureRequests.createdAt))
+    .limit(REQUESTS_LISTED)
+    .all();
+  return viewsOf(
+    db,
+    rows.map(({ request }) => request),
+    now,
+  );
+};
+
 /** Ein Vorgang für den Eigentümer seiner Datei; für alle anderen gibt es ihn nicht. */
 export const findOwnRequest = (db: Queryable, owner: UserId, id: string, now: Date): Result<RequestView> => {
   const request = db.select().from(signatureRequests).where(eq(signatureRequests.id, id)).get();
-  if (!request) return fail("not_found", NOT_FOUND);
+  if (!request) return fail("not_found", "signing_request_not_found");
   const access = requireRole(db, owner, request.fileId, "owner");
-  if (!access.ok) return fail("not_found", NOT_FOUND);
+  if (!access.ok) return fail("not_found", "signing_request_not_found");
   return ok(viewsOf(db, [request], now)[0] as RequestView);
 };
 
@@ -197,7 +216,8 @@ export const findSigning = (db: Queryable, token: string, now: Date): Result<Sig
       ),
     )
     .get();
-  if (!found) return fail("not_found", LINK_INVALID);
+  // Für jeden Link, der nicht (mehr) gilt, dieselbe Antwort: Wer rät, erfährt nichts.
+  if (!found) return fail("not_found", "signing_link_invalid");
   return ok({
     ...found,
     fields: fieldsBySigner(db, [found.signer.id]).get(found.signer.id) ?? [],
@@ -218,8 +238,6 @@ const waitingBefore = (db: Queryable, signer: SignatureSignerRow) =>
       ),
     )
     .get()?.waiting ?? 0;
-
-const CHANGED = "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.";
 
 /**
  * Hält die Unterschrift einer Person fest, wenn der Vorgang noch auf dem Stand ist, auf dem sie
@@ -268,7 +286,7 @@ export const recordSignature = (
     )
     .returning({ id: signatureRequests.id })
     .all();
-  if (moved.length !== 1) return fail("conflict", CHANGED);
+  if (moved.length !== 1) return fail("conflict", "signing_changed_meanwhile");
   const signed = db
     .update(signatureSigners)
     .set({ status: "signed", signedAt: now })
@@ -299,6 +317,21 @@ export const recordDecline = (db: Queryable, signing: Signing, reason: string | 
     .set({ status: "declined", endedAt: now })
     .where(eq(signatureRequests.id, signing.request.id))
     .run();
+};
+
+/**
+ * Wohin das fertige PDF gehört, frisch gelesen: Während die Unterschrift ins PDF kam, kann die Datei
+ * verschoben sein oder ein anderes Konto sie übernommen haben (accounts/delete.ts).
+ */
+export const resultPlace = (db: Queryable, requestId: string) => {
+  const place = db
+    .select({ owner: signatureRequests.createdBy, name: nodes.name, parentId: nodes.parentId })
+    .from(signatureRequests)
+    .innerJoin(nodes, eq(nodes.id, signatureRequests.fileId))
+    .where(eq(signatureRequests.id, requestId))
+    .get();
+  if (!place) throw new Error("Den Vorgang gibt es nicht mehr.");
+  return place;
 };
 
 export const setResultFile = (db: Queryable, requestId: string, fileId: string) =>

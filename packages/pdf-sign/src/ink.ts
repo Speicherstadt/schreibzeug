@@ -73,10 +73,10 @@ const boxOf = (read: () => { x: number; y: number; width: number; height: number
  */
 const visibleEdges = (page: PDFPage): Edges => {
   const media = boxOf(() => page.getMediaBox());
-  if (!media) refuse("Die Seite hat keine lesbare Größe (MediaBox).");
+  if (!media) refuse("Die Seite hat keine lesbare Größe (MediaBox).", "no_media_box");
   // Eine Seite ohne Fläche zeigt kein Leser; Felder darauf hätten keine Maße.
   if (!(media.right > media.left && media.top > media.bottom))
-    refuse("Die Seite hat keine Fläche (MediaBox).");
+    refuse("Die Seite hat keine Fläche (MediaBox).", "empty_media_box");
   // Eine Box aus mehr oder weniger als vier Zahlen lassen Poppler (`Page.cc` `readBox`) und pdf.js
   // (`isNumberArray(box, 4)`) nicht gelten; dann zeigen sie die MediaBox.
   const crop = boxOf(() => page.getCropBox()) ?? media;
@@ -94,7 +94,7 @@ const rotationOf = (page: PDFPage): number => {
   try {
     return page.getRotation().angle;
   } catch {
-    return refuse("Die Drehung der Seite (/Rotate) ist keine Zahl.");
+    return refuse("Die Drehung der Seite (/Rotate) ist keine Zahl.", "rotate_not_a_number");
   }
 };
 
@@ -114,7 +114,7 @@ const toUserSpace = (page: PDFPage) => {
     180: ([x, y]: Point): Point => [right - x, bottom + y],
     270: ([x, y]: Point): Point => [right - y, top - x],
   }[rotation];
-  if (!map) refuse("Die Seite ist um einen Winkel gedreht, den ein PDF nicht kennt.");
+  if (!map) refuse("Die Seite ist um einen Winkel gedreht, den ein PDF nicht kennt.", "rotate_unknown");
   return { shown, map, rotation };
 };
 
@@ -138,7 +138,8 @@ export const shownPages = (pdf: Uint8Array): Promise<Signed<ShownPage[]>> =>
 const shownBox = (field: FieldBox, shown: { width: number; height: number }): Box => {
   const { x, y, width, height } = field;
   const inside = [x, y, width, height].every(Number.isFinite) && x >= 0 && y >= 0 && width > 0 && height > 0;
-  if (!inside || x + width > 1 || y + height > 1) refuse("Ein Feld liegt nicht ganz auf seiner Seite.");
+  if (!inside || x + width > 1 || y + height > 1)
+    refuse("Ein Feld liegt nicht ganz auf seiner Seite.", "field_off_page");
   return {
     x: x * shown.width,
     y: y * shown.height,
@@ -204,11 +205,11 @@ const MAX_COORDINATE = 1_000_000;
 
 const checkStrokes = (strokes: InkPoint[][]) => {
   const points = strokes.flat();
-  if (points.length === 0) refuse("Die Unterschrift ist leer.");
-  if (points.length > MAX_INK_POINTS) refuse("Die Unterschrift hat zu viele Punkte.");
+  if (points.length === 0) refuse("Die Unterschrift ist leer.", "ink_empty");
+  if (points.length > MAX_INK_POINTS) refuse("Die Unterschrift hat zu viele Punkte.", "ink_too_many_points");
   const plausible = (value: number) => Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
   if (!points.every((point) => plausible(point.x) && plausible(point.y))) {
-    refuse("Die Unterschrift enthält ungültige Punkte.");
+    refuse("Die Unterschrift enthält ungültige Punkte.", "ink_invalid_points");
   }
 };
 
@@ -256,20 +257,21 @@ export const addInkSignature = (
 ): Promise<Signed<Uint8Array>> => asResult(() => addInks(pdf, fields, ink));
 
 const addInks = async (pdf: Uint8Array, fields: FieldBox[], ink: InkSignature): Promise<Uint8Array> => {
-  if (fields.length === 0) refuse("Es gibt kein Feld für die Unterschrift.");
-  if (fields.length > MAX_INK_FIELDS) refuse("Es sind zu viele Felder.");
+  if (fields.length === 0) refuse("Es gibt kein Feld für die Unterschrift.", "no_fields");
+  if (fields.length > MAX_INK_FIELDS) refuse("Es sind zu viele Felder.", "too_many_fields");
   checkStrokes(ink.strokes);
   const opened = await openForUpdate(pdf);
   const permission = docMdpPermission(opened.doc.catalog);
   if (permission !== null && permission < 3) {
     refuse(
       "Das PDF ist so zertifiziert, dass keine Anmerkung dazukommen darf; eine Unterschrift würde die Zertifizierung ungültig machen.",
+      "certified_no_annotation",
     );
   }
   const pages = opened.doc.getPages();
   const changed = fields.flatMap((field) => {
     const page = Number.isInteger(field.page) ? pages[field.page] : undefined;
-    if (!page) refuse("Ein Feld liegt auf einer Seite, die das PDF nicht hat.");
+    if (!page) refuse("Ein Feld liegt auf einer Seite, die das PDF nicht hat.", "page_missing");
     return [...addInk(page, field, ink), page.ref];
   });
   return appendUpdate(pdf, opened, changed);

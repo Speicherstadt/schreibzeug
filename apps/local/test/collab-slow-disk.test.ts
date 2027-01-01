@@ -102,7 +102,7 @@ describe("the local relay, when a window closes while its save is written", () =
     const next: Record<string, unknown>[] = [];
     const b = (await hub.open(id, { id: "local", name: "T" }, (m) => next.push(m))) as string;
     hub.message(b, { type: "auth", user: { id: "local" } });
-    expect(next[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1 });
+    expect(next[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1, key: expect.any(String) });
     const replayed = (next.find((m) => m.type === "authChanges")?.changes ?? []) as Array<{ change: string }>;
     expect(replayed.map((c) => c.change)).toEqual(['"c1"', '"c2"', '"c3"']);
     expect(hub.session(id)?.savedIndex).toBe(2);

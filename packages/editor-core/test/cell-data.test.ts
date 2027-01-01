@@ -32,7 +32,7 @@ const info = (isAutoFilter: boolean | null, applied = false, table: string | nul
   }) as unknown as EngineCellInfo;
 
 /** The calls the commands make, with a cell info and frozen state to answer with. */
-const recorder = (cell: EngineCellInfo, expand = 1, frozen = false) => {
+const recorder = (cell: EngineCellInfo, expand = 1, frozen = false, isLeft = true) => {
   const calls: Array<[string, ...unknown[]]> = [];
   const record =
     (name: string) =>
@@ -43,6 +43,7 @@ const recorder = (cell: EngineCellInfo, expand = 1, frozen = false) => {
     asc_getCellInfo: () => cell,
     asc_sortCellsRangeExpand: () => expand,
     asc_getSheetViewSettings: () => ({ asc_getIsFreezePane: () => frozen }),
+    asc_closeCellEditor: () => isLeft,
     asc_sortColFilter: record("sort"),
     asc_addAutoFilter: record("addFilter"),
     asc_changeAutoFilter: record("changeFilter"),
@@ -83,6 +84,12 @@ describe("the data commands", () => {
       createDataCommands(api, Asc, () => {}).sort("descending");
       expect(calls).toEqual([["sort", 2, "", undefined, undefined, along]]);
     }
+  });
+
+  it("does not sort while a cell stays open: its text would land in another row", () => {
+    const { api, calls } = recorder(info(false), 1, false, false);
+    createDataCommands(api, Asc, () => {}).sort("ascending");
+    expect(calls).toEqual([]);
   });
 
   it("adds filter buttons where there are none, and takes them away again", () => {

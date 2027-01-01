@@ -89,8 +89,8 @@ fn command(config: &Config) -> Command {
     command
 }
 
-/// Starts the server and waits until it listens.
-pub fn start(config: &Config) -> Result<Running, String> {
+/// Starts the server and waits until it listens; `not_started` says it when it never does.
+pub fn start(config: &Config, not_started: &str) -> Result<Running, String> {
     let mut child = command(config)
         .spawn()
         .map_err(|error| format!("{}: {error}", config.binary.display()))?;
@@ -121,7 +121,7 @@ pub fn start(config: &Config) -> Result<Running, String> {
         Err(_) => {
             let _ = child.kill();
             let _ = child.wait();
-            Err("Der lokale Server ist nicht gestartet.".into())
+            Err(not_started.to_owned())
         }
     }
 }

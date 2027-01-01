@@ -1,18 +1,29 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
+import type { ContextMenuProps } from "../ui/context-menu";
+import { hasLostFocus } from "../ui/return-focus";
 
-/** Where the menu of a row opens at the pointer, and how it closes again. */
-export type RowMenuAt = { id: string; x: number; y: number };
-
-export type RowMenuContext = { at: RowMenuAt | null; close: () => void };
+type At = ContextMenuProps["at"];
+type Open = { id: string; at: At; back: HTMLElement | null };
+type RowMenuContext = { open: Open | null; close: () => void };
 
 /**
- * The menu of one row opened with a right click, Shift+F10 or the menu key (node-table.tsx), with
- * the entries of its menu "…" (node-actions.tsx); one at a time for the whole table.
+ * Das Menü einer Zeile am Zeiger (Rechtsklick, Umschalt+F10 oder Menütaste, node-row.tsx), mit den Einträgen
+ * ihres Menüs „…“ (node-actions.tsx); in der ganzen Tabelle höchstens eins.
  */
-export const RowMenu = createContext<RowMenuContext>({ at: null, close: () => {} });
+export const RowMenu = createContext<RowMenuContext>({ open: null, close: () => {} });
 
-/** Where the menu of this row is open, or null. */
+/** Wo das Menü dieser Zeile offen ist, sonst null. */
 export const useRowMenu = (id: string) => {
-  const { at, close } = useContext(RowMenu);
-  return at?.id === id ? { x: at.x, y: at.y, close } : null;
+  const { open, close } = useContext(RowMenu);
+  return open?.id === id ? { at: open.at, close } : null;
+};
+
+/** Der Stand für die Tabelle. Beim Schließen geht der Fokus zurück in die Zeile, außer er ist schon woanders. */
+export const useRowMenuState = () => {
+  const [open, setOpen] = useState<Open | null>(null);
+  const close = () => {
+    if (hasLostFocus() || document.activeElement?.closest('[role="menu"]')) open?.back?.focus();
+    setOpen(null);
+  };
+  return { open, close, show: setOpen };
 };

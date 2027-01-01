@@ -1,6 +1,7 @@
-import type { Ref } from "react";
+import { type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { FOCUS_RING } from "../ui/focus-ring";
 
-/** A box with a finger's size around it on a phone (44 px, WCAG 2.5.5) and a ring for the keyboard. */
+/** Ein Kästchen, das am Handy rundum so groß wie ein Finger ist (44 px, WCAG 2.5.5); in px, damit große Schrift dem Namen nicht den Platz nimmt. */
 export const SelectBox = ({
   label,
   checked,
@@ -13,22 +14,29 @@ export const SelectBox = ({
   indeterminate?: boolean;
   onChange: (checked: boolean, shift: boolean) => void;
   ref?: Ref<HTMLInputElement>;
-}) => (
-  <label className="flex h-8 w-8 cursor-pointer items-center justify-center max-sm:h-11 max-sm:w-11">
-    <input
-      ref={(input) => {
-        if (input) input.indeterminate = indeterminate;
-        if (typeof ref === "function") ref(input);
-        else if (ref) ref.current = input;
-      }}
-      type="checkbox"
-      aria-label={label}
-      checked={checked}
-      onChange={(event) =>
-        // React takes the change from the click, so the click's keys come with it.
-        onChange(event.target.checked, "shiftKey" in event.nativeEvent && Boolean(event.nativeEvent.shiftKey))
-      }
-      className="size-4 cursor-pointer accent-[var(--foreground)] dark:[color-scheme:dark] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)]"
-    />
-  </label>
-);
+}) => {
+  const box = useRef<HTMLInputElement>(null);
+  useImperativeHandle(ref, () => box.current as HTMLInputElement);
+  // Gibt es nur als Eigenschaft, nicht als Attribut.
+  useLayoutEffect(() => {
+    if (box.current) box.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <label
+      className="flex h-8 w-8 items-center justify-center max-sm:h-[44px] max-sm:w-[44px]"
+      onMouseDown={(event) => event.shiftKey && event.preventDefault()}
+    >
+      <input
+        ref={box}
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        // React nimmt die Änderung vom Klick, und der weiß, ob Umschalt gedrückt war.
+        onChange={({ target, nativeEvent }) =>
+          onChange(target.checked, nativeEvent instanceof MouseEvent && nativeEvent.shiftKey)
+        }
+        className={`size-4 ${FOCUS_RING}`}
+      />
+    </label>
+  );
+};

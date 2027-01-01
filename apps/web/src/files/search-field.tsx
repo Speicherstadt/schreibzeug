@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isTypingTarget } from "../lib/keys";
 import { m } from "../paraglide/messages";
+import { Input } from "../ui/input";
 import { isSearchable, searchHref, searchTermOf } from "./search";
 
 /** How long typing has to pause before the search runs. */
@@ -72,7 +73,7 @@ export const SearchField = () => {
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--muted-foreground)]"
       />
-      <input
+      <Input
         ref={input}
         type="search"
         value={value}
@@ -93,7 +94,7 @@ export const SearchField = () => {
         autoCapitalize="off"
         spellCheck={false}
         maxLength={200}
-        className="h-11 w-full rounded-md border border-[var(--border)] bg-[var(--background)] pr-10 pl-9 text-sm outline-none placeholder:text-[var(--muted-foreground)] focus:border-[var(--foreground)] sm:h-9"
+        className="w-full pr-10 pl-9"
       />
       {/* The key only where there is a keyboard to press it on. */}
       <kbd

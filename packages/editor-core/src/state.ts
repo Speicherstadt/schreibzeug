@@ -50,11 +50,16 @@ export type CommentEntry = {
   text: string;
   /** Milliseconds since 1970. */
   time: number;
+  /** Woran die Engine einen Eintrag wiedererkennt, falls sie einen nennt; im PDF jede Notiz und Antwort. */
+  tag?: string;
 };
 
 export type Comment = CommentEntry & {
   id: string;
-  /** The commented text, or null for a comment at the cursor. */
+  /**
+   * The commented text, "" where there is none (an empty paragraph, a picture), or null for a comment on
+   * the whole document: the engine tells the two apart by it (word/Editor/Comments.js IsGlobalComment).
+   */
   quote: string | null;
   resolved: boolean;
   /** Kept as the file has it (w15:commentEx paraId), so a resolved state survives saving. */
@@ -83,7 +88,7 @@ export type TextEvent =
   | { type: "underline"; value: boolean }
   | { type: "strikeout"; value: boolean }
   | { type: "color"; value: string | null }
-  | { type: "fontSize"; value: number }
+  | { type: "fontSize"; value: number | null }
   | { type: "fontName"; value: string | null }
   | { type: "align"; value: Align | null }
   | { type: "baseline"; value: Baseline }

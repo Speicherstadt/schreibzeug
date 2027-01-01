@@ -1,65 +1,95 @@
 import type { FileNode, SessionSave } from "@schreibzeug/files-api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ComponentType, lazy, Suspense, useCallback, useState } from "react";
+import { Navigate } from "@tanstack/react-router";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
-import { type EditorOf, editorOf, isLegacyFile, isTextFile, kindOf } from "../lib/format";
+import { editorOf, isLegacyFile, isTextFile, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
+import { usePageTitle } from "../ui/document-title";
+import { useNotice } from "../ui/use-notice";
 import { ConvertPage } from "./convert-page";
+import { VIEWS } from "./editor-views";
+import { withoutAccess } from "./file-menu";
 import type { OpenedFile } from "./opened-file";
 import { Failure, Loading } from "./page-states";
-import { PdfView } from "./pdf-view";
-import type { EditorViewProps } from "./props";
-import { SheetView } from "./sheet-view";
-import { SlideView } from "./slide-view";
 import { useEditorPage } from "./use-editor-page";
 import { useSessionFile } from "./use-session-file";
-import { WordView } from "./word-view";
+import { PageNotice, RestoredNotice } from "./version-bar";
+import { VersionPage } from "./version-page";
 
 /** CodeMirror and its Markdown come with the first text file opened, not with every page. */
 const TextPage = lazy(() => import("./text-page").then(({ TextPage }) => ({ default: TextPage })));
 
-/** The editor view for each editor (lib/format.ts editorOf). */
-const VIEWS: Record<Exclude<EditorOf, "text">, ComponentType<EditorViewProps>> = {
-  word: WordView,
-  sheet: SheetView,
-  slide: SlideView,
-  pdf: PdfView,
+/** Der Dateiname, bei einer älteren Version mit ihrer Nummer: Beide Tabs sind oft zugleich offen. */
+const titleOf = (node: FileNode | undefined, version: number | undefined): string => {
+  if (!node) return m.open_page_title();
+  return version === undefined
+    ? node.name
+    : `${node.name}, ${m.version_bar_version({ number: String(version) })}`;
 };
 
 /**
  * Opens a file from the server: a text file in the text editor, which saves it whole, anything
- * else in its editing session, which saves it back as a new version.
+ * else in its editing session, which saves it back as a new version. Mit `version` diese ältere
+ * Version, nur zum Ansehen und ohne Sitzung.
  */
-export const EditPage = ({ fileId }: { fileId: string }) => {
+export const EditPage = ({ fileId, version }: { fileId: string; version?: number | undefined }) => {
   const { queries } = useFiles();
   const { data, error } = useQuery(queries.node(fileId));
+  usePageTitle(titleOf(data, version));
   // Once known, a failed refresh of the node (lists refresh after every save) keeps the editor open.
   if (!data) return error ? <Failure message={messageOf(error)} /> : <Loading />;
-  return isTextFile(data) ? (
-    <Suspense fallback={<Loading />}>
-      <TextPage fileId={fileId} node={data} />
-    </Suspense>
+  // Die aktuelle Version ist keine ältere: sie öffnet der Editor wie sonst.
+  if (version !== undefined && version === data.version)
+    return <Navigate to="/edit/$fileId" params={{ fileId }} replace />;
+  if (isTextFile(data))
+    return (
+      <Suspense fallback={<Loading />}>
+        <TextPage fileId={fileId} node={data} version={version} />
+        {version === undefined && <RestoredNotice />}
+      </Suspense>
+    );
+  return version === undefined ? (
+    <>
+      <SessionPage fileId={fileId} node={data} />
+      <RestoredNotice />
+    </>
   ) : (
-    <SessionPage fileId={fileId} node={data} />
+    <VersionPage fileId={fileId} node={data} version={version} />
   );
 };
 
 const SessionPage = ({ fileId, node }: { fileId: string; node: FileNode }) => {
   const [generation, setGeneration] = useState(0);
   const opened = useSessionFile(fileId, generation);
+  // The newest version, in place of what the editor shows: after a restored one, or a lost right.
+  const reopen = useCallback(() => setGeneration((current) => current + 1), []);
+  const [notice, notify] = useNotice(10_000);
 
-  if (opened.status === "loading") return <Loading />;
-  if (opened.status === "error") return <Failure message={opened.message} />;
+  const reopenToView = useCallback(() => {
+    notify(m.edit_page_only_viewing());
+    reopen();
+  }, [notify, reopen]);
+
   return (
-    <OpenedPage
-      fileId={fileId}
-      file={opened.file}
-      node={node}
-      // The restored version becomes the newest; open it in place of what the editor shows.
-      onRestored={() => setGeneration((current) => current + 1)}
-    />
+    <>
+      <PageNotice>{notice}</PageNotice>
+      {opened.status === "loading" && <Loading />}
+      {opened.status === "error" && <Failure message={opened.message} />}
+      {opened.status === "ready" && (
+        // Ohne Zugriff bleibt das Dokument stehen: Was nicht gespeichert ist, steht nur noch hier.
+        <OpenedPage
+          fileId={fileId}
+          file={opened.file}
+          node={node}
+          noAccess={opened.noAccess}
+          onRestored={reopen}
+          onOnlyViewing={!opened.file.readOnly && node.role === "view" ? reopenToView : undefined}
+        />
+      )}
+    </>
   );
 };
 
@@ -67,16 +97,20 @@ type OpenedPageProps = {
   fileId: string;
   file: OpenedFile & { parentId: string | null; owned: boolean };
   node: FileNode | undefined;
+  noAccess: boolean;
   onRestored: () => void;
+  /** Die Person darf die Datei, die zum Bearbeiten offen ist, nur noch ansehen: öffnet sie so neu. */
+  onOnlyViewing: (() => void) | undefined;
 };
 
-const OpenedPage = ({ fileId, file, node, onRestored }: OpenedPageProps) => {
+const OpenedPage = ({ fileId, file, node, noAccess, onRestored, onOnlyViewing }: OpenedPageProps) => {
   const { commands } = useFiles();
   const queryClient = useQueryClient();
   const store = useCallback(
     async (bytes: Uint8Array, session?: SessionSave) => {
       await commands.save(fileId, bytes, session);
-      await refreshFiles(queryClient);
+      // Nicht abwarten: Gespeichert ist es schon, und fährt der Server gerade herunter, dauerte es Sekunden.
+      void refreshFiles(queryClient);
     },
     [commands, fileId, queryClient],
   );
@@ -103,7 +137,7 @@ const OpenedPage = ({ fileId, file, node, onRestored }: OpenedPageProps) => {
         fileId={fileId}
         name={node?.name ?? file.name}
         onSave={store}
-        fileActions={page.actions}
+        fileActions={noAccess ? withoutAccess(page.actions) : { ...page.actions, onOnlyViewing }}
         onRename={page.onRename}
         onCreateFile={createFile}
         folderId={file.owned ? file.parentId : null}

@@ -1,11 +1,12 @@
-import type { ServerInfo } from "@schreibzeug/files-api";
+import { apiError, type ServerInfo } from "@schreibzeug/files-api";
 import { Hono } from "hono";
 import type { UpgradeWebSocket } from "hono/ws";
+import { type AccountDeps, accountRoutes } from "./accounts/routes";
 import { type AgentHub, createAgentHub } from "./agent/hub";
 import { agentRoutes, agentSocketRoutes } from "./agent/routes";
 import type { Auth } from "./auth/auth";
 import type { Bearer } from "./auth/bearer";
-import { bearerToken, requireSession, requireUser } from "./auth/middleware";
+import { bearerToken, requireUser } from "./auth/middleware";
 import { requireTrustedOrigin } from "./auth/origin";
 import { tokenRoutes } from "./auth/token-routes";
 import type { Hub } from "./collab/hub";
@@ -14,13 +15,19 @@ import type { ArchiveConfig } from "./config";
 import { archiveRoutes } from "./files/archive-routes";
 import { importRoutes } from "./files/import-routes";
 import { type FilesDeps, filesRoutes, invitationRoutes } from "./files/routes";
+import { trashRoutes } from "./files/trash-routes";
+import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
-import type { AuthEnv } from "./session/context";
+import { type AuthEnv, requireSession } from "./session/context";
 import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
-import { bindSignInSession, openSockets } from "./sockets";
+import type { ServerSignature } from "./signing/server-signature";
+import { bindSignInSession, type OpenSockets, openSockets } from "./sockets";
 
 export type AppDeps = FilesDeps & {
   auth: Auth;
+  dataDir: string;
+  /** Signiert ein PDF nach jeder Unterschrift einer Person (signing/server-signature.ts). */
+  serverSignature: ServerSignature;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;
   /** Requests from Kontext on someone's behalf (auth/bearer.ts); absent: sessions only. */
@@ -46,6 +53,19 @@ export type AppDeps = FilesDeps & {
 export const withArchive = (info: ServerInfo, archive: ArchiveConfig | undefined): ServerInfo =>
   archive && info.mode === "server" ? { ...info, archive: archive.name ? { name: archive.name } : {} } : info;
 
+/** Was die Kontenverwaltung von Better Auth und den offenen Sockets braucht. */
+const accountDeps = (db: FilesDeps["db"], auth: Auth, sockets: OpenSockets): AccountDeps => ({
+  db,
+  storeVerification: async (entry) => (await auth.$context).internalAdapter.createVerificationValue(entry),
+  // Better Auth löscht jede Sitzung einzeln und ruft dabei den Hook, der ihre Sockets schließt
+  // (auth.ts); die übrigen Sockets der Person schließt userSignedOut.
+  signOutEverywhere: async (userId) => {
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
+    sockets.userSignedOut(userId);
+  },
+  accountDeleted: sockets.accountDeleted,
+});
+
 /**
  * The whole HTTP surface under /api. Built from its dependencies, so the tests run it against a
  * test database and a temporary blob folder with `app.request()` and no open port.
@@ -63,6 +83,7 @@ export const createApp = ({
   log = console.error,
   collab,
   auth,
+  dataDir,
   info = { mode: "server" },
   bearer,
   agent = createAgentHub(),
@@ -73,11 +94,14 @@ export const createApp = ({
   archiveTimeoutMs,
   ...deps
 }: AppDeps) => {
-  // A socket is checked when it opens; after a change to who may open what, the open ones again.
+  // Sockets werden beim Öffnen und bei Änderungen ihrer Zugriffsrechte geprüft.
   const sockets = openSockets({ db: deps.db, ...(collab ? { collab: collab.hub } : {}), agent, log });
   return new Hono<AuthEnv>()
     .basePath("/api")
-    .get("/health", (c) => c.json({ ok: true }))
+    .get("/health", async (c) => {
+      const failed = await failedHealthChecks(deps.db, dataDir);
+      return failed.length ? c.json({ ok: false, failed }, 503) : c.json({ ok: true });
+    })
     .get("/info", (c) => c.json(withArchive(info, archive)))
     .on(["GET", "POST"], "/auth/*", authBodyLimit, (c) => auth.handler(c.req.raw))
     .use(defaultBodyLimit)
@@ -87,13 +111,23 @@ export const createApp = ({
       const token = bearerToken(c.req.raw.headers);
       const result = bearer && token ? await bearer.endSessions(token) : "refused";
       return result === "refused"
-        ? c.json({ error: { kind: "unauthorized" as const, message: "Bitte melde dich an." } }, 401)
+        ? c.json({ error: apiError("unauthorized", "signed_out") }, 401)
         : c.body(null, 204);
     })
     .use(requireUser(auth, deps.db, bearer))
     .use(requireTrustedOrigin(trustedOrigins))
     .route("/", tokenRoutes(deps))
-    .route("/", filesRoutes({ ...deps, relay: collab?.hub, onAccessChange: sockets.accessChanged }))
+    .route("/", accountRoutes(accountDeps(deps.db, auth, sockets)))
+    .route(
+      "/",
+      filesRoutes({
+        ...deps,
+        relay: collab?.hub,
+        baseVersion: (fileId) => collab?.hub.session(fileId)?.baseVersion,
+        onAccessChange: sockets.accessChanged,
+      }),
+    )
+    .route("/", trashRoutes({ db: deps.db, onAccessChange: sockets.accessChanged }))
     .route(
       "/",
       importRoutes({ ...deps, importOrigins, ...(importTimeoutMs === undefined ? {} : { importTimeoutMs }) }),
@@ -120,7 +154,7 @@ export const createApp = ({
     )
     .onError((error, c) => {
       log("[api]", error);
-      return c.json({ error: { kind: "internal" as const, message: "Interner Fehler." } }, 500);
+      return c.json({ error: apiError("internal", "internal") }, 500);
     });
 };
 

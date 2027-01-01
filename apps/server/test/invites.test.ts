@@ -8,6 +8,8 @@ import { createBlobStore } from "../src/blobs";
 import { invites } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
+/** Einladungslinks: lesen ohne Sitzung, annehmen, Rollen werden nie schwächer, löschen, Ablauf, Papierkorb, geschlossene Registrierung. */
+
 let server: TestServer;
 beforeAll(async () => {
   server = await startServer();
@@ -127,6 +129,8 @@ describe("sign-up with a link", () => {
       const app = createApp({
         auth: closed,
         db: fresh.db,
+        dataDir: fresh.dataDir,
+        serverSignature: fresh.serverSignature,
         blobs: createBlobStore(fresh.dataDir),
         maxUploadBytes: 1024,
         disk: async () => null,

@@ -11,10 +11,14 @@ steht und was nie passieren darf. Sie gilt für jeden Agenten; `CLAUDE.md` verwe
 ## Doku
 
 Die Doku liegt in `docs/` (<https://schreibzeug.app/>). Vor dem Start die Seiten lesen, die die Änderung berühren:
-`architecture.md` für das Zusammenspiel, `engine.md` dafür, wie die Oberfläche mit `sdkjs` spricht,
-`collaboration.md` für das Protokoll des Relays. Links in README und Doku zeigen auf die Website, nicht auf `docs/*.md`.
+`architecture.md` für das Zusammenspiel, `internals/engine.md` und `internals/engine-*.md` dafür, wie die Oberfläche
+mit `sdkjs` spricht, `internals/collaboration-protocol.md`, `-editing.md` und `-saving.md` für das Relay.
+`docs/internals/` steht nur im Repo (Verzeichnis: `docs/internals/README.md`), der Rest von `docs/` auf der Website.
+Links in README und Doku zeigen auf die Website, nicht auf `docs/*.md`; nur `docs/internals/` wird auf GitHub verlinkt.
 
 ## Skills
+
+Weitere aus der Werkbank: `sicherheitsmeldungen` (private Meldungen über GitHub finden und beheben).
 
 Weitere aus der Werkbank: `funde-sichten` (ob aus einem Nebenfund ein Issue wird).
 
@@ -69,10 +73,13 @@ Mitziehen, was die Änderung berührt, im selben Pull Request, und nur das:
 
 - die Tests (Unit, Integration, Engine, E2E, Zusammenarbeit, Formattreue); ein Bugfix beginnt mit einem
   fehlschlagenden Test;
-- die Seiten in `docs/`, die es beschreiben (Englisch, eine `x.md` je Seite);
+- die Seiten in `docs/`, die es beschreiben (Englisch, eine `x.md` je Seite); zu `index.md`, `overview.md` und
+  `hosted.md` gibt es eine deutsche Fassung in `docs/de/`, die mitgeändert wird;
+- `CHANGELOG.md` (Englisch): Eine Änderung, die Nutzer oder Betreiber sehen, und jede Migration bekommen einen
+  Eintrag unter `## Unreleased`;
 - das README (nur Englisch), wenn eine Funktion, die Nutzer sehen, dazukommt, sich ändert oder wegfällt;
-- nach einer Änderung am Aussehen die Screenshots: **Actions → Update screenshots → Run workflow**, dann die neuen
-  Bilder ansehen.
+- nach einer Änderung am Aussehen die Screenshots: Sie laufen nach dem nächsten Release von selbst; wer sie
+  früher braucht: **Actions → Update screenshots → Run workflow**, dann die neuen Bilder ansehen.
 
 Dazu: jede berührte Datei sauberer hinterlassen und unter „Aufgeräumt“ nennen; Issues mit `Umgesetzt #…` oder
 `Refs #…`, nie `Closes`/`Fixes`; Prüfungen grün vor jedem Push (Skill `checks`), übersprungene nennen, danach die CI
@@ -98,7 +105,10 @@ daran ändert; vor dem Merge ein unabhängiges Review durch einen eigenen Agente
 - Clean Code, funktional: klare Namen, kleine Funktionen, die eine Sache tun, Abhängigkeiten werden übergeben, keine
   Doppelungen, kein toter Code, Kommentare sagen warum. SOLID und Entwurfsmuster als Funktionen, Daten und Closures,
   nie als Klassen oder Vererbung. Reine Funktionen, Seiteneffekte am Rand, Fehler als Werte. Eine Datei über ~400
-  Zeilen und eine Funktion über ~80 werden geteilt; ein Refactor ändert kein Verhalten.
+  Zeilen und eine Funktion über ~80 werden geteilt; ein Refactor ändert kein Verhalten. Kein `let` im
+  Produktionscode (Tests ausgenommen): zuerst eine Funktion extrahieren, die den Wert zurückgibt, sonst `const` mit
+  Ausdrücken, map/filter/reduce oder Array.from; Mutation über Umwege, etwa ein leeres `{} as …`, das später
+  `Object.assign` oder Zuweisungen füllen, ersetzt `const` nicht (`checks let`, alte Stellen in `.checks/let.txt`).
 - **Dateien bleiben Dateien:** gespeichert wird immer im Originalformat (.docx, .xlsx, .pptx), kein eigenes Format.
 - **Lizenz:** das ganze Repository steht unter AGPL-3.0-only, weil die Oberfläche `sdkjs` einbindet; der Dialog „Über“
   verlinkt den laufenden Quellcode.

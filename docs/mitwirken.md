@@ -1,3 +1,9 @@
+---
+description: >-
+  Contribute to Schreibzeug: report bugs, pick up a task, branches, titles and commits, working
+  with AI tools, writing issues and review.
+---
+
 # Contributing { #mitwirken }
 
 **You don't have to write code.** Reporting bugs, fixing the docs and testing new versions helps just as much. An [issue](#issues-schreiben) is enough.
@@ -5,10 +11,11 @@
 Before every push, run the same checks as the CI; the commands are in the skill [`checks`](https://github.com/Speicherstadt/schreibzeug/blob/main/.agents/skills/checks/SKILL.md). Whatever was skipped goes into the pull request description.
 
 - One pull request, one topic; it carries only its own commits.
-- **Language:** README, CHANGELOG, CONTRIBUTING and the docs are in English; pull request titles and descriptions, commits and code comments are in German (older comments and commits are in English; what you touch may become German); identifiers are English. Issues are written in German; if you don't speak German, English is fine too.
+- **Language:** README, CHANGELOG, CONTRIBUTING and the docs are in English (three pages also in German, in `docs/de/`); pull request titles and descriptions, commits and code comments are in German (older comments and commits are in English; what you touch may become German); identifiers are English. Issues are written in German; if you don't speak German, English is fine too.
 - **Cleaning up is part of it (boy-scout rule):** Whatever you notice in the files you touch while working, such as a flaky test, a function that is too long or dead code, gets improved in the same pull request and listed in the description under “Aufgeräumt”. Behavior does not change, and the tests show it; a flaky test is fixed at its cause, not weakened. Not beyond the files you touch.
 - **Tests for what changes.** A bug fix starts with a test that fails (if the cause is unclear, skill `fehler-eingrenzen`). The expected value comes from a source that is independent of the code, such as an example from the standard or a case worked out by hand; a test that computes it the same way as the code can never fail.
 - **The docs in `docs/`** that describe the behavior, in the same pull request, short and for humans; steps for agents belong in a skill, internals of a script in its comments. The README only when an area is added or removed.
+- **Changelog:** a change that users or operators see, and every migration, get an entry under `## Unreleased` in `CHANGELOG.md`, in the same pull request; what someone has to do when updating goes under “Upgrading” there.
 - **Changes to the look** with screenshots before and after in the description; the “before” images are taken before the first change.
 - **Interface texts** in German and English in `apps/web/messages/de.json` and `en.json`, none in the code.
 - **Engine:** An update of `engine/` is its own pull request and only passes if the format fidelity screenshots stay the same. Every call into the engine names the source file in `sdkjs` that decides it.
@@ -57,7 +64,7 @@ The “PR-Regeln” workflow from the Werkbank checks every pull request, drafts
 | Function over the limit new or grown, old large file grows noticeably, docs page too long | Notice |
 | Sensitive paths (`heikel`): merge only after the maintainer's “OK” | Notice |
 | Pull request from outside: bring a self-review and an independent review | Notice |
-| At most 400 lines per file (except the old ones in `.checks/large-files.txt`), no import cycles, every interface text in both languages | `bun run lint` and `bun run i18n:check` in the CI: error |
+| At most 400 lines per file (except the old ones in `.checks/large-files.txt`), no import cycles, no new `let` outside tests, every interface text in both languages | `bun run lint` and `bun run i18n:check` in the CI: error |
 
 Before the push, `bun <werkbank>/werkzeug/pr-regeln/pruefen.ts --titel "…" --beschreibung <file>` reports the same in under a second (skill `beitrag`).
 
@@ -105,7 +112,7 @@ There is no red test for Markdown: a finding needs a quote and the evidence agai
 | --- | --- |
 | Everything after review with green CI | by squash, by the maintainer or, with their consent, by a collaborator |
 | Sensitive (`heikel` in `.github/werkbank.json`) | only after the maintainer's “OK” on a short summary with a source |
-| Without an issue, fundamental decision, rejection | the maintainer decides first |
+| Without an issue (except a fix for a vulnerability), fundamental decision, rejection | the maintainer decides first |
 | Release | only after the maintainer's explicit “OK” (skill `release`) |
 | Repair of a red `main` | directly on `main`, by the maintainer or on their instruction: only what makes the check green again, no test weakened |
 | Red CI caused by the pull request, code without TDD review, Markdown without docs review | not at all |

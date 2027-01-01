@@ -8,19 +8,8 @@
     <!-- The window's bar of the installed app (src/installable.ts) in the colours of styles.css. -->
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
-    <script>
-      // Light or dark as the device has it, before the first paint; in Kontext's frame Kontext
-      // decides (src/embed/bridge.tsx sets data-theme-source="kontext").
-      (() => {
-        const root = document.documentElement;
-        const dark = matchMedia("(prefers-color-scheme: dark)");
-        const apply = () => {
-          if (root.dataset.themeSource !== "kontext") root.dataset.theme = dark.matches ? "dark" : "light";
-        };
-        apply();
-        dark.addEventListener("change", apply);
-      })();
-    </script>
+    <!-- Hell oder dunkel vor dem ersten Zeichnen (public/theme.js; kein Inline-Skript wegen der CSP). -->
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

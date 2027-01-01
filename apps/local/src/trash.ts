@@ -40,8 +40,6 @@ export const trashCommand = (platform: NodeJS.Platform, path: string): Command =
   return { cmd: ["gio", "trash", "--", path] };
 };
 
-const COULD_NOT = "Das konnte nicht in den Papierkorb verschoben werden.";
-
 export type Run = (command: Command) => Promise<number>;
 
 const runCommand: Run = async ({ cmd, env }) => {
@@ -55,5 +53,5 @@ export const createTrash =
   async (path: string): Promise<Result<null>> => {
     const code = await run(trashCommand(platform, path)).catch(() => -1);
     const gone = !(await stat(path).catch(() => null));
-    return code === 0 && gone ? ok(null) : fail("internal", COULD_NOT);
+    return code === 0 && gone ? ok(null) : fail("internal", "trash_failed");
   };

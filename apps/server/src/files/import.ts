@@ -1,15 +1,9 @@
-import { nodeNameSchema } from "@schreibzeug/files-api";
+import { type ApiErrorCode, nodeNameSchema } from "@schreibzeug/files-api";
 import { fail, ok, type Result } from "../result";
 import { extensionOf, mimeOf, UNKNOWN_MIME } from "./mime";
 
 /** How long fetching a linked file may take, answer and bytes together. */
 export const IMPORT_TIMEOUT_MS = 60_000;
-
-const NOT_SET_UP = "Öffnen aus einem Link ist auf diesem Server nicht eingerichtet.";
-const NOT_ALLOWED = "Von dieser Adresse holt Schreibzeug keine Dateien.";
-const EXPIRED = "Der Link ist abgelaufen oder ungültig.";
-const TOO_LARGE = "Die Datei ist zu groß.";
-const UNREACHABLE = "Die Datei ließ sich nicht holen: Der Server dahinter antwortet nicht wie erwartet.";
 
 /**
  * The link as a URL when the server may fetch it: http(s), no user name or password, and its
@@ -17,7 +11,7 @@ const UNREACHABLE = "Die Datei ließ sich nicht holen: Der Server dahinter antwo
  * addresses in the server's own network for whoever asks.
  */
 export const checkLink = (link: string, origins: readonly string[]): Result<URL> => {
-  if (origins.length === 0) return fail("not_found", NOT_SET_UP);
+  if (origins.length === 0) return fail("not_found", "import_not_set_up");
   const url = URL.parse(link);
   const allowed =
     url !== null &&
@@ -25,7 +19,7 @@ export const checkLink = (link: string, origins: readonly string[]): Result<URL>
     !url.username &&
     !url.password &&
     origins.includes(url.origin);
-  return allowed ? ok(url) : fail("forbidden", NOT_ALLOWED);
+  return allowed ? ok(url) : fail("forbidden", "import_not_allowed");
 };
 
 export type Fetched = { bytes: Uint8Array; contentType: string | null; disposition: string | null };
@@ -73,14 +67,15 @@ export const fetchLinked = async (
       signal: AbortSignal.timeout(timeoutMs),
       headers: { accept: "*/*" },
     });
-    const refused = (kind: "link_expired" | "upstream_failed" | "too_large", message: string) =>
-      response.body?.cancel().then(() => fail(kind, message)) ?? fail(kind, message);
-    if (response.status === 404 || response.status === 410) return await refused("link_expired", EXPIRED);
-    if (!response.ok) return await refused("upstream_failed", UNREACHABLE);
+    const refused = (kind: "link_expired" | "upstream_failed" | "too_large", code: ApiErrorCode) =>
+      response.body?.cancel().then(() => fail(kind, code)) ?? fail(kind, code);
+    if (response.status === 404 || response.status === 410)
+      return await refused("link_expired", "link_expired");
+    if (!response.ok) return await refused("upstream_failed", "import_unreachable");
     if (Number(response.headers.get("content-length")) > maxBytes)
-      return await refused("too_large", TOO_LARGE);
+      return await refused("too_large", "file_too_large");
     const bytes = await readAtMost(response.body, maxBytes);
-    if (!bytes) return fail("too_large", TOO_LARGE);
+    if (!bytes) return fail("too_large", "file_too_large");
     return ok({
       bytes,
       contentType: response.headers.get("content-type"),
@@ -88,7 +83,7 @@ export const fetchLinked = async (
     });
   } catch {
     // Refused connection, unknown host, TLS, the timeout: the other server is not reachable as it should be.
-    return fail("upstream_failed", UNREACHABLE);
+    return fail("upstream_failed", "import_unreachable");
   }
 };
 

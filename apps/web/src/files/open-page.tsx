@@ -8,6 +8,7 @@ import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { isEditable } from "../lib/format";
 import { m } from "../paraglide/messages";
+import { usePageTitle } from "../ui/document-title";
 
 /** The link and the name in `/open?url=…&name=…`, as written, not as JSON the router may read them as. */
 export const openParamsOf = (search: string): { url: string | undefined; name: string | undefined } => {
@@ -21,6 +22,7 @@ export const openParamsOf = (search: string): { url: string | undefined; name: s
  * and returns here (router.tsx). Replacing the address keeps "back" from fetching it again.
  */
 export const OpenPage = ({ url, name }: { url: string | undefined; name: string | undefined }) => {
+  usePageTitle(m.open_page_title());
   const { commands } = useFiles();
   const navigate = useNavigate();
   const open = (node: FileNode) =>
@@ -56,7 +58,7 @@ export const OpenPage = ({ url, name }: { url: string | undefined; name: string 
           ) : (
             <div role="alert" className="flex flex-col gap-1 text-sm">
               <p className="m-0 font-medium">{m.open_page_failed()}</p>
-              <p className="m-0 text-red-600 dark:text-red-400">{failure}</p>
+              <p className="m-0 text-[var(--danger)]">{failure}</p>
             </div>
           )}
         </div>

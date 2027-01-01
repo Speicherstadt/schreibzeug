@@ -26,7 +26,7 @@
     "@tesseract.js-data/deu": "1.0.0",
     "@tesseract.js-data/eng": "1.0.0",
     "better-auth": "1.7.29",
-    "hono": "4.13.23",
+    "hono": "5.0.1",
     "lucide-react": "1.84.0",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",

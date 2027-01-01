@@ -1,17 +1,16 @@
 import type { PdfEditor, Stroke } from "@schreibzeug/editor-core";
 import type { Signing } from "@schreibzeug/files-api";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
-import { useId, useState } from "react";
-import { messageOf } from "../api/client";
+import { useEffect, useId, useState } from "react";
 import { useFiles } from "../api/context";
 import { SignatureDialog } from "../editor/signature-dialog";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
-
-export const alertClass = "m-0 text-sm text-red-600 dark:text-red-400";
+import { reasonForSigner, sayToSigner } from "./guest-failure";
+import { useLostAnswer } from "./lost-answer";
 
 type SignPanelProps = {
   token: string;
@@ -22,23 +21,100 @@ type SignPanelProps = {
   onDeclined: () => void;
 };
 
-/** Was die Person liest und tut: wer bittet, ihre Seiten, Unterschreiben oder Ablehnen, die Stufe. */
-export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: SignPanelProps) => {
+/** So lange heißt es nur, dass gesendet wird; danach steht da, woran man ist, und ein gesperrter Dialog gibt frei. */
+const ANSWER_WITHIN_MS = 30_000;
+
+/** Ob etwas schon länger unterwegs ist, als man ohne Auskunft warten soll. */
+const useOverdue = (pending: boolean): boolean => {
+  const [overdue, setOverdue] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setOverdue(true), ANSWER_WITHIN_MS);
+    return () => {
+      clearTimeout(timer);
+      setOverdue(false);
+    };
+  }, [pending]);
+  return overdue;
+};
+
+/** Das Unterschreiben: `start` sendet nur einmal, solange keine Antwort da ist. */
+const useSign = (token: string, onSigned: () => void) => {
   const { signing: api } = useFiles();
-  const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
-  const hint = useId();
+  const queryClient = useQueryClient();
+  const mutationKey = ["signing", token, "sign"];
+  const { sending, messageFor } = useLostAnswer(m.sign_page_connection_lost);
   const sign = useMutation({
+    mutationKey,
     mutationFn: (strokes: Stroke[]) => api.sign(token, strokes),
     onSuccess: onSigned,
+    ...sending,
   });
-  // An der Mutation, nicht an `mutate`: Schließt die Person den Dialog, während die Ablehnung
-  // unterwegs ist, hängt `reset()` sie ab, doch der Server lehnt trotzdem ab.
+  const overdue = useOverdue(sign.isPending);
+  const start = (strokes: Stroke[]) => {
+    // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
+    if (!queryClient.isMutating({ mutationKey })) sign.mutate(strokes);
+  };
+  return { sign, overdue, messageFor, start };
+};
+
+/** Das Ablehnen: Wie beim Unterschreiben sendet `start` nur einmal, solange keine Antwort da ist. */
+const useDecline = (token: string, onDeclined: () => void) => {
+  const { signing: api } = useFiles();
+  const queryClient = useQueryClient();
+  const mutationKey = ["signing", token, "decline"];
+  const { sending, messageFor } = useLostAnswer(m.sign_page_decline_lost);
+  // An der Mutation, nicht an `mutate`: Auch wenn die Person den Dialog schließt, während die Ablehnung
+  // unterwegs ist, lehnt der Server ab.
   const decline = useMutation({
+    mutationKey,
     mutationFn: (reason: string) => api.decline(token, reason),
     onSuccess: onDeclined,
+    ...sending,
   });
+  const start = (reason: string) => {
+    if (!queryClient.isMutating({ mutationKey })) decline.mutate(reason);
+  };
+  const overdue = useOverdue(decline.isPending);
+  return { decline, overdue, failure: decline.error && messageFor(decline.error), start };
+};
+
+/**
+ * Der Stand auf der Seite, wenn ein Dialog vor der Antwort zuging: was noch unterwegs ist, und scheitert es
+ * doch noch, warum; sonst verschwände der Hinweis ohne ein Wort. Bei offenem Dialog steht beides dort. Die
+ * Live-Region bleibt immer da, sonst sagte ein Screenreader den Text nicht an (WCAG 4.1.3).
+ */
+const LateAnswer = ({ status, failures }: { status: string; failures: (string | null)[] }) => (
+  <>
+    <p role="status" className="m-0 text-sm empty:sr-only">
+      {status}
+    </p>
+    {[...new Set(failures)].map(
+      (failure) =>
+        failure && (
+          <p key={failure} role="alert" className="m-0 text-sm text-[var(--danger)]">
+            {failure}
+          </p>
+        ),
+    )}
+  </>
+);
+
+/** Was die Person liest und tut: wer bittet, ihre Seiten, Unterschreiben oder Ablehnen, die Stufe. */
+export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: SignPanelProps) => {
+  const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
+  const hint = useId();
+  const { sign, overdue, messageFor, start } = useSign(token, onSigned);
+  const {
+    decline,
+    overdue: declineOverdue,
+    failure: declineFailure,
+    start: startDecline,
+  } = useDecline(token, onDeclined);
   const pages = [...new Set(signing.fields.map((field) => field.page))].sort((a, b) => a - b);
   const busy = sign.isPending || decline.isPending;
+  const declining = declineOverdue ? m.sign_page_decline_no_answer() : m.sign_page_sending();
+  const underWay = overdue ? m.sign_page_no_answer() : decline.isPending ? declining : "";
   // Der Reihe nach: Erst wenn alle davor unterschrieben haben (der Server prüft das noch einmal).
   const waiting = signing.waitingFor > 0;
 
@@ -97,53 +173,57 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
             Knopf mit der Tastatur und hört den Grund (aria-describedby); er tut dann nichts. */}
         <Button
           variant={waiting ? "outline" : "primary"}
-          disabled={busy || !editor}
+          disabled={!editor}
+          // Schließt der Dialog ohne Antwort, kommt der Fokus hierher zurück.
+          busy={busy}
           aria-disabled={waiting || undefined}
           aria-describedby={waiting ? `${hint}-waiting` : undefined}
           onClick={() => {
-            if (!waiting) setDialog("sign");
+            if (waiting) return;
+            // Kam der Fehler erst nach dem Schließen, steht er auf der Seite; im leeren Dialog spräche er von
+            // einer Zeichnung, die weg ist. Solange etwas unterwegs ist, sperrt `busy`: Sonst ginge es verloren.
+            sign.reset();
+            setDialog("sign");
           }}
         >
           {m.sign_page_sign()}
         </Button>
-        <Button variant="outline" disabled={busy} onClick={() => setDialog("decline")}>
+        <Button variant="outline" busy={busy} onClick={() => setDialog("decline")}>
           {m.sign_page_decline()}
         </Button>
-        {/* Immer da, damit ein Screenreader das Senden ansagt (WCAG 4.1.3). */}
-        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
-          {sign.isPending ? m.sign_page_sending() : ""}
-        </p>
-        {sign.error && (
-          <p role="alert" className={alertClass}>
-            {messageOf(sign.error)}
-          </p>
-        )}
+        <LateAnswer
+          status={dialog ? "" : underWay}
+          failures={dialog ? [] : [sign.error && messageFor(sign.error, reasonForSigner), declineFailure]}
+        />
       </div>
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
       <SignatureDialog
         open={dialog === "sign"}
         onClose={() => {
-          // Ein alter Fehler soll beim nächsten Öffnen nicht mehr dastehen; was unterwegs ist, bleibt.
+          // Im Dialog gelesen, soll der Fehler nicht noch einmal auf der Seite stehen; was unterwegs ist,
+          // bleibt, und die Antwort steht dann auf der Seite (LateAnswer).
           if (!sign.isPending) sign.reset();
           setDialog(null);
         }}
-        onInsert={(strokes) => sign.mutate(strokes)}
+        onInsert={start}
         intro={m.sign_page_pad_intro()}
         action={m.sign_page_sign_and_finish()}
         remember={false}
         pending={sign.isPending}
-        failure={sign.error ? messageOf(sign.error) : null}
+        overdue={overdue}
+        failure={sign.error && messageFor(sign.error, sayToSigner)}
       />
       <DeclineDialog
         open={dialog === "decline"}
         requester={signing.requesterName}
         pending={decline.isPending}
-        failure={decline.error ? messageOf(decline.error) : null}
+        failure={declineFailure}
         onClose={() => {
-          decline.reset();
+          // Was unterwegs ist, bleibt: Kommt keine Antwort, muss die Seite es sagen.
+          if (!decline.isPending) decline.reset();
           setDialog(null);
         }}
-        onDecline={(reason) => decline.mutate(reason)}
+        onDecline={startDecline}
       />
     </>
   );

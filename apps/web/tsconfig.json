@@ -12,7 +12,8 @@
     "vitest.setup.ts",
     "i18n-check.ts",
     "engine-plugin.ts",
-    "ocr-plugin.ts"
+    "ocr-plugin.ts",
+    "csp-plugin.ts"
   ],
   "references": [
     {

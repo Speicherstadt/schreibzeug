@@ -16,7 +16,7 @@ import {
   PDFTrailer,
   PDFTrailerDict,
 } from "pdf-lib";
-import { latin1, toBinary } from "./bytes";
+import { latin1 } from "./bytes";
 import { refuse } from "./refusal";
 import {
   checkAgainstCrossReferences,
@@ -45,13 +45,13 @@ const UNREADABLE_END = "Das Ende des PDFs (startxref) lässt sich nicht lesen.";
 const dictionaryAt = (pdf: Uint8Array, at: number, context: PDFContext): PDFDict => {
   const parsed = at < 0 ? null : PDFObjectParser.forBytes(pdf.subarray(at), context).parseObject();
   const dict = parsed instanceof PDFStream ? parsed.dict : parsed;
-  if (!(dict instanceof PDFDict)) refuse(UNREADABLE_END);
+  if (!(dict instanceof PDFDict)) refuse(UNREADABLE_END, "unreadable_end");
   return dict;
 };
 
 const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection => {
   const offset = lastStartxref(pdf);
-  if (!(offset > 0 && offset < pdf.length)) refuse(UNREADABLE_END);
+  if (!(offset > 0 && offset < pdf.length)) refuse(UNREADABLE_END, "unreadable_end");
   const section = latin1(pdf.subarray(offset, offset + TAIL_BYTES));
   // Eine Tabelle beginnt mit dem Schlüsselwort xref, ihr Trailer folgt ihr (7.5.4, 7.5.5). Er steht
   // nicht immer am Ende: In einem linearisierten PDF zeigt startxref auf die Tabelle der ersten Seite
@@ -62,7 +62,8 @@ const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection 
   }
   // Ein Querverweis-Stream ist ein Objekt mit /Type /XRef; sein Wörterbuch hält den Trailer (7.5.8.2).
   const head = section.slice(0, Math.max(0, section.indexOf("stream")));
-  if (!/^\d+\s+\d+\s+obj\b/.test(section) || !/\/Type\s*\/XRef\b/.test(head)) refuse(UNREADABLE_END);
+  if (!/^\d+\s+\d+\s+obj\b/.test(section) || !/\/Type\s*\/XRef\b/.test(head))
+    refuse(UNREADABLE_END, "unreadable_end");
   return { offset, stream: true, trailer: dictionaryAt(pdf, offset + section.indexOf("<<"), context) };
 };
 
@@ -74,7 +75,10 @@ const MAX_SIZE = 8_388_608;
 
 const checkSize = (size: number) => {
   if (size > MAX_SIZE)
-    refuse("Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.");
+    refuse(
+      "Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.",
+      "too_many_objects",
+    );
 };
 
 /**
@@ -86,7 +90,7 @@ export const openForUpdate = async (pdf: Uint8Array): Promise<OpenedForUpdate> =
   // Geladen wird auch ein verschlüsseltes PDF, damit es eine eigene Meldung bekommt: pdf-lib kann es
   // weder entschlüsseln noch verschlüsselt schreiben.
   const doc = await PDFDocument.load(pdf, { updateMetadata: false, ignoreEncryption: true });
-  if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.");
+  if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.", "encrypted");
   const previous = previousSection(pdf, doc.context);
   checkEntryPoints(pdf);
   checkAgainstCrossReferences(pdf, doc.context, previous.offset, previous.trailer);
@@ -135,10 +139,13 @@ const NOT_CARRIED = new Set(
 
 /**
  * Der zweite Teil von /ID „shall be a changing identifier based on the file's contents at the time
- * it was last updated“, der erste bleibt (14.4): MD5 über die Datei und die Zeit, wie 14.4 vorschlägt.
+ * it was last updated“, der erste bleibt (14.4): MD5 über Zeit, Größe und den vorigen Teil, denn 14.4
+ * nennt Zeit und Größe; über den ganzen Inhalt dauerte es bei großen Dateien Sekunden.
  */
 const updatedId = (pdf: Uint8Array, id: PDFArray) => {
-  const digest = forge.md.md5.create().update(toBinary(pdf)).update(new Date().toISOString());
+  const digest = forge.md.md5
+    .create()
+    .update(`${new Date().toISOString()} ${pdf.length} ${id.get(-1 + id.size())}`);
   return [id.get(0), PDFHexString.of(digest.digest().toHex())];
 };
 
@@ -191,16 +198,19 @@ const crossReference = (pdf: Uint8Array, opened: OpenedForUpdate, written: Writt
 /**
  * Das PDF mit den Objekten hinter `refs`, geändert oder neu, als inkrementelles Update angehängt.
  * `complete` füllt in den fertigen Bytes noch aus, was erst dann feststeht (beim Signieren /ByteRange
- * und /Contents), ohne die Länge zu ändern. Erst das Ergebnis wird geprüft, hier für jedes Update:
+ * und /Contents), ohne die Länge zu ändern; `offsetOf` sagt, wo ein geschriebenes Objekt beginnt.
+ * Erst das Ergebnis wird geprüft, hier für jedes Update:
  * Seine Länge lässt sich vorausberechnen, ein /L kann also erst danach stimmen und Poppler eine
  * andere Fassung lesen lassen (achte Runde von sicherheit-pruefen in #166).
  */
-export const appendUpdate = (
+export const appendUpdate = async (
   pdf: Uint8Array,
   opened: OpenedForUpdate,
   refs: PDFRef[],
-  complete: (updated: Uint8Array) => Uint8Array = (updated) => updated,
-): Uint8Array => {
+  complete: (updated: Uint8Array, offsetOf: (ref: PDFRef) => number) => Uint8Array | Promise<Uint8Array> = (
+    updated,
+  ) => updated,
+): Promise<Uint8Array> => {
   const { context } = opened.doc;
   // Das Update beginnt auf einer eigenen Zeile, nach dem vorigen „%%EOF“ (7.5.5).
   const last = pdf.at(-1);
@@ -217,7 +227,13 @@ export const appendUpdate = (
       offset += bytes.length;
       return { ref, offset: offset - bytes.length };
     });
-  const finished = complete(concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]));
+  const offsetOf = (ref: PDFRef): number => {
+    const found = written.find((entry) => entry.ref === ref);
+    if (!found) throw new Error(`Objekt ${ref.toString()} gehört nicht zum Update.`);
+    return found.offset;
+  };
+  const updated = concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]);
+  const finished = await complete(updated, offsetOf);
   checkLinearizedReading(finished);
   return finished;
 };

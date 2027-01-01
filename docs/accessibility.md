@@ -1,93 +1,51 @@
 ---
+title: "Accessibility: keyboard and screen reader"
 description: >-
-  Accessibility in Schreibzeug: WCAG 2.2 AA as the goal for the interface, the engine's screen
-  reader support (off until switched on, Ctrl+Alt+Z), keyboard operation, how it is checked and
-  where a document drawn on a canvas reaches its limits.
+  How far Schreibzeug works with a screen reader and the keyboard alone, which shortcuts help, and
+  where it falls short of WCAG 2.2 AA.
 ---
 
 # Accessibility { #accessibility }
 
-Schreibzeug should be usable with a screen reader, with the keyboard alone and with large text.
-The goal is **WCAG 2.2 level AA**, the core of the European standard EN 301 549 and of the
-German BITV 2.0 for public bodies. The interface around the document passes their
-automated checks; the document itself is drawn by the engine on a canvas, which sets
-limits that are described below.
+The goal is **WCAG 2.2 level AA**, the core of EN 301 549 and of the German BITV 2.0 for public bodies.
+The interface around the document passes their automated checks. The document itself is drawn on a
+canvas, which [sets limits](#where-it-falls-short).
 
-## The interface { #the-interface }
+## Turn on screen reader support { #screen-reader-support }
 
-- Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
-  screen readers, and messages like “Saved” or an error are read out
-  (`role="status"`, `role="alert"`). The page is marked up as German.
-- **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
-  left and right go along the menus (and switch an open one), Enter, Space or down
-  open a menu at its first item, up and down go through it, Home and End to the first
-  and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
-- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
-  F6 is the way out; it leads back to the cursor where it was.
-- **Toolbars** are one Tab stop each, as the
-  [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
-  the last button used, the arrow keys, Home and End go along the buttons; lists like
-  the font keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
-- **The file list** is a table whose column heads are buttons that sort it, with `aria-sort` on
-  the sorted one and the new order read out; a row's actions besides *Share* are in a menu button,
-  also opened with Shift+F10 or the menu key in the row. In a folder, each row has a checkbox
-  named after it and the head one for all; how many are selected is read out
-  ([files.md](files.md#selection)).
-- **Menu buttons** follow the [ARIA menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/):
-  Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
-  goes back to the button (`src/ui/menu.tsx`).
-- On a phone, buttons in the file list and the entries of menus are at least 44 px high.
-- Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
-- The engine's input carries the file's name, so a screen reader says which document
-  has focus.
+It is **off until you switch it on**: *Help → Screen reader support*, or **Ctrl+Alt+Z** in the document
+(on a Mac also Ctrl+Shift+Z). The browser remembers it.
 
-## Screen reader support { #screen-reader-support }
+| In | It reads out |
+|---|---|
+| Text documents | characters, words and lines as you move; selections |
+| Spreadsheets | cell value and address, selected ranges, the sheet |
+| Presentations | slide number, selected object with its alt text |
+| Images and shapes | kind, text, title and description |
 
-The engine can read out what happens in the document (`common/workerspeech.js`): it writes into
-an `aria-live` region next to its input, which a screen reader announces. **It is off until
-it is switched on**, under *Help → Screen reader support* or with
-**Ctrl+Alt+Z** in the document (on a Mac also Ctrl+Shift+Z). Switched off, the engine doesn't even
-listen for it, so it costs nothing; switched on, it compares the selection once per
-cursor movement. The choice is stored in the browser (`schreibzeug.screenreader`), the way
-web-apps stores it.
+## Work with the keyboard { #the-interface }
 
-What it reads out:
+| Keys | What happens |
+|---|---|
+| **F6**, **Shift+F6** | switch between document, menu bar, toolbar and sheet tabs |
+| **Shift+F10** or menu key | open the context menu, also of a row in the file list; Escape returns to where you were |
+| **Space**, **Ctrl+A**, **Escape** | in a folder: select a row, all rows, none; the number is read out |
+| Arrow keys, Home, End | move along the menu bar, a toolbar or the sheet tabs |
+| **Enter**, **Space** | open a menu, or switch to the sheet |
 
-| | |
-| --- | --- |
-| Text documents | with the arrow keys the character, with Ctrl the word, up and down the line; a selection with “selected” |
-| Spreadsheets | the cell's value and address, a selected range from its first to its last cell, the sheet when switching |
-| Presentations | the slide number, a selected object with its alt text |
-| Images and shapes | their kind, text, title and description (alt text) |
+In the document, Tab is a tab, so **F6 is the way out**. In a window narrower than 640 px, F6 goes to the
+*Tools* button, which unfolds the menus. All shortcuts of an editor are under *Help → Keyboard shortcuts*.
 
-The words around the text (“selected”, “empty cell”, “slide”) follow the interface language
-(`apps/web/src/editor/engine-texts.ts`, from `apps/web/messages/`).
-
-## How it is checked { #how-it-is-checked }
-
-`e2e/accessibility.spec.ts` checks sign-in, the file list, the search and every editor (document,
-spreadsheet, presentation, note) with [axe-core](https://github.com/dequelabs/axe-core) against the
-WCAG 2.2 AA rules, light and dark; a single violation makes it fail. It also goes through the
-menu bar with the keyboard and checks that screen reader support reads out a selection in
-German, is remembered and responds to Ctrl+Alt+Z, that F6 leads out of a document and a
-spreadsheet and back again, and that a toolbar is one Tab stop. The
-other end-to-end tests find elements the way a screen reader does, by role and name.
-
-A machine only finds some of the problems: whether a label makes sense and a task
-can be done with a screen reader takes a human.
+“Saved” is not read out; problems with saving are.
 
 ## Where it falls short { #where-it-falls-short }
 
-- **The document is a canvas.** A screen reader hears what the engine announces but cannot
-  browse through the document: no reading mode, no “read all”, no jumping between
-  headings. Headings, list levels and the position in a table are not
-  announced, and neither is typed text.
-- **PDFs** are not read out at all; the engine has no descriptions for them.
-- **Alt text** that a document brings along is read out and kept on save; there
-  is no dialog yet to add it to an image.
+- **The document is a canvas.** You hear what is announced but cannot browse it: no reading mode, no “read all”, no jumping between headings.
+- **Not announced:** headings, list levels, position in a table and typed text.
+- **PDFs** are not read out at all.
+- **Images:** existing alt text is read and kept, but there is no dialog to add one.
 - **Exported PDFs** are not tagged (PDF/UA).
-- A full pass with NVDA, VoiceOver and TalkBack is still pending.
+- **No full test** with NVDA, VoiceOver and TalkBack yet.
 
-For an accessibility statement this means “partially compliant”, with the points above as the
-content that is not accessible.
+For an accessibility statement this means **“partially compliant”**, with the points above as the content
+that is not accessible. Details and automated checks: [accessibility internals](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accessibility-internals.md).

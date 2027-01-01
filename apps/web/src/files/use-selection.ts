@@ -1,31 +1,25 @@
 import { useRef, useState } from "react";
-import { everyOrNone, kept, ranged, type Selection, toggled } from "./selection";
+import { everyOrNone, ranged, type Selection } from "./selection";
 
 /**
- * The selected rows of a table, in the order on the screen. Rows that left the list leave the
- * selection too; each change the user makes is said (`say`), so a screen reader hears how many.
+ * Die ausgewählten Zeilen einer Tabelle, in der Reihenfolge auf dem Schirm. Was die Liste verlässt, zählt nicht mehr
+ * mit; jede Änderung von Hand geht an `say`, damit ein Screenreader die Zahl hört.
  */
 export const useSelection = (order: readonly string[], say: (count: number) => void) => {
-  const [chosen, setChosen] = useState<Selection>(() => new Set());
-  // The box clicked last: a click with Shift selects from there.
+  const [chosen, setChosen] = useState<Selection>(new Set());
+  // Das zuletzt benutzte Kästchen: Ein Umschalt-Klick wählt von dort.
   const anchor = useRef<string | null>(null);
-  const selected = kept(chosen, order);
+  const selected: Selection = new Set(order.filter((id) => chosen.has(id)));
   const change = (next: Selection) => {
     setChosen(next);
     say(next.size);
   };
   return {
     selected,
-    /** A box clicked or toggled with Space; with Shift, the range from the box before. */
     check: (id: string, checked: boolean, shift: boolean) => {
       change(ranged(order, shift ? anchor.current : null, id, selected, checked));
       anchor.current = id;
     },
-    toggle: (id: string) => {
-      change(toggled(selected, id));
-      anchor.current = id;
-    },
-    /** The box in the head: all, or none once all are. */
     everyOrNone: () => change(everyOrNone(order, selected)),
     all: () => change(new Set(order)),
     clear: () => change(new Set()),

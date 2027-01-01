@@ -13,10 +13,10 @@
 		flush_interval -1
 	}
 
+	# HTTPS ist Caddys Teil; Content-Security-Policy, X-Content-Type-Options und Referrer-Policy
+	# kommen vom Server (apps/server/src/security-headers.ts) und gehen unverändert weiter.
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options nosniff
-		Referrer-Policy no-referrer
 		-Server
 	}
 }

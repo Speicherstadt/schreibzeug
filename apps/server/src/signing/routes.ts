@@ -1,4 +1,5 @@
 import {
+  apiError,
   createSignatureRequestSchema,
   declineSchema,
   nodeIdSchema,
@@ -15,14 +16,21 @@ import { fromTrustedOrigin } from "../auth/origin";
 import { findNode } from "../files/repository";
 import { respond, validate } from "../files/routes";
 import { contentDisposition } from "../files/serialize";
-import type { StoreDeps } from "../files/store";
 import { statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
-import { declineWithLink, type RequestDeps, signingContent, signWithLink, startRequest } from "./flow";
+import {
+  declineWithLink,
+  type RequestDeps,
+  type SigningDeps,
+  signingContent,
+  signWithLink,
+  startRequest,
+} from "./flow";
 import {
   cancelRequest,
   findOwnRequest,
   findSigning,
+  listOwnRequests,
   listRequests,
   type RequestView,
   type Signing,
@@ -74,8 +82,10 @@ const pdfHeaders = (name: string) => ({
 });
 
 /**
- * Nur für den Eigentümer der Datei. Die Liste enthält die Links, also nicht für einen Schlüssel, der
- * nur lesen darf (wie `GET /nodes/:id/invites`).
+ * Nur für den Eigentümer der Datei. Was die Links enthält, ist nichts für einen Schlüssel, der nur lesen
+ * darf (wie `GET /nodes/:id/invites`): Mit einem Link unterschreibt man. Eine Sitzung, ein Schlüssel zum
+ * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links
+ * dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
  */
 export const signatureRequestRoutes = (deps: RequestDeps) =>
   new Hono<AuthEnv>()
@@ -94,6 +104,16 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     .get("/files/:id/signature-requests", refuseReadToken, validate("param", idParam), (c) =>
       respond(c, listRequests(deps.db, c.var.user.id, c.req.valid("param").id, new Date()), (requests) =>
         requests.map(toSignatureRequest),
+      ),
+    )
+    .get("/signature-requests", refuseReadToken, (c) =>
+      c.json(listOwnRequests(deps.db, c.var.user.id, new Date()).map(toSignatureRequest)),
+    )
+    .get("/signature-requests/:id", refuseReadToken, validate("param", idParam), (c) =>
+      respond(
+        c,
+        findOwnRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()),
+        toSignatureRequest,
       ),
     )
     .get("/signature-requests/:id/content", validate("param", idParam), async (c) => {
@@ -116,7 +136,7 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     );
 
 const notFromHere = {
-  error: { kind: "forbidden" as const, message: "Diese Anfrage kommt nicht von Schreibzeug." },
+  error: apiError("forbidden", "foreign_origin"),
 };
 
 /** Genug für eine Unterschrift mit vielen Punkten (files-api MAX_POINTS), weit unter dem Rest der API. */
@@ -141,17 +161,16 @@ export const SIGN_ATTEMPTS_PER_LINK = 10;
 export const REQUESTS_PER_ADDRESS = 120;
 
 const tooMany = (retryAfter: number) => ({
-  body: { error: { kind: "too_many_requests" as const, message: "Zu viele Anfragen. Bitte warte kurz." } },
+  body: { error: apiError("too_many_requests", "too_many_requests") },
   headers: { "retry-after": String(retryAfter) },
 });
 
-export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly string[] }) => {
+export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly string[] }) => {
   const perLink = createThrottle({ limit: SIGN_ATTEMPTS_PER_LINK, windowMs: MINUTE });
   const perAddress = createThrottle({ limit: REQUESTS_PER_ADDRESS, windowMs: MINUTE });
   const limit = bodyLimit({
     maxSize: SIGN_BODY_BYTES,
-    onError: (c) =>
-      c.json({ error: { kind: "too_large" as const, message: "Die Unterschrift ist zu groß." } }, 413),
+    onError: (c) => c.json({ error: apiError("too_large", "signature_too_large") }, 413),
   });
   return new Hono()
     .use("/sign/*", async (c, next) => {

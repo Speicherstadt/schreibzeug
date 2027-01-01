@@ -7,13 +7,17 @@ import {
   collectErrors,
   createDocument,
   createFile,
+  createFolder,
   expectEditorReady,
   rename,
   row,
+  rowAction,
   rowMenuButton,
   save,
 } from "./app";
 import { E2E_LOCAL_ROOT, E2E_LOCAL_TOKEN, E2E_LOCAL_URL } from "./local";
+
+/** Die App am lokalen Server mit Dateien in seinem Ordner. */
 
 test.use({ baseURL: E2E_LOCAL_URL });
 
@@ -31,6 +35,29 @@ test.describe("files on this computer", () => {
   test("refuses the app to anyone without the desktop app's key", async ({ page }) => {
     const response = await page.request.get("/api/nodes");
     expect(response.status()).toBe(401);
+  });
+
+  test("needs no network: a new folder is in the list at once", async ({ page }, testInfo) => {
+    // Je Versuch ein eigener Ordner: Beim zweiten gäbe es „Neu hier“ schon.
+    await openOwnFolder(page, `${folderName(testInfo.title)} ${testInfo.retry}`);
+    // Der Rechner ist ohne Netz, die Dateien liegen auf ihm; `setOffline` sperrte auch localhost.
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await createFolder(page, "Neu hier");
+    await rename(page, "Neu hier", "Umbenannt");
+    await expect(row(page, "Umbenannt")).toBeVisible();
+    await expect(row(page, "Neu hier")).toHaveCount(0);
+  });
+
+  test("needs no network to download a file", async ({ page }, testInfo) => {
+    const name = folderName(testInfo.title);
+    await mkdir(join(E2E_LOCAL_ROOT, name), { recursive: true });
+    await writeFile(join(E2E_LOCAL_ROOT, name, "Notiz.txt"), "x");
+    await openOwnFolder(page, name);
+    await expect(row(page, "Notiz.txt")).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    const download = page.waitForEvent("download", { timeout: 5_000 });
+    await rowAction(page, "Notiz.txt", "Herunterladen");
+    expect((await download).suggestedFilename()).toBe("Notiz.txt");
   });
 
   test("shows the folder as Dokumente, without sharing, versions or a trash of its own", async ({
@@ -121,4 +148,12 @@ test.describe("files on this computer", () => {
     expect(existsSync(join(E2E_LOCAL_ROOT, name, "neu.txt"))).toBe(true);
     expect(existsSync(join(E2E_LOCAL_ROOT, name, "alt.txt"))).toBe(false);
   });
+});
+
+test("has no account menu on a phone, where nobody signs in", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/api/local/unlock?token=${E2E_LOCAL_TOKEN}`);
+  await expect(page.getByRole("navigation", { name: "Bereiche" })).toBeVisible();
+  // In the DOM, not only visible: the wrapper hides it from md up.
+  await expect(page.locator('button[aria-label$="Konto"]')).toHaveCount(0);
 });

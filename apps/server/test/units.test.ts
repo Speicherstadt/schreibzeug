@@ -10,6 +10,8 @@ import { pdfNameOf } from "../src/files/archive-routes";
 import { mimeOf } from "../src/files/mime";
 import { contentDisposition } from "../src/files/serialize";
 
+/** Einstellungen, Namen und kleine Hilfsfunktionen. */
+
 describe("blob store", () => {
   const dirs: string[] = [];
   afterEach(async () => {
@@ -81,6 +83,7 @@ describe("readConfig", () => {
         trustedOrigins: [],
         trustedProxies: [],
         versionPolicy: "thin",
+        trashDays: 0,
         importOrigins: [],
       },
     });
@@ -110,6 +113,17 @@ describe("readConfig", () => {
       value: { versionPolicy: "all" },
     });
     expect(readConfig({ SCHREIBZEUG_VERSIONS: "none" }).ok).toBe(false);
+  });
+
+  it("never empties the trash on its own unless a number of days says so", () => {
+    expect(readConfig({})).toMatchObject({ ok: true, value: { trashDays: 0 } });
+    expect(readConfig({ SCHREIBZEUG_TRASH_DAYS: "" })).toMatchObject({ ok: true, value: { trashDays: 0 } });
+    expect(readConfig({ SCHREIBZEUG_TRASH_DAYS: "30" })).toMatchObject({
+      ok: true,
+      value: { trashDays: 30 },
+    });
+    for (const days of ["-1", "1.5", "bald"])
+      expect(readConfig({ SCHREIBZEUG_TRASH_DAYS: days }).ok).toBe(false);
   });
 
   it("reads the proxies in front of the server, and refuses what is no address", () => {

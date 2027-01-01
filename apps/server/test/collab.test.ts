@@ -9,6 +9,7 @@ import {
   receive,
   type Session,
 } from "../src/collab/session";
+import { letIn, switchAll } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const NOW = 1_800_000_000_000;
@@ -20,19 +21,28 @@ const auth = (user: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const viewer = (user: string) => auth(user, { mode: "view" });
+
 /** A save that stored the first `index` changes, as its upload tells the hub (hub.ts `stored`). */
 const STORED = "test:stored";
 const stored = (index: number): [string, Record<string, unknown>] => ["", { type: STORED, index }];
 
-/** Runs messages through the session like the hub, keeping what each step sent. */
-const run = (steps: Array<[string, Record<string, unknown>]>, start: Session = createSession(FILE, 3)) =>
+/**
+ * Runs messages through the session like the hub, keeping what each step sent. Nach einer Anmeldung
+ * stellen die um, die das müssen (switching.ts); was dabei gesendet wird, zählt zum selben Schritt.
+ */
+const run = (
+  steps: Array<[string, Record<string, unknown>]>,
+  start: Session = createSession(FILE, 3, "key-1"),
+) =>
   steps.reduce(
     ({ session, log }, [connection, data], index) => {
       const step =
         data.type === STORED
-          ? markSaved(session, Number(data.index))
+          ? markSaved(session, { index: Number(data.index) })
           : receive(session, connection, data as { type: string }, NOW + index * 1000);
-      return { session: step.session, log: [...log, { connection, out: step.out }] };
+      const all = data.type === "auth" ? switchAll(step, NOW + index * 1000) : step;
+      return { session: all.session, log: [...log, { connection, out: all.out }] };
     },
     { session: start, log: [] as Array<{ connection: string; out: Outgoing[] }> },
   );
@@ -107,8 +117,10 @@ describe("collaboration session", () => {
       stored(3),
       stored(1), // a slower save, stored after the first one: the newest version lacks c2 and c3
     ]);
-    expect(log[3]?.out).toEqual([{ to: "all", message: { type: "schreibzeug:saved", index: 3 } }]);
-    expect(log[4]?.out[0]?.message).toEqual({ type: "schreibzeug:saved", index: 1 });
+    expect(log[3]?.out).toEqual([
+      { to: "all", message: { type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 } },
+    ]);
+    expect(log[4]?.out[0]?.message).toMatchObject({ type: "schreibzeug:saved", index: 1 });
     expect(session.savedIndex).toBe(1);
     // An index past the log counts as the whole log.
     expect(run([["a", auth("anna")], change("a", ["c1"]), stored(99)]).session.savedIndex).toBe(1);
@@ -125,8 +137,13 @@ describe("collaboration session", () => {
   });
 
   it("tells someone joining later how much is stored", () => {
-    const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", auth("ben")]]);
-    expect(log[3]?.out.at(-1)?.message).toEqual({ type: "schreibzeug:saved", index: 1 });
+    const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", viewer("ben")]]);
+    expect(log[3]?.out.at(-1)?.message).toEqual({
+      type: "schreibzeug:saved",
+      index: 1,
+      length: 1,
+      cuts: 0,
+    });
   });
 
   it("forgets a save for changes that are sent again", () => {
@@ -145,7 +162,52 @@ describe("collaboration session", () => {
         },
       ],
     ]);
-    expect(session.savedIndex).toBe(1);
+    // The stored version holds the first c2, which is no longer in the log (OUTDATED).
+    expect(session.savedIndex).toBe(-1);
+  });
+
+  it("tells the others what an undo took back before it sends the new changes", () => {
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben", { mode: "view" })],
+      change("a", ["c1", "c2", "c3"]),
+      [
+        "a",
+        {
+          type: "saveChanges",
+          changes: JSON.stringify(["n1", "n2"]),
+          startSaveChanges: true,
+          endSaveChanges: true,
+          deleteIndex: 1,
+        },
+      ],
+    ]);
+    const sent = log[3]?.out.filter(({ to }) => to === "others").map(({ message }) => message);
+    // Von Hand gerechnet: Von drei Änderungen bleibt eine, mit den zwei neuen sind es wieder drei.
+    expect(
+      sent?.map(({ type, changes, changesIndex, endSaveChanges }) => ({
+        type,
+        added: (changes as unknown[]).length,
+        changesIndex,
+        endSaveChanges,
+      })),
+    ).toEqual([
+      { type: "saveChanges", added: 0, changesIndex: 1, endSaveChanges: true },
+      { type: "saveChanges", added: 2, changesIndex: 3, endSaveChanges: true },
+    ]);
+  });
+
+  it("tells everyone what an undo took back when someone else joins before it was sent", () => {
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben", { mode: "view" })],
+      change("a", ["c1", "c2", "c3"]),
+      ["a", { type: "unLockDocument", deleteIndex: 1 }],
+    ]);
+    expect(log[3]?.out).toMatchObject([
+      { to: "all", message: { type: "saveChanges", changes: [], changesIndex: 1, endSaveChanges: true } },
+      { to: "all", message: { type: "schreibzeug:saved", index: 0, length: 1, cuts: 1 } },
+    ]);
   });
 
   it("lets a client in with the changes so far, the session and the file to open", () => {
@@ -194,10 +256,45 @@ describe("collaboration session", () => {
     const { log } = run([
       ["a", auth("anna")],
       ["a", { type: "saveChanges", changes: '["c1"]', startSaveChanges: true, endSaveChanges: true }],
-      ["b", auth("ben")],
+      ["b", viewer("ben")],
     ]);
     expect(log[2]?.out[0]?.message).toMatchObject({ type: "authChanges", changes: [{ change: '"c1"' }] });
     expect(log[2]?.out[1]?.message).toMatchObject({ indexUser: 2 });
+  });
+
+  it("takes changes only once that an engine sends again after it missed the answer", () => {
+    // sdkjs common/docscoapi.js: Riss die Verbindung während `saveChanges`, schickt sie dieselben Änderungen
+    // nach dem Beitritt noch einmal (_onServerClose, _reSaveChanges), ohne zu wissen, ob sie ankamen. Zu
+    // zweit nennt sie dabei keinen `deleteIndex` (word/Editor/CollaborativeEditing.js Send_Changes).
+    const { session: two } = run([
+      ["c1", auth("anna")],
+      ["c2", auth("ben")],
+    ]);
+    const batch = (changes: string[]) => ({
+      type: "saveChanges",
+      changes: JSON.stringify(changes),
+      startSaveChanges: true,
+      endSaveChanges: true,
+      deleteIndex: null,
+      releaseLocks: true,
+    });
+    const first = receive(two, "c1", batch(["a", "b"]), NOW).session;
+    const arrived = receive(first, "c1", batch(["c", "d"]), NOW).session;
+    // Vor dem Senden fragt sie und nennt die Länge, die sie zuletzt hörte (askSaveChanges).
+    const back = receive(arrived, "c3", auth("anna", { sessionId: "c1" }), NOW).session;
+    const resent = receive(back, "c3", { type: "isSaveLock", syncChangesIndex: 2 }, NOW).session;
+    const twice = receive(resent, "c3", { ...batch(["c", "d"]), reSave: 2 }, NOW);
+    expect(twice.session.changes.map(({ change }) => change)).toEqual(['"a"', '"b"', '"c"', '"d"']);
+    expect(twice.out.filter(({ message }) => message.type === "saveChanges")).toEqual([]);
+    expect(twice.out).toContainEqual({
+      to: "self",
+      message: { type: "unSaveLock", index: 2, time: NOW, syncChangesIndex: 4 },
+    });
+    // Dieselbe Änderung von jemand anderem, oder ohne `reSave`, ist eine neue.
+    expect(
+      receive(twice.session, "c2", { ...batch(["c", "d"]), reSave: 2 }, NOW).session.changes,
+    ).toHaveLength(6);
+    expect(receive(twice.session, "c3", batch(["c", "d"]), NOW).session.changes).toHaveLength(6);
   });
 
   it("answers a partial save without releasing anything", () => {
@@ -220,6 +317,19 @@ describe("collaboration session", () => {
     });
     expect(log[2]?.out[0]?.message).toMatchObject({ locks: [{ block: "p1" }, { block: { guid: "p2" } }] });
     expect(session.locks).toEqual({});
+  });
+
+  it("gives a saved lock back to its holder too, before the save ends", () => {
+    // Ben's question carried Anna's lock to her after her save had dropped it (docscoapi.js saveChanges).
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben")],
+      ["a", { type: "getLock", block: ["p1"] }],
+      ["b", { type: "getLock", block: ["p2"] }],
+      ["a", { type: "saveChanges", changes: '["c1"]', endSaveChanges: true, releaseLocks: true }],
+    ]);
+    expect(types(log[4]?.out ?? [])).toEqual(["others:saveChanges", "self:releaseLock", "self:unSaveLock"]);
+    expect(log[4]?.out[1]?.message).toMatchObject({ locks: [{ block: "p1", user: "anna1" }] });
   });
 
   it("passes cursors on to the others", () => {
@@ -253,8 +363,9 @@ describe("collaboration session", () => {
         }),
       ],
     ]);
-    expect(types(log[3]?.out ?? [])).toEqual([
+    expect(types(log[3]?.out ?? []).slice(0, 5)).toEqual([
       "self:auth",
+      "self:connectState", // damit ihre Engine umstellt (collab-join.test.ts)
       "others:connectState",
       "others:getLock",
       "self:schreibzeug:saved",
@@ -302,7 +413,9 @@ describe("collaboration session", () => {
       ["c", auth("carl")],
     ]);
     expect(log[2]?.out[0]?.message).toMatchObject({ type: "auth", indexUser: 2 });
-    expect(log[3]?.out[1]?.message).toMatchObject({ type: "auth", indexUser: 3 });
+    expect(log[3]?.out.map(({ message }) => message)).toContainEqual(
+      expect.objectContaining({ type: "auth", indexUser: 3 }),
+    );
     expect(session.participants.map((p) => p.id)).toEqual(["anna1", "ben2", "carl3"]);
     expect(session.nextIndexUser).toBe(4);
   });
@@ -396,14 +509,19 @@ describe("collaboration hub", () => {
       const id = await hub.open(FILE, user, (message) => messages.push(message));
       return { id: id as string, messages };
     };
-    return { hub, join };
+    // Die Engines stellen um, sobald sich jemand anmeldet; ums Warten geht es in collab-join.test.ts.
+    const message: typeof hub.message = (id, data) => {
+      hub.message(id, data);
+      if (data.type === "auth") letIn(hub, FILE);
+    };
+    return { hub: { ...hub, message }, join };
   };
 
   it("tells a new connection which version to open, then sends the license", async () => {
     const { join } = setup();
     const { messages } = await join();
     expect(messages).toEqual([
-      { type: "schreibzeug:session", baseVersion: 3 },
+      { type: "schreibzeug:session", baseVersion: 3, key: expect.any(String) },
       expect.objectContaining({ type: "license" }),
     ]);
   });
@@ -457,7 +575,11 @@ describe("collaboration hub", () => {
     hub.close(a.id); // the connection drops before Anna's editor saved
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(back.id, auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0 }));
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "auth",
@@ -465,6 +587,7 @@ describe("collaboration hub", () => {
 
     const b = await join(BEN);
     hub.message(b.id, auth("ben"));
+    hub.message(back.id, { type: "unLockDocument", unlock: true }); // Annas Engine stellt um
     expect(b.messages.find((m) => m.type === "authChanges")?.changes).toMatchObject([{ change: '"c1"' }]);
   });
 
@@ -484,7 +607,11 @@ describe("collaboration hub", () => {
     stored.version = 4; // a version restored, or an upload, meanwhile
 
     const next = await join(ANNA);
-    expect(next.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 4 });
+    expect(next.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 4,
+      key: expect.any(String),
+    });
     hub.message(next.id, auth("anna"));
     expect(next.messages.find((m) => m.type === "authChanges")?.changes).toEqual([]);
   });
@@ -513,7 +640,11 @@ describe("collaboration hub", () => {
 
   it("keeps a session whose own save landed after the drop, and lets its editor restore", async () => {
     const { hub, back } = await lateSave();
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "auth",
     });
@@ -594,7 +725,11 @@ describe("collaboration hub", () => {
     hub.stored(FILE, 4, { baseVersion: 3, index: 1 }); // it holds the whole log
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(back.id, auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0 }));
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "auth",
@@ -629,6 +764,8 @@ describe("collaboration hub", () => {
     expect(b.messages.filter((m) => m.type === "schreibzeug:saved").at(-1)).toEqual({
       type: "schreibzeug:saved",
       index: 0,
+      length: 0,
+      cuts: 0,
     });
   });
 
@@ -659,7 +796,11 @@ describe("collaboration hub", () => {
     hub.close(b.id); // c4 and c5 are in no newest version: the session is kept
 
     const next = await join(ANNA);
-    expect(next.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(next.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(next.id, auth("anna"));
     expect(next.messages.find((m) => m.type === "authChanges")?.changes).toHaveLength(5);
   });
@@ -698,7 +839,11 @@ describe("collaboration hub", () => {
     hub.close(b.id);
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 4 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 4,
+      key: expect.any(String),
+    });
     hub.message(back.id, auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0 }));
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "error",
@@ -716,7 +861,11 @@ describe("collaboration hub", () => {
     hub.close(a.id); // nothing unsaved: the session ends
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(
       back.id,
       auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0, block: ["p1"] }),
@@ -765,5 +914,58 @@ describe("collaboration hub", () => {
     hub.message(back.id, auth("ben", { sessionId: b.id, user: { indexUser: 2 }, block: [block] }));
     expect(back.messages.map((m) => m.type)).toContain("auth");
     expect(hub.session(FILE)?.locks).toEqual({});
+  });
+
+  it("keeps the locks of a spreadsheet strict, whatever editor a viewer names", async () => {
+    const { hub, join } = setup(["anna", "cleo"], ["ben"]);
+    const cells = (guid: string) => ({
+      guid,
+      sheetId: "1",
+      type: 1,
+      subType: null,
+      rangeOrObjectId: { c1: 0, r1: 0, c2: 3, r2: 3 },
+    });
+    const a = await join(ANNA);
+    hub.message(a.id, auth("anna", { editorType: 1 }));
+    hub.message(a.id, { type: "getLock", block: [cells("ga")] });
+    const b = await join(BEN);
+    const c = await join({ id: "cleo", name: "Cleo" });
+    hub.message(c.id, auth("cleo", { editorType: 1 }));
+    hub.message(b.id, auth("ben", { editorType: 0, mode: "edit" })); // 0: text, which grants every lock
+    // The rule decides once a block asked for is held already (DocsCoServer getLock).
+    hub.message(c.id, { type: "getLock", block: [cells("gc"), cells("ga")] });
+    expect(Object.keys(hub.session(FILE)?.locks ?? {})).toEqual(["ga"]);
+  });
+
+  it("keeps the editor type of a session when a viewer comes back naming another", async () => {
+    const { hub, join } = setup(["anna"], ["ben"]);
+    const a = await join(ANNA);
+    hub.message(a.id, auth("anna", { editorType: 1 }));
+    const b = await join(BEN);
+    hub.message(b.id, auth("ben", { editorType: 1 }));
+    hub.close(b.id);
+    const back = await join(BEN);
+    hub.message(back.id, auth("ben", { editorType: 0, sessionId: b.id, user: { indexUser: 2 } }));
+    expect(back.messages.map((m) => m.type)).toContain("auth");
+    expect(hub.session(FILE)?.editorType).toBe(1);
+  });
+
+  it("answers a viewer who comes first in the form of the editor it opened", async () => {
+    const { hub, join } = setup(["anna"], ["ben"]);
+    const b = await join(BEN);
+    hub.message(b.id, auth("ben", { editorType: 1 }));
+    expect(b.messages.find((m) => m.type === "auth")?.locks).toEqual([]);
+  });
+
+  it("keeps the locks of a spreadsheet strict after an editor comes back into a new session", async () => {
+    const { hub, join } = setup();
+    const a = await join(ANNA);
+    hub.message(a.id, auth("anna", { editorType: 1 }));
+    hub.close(a.id); // nothing unsaved: the session ends, its ids live on for a restore
+    const back = await join(ANNA);
+    hub.message(back.id, auth("anna", { editorType: 1, sessionId: a.id, user: { indexUser: 1 } }));
+    const answer = back.messages.find((m) => m.type === "auth");
+    expect(answer?.locks).toEqual([]);
+    expect(hub.session(FILE)?.editorType).toBe(1);
   });
 });

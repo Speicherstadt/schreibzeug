@@ -84,12 +84,12 @@ const tableEntries = (pdf: Uint8Array, offset: number) => {
     const first = tokenAt(text, at);
     if (first.token === "trailer") return { entries, trailerAt: offset + skipSpace(text, first.end) };
     const count = tokenAt(text, first.end);
-    if (!isNumber(first.token) || !isNumber(count.token)) refuse(MISMATCH);
+    if (!isNumber(first.token) || !isNumber(count.token)) refuse(MISMATCH, "xref_mismatch");
     at = skipSpace(text, count.end);
     for (let index = 0; index < Number(count.token); index++) {
       row.lastIndex = at;
       const entry = row.exec(text);
-      if (!entry) refuse(MISMATCH);
+      if (!entry) refuse(MISMATCH, "xref_mismatch");
       at = row.lastIndex;
       const [offsetOrNext, generation, type] = [Number(entry[1]), Number(entry[2]), entry[3]];
       entries.push([
@@ -150,21 +150,22 @@ const readEntries = (pdf: Uint8Array, start: number, context: PDFContext) => {
   };
   const xrefStream = (offset: number) => {
     const found = objectAt(pdf, offset, context);
-    if (!(found?.object instanceof PDFRawStream)) refuse(MISMATCH);
+    if (!(found?.object instanceof PDFRawStream)) refuse(MISMATCH, "xref_mismatch");
     add(streamEntries(found.object));
     return found.object.dict;
   };
   let size: number | undefined;
   const visited = new Set<number>();
   for (let offset: number | undefined = start; offset !== undefined; ) {
-    if (visited.has(offset) || visited.size >= MAX_SECTIONS || offset >= pdf.length) refuse(MISMATCH);
+    if (visited.has(offset) || visited.size >= MAX_SECTIONS || offset >= pdf.length)
+      refuse(MISMATCH, "xref_mismatch");
     visited.add(offset);
     let trailer: PDFDict;
     if (latin1(pdf.subarray(offset, offset + 4)) === "xref") {
       const table = tableEntries(pdf, offset);
       add(table.entries);
       const parsed = PDFObjectParser.forBytes(pdf.subarray(table.trailerAt), context).parseObject();
-      if (!(parsed instanceof PDFDict)) refuse(MISMATCH);
+      if (!(parsed instanceof PDFDict)) refuse(MISMATCH, "xref_mismatch");
       trailer = parsed;
       // Ein hybrider Trailer: erst die Tabelle, dann der Stream, dann /Prev (7.5.8.4).
       const hybrid = numberIn(trailer, "XRefStm");
@@ -187,7 +188,7 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
     const entry = entries.get(number);
     const found = entry?.kind === "at" ? objectAt(pdf, entry.offset, context) : null;
     const object = found?.object;
-    if (!(object instanceof PDFRawStream) || found?.number !== number) refuse(MISMATCH);
+    if (!(object instanceof PDFRawStream) || found?.number !== number) refuse(MISMATCH, "xref_mismatch");
     const data = decodePDFRawStream(object).decode();
     const first = numberIn(object.dict, "First") ?? 0;
     // Am Anfang N Paare aus Objektnummer und Offset ab /First (7.5.7).
@@ -200,7 +201,8 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
     if (entry.kind === "free") return null;
     if (entry.kind === "at") {
       const found = objectAt(pdf, entry.offset, context);
-      if (!found || found.number !== number || found.generation !== entry.generation) refuse(MISMATCH);
+      if (!found || found.number !== number || found.generation !== entry.generation)
+        refuse(MISMATCH, "xref_mismatch");
       return found;
     }
     const stream = objectStream(entry.stream);
@@ -265,9 +267,9 @@ const LINEARIZED =
  * ein /L, das nicht mehr stimmt.
  */
 export const checkEntryPoints = (pdf: Uint8Array): void => {
-  if (latin1(pdf.subarray(0, 5)) !== "%PDF-") refuse(MISMATCH);
+  if (latin1(pdf.subarray(0, 5)) !== "%PDF-") refuse(MISMATCH, "xref_mismatch");
   const end = new RegExp(`startxref[${SPACE}]+\\d+[${SPACE}]+%%EOF[${SPACE}]*$`);
-  if (!end.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024))))) refuse(MISMATCH);
+  if (!end.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024))))) refuse(MISMATCH, "xref_mismatch");
   checkLinearizedReading(pdf);
 };
 
@@ -316,9 +318,9 @@ export const checkAgainstCrossReferences = (
   start: number,
   trailer: PDFDict,
 ): void => {
-  if (context.trailerInfo.Root !== trailer.get(PDFName.of("Root"))) refuse(MISMATCH);
+  if (context.trailerInfo.Root !== trailer.get(PDFName.of("Root"))) refuse(MISMATCH, "xref_mismatch");
   if (trailer.has(PDFName.of("Encrypt")))
-    refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.");
+    refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.", "encrypted");
   try {
     const { entries, size } = readEntries(pdf, start, context);
     const resolve = resolver(pdf, entries, context);
@@ -326,16 +328,16 @@ export const checkAgainstCrossReferences = (
     for (const [number, entry] of entries) {
       const found = resolve(number, entry);
       if (!found) continue;
-      if (number >= size) refuse(MISMATCH);
+      if (number >= size) refuse(MISMATCH, "xref_mismatch");
       const ref = PDFRef.of(number, found.generation);
       const ours = context.lookup(ref);
       if (isStructure(found.object) ? ours !== undefined : !ours || !same(ours, found.object))
-        refuse(MISMATCH);
+        refuse(MISMATCH, "xref_mismatch");
       reached.add(ref);
     }
     for (const [ref] of context.enumerateIndirectObjects()) if (!reached.has(ref)) context.delete(ref);
   } catch (error) {
     if (isRefusal(error)) throw error;
-    refuse(MISMATCH);
+    refuse(MISMATCH, "xref_mismatch");
   }
 };

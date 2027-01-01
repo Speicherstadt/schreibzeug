@@ -82,7 +82,7 @@ describe("the demo's server in the page", () => {
     const { heard, events } = listen(socket);
     await until(() => heard.some((message) => message.type === "license"));
     expect(events).toEqual(["open"]);
-    expect(heard[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1 });
+    expect(heard[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1, key: expect.any(String) });
 
     socket.send(JSON.stringify({ type: "auth", user: { id: "someone" } }));
     await until(() => heard.some((message) => message.type === "auth"));

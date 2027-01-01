@@ -1,506 +1,207 @@
+---
+title: "Edit, fill in and sign PDF files"
+description: >-
+  Fill in forms, add notes, sign, black out text and rearrange pages of a PDF in your browser.
+  Includes text recognition for scans and PDF/A.
+---
+
 # PDFs { #pdfs }
 
-Schreibzeug opens a PDF in the engine's PDF editor, in the browser, without a Document Server, and
-saves it back as a PDF. What you can do with it: fill in forms, add notes and
-text boxes, mark up text (highlight, underline, strike through), draw freehand and
-shapes, sign, permanently redact areas, rotate, insert and
-remove pages, append another PDF, save pages as a PDF of their own, print and download.
-How the engine reads and writes the file is described under [The engine](engine.md#pdfs).
+Open a PDF like any other file: it shows in the browser, you work in it and save it back as a PDF.
+Forms are filled in and notes added; the page content itself stays as it is.
 
-On a phone held upright, the pages get the full width of the screen: the
-page thumbnails beside them go away (a media query in
-`engine/frame/editor/pdf/main/index.html`, below the width the app
-assumes for a phone, `apps/web/src/editor/use-mobile-view.ts`), and rotating or removing a page acts on
-the visible page.
+**Jump to:** [fill in forms](#typing-into-forms) · [annotate](#the-tools) · [sign](#signing) ·
+[collect signatures](#signatures-from-others) · [black out text](#redacting) ·
+[pages](#pages-between-files) · [search](#search) · [scans](#text-recognition)
 
-## Opening and saving { #opening-and-saving }
+## Fill in a form { #typing-into-forms }
 
-A PDF opens like any other file: from the file list to `/edit/:id`, where the
-editing page picks the PDF view (`apps/web/src/editor/pdf-view.tsx`).
-`packages/editor-core` `openPdfDocument` (`src/pdf.ts`) hands the editor the file's own
-bytes; there is no conversion. On save it asks the editor for its changes
-since opening and has x2t write them into this file (`savePdf`); so every save is
-a whole PDF and a new version on the server, as with Office files. A PDF without
-changes is saved as it is. “File → Download” downloads this PDF;
-“Print” prints it through the browser, as with Office files
-([Engine](engine.md#pdf-and-printing)).
+!!! warning "Before you fill in"
+    - **Form scripts do not run:** calculated or formatted fields show their raw value. The PDF keeps the scripts.
+    - **Special characters:** while their font loads, keystrokes can get lost. Check what you typed.
+    - **Wait for “Saved” before you leave:** if a font does not load, text still waiting is not saved.
 
-## Annotating, not designing { #commenting-not-designing }
+1. Click a field and type. Check boxes, buttons and lists take effect with the click.
+2. Leave the field.
+3. **Save** (Ctrl+S) or wait: the editor saves on its own, but not while you are typing in a field.
 
-The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
-annotate, `asc_setRestriction(View)`). In it, forms are filled in, annotations added
-and pages rotated, inserted and removed; the page content and the form's fields stay
-as they are. Without it, the editor is the form designer: every field shows its name, and a
-click selects the field to move it.
+Every save is a new version. **File → Download** downloads the PDF, **Print** prints it.
 
-## The tools { #the-tools }
+## Notes, markers and drawing { #the-tools }
 
-| Tool | Engine call (pdf/api.js) |
-|---|---|
-| select, move page (hand) | `asc_setViewerTargetType("select" \| "hand")` |
-| highlight, underline, strike through | `SetMarkerFormat(ANNOTATIONS_TYPES.Highlight …, true, opacity, r, g, b)`, off: `SetMarkerFormat(undefined, false)`; the engine ends it with `asc_onMarkerFormatChanged` |
-| freehand | `asc_StartDrawInk(pen)`, off: `asc_StopInkDrawer()` |
-| rectangle, ellipse, line | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, off: `StartAddAnnot("", undefined, false)`; ended: `asc_onStartAddShapeChanged(false)` |
-| text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page |
-| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the visible page |
-| redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
-| rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
-| undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
+- **Mark text:** highlight, underline or strike it through.
+- **Draw:** freehand, rectangle, ellipse or line.
+- **Write on the page:** a text box, or a note that appears in the comments panel.
+- **Undo and redo** work as usual.
 
-## Signing { #signing }
+A click on a link opens web and mail addresses in a new tab; other addresses open nothing.
 
-“Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
-signature with the mouse, a pen or a finger (on a narrow screen the pad is shown smaller and the
-points are scaled back to it), or to take the one last used in this
-browser (stored as strokes in `localStorage`, only there). The strokes go
-onto the visible page as a freehand annotation, sharp at any size, about 6 cm wide (a tall
-drawing at most about 3 cm high) in the middle of the visible area, and can be
-moved and resized there (`packages/editor-core/src/pdf-signature.ts`). It is
-built the way the engine's document builder builds one (`pdf/apiBuilder.js`
-`Api.CreateInkAnnot`: annotation properties, a solid border in the width and color of the
-pen, `SetInkPoints`), in one step of the history. It is a signature to look at, not a
-digital signature with a certificate.
+A resolved mark or shape without answers is open again after reopening.
 
-An image of a signature would be an image stamp, but this engine cannot create one:
-`CPDFDoc.AddStampAnnot` reads the stamp appearance, which an image stamp lacks, and throws an
-error, and with that worked around, the WebAssembly build of x2t hangs while writing the stamp.
-So the dialog offers only drawing. On save it still hands x2t the
-document's images in “media/” next to the changes file, for changes that refer
-to images.
+??? note "Stamps from other programs"
+    A stamp without a stored appearance can lose its place and size when you save.
 
-## Digital signatures { #digital-signatures }
+## Black out confidential text { #redacting }
 
-“Annotate → Sign digitally…” signs the PDF with the person's own certificate, a
-PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate never leaves it
-(PKCS#12, RSA; not a qualified eIDAS signature).
-`packages/pdf-sign` does the work, without the engine:
+!!! warning "An attached e-invoice is not blacked out"
+    Redaction works on the page. The XML attached to a ZUGFeRD PDF may still contain the data (names, IBAN,
+    amounts): do not share such a file.
 
-1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
-   is reported as such) and takes the certificate that belongs to the key, the others as
-   its chain.
-2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
-   for the same reason as [below](#signatures-from-others)) and a signature dictionary
-   (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a /Contents of 16 KB of zeros, a
-   /ByteRange of placeholders) to the file as an incremental update (ISO 32000-1 7.5.6,
-   `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
-   kind of the section startxref points to (a table or a cross-reference stream,
-   7.5.8.1) and a trailer with the entries of the previous one, a new /Size, /Prev and a new second
-   half of /ID (14.4); /XRefStm and the entries only a cross-reference stream has are not carried
-   over. New objects are numbered from the previous /Size on, never above it; an update that would
-   go past 8,388,607 indirect objects (Annex C, Table C.1) is refused. The bytes before stay as they
-   are. It then fills in the byte range around /Contents and a
-   detached PKCS#7 signature (RFC 2315, SHA-256, with content type, message digest and signing time
-   as signed attributes) over those bytes (12.8).
+1. Choose **Redact → Mark areas** and draw boxes.
+2. Choose **Apply redactions**. What lies beneath them is removed from the page.
+3. Share the result as a **new file**: download it or use *Pages → Save as new PDF*.
 
-    It refuses:
+!!! warning "Older versions keep the original"
+    The versions of the file from before still contain the blacked-out text, and anyone who may open the
+    file can open them. Never share the file itself: share a new one.
 
-    - an encrypted PDF;
-    - one certified so that no change is permitted (DocMDP with P 1, 12.8.2.2); P 2 and 3 permit
-      signing;
-    - one in which an object its cross-references point to is not, byte for byte, the one pdf-lib
-      read, streams included, or lies at or beyond /Size (`src/xref.ts`). pdf-lib takes the last
-      copy in the file, readers follow the cross-references; otherwise the update could rewrite and
-      sign something no reader showed before. What pdf-lib read beyond that, no reader reaches, so
-      it is dropped. Where it reads the structure of a table (subsection headers, the trailer), it
-      skips comments as a reader does (7.2.3);
-    - for the same reason, one a reader could enter elsewhere than through the last startxref: a
-      header not at byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a
-      file a reader could read as linearized from somewhere else than startxref. Poppler does that
-      when the first object has /Linearized and its /L, an integer, equals the file length
-      (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the cross-references right
-      after the first “endobj” in the first 1024 bytes, found without its lexer; without one there
-      it starts at byte 0, fails and rebuilds the cross-references from the last copy of each object
-      (`PDFDoc.cc` 2023–2052, `XRef.cc` 285–310). So the PDF is refused if startxref points
-      elsewhere than behind that “endobj”, or there is none, and the file carries its length as a whole
-      number the way Poppler reads /L: after white space or a delimiter, with an optional “+” and
-      leading zeros, not followed by a digit or a point (a point makes a real, which
-      `Dict::lookupInt` does not take; a minus in the middle ends the number). What stands after
-      that “endobj” and whether there is a /Linearized are not looked at. A freshly linearized PDF
-      has its startxref there (F.3.11) and is signed; one with an update appended has an /L that no
-      longer matches and is signed too. The same check runs on the result of every incremental
-      update before it is returned (`appendUpdate`, signing and a
-      [drawn signature in fields](#signatures-from-others) alike), since its length can be worked
-      out in advance and an /L could match only then; the
-      numbers in /ByteRange do not trigger it, each is smaller than the length. The price: a PDF whose length happens to stand in it as
-      such a number is refused as well, with a message of its own. An estimate: none of 600 signed
-      variants of the files in `test-files` (each signed with 100 reasons of different length, as
-      written and with object streams), 100 of a 400-page file made with pdf-lib and 300 unsigned
-      files of different size made with pdf-lib was refused on signing again or for the first time.
+## Rearrange pages { #pages-between-files }
 
-    What this does not cover:
+In the **Pages** menu you can rotate, insert blank pages and delete pages. The last page cannot be deleted.
 
-    - a reader that parses broken syntax differently from pdf-lib (both views here come from
-      pdf-lib's parser);
-    - a reader older than PDF 1.5 that ignores /XRefStm (7.5.8.4);
-    - a reader's own repair of a file it considers damaged, including Poppler's, which then reads
-      the linearized cross-references for any positive /L (`PDFDoc.cc` 254–259, 706–716);
-    - other readers' rules for linearized files: only Poppler's were rebuilt and tried; Acrobat,
-      pdf.js and the engine were not;
-    - an /L that matches the file length only after a later change by another program: the check
-      looks at the file before and right after signing, not at what comes after.
+- **Append PDF…** adds the pages of a PDF from your computer at the end, with their forms and notes.
+- **Save as new PDF** saves the selected pages next to the file, as “\<Name> – Pages 1–2.pdf” (in “My files” if the folder is not yours).
 
-3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
-   signed as the engine saves it; a signed one as it was opened, because the engine would write it
-   anew and break its signatures. If a signed PDF was changed since it was opened, it is not
-   signed again.
+In a PDF from another program, accented characters such as “ä” in notes, field values or the title can come out
+garbled in that new file. Check it before you send it.
 
-`checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed
-message digest, the RSA signature over the signed attributes with the certificate the
-signature carries, and whether the ranges reach the end of the file. It reads a /ByteRange
-only the way signing programs write it (from the start of the file, ordered, within the file,
-a gap of at most 128 KB of hex), checks at most 32 signatures and calls a signature
-invalid if the gap is anything other than a hex string with only zeros after the
-DER signature: nothing unsigned can ride along. /Reason and /Location are read from the signed
-bytes of the signature dictionary, never from the gap; the signing time comes from the
-signed attributes. The view shows the result above the pages, with who signed, when and why;
-a self-signed certificate is called that, and the chain of trust of other
-certificates is not checked. As soon as a signed PDF is changed, the view warns that
-saving breaks the signature: the engine rewrites the file. A PDF can be signed several times, one
-person after another; every earlier signature stays valid, and Poppler's `pdfsig` agrees
-(“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not
-cover what came after it, and the view says so: Schreibzeug does not yet check whether the later
-revisions only added signatures.
+Rotate and delete act on the pages selected in the thumbnails, otherwise on the page you see.
 
-The signing code (node-forge and pdf-lib, about 700 KB before compression) loads when someone
-signs or opens a PDF with a signature, not with the app.
+!!! warning "A deleted page can stay in the file"
+    Undoing an appended PDF while others edit can remove the pages but keep their content in the file, unseen. The
+    same goes for deleted pages. To share without it, use **Save as new PDF**.
 
-## Signatures from others { #signatures-from-others }
+## Sign a PDF yourself { #signing }
 
-The owner of a PDF asks one or more people to sign it, each through a link of their own, without
-an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). Not yet: a record
-of who opened and signed when, the server's own signature after each signature, and the API for
-Kontext; they follow in further steps of the issue.
+Choose **Annotate → Sign…**, draw your signature with mouse, pen or finger, and move or resize it on the page.
+You can reuse the last one; it is kept only in this browser.
 
-“Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file
-only (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests and starts a new one. Changes not yet saved
-are saved first: the request freezes the saved version, and the dialog shows its pages. If the file
-was saved from outside meanwhile (another program, the API), the editor shows another version than
-the newest: the server then refuses the request (`409`, collab/hub.ts `storedVersion`) and the
-dialog says to open the file again. For each
-person a name and an address; a click on a page places a field for the person chosen on the left,
-with its middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with
-the arrow keys and removed with Delete, and “Add field” places one without a mouse. With two
-people or more, “Sign in order, person 1 first” makes each wait for everyone before them; the
-arrows beside a person move them up or down, the focus moves along and a screen reader hears where
-they went. Schreibzeug tells no one when it is their turn: the owner passes on the links and tells
-the next person. The page is the engine's picture of it (`PageCommands.render`), which the engine draws unturned
-(pdf/src/file.js `CFile.getPage`; its view turns it, viewer.js `blitPageToCtx`): the dialog turns it
-by /Rotate and measures the fields on what is shown, as `shownPages` in `packages/pdf-sign` reads
-the page, so a field lands where it was placed. The picture shows the page's content without its
-form fields and annotations, which the engine draws apart; a page inserted in the editor since it
-was opened has no picture yet (it has no `originIndex`) and shows as a white page of its size.
-After “Request signatures” the request is listed with a link per person to copy and pass on
-(Schreibzeug sends no email) or to open on this device ([below](#signing-on-this-device)), its state and each person's (in order: numbered, whose turn it is and
-who waits), the PDF as signed so far to download, “Cancel request” (it asks first), and once it is
-done a link to the signed PDF. With a keyboard the focus stays in the dialog at every step (the
-first name when the form opens, “New request” when it closes, “No” when cancelling asks, the person
-moved with the arrows), and a live region above list and form says what happened: created,
-cancelled, a link copied, a person moved.
+There is no image upload: you draw it. It is a signature to look at, not a digital signature.
+
+### Sign with your certificate { #digital-signatures }
+
+1. Choose **Annotate → Sign digitally…**.
+2. Pick your certificate file (.p12 or .pfx, with an RSA key) and enter its password.
+3. The signed PDF is saved as a new version.
+
+The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Editing a signed PDF
+breaks its signatures; Schreibzeug says so before you save.
+
+??? note "Which PDFs cannot be signed"
+    Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
+    files. A signed PDF that was changed since you opened it is not signed again.
+
+When you open a signed PDF, Schreibzeug shows above the pages who signed and when. Each signature is shown as
+valid, invalid, or not covering what was added later (at most 32 are checked).
+
+It does not check the chain of trust, so a self-signed certificate confirms no name. It also checks no timestamp.
+
+Several people can sign one after another. An earlier signature does not cover what came later, and Schreibzeug
+does not check whether later changes only added signatures.
+
+## Ask others to sign { #signatures-from-others }
+
+The owner of a PDF on a server can ask up to 10 people to sign, without accounts. Each gets a link
+of their own; the file itself can go on being edited.
+
+1. Choose **Annotate → Request signatures…**.
+2. Add each person's name and click on the page to place their fields (up to 20 each). An email address is optional; it
+   only appears beside the name in your list.
+3. Optionally choose **Sign in order, person 1 first**. Later signers cannot sign before their turn, but can decline.
+4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
+5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
+
+Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”.
+If someone declines, the request ends for everyone. You can cancel an open request. A link stops working
+once the person has signed or declined, the request has ended or run out, or the file is in the trash.
+
+**Download as signed so far** in the list gives you the PDF with the signatures collected, also after a request
+has ended.
+
+Changes not yet saved are saved first, and the request freezes that version. The preview in the dialog shows no
+form fields or notes. If the file was saved from outside meanwhile, open it again.
+
+If the server cannot sign, for example because its certificate has expired, nothing is recorded: the
+person can try again later with the same link.
 
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
-- **The request** (`apps/server/src/signing/`, tables in [Files](files.md#data)) freezes the saved
-  version the owner sees and works on its own copy of it: every signature is appended to that copy,
-  and the file itself can go on being edited without touching the request. Only the owner of the file creates one (as only the
-  owner creates [links](accounts.md#links)), for up to 10 people with up to 20 fields each, valid for
-  1, 7 or 30 days. Before it is created, the server tries a signature in every field of the frozen
-  PDF and refuses the request if one would not go in (a field off its page, an encrypted PDF, one
-  whose certification permits no annotation, a page without area or whose /Rotate is no number; the
-  dialog refuses the last two already when it reads the pages).
-- **The link** is a random 24-byte token per person, shown to the owner with the request to pass
-  on. It opens only that person's part: the PDF as the request holds it, their own fields, their
-  name and the requester's; the server says nothing about the other people, though the PDF
-  carries the signatures made before, each with its signer's name. It holds while the person has neither
-  signed nor declined, the request is open and not past its deadline, and the file is not in the
-  trash; otherwise every route answers the same `404`, so a guessed or old link learns nothing.
-  Signing and declining must come from a page of this server or a trusted origin (`Origin`,
-  `Sec-Fetch-Site` or `Referer`, as for sessions, [Accounts](accounts.md#server)): another site that knows the link
-  cannot sign in the person's name. A link may try to sign or decline ten times a minute, a client
-  address make 120 requests to links a minute (the address as for the sign-in's rate limit,
-  [Accounts](accounts.md#sign-up), an IPv6 address with its /64 network, from which any connection
-  can take a new address per request; counted in the server's memory, `apps/server/src/signing/throttle.ts`,
-  at most 100,000 keys, after which the older half is forgotten: a forgotten link gets ten more
-  tries for 50,000 requests of other keys, which is not worth it); beyond the limits the answer is
-  `429` with `Retry-After`.
-- **Signing** puts the drawn strokes into every field of the person (below), as an incremental
-  update to the request's copy; the link then no longer holds. If two people sign at the same time,
-  the second signature is put onto the first one's result (the copy moves on only from the state it
-  was signed on). Declining ends the whole request: no other link holds. In a request in order
-  (`ordered`), a person signs only once everyone before them has (otherwise `409`, checked again in
-  the transaction that records the signature); their link works from the start, shows how many are
-  still before them, without names, and lets them decline at any time
-  (`apps/server/test/signing-order.test.ts`).
-- **The end:** once everyone has signed, the signed PDF becomes a new file beside the original,
-  “<Name> (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the
-  last signature, and the request is completed. The
-  owner can cancel an open request; a request past its deadline shows as expired. The level is a
-  simple electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)).
-  What it proves is limited by who holds the links: the owner gets every link to pass on and could
-  sign with any of them, so the record of who signed when (step 3 in the issue's order) has to say how a
-  link was handed on.
-
-The link opens `/sign/<token>` in the web app (`apps/web/src/signing/`), outside the sign-in; the
-server sends the page with `Referrer-Policy: same-origin` (`apps/server/src/web.ts`), so the link
-reaches no other site as a referrer. The page
-says who asks to sign which PDF, under which name and until when, on which pages the person's fields
-are (a button per page shows it), and names the level (above) and that it does not meet a written
-form the law requires, which only a qualified electronic signature replaces
-([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)). Beside it, on a phone below it with most of the screen, the PDF opens
-in the engine, read-only and without an editing session, as the request holds it, with the
-signatures before. In a request in order, someone whose turn has not come reads to open the link
-again when the person who asked says it is their turn; until then “Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
-editor, here without the last signature of this browser, which may be someone else's, and without
-keeping the new one; “Sign and finish” sends the strokes and keeps the dialog with the drawing open
-until the server has them, with the reason if it refuses. On a phone the pad is narrower but keeps
-its proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
-“Decline …” asks for an optional reason, says
-that the request then ends for everyone, and stays open with the reason until the server has it.
-Afterwards the page says what happened, with the focus on its heading, and nothing else: the link
-no longer holds, and opening it again says so, as does every link that does not hold, with whom to
-ask for a new one.
+The signer needs no account: the link shows who asks, the PDF and their fields. They sign or decline, with a
+reason if they like. Earlier signatures are in the PDF, with each signer's name. A link allows ten attempts
+a minute.
 
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
-The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
-so the bytes before stay as they are and every earlier digital signature stays valid.
+### Sign on your own device { #signing-on-this-device }
 
-- A field is given as a share of the page as a reader shows it: measured from the top left of the
-  crop box cut down to the media box (14.11.2; corners in either order, 7.9.5; the media box if
-  they do not meet, as Poppler and pdf.js do; a crop box that is not four numbers counts as absent,
-  as they read it), turned clockwise by the page's /Rotate (Table 30). The function turns it into
-  the page's own coordinates, so a signature drawn left to right lies left to right on screen, on a
-  turned page too.
-- Each field gets an ink annotation (12.5.6.13): the strokes fitted into the field with their
-  proportions and centred in it, half the pen's width away from its edges (the appearance is clipped
-  to the field, Table 95), in the dialog's blue and 1.2 pt wide, with an appearance stream
-  (12.5.5) that draws the same paths, so every reader shows the same; flagged Print and Locked
-  (Table 165), the name of the person in /T. It is a signature to look at, not a digital signature.
-  The page gets an /Annots array of its own with the new annotation: an indirect array may be
-  shared with another page (7.3.10), which would then show the signature as well.
-- It refuses a field outside its page or on a page the PDF does not have, more than 200 fields,
-  a drawing without points, with more than 20,000 points or a point further than 1,000,000 from
-  the origin (beyond that, fitting it in would write NaN), a page without a readable media box,
-  a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), and what
-  [signing](#digital-signatures) refuses (step 2), the check of the finished file included.
+!!! warning "Your session stays open"
+    Your editor stays open behind the signing page, so whoever holds the device can reach your files. Hand it
+    over only for signing, and close the new tab once it says “Signed”.
 
-### Signing on this device { #signing-on-this-device }
+For a customer who signs on the spot, choose **Have them sign here** next to their name.
 
-Someone who signs on the spot, say a customer signing a delivery note on the owner's tablet, needs
-no link passed on to them ([issue #106](https://github.com/Speicherstadt/schreibzeug/issues/106)).
-In the list of a request, “Have them sign here” beside each person who can still sign (in a
-request in order, only the person whose turn it is) opens that person's link in a new tab
-(`SignHere` in `signature-request-list.tsx`); its accessible name adds the person and that a new
-tab opens, an icon shows the latter. It is the page described above: the PDF to read and sign,
-nothing of the editor, on a phone or a tablet as well. The owner hands over the device, the person
-signs, and the owner closes the tab. Back in the editor's tab, the list loads again, the live region
-says who has signed or declined, and the focus that lay on the vanished link goes to the state of
-the request. The browser stays signed in, and the editor's tab stays open behind the new one:
-someone who switches tabs or types an address reaches whatever the owner can. The dialog says so
-above the list as long as someone can sign here: hand over the device only for signing, and close
-the new tab once the page says “Signed”. On a phone the link is 44 px high; from a tablet's width
-on, link, copy button and “Have them sign here” stay together at the right end of the person's row.
-Everything else works as for any request.
+### What a signature proves { #server-signature }
 
-What the result shows and what it does not:
+It is a **simple** electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)).
+It does not replace written form ([§ 126 BGB](https://www.gesetze-im-internet.de/bgb/__126.html)), which
+takes a qualified electronic signature ([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)).
 
-- The PDF holds the date and time of the signature in /M of the ink annotation (ISO 32000-1,
-  12.5.2), not as text on the page.
-- The server keeps the SHA-256 of the frozen PDF and of the signed one, and when each person
-  signed. No view shows the checksums yet; the API gives the SHA-256 of each version of a file
-  (`GET /files/:id/versions`), the signed file's among them. A reader learns nothing of them.
-- A reader recognizes a later change only through a digital signature. To get one, open the signed
-  PDF and sign it with “Annotate → Sign digitally…” and your own certificate ([above](#digital-signatures)).
-  The server does not sign with a certificate of its own yet (issue #81).
-- The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells
-  the owner's hand from the person's: the PDF shows a drawing, not an identity. The level is the
-  simple electronic signature named above, not a qualified one.
+- **Later changes show.** After every signature the server signs the PDF, so changed bytes make it invalid.
+- **Additions** leave it valid, but readers report that it no longer covers the whole file.
+- **It is not proof of identity.** The name is the one you typed, and you hold every link.
+- **The time** is in the PDF's data, not on the page. It is the server's clock unless a [timestamp service](installation.md#settings-server) is set up.
+- **The certificate is the server's.** A self-signed one shows as an unknown identity ([Certificate](server-setup.md#signing-certificate)).
 
-## Pages between files { #pages-between-files }
+## Search { #search }
 
-“Pages → Append PDF…” adds the pages of a PDF from your computer at the end, the way pages pasted
-into the thumbnails come in (`CPDFDoc.MergePagesBinary` in one step of the
-history); forms and annotations of both files remain. “Save as new PDF” turns
-the selected pages, with whatever was changed on them, into a PDF
-(`CPDFDoc.GetPagesBinary`, which `drawingfile.wasm` `SplitPages` writes) and saves it next to
-the file as “<Name> – Pages 1–2.pdf” (in “My files” if the folder belongs to
-someone else).
+**Ctrl+F** finds text; there is no replace in a PDF.
 
-## E-invoices (ZUGFeRD) { #e-invoices-zugferd }
+- **Not found:** text in form fields and notes, and scans without [recognized text](#text-recognition).
+- **Long PDF:** the bar can say “No matches” while the text is still being read. Keep it open and wait.
+- **Rotated page:** a match can stay out of view.
 
-A ZUGFeRD or Factur-X invoice is a PDF for humans with the invoice for machines attached as
-XML (CII; an XRechnung or a UBL invoice can be attached the same
-way). When you open such a PDF, you see a card above it: number and date of the invoice, who sends it
-to whom, net, tax and total, what is due by when; “Details” adds IBAN,
-payment reference, VAT ID, service period and the line items. “Download XML” delivers the
-attached XML as it is, for accounting software that wants it on its own. The card shows
-what the XML says, not what the page shows: a change to the PDF does not change the invoice data,
-and the card says so.
+## Make scans searchable { #text-recognition }
 
-`packages/einvoice` delegates PDF attachment extraction and CII/UBL XML reading to
-`@speicherstadt/einvoice` (zero Node built-ins, errors as values):
+Open a scanned PDF and choose **Recognize text** above the pages, or **Pages → Recognize text (OCR)…**.
+German and English are recognized on your computer; nothing is sent elsewhere. The page looks as
+before, pages with text stay untouched, and the result is a new version. Characters outside Western European
+writing become “?”.
 
-- `extractEmbeddedXml` searches the `EmbeddedFiles` name tree, `/AF` of the catalog (PDF/A-3) and,
-  if both turn up nothing, every file specification, and prefers `factur-x.xml`,
-  `zugferd-invoice.xml` and `xrechnung.xml` over other XML attachments. An attachment is unpacked to at most
-  32 MB.
-- `readInvoiceXml` reads CII (ZUGFeRD 1 and 2, Factur-X, XRechnung CII) and UBL (Invoice,
-  CreditNote) with fast-xml-parser, without namespace prefixes; amounts in cents as integers,
-  credit notes negative. XML it cannot read yields the reason, and the card shows it
-  next to the download.
+A digitally signed PDF is not changed, because that would break the signature.
 
-On save the attachment stays: x2t writes the changes into the PDF itself (see “Opening and
-saving”), and `e2e/pdf-invoice.spec.ts` reads the invoice back from the saved file after rotating
-a page. How ZUGFeRD invoices are created from a text document is described under
-[E-invoices](e-invoice.md).
+## Download for archiving { #pdfa }
 
-## Text recognition { #text-recognition }
+**File → Download as PDF/A** gives you a PDF/A-2 with your changes; the saved file stays as it is. The copy is
+drawn anew, so a digital signature may not be valid in it.
 
-A scanned PDF consists of images of pages: its words can be neither searched nor
-copied. When you open one, you see a notice above it (“This PDF consists only of images…”),
-and “Recognize text” there or under “Pages → Recognize text (OCR)…” recognizes the text with
-[Tesseract](https://github.com/naptha/tesseract.js) (Apache-2.0) in a worker of the page, German
-and English, and saves the PDF as a new version. It looks as before; the text lies
-invisibly over the page, where its letters are.
+If the original leaves out a standard font such as Helvetica, Times or Courier, that text looks the
+same but can no longer be searched or copied.
 
-- Which pages: `packages/pdf-ocr` `textlessPages` reads the saved PDF with pdf-lib and takes
-  the pages whose content, including the form XObjects it draws, shows no text (no
-  `Tj`/`TJ` in a text object). Pages with text stay as they are, so a second pass
-  finds nothing to do.
-- The page images: the engine renders each of these pages at 300 dpi, unrotated and without
-  annotations (`PageCommands.render` → pdf/src/file.js `CFile.getPage`); Tesseract gets them as
-  PNG, because its loader does not recognize the frame's canvas elements as canvas.
-- The text layer: `addTextLayer` sets each word in Helvetica, text rendering mode 3
-  (invisible, ISO 32000-1 9.3.6), at the position and height of its box in the image and
-  stretched to its width (`Tz`), the way OCRmyPDF does it; Helvetica is not embedded, since invisible text
-  is never drawn. Characters WinAnsi has no code for become “?”.
-- Nothing leaves your computer: tesseract.js would load its core and the language models from a CDN;
-  `apps/web/ocr-plugin.ts` serves them from the app under `/ocr` instead (the core
-  built with and without SIMD, `tessdata_best` integer models of `deu` and `eng`, together about
-  16 MB), and the desktop app has them offline. They load when text is recognized, not with the app.
+## E-invoices in PDFs { #e-invoices-zugferd }
 
-A digitally signed PDF is not changed: the text layer would break the signature.
+A ZUGFeRD, Factur-X or XRechnung invoice can travel inside a PDF as XML. Schreibzeug shows a card
+above the pages: sender, recipient, amounts and due date. **Details** adds IBAN, payment reference, VAT ID,
+service period and line items. UBL invoices are read too.
 
-## PDF/A { #pdfa }
+- **Download XML** gives your accounting software the data as it is.
+- The card shows what the XML says, not the page. Changing the PDF does not change the invoice data.
 
-“File → Download as PDF/A” delivers the PDF with the changes made as PDF/A-2 for
-archiving, as “<Name> (PDF-A).pdf”; the saved file stays as it is. x2t
-redraws the PDF into a PDF/A (`X2tConverter/src/lib/pdf_image.h`: with `m_bIsPDFA`, a PDF
-is not copied into a PDF), with the changes file applied first, as on save, and
-the fonts the engine drew it with in `m_sFontDir` (`print.ts`).
-Text documents, spreadsheets and presentations have the same menu item (`docs/engine.md`).
+To create one, see [E-invoices](e-invoice.md).
 
-The PDF/A embeds every font, as it must. One limit: a PDF that leaves out one of the 14
-standard fonts (Helvetica, Times, Courier and their styles, which a reader
-brings along) is drawn with the converter's own copies, and those are Type 1 fonts;
-x2t, however, only embeds TrueType, OpenType and CFF fonts (`PdfFile/PdfWriter.cpp`
-`GetFont`), so the text in these fonts becomes outlines: it looks the same but
-cannot be searched or copied. Text in fonts the PDF embeds stays text.
+## Copy, paste and editing together { #copying }
 
-## Pens { #pens }
+- **Form fields and text boxes take plain text.** In a single line, line breaks become spaces.
+- **Password fields** give nothing to copy.
+- **Marks** (highlight, underline, strike through) are not copied.
+- **A field with a character limit** keeps the beginning of a longer text.
+- **Several people** can fill in and annotate the same PDF. If two fill the same field at once, the last value to reach the server wins. Text you are typing also replaces a value someone else filled in.
 
-Pens are `asc_CStroke` objects, the way web-apps builds them (`Toolbar.js`
-`onInsertShapeComment`): a solid color, a width in millimeters, opaque. Only one
-tool is on at a time; switching ends the previous one the way it was started. The last page cannot
-be removed; the toolbar says so.
+## On a phone { #on-a-phone }
 
-## Typing into forms { #typing-into-forms }
+Held upright, the pages use the full width and the thumbnails are hidden. Rotate and delete act on the
+page you see.
 
-The editor looks up a font for every new character and loads it while you type. Until it is there,
-a form field accepts no keys (`pdf/src/document.js` `getTextController` →
-`checkFieldFont`), so with fast typing the second key got lost. When a PDF
-opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. Tab jumps to the next field.
-
-A form's JavaScript (format, keystroke, calculation and link actions) does not
-run; so a field that another program formats by script shows its raw value; the
-scripts are kept in the saved PDF
-([Code in documents](engine.md#code-in-documents-does-not-run)).
-
-## Together { #together }
-
-Several people edit a PDF at the same time, like an Office file: the PDF view opens
-in the file's editing session ([Collaboration](collaboration.md)), the PDF editor sends
-its changes through the relay and plays in those of the others (pdf/src/CollaborativeEditing.js),
-and every save writes everyone's changes into the PDF the session started with. Notes,
-markups, form values and page operations of one person appear for the others.
-
-Typing into a form field fetches the field's lock from the relay for every key: the PDF editor
-checks the lock without the fast-mode exception the text editor uses
-(`CPDFDoc.Document_Is_
-SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
-request is under way get lost. At a human pace on a nearby server this does not
-happen; over a slow connection, someone who types very fast can lose a character in a shared
-form.
-
-## Tests { #tests }
-
-`e2e/pdf-sign.spec.ts` signs through the app with a certificate created for the test (first
-with a wrong password), then with a second one, checks the saved file, the warning after a change
-and that the changed PDF is not signed again;
-`packages/pdf-sign/test` signs and checks below the app, including a changed byte, bytes appended after
-signing, data hidden in the padding of /Contents, a range reaching past
-the end of the file and thousands of nonsensical /ByteRange entries, and signs twice, into a file
-with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
-and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
-PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
-`e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
-by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
-shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
-the PDF is only shared with. `e2e/sign-here.spec.ts` signs on this device: the page of the link
-in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
-/M, the warning above the list, in a request in order the link only for the person whose turn it
-is, the list up to date as soon as the editor's tab is shown again, with what happened in the live
-region and the focus on the request's state, the focus left where it is when someone signs
-elsewhere and nothing of the owner's vanished, and the link at the right end of the row at 768, 1024
-and 1280 px and 44 px high on a phone. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
-(not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
-and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
-link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
-a small phone the room for the PDF, the page buttons and a pad in proportion;
-`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown smaller;
-`apps/web/src/editor/signature-fields.test.ts` where a field lands and how it moves; `apps/server/test/signing.test.ts` goes through
-requests and links: who may create, read and
-cancel one (nobody but the owner, no token that may only read the links), what a link shows and
-what it does not, the signature only in that person's fields, the link that holds no longer after
-signing, declining, the deadline, cancelling and the trash, the frozen copy, two people signing at
-once, requests from another site, drawings that are empty or too large, the new file at the end,
-the blobs kept from collection, and how often a link and an address may ask
-(`test/throttle.test.ts` the window itself); `test/signing-races.test.ts` what may happen while a
-signature is being put into the PDF (the file goes into the trash, the request is cancelled or
-declined, the same link signs twice, the last two people sign at once) and migration 0006 over a
-database that already holds files;
-`packages/pdf-sign/test/ink.test.ts` puts a drawn signature into fields (positions worked out by
-hand, on pages turned by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one
-with its corners the other way round), checks that an earlier signature stays valid, that
-Poppler's `pdftoppm` draws it where the field is, and what it refuses; `test/ink-angriff.test.ts`
-has the attacks from the security review: an /Annots array shared with a page without a field (for
-the signature field of signing too), points large enough to make NaN, too many points and fields,
-and a crop box or media box that is not four numbers;
-`test/angriff.test.ts`, `test/umgehung.test.ts` and `test/einstieg.test.ts` hide a second copy of
-a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
-or a cross-reference stream, beyond /Size, or behind the first “endobj” of a file that reads as
-linearized (also written as `+7 0 obj`, `/Lineari#7aed` or `8 0obj`, or hidden in a string), and
-check that it is not signed (`test/linearisiert-stream.test.ts` too; `test/linearisiert-danach.test.ts`
-also that no drawn signature goes into fields there); every PDF in `test-files`, a
-linearized PDF built after F.3 and one with an update after it still sign.
-`e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
-`test-files/rechnung.ts`), checks the card and the XML download and that the
-invoice is kept on save; `packages/einvoice/test` reads CII, ZUGFeRD 2 BASIC WL, UBL and a
-UBL credit note and finds the XML among other attachments. `e2e/pdf-ocr.spec.ts` uploads a scan
-created in the browser (text drawn into a PNG), recognizes its text through the notice and
-checks the saved text layer and that a second pass has nothing to do;
-`packages/pdf-ocr/test` checks which pages count as textless and where the words go, and
-`apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
-text document and an edited PDF as PDF/A and checks the conformance in the
-XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
-`e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
-two people fill in and comment on the same PDF. `e2e/pdf.spec.ts` works its way through the app with
-`test-files/formular.pdf`: rotate a page and insert one, fill in both fields
-(typed right away, with Tab to the next), remove a page and not the last one, add a
-note and a drawing, highlight, redact a heading, sign with a
-drawn signature, append `test-files/anhang.pdf`, save a page as a PDF of its
-own. Every test reads the saved file back with pdf-lib: pages, rotation,
-field values, annotations and the text left on the page.
-`packages/editor-core/test/pdf.test.ts` checks the calls the commands make.
+How it works inside: [PDF editor](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-editor.md), [signatures](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-signatures.md) and
+[editing together](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/pdf-together.md).

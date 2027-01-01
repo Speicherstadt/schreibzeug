@@ -1,6 +1,7 @@
 import { type ServerInfo, serverInfoSchema } from "@schreibzeug/files-api";
 import { createContext, type ReactNode, useContext } from "react";
 import { m } from "../paraglide/messages";
+import { type AccountsApi, accountsApi } from "./accounts";
 import type { ApiClient } from "./client";
 import { fileCommands, fileQueries } from "./files";
 import { type SignatureRequestApi, type SigningApi, signatureRequestApi, signingApi } from "./signing";
@@ -11,14 +12,19 @@ export type Files = {
   commands: ReturnType<typeof fileCommands>;
   /** The WebSocket address of a file's editing session (apps/server src/collab/routes.ts). */
   collabUrl: (fileId: string) => string;
-  /** The WebSocket an open editor takes an assistant's jobs over (apps/server src/agent/routes.ts). */
-  agentUrl: (fileId: string) => string;
+  /**
+   * The WebSocket an open editor takes an assistant's jobs over (apps/server src/agent/routes.ts), for
+   * the person who opened the document: the server refuses it once someone else is signed in.
+   */
+  agentUrl: (fileId: string, userId: string) => string;
   /** Where an image added to a file while editing is served (apps/server src/files/routes.ts). */
   mediaUrl: (fileId: string, name: string) => string;
   /** A Schreibzeug server, or the desktop app's files on this computer (apps/local). */
   info: ServerInfo;
   /** Personal access tokens, for MCP clients such as Claude Code; only on a server. */
   tokens: TokenApi;
+  /** Die eigene Rolle und, für Admins, die Konten des Servers; nur auf einem Server. */
+  accounts: AccountsApi;
   /** Signing a PDF through a link, without an account; only on a server. */
   signing: SigningApi;
   /** Requesting signatures on a PDF, for its owner; only on a server. */
@@ -39,10 +45,12 @@ export const createFiles = (
   queries: fileQueries(api),
   commands: fileCommands(api),
   collabUrl: (fileId) => `${baseUrl.replace(/^http/, "ws")}/api/collab/${fileId}`,
-  agentUrl: (fileId) => `${baseUrl.replace(/^http/, "ws")}/api/agent/${fileId}`,
+  agentUrl: (fileId, userId) =>
+    `${baseUrl.replace(/^http/, "ws")}/api/agent/${fileId}?user=${encodeURIComponent(userId)}`,
   mediaUrl: (fileId, name) => `${baseUrl}/api/files/${fileId}/media/${name}`,
   info,
   tokens: tokenApi(api),
+  accounts: accountsApi(api),
   signing: signingApi(api),
   signatureRequests: signatureRequestApi(api),
   mcpUrl: `${baseUrl}/mcp`,

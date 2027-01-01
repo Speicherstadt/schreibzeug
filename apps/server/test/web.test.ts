@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gunzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cacheControlOf, frameAncestors, webRoutes } from "../src/web";
+import { securityHeaders } from "../src/security-headers";
+import { cacheControlOf, webRoutes } from "../src/web";
 
 let folder: string;
 let site: Hono;
@@ -21,6 +22,7 @@ beforeAll(async () => {
   await writeFile(join(folder, "logo.png"), new Uint8Array(4096));
   const api = new Hono().basePath("/api").get("/health", (c) => c.json({ ok: true }));
   site = new Hono()
+    .use(securityHeaders())
     .route("/", api)
     .route("/", webRoutes(folder, { embedOrigin: "https://kontext.example.org" }));
 });
@@ -37,26 +39,6 @@ describe("the web app beside the API", () => {
     expect(await page.text()).toContain("<title>Schreibzeug</title>");
   });
 
-  it("lets only itself and the embedding site show it in a frame", async () => {
-    const page = await site.request("/");
-    expect(page.headers.get("content-security-policy")).toBe(
-      "frame-ancestors 'self' https://kontext.example.org",
-    );
-    expect(frameAncestors(undefined)).toBe("frame-ancestors 'self'");
-  });
-
-  // Der Link zum Unterschreiben ist das Recht selbst: Er darf nicht als Referer an eine andere Seite
-  // gehen; an diesen Server schon (src/web.ts sagt, warum nicht `no-referrer`).
-  it("keeps the link of the page for signing from other sites, but not from itself", async () => {
-    const page = await site.request("/sign/AbCdEf0123456789AbCdEf0123456789");
-    expect(await page.text()).toContain("<title>Schreibzeug</title>");
-    expect(page.headers.get("referrer-policy")).toBe("same-origin");
-    const again = await site.request("/sign/AbCdEf0123456789AbCdEf0123456789", {
-      headers: { "if-none-match": page.headers.get("etag") ?? "" },
-    });
-    expect(again.headers.get("referrer-policy")).toBe("same-origin");
-  });
-
   it("leaves the API alone and does not leave its folder", async () => {
     expect(await (await site.request("/api/health")).json()).toEqual({ ok: true });
     expect((await site.request("/api/missing")).status).toBe(404);
@@ -67,6 +49,9 @@ describe("the web app beside the API", () => {
   it("lets browsers keep the app's scripts and the engine for good, and ask again for the rest", async () => {
     expect(cacheControlOf("/assets/index-DQl7xx1G.js")).toBe("public, max-age=31536000, immutable");
     expect(cacheControlOf("/engine/0123abcd/sdkjs/sdk-all.js")).toBe("public, max-age=31536000, immutable");
+    // Die Frame-Seiten tragen frame-ancestors mit SCHREIBZEUG_EMBED_ORIGIN, das sich ohne neue Engine
+    // ändern kann; frame-ancestors prüft jeden Vorfahren (CSP Level 3, 6.4.2), also auch Kontext.
+    expect(cacheControlOf("/engine/0123abcd/frame/editor/word/main/index.html")).toBe("no-cache");
     expect(cacheControlOf("/index.html")).toBe("no-cache");
     const route = await site.request("/edit/8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11");
     expect(route.headers.get("cache-control")).toBe("no-cache");

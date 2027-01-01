@@ -277,6 +277,7 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     it("a field on a page the PDF does not have", async () => {
       expect(await refusal(formular, [{ page: 2, x: 0, y: 0, width: 0.1, height: 0.1 }])).toEqual({
         ok: false,
+        code: "page_missing",
         error: "Ein Feld liegt auf einer Seite, die das PDF nicht hat.",
       });
     });
@@ -289,16 +290,21 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
         { x: 0, y: 0, width: 0, height: 0.1 },
         { x: 0, y: Number.NaN, width: 0.1, height: 0.1 },
       ]) {
-        expect(await refusal(formular, [{ page: 0, ...box }])).toEqual({ ok: false, error: outside });
+        expect(await refusal(formular, [{ page: 0, ...box }])).toEqual({
+          ok: false,
+          code: "field_off_page",
+          error: outside,
+        });
       }
     });
 
     it("no field, or a drawing without points", async () => {
       expect(await refusal(formular, [])).toEqual({
         ok: false,
+        code: "no_fields",
         error: "Es gibt kein Feld für die Unterschrift.",
       });
-      const empty = { ok: false, error: "Die Unterschrift ist leer." };
+      const empty = { ok: false, code: "ink_empty", error: "Die Unterschrift ist leer." };
       expect(await refusal(formular, [{ page: 0, x: 0, y: 0, width: 0.1, height: 0.1 }], [])).toEqual(empty);
       expect(await refusal(formular, [{ page: 0, x: 0, y: 0, width: 0.1, height: 0.1 }], [[]])).toEqual(
         empty,
@@ -309,12 +315,17 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
           [{ page: 0, x: 0, y: 0, width: 0.1, height: 0.1 }],
           [[{ x: Number.POSITIVE_INFINITY, y: 0 }]],
         ),
-      ).toEqual({ ok: false, error: "Die Unterschrift enthält ungültige Punkte." });
+      ).toEqual({
+        ok: false,
+        code: "ink_invalid_points",
+        error: "Die Unterschrift enthält ungültige Punkte.",
+      });
     });
 
     it("a PDF certified so that annotations are not permitted (DocMDP P 1 and 2, Table 254)", async () => {
       const notPermitted = {
         ok: false,
+        code: "certified_no_annotation",
         error:
           "Das PDF ist so zertifiziert, dass keine Anmerkung dazukommen darf; eine Unterschrift würde die Zertifizierung ungültig machen.",
       };

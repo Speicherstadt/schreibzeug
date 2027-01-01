@@ -1,5 +1,5 @@
 import type { Client } from "@modelcontextprotocol/client";
-import { type AgentJob, nodeSchema } from "@schreibzeug/files-api";
+import { type AgentJob, type AgentRequest, nodeSchema } from "@schreibzeug/files-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startServer, type TestServer } from "./harness";
 import { call, connect, ORIGIN, tokenFor } from "./mcp-client";
@@ -44,6 +44,7 @@ const openTab = (
 ) => {
   const jobs: AgentJob[] = [];
   const tab = server.agent.join(userId, fileId, (job) => {
+    if (job.type !== "job") return;
     jobs.push(job);
     queueMicrotask(() => server.agent.reply(tab, { type: "result", id: job.id, ...answer(job) }));
   });
@@ -126,9 +127,61 @@ describe("editing in the open tab over MCP", () => {
     const tab = server.agent.join(annaId, file.id, () => {});
     expect(await call(client, "outline", { id: file.id })).toEqual({
       isError: true,
-      text: "Der Tab hat nicht rechtzeitig geantwortet.",
+      text: "Der Tab hat nicht rechtzeitig geantwortet. Ob er den Auftrag ausgeführt hat, ist offen. Ruf zuerst outline auf, das wartet auf ihn, und sieh dann mit read_… nach; bis dahin zeigt das den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
     });
     server.agent.leave(tab);
+  });
+
+  it("takes a job back when its time is up, and passes on what the tab says to that", async () => {
+    const file = await document("Unbeantwortet");
+    const got: AgentRequest[] = [];
+    const tab = server.agent.join(annaId, file.id, (request) => {
+      got.push(request);
+      if (request.type === "withdraw")
+        server.agent.reply(tab, { type: "result", id: request.id, ok: false, text: "Nichts geändert." });
+    });
+    expect(await call(client, "replace_text", { id: file.id, search: "a", replace: "b" })).toEqual({
+      isError: true,
+      text: "Nichts geändert.",
+    });
+    expect(got.map(({ type }) => type)).toEqual(["job", "withdraw"]);
+    expect(got[1]?.id).toBe(got[0]?.id);
+    server.agent.leave(tab);
+  });
+
+  it("takes a job back once, also when the client stops waiting after the tab never answered", async () => {
+    const file = await document("Verstummt");
+    const got: string[] = [];
+    const tab = server.agent.join(annaId, file.id, ({ type }) => got.push(type));
+    const client = new AbortController();
+    await server.agent.dispatch(annaId, file.id, { type: "outline" }, client.signal);
+    client.abort();
+    expect(got).toEqual(["job", "withdraw"]);
+    server.agent.leave(tab);
+  });
+
+  it("takes nothing back once the tab has answered", async () => {
+    const file = await document("Beantwortet");
+    const got: string[] = [];
+    const tab = server.agent.join(annaId, file.id, ({ type, id }) => {
+      got.push(type);
+      queueMicrotask(() => server.agent.reply(tab, { type: "result", id, ok: true, text: "fertig" }));
+    });
+    await call(client, "outline", { id: file.id });
+    // Länger als Frist und Nachfrist im Test (harness.ts).
+    await new Promise((resolve) => setTimeout(resolve, 1_300));
+    expect(got).toEqual(["job"]);
+    server.agent.leave(tab);
+  });
+
+  it("says that the outcome is open when the tab goes while it has a job", async () => {
+    const file = await document("Weg");
+    const tab = server.agent.join(annaId, file.id, () => queueMicrotask(() => server.agent.leave(tab)));
+    const { isError, text } = await call(client, "replace_text", { id: file.id, search: "a", replace: "b" });
+    expect(isError).toBe(true);
+    expect(text).toBe(
+      "Der Tab mit dem Dokument ist nicht mehr verbunden. Ob er den Auftrag ausgeführt hat, ist offen. Meist verbindet er sich in höchstens einer halben Minute von selbst wieder. Ruf so lange outline auf, auch wenn es sagt, dass das Dokument nicht offen ist, oder die Änderung noch nicht zeigt: Ist der Tab zurück, wartet es auf den Auftrag; ein anderer offener Tab antwortet sofort und weiß nichts von ihm. Sieh erst danach mit read_… nach, vorher zeigt das den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
+    );
   });
 
   it("lets a read-only token see the outline but no tool that edits", async () => {

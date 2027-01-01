@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { collectErrors, credentialsFor, signUp } from "./app";
+import { violations } from "./axe";
+import { openSignDialog } from "./signing";
+import { test } from "./test";
 
 /**
- * Unterschreiben über einen Link, ohne Konto (docs/pdf.md, „Signatures from others“): Die Person,
+ * Unterschreiben über einen Link, ohne Konto (docs/internals/pdf-signatures.md, „Signatures from others“): Die Person,
  * der das PDF gehört, legt den Vorgang über die API an; die angefragte Person öffnet ihren Link in
  * einem Browser ohne Sitzung, sieht das PDF und unterschreibt oder lehnt ab.
  */
@@ -15,8 +17,12 @@ const formular = readFileSync(join(import.meta.dirname, "../test-files/formular.
 
 type Created = { id: string; signers: Array<{ token: string }> };
 
-const requestSignatures = async (page: Page, testInfo: Parameters<typeof credentialsFor>[0]) => {
-  await signUp(page, credentialsFor(testInfo));
+const requestSignatures = async (
+  page: Page,
+  testInfo: Parameters<typeof credentialsFor>[0],
+  requester = "Anna Berger",
+) => {
+  await signUp(page, { ...credentialsFor(testInfo), name: requester });
   const uploaded = await page.request.post("/api/files", {
     multipart: { file: { name: "Vertrag.pdf", mimeType: "application/pdf", buffer: formular } },
   });
@@ -139,11 +145,42 @@ test("someone without an account signs the PDF in their fields through their lin
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
 });
 
+test("a used link says that there is nothing more to do, and any other link that does not hold the same", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  // Der Server setzt die Unterschrift, nur seine Antwort geht verloren (#362).
+  await page.route("**/api/sign/*/sign", async (route) => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort("connectionreset");
+  });
+  await finish.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.reload();
+  const hint =
+    "Hast du schon unterschrieben oder abgelehnt, ist nichts weiter zu tun. Sonst bitte die Person, die dich um die Unterschrift gebeten hat, um einen neuen Link.";
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
+  await expect(page.getByText(hint)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  // Der Server nennt keinen Grund, also steht bei jedem anderen Link dasselbe.
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto("/sign/gibt-es-nicht");
+  await expect(guest.getByText(hint)).toBeVisible();
+});
+
 test("someone declines, and the request ends for everyone", async ({ page, browser, baseURL }, testInfo) => {
   const request = await requestSignatures(page, testInfo);
   const guest = await guestPage(browser, baseURL);
   await guest.goto(`/sign/${request.signers[1]?.token}`);
   await guest.getByRole("button", { name: "Ablehnen …" }).click();
+  // Der Fokus steht gleich im Feld; die Folgen darüber sind deshalb die Beschreibung des Dialogs (#354).
+  await expect(guest.getByLabel("Grund (freiwillig)")).toBeFocused();
+  await expect(guest.getByRole("dialog", { name: "Ablehnen" })).toHaveAccessibleDescription(
+    "Wenn du ablehnst, endet der Vorgang für alle, und Anna Berger sieht, dass du abgelehnt hast.",
+  );
   await guest.getByLabel("Grund (freiwillig)").fill("Der Preis stimmt nicht.");
   await guest.getByRole("button", { name: "Ablehnen", exact: true }).click();
   await expect(guest.getByTestId("signing-done")).toHaveText(
@@ -152,6 +189,22 @@ test("someone declines, and the request ends for everyone", async ({ page, brows
 
   await guest.goto(`/sign/${request.signers[0]?.token}`);
   await expect(guest.getByRole("alert")).toHaveText(INVALID);
+});
+
+test("the dialog to decline does not scroll sideways for a long name of who asked", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const name = "Donaudampfschifffahrtsgesellschaftskapitaensanwaerterin";
+  const request = await requestSignatures(page, testInfo, name);
+  const guest = await guestPage(browser, baseURL);
+  await guest.setViewportSize({ width: 320, height: 740 });
+  await guest.goto(`/sign/${request.signers[1]?.token}`);
+  await guest.getByRole("button", { name: "Ablehnen …" }).click();
+  const dialog = guest.getByRole("dialog", { name: "Ablehnen" });
+  await expect(dialog).toContainText(name);
+  expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
 test("closing the dialog while the decline is on its way still says it was declined", async ({
@@ -205,15 +258,9 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
       timeout: 90_000,
     });
-    const check = async () =>
-      (
-        await new AxeBuilder({ page: guest })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze()
-      ).violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
-    expect(await check(), "page").toEqual([]);
+    expect(await violations(guest), "page").toEqual([]);
     await guest.getByRole("button", { name: "Ablehnen …" }).click();
-    expect(await check(), "decline").toEqual([]);
+    expect(await violations(guest), "decline").toEqual([]);
   });
 }
 
@@ -237,6 +284,62 @@ test("on a small phone the PDF keeps most of the screen, below what the person r
   // „Seite 2“ zeigt die Seite: Am Handy liegt das PDF unter dem Text, also dorthin.
   await guest.getByRole("button", { name: "Seite 2 zeigen" }).click();
   await expect.poll(() => guest.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+});
+
+// #193: Ohne feste Höhe der Seite griff `height: 100%` des Frames am Handy nicht, er blieb bei 150 px.
+for (const viewport of [
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+]) {
+  test(`on a ${viewport.width}×${viewport.height} phone the engine frame fills the area of the PDF`, async ({
+    page,
+    browser,
+    baseURL,
+  }, testInfo) => {
+    const request = await requestSignatures(page, testInfo);
+    const context = await browser.newContext({ ...(baseURL ? { baseURL } : {}), locale: "de-DE", viewport });
+    const guest = await context.newPage();
+    await guest.goto(`/sign/${request.signers[0]?.token}`);
+    await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+      timeout: 90_000,
+    });
+    const frame = guest.getByTestId("engine-frame");
+    const area = await frame.locator("..").boundingBox();
+    const shown = await frame.boundingBox();
+    expect(area?.height ?? 0).toBeGreaterThanOrEqual(0.8 * viewport.height);
+    expect(shown?.height ?? 0).toBeGreaterThanOrEqual(area?.height ?? Number.POSITIVE_INFINITY);
+    // Lesen und blättern: „Seite 2“ bringt das PDF ins Bild, und der Frame liegt dann im Fenster.
+    await guest.getByRole("button", { name: "Seite 2 zeigen" }).click();
+    await expect.poll(() => guest.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+    await expect
+      .poll(async () => {
+        const box = await frame.boundingBox();
+        return box ? Math.min(box.y + box.height, viewport.height) - Math.max(box.y, 0) : 0;
+      })
+      .toBeGreaterThanOrEqual(0.5 * viewport.height);
+  });
+}
+
+test("on a desktop the engine frame keeps the height of the page, beside the panel", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const context = await browser.newContext({
+    ...(baseURL ? { baseURL } : {}),
+    locale: "de-DE",
+    viewport: { width: 1280, height: 800 },
+  });
+  const guest = await context.newPage();
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  const frame = await guest.getByTestId("engine-frame").boundingBox();
+  const main = await guest.getByRole("main").boundingBox();
+  expect(main?.height ?? 0).toBeCloseTo(800, 0);
+  expect(frame?.height ?? 0).toBeCloseTo(main?.height ?? 0, 0);
 });
 
 test("on a small phone the signature keeps its shape, and the button its label", async ({
@@ -286,8 +389,14 @@ test("when sending the signature fails, the dialog stays with the drawing and sa
     });
   });
   await guest.getByRole("button", { name: "Unterschreiben …" }).click();
-  await drawSignature(guest);
   const dialog = guest.getByRole("dialog", { name: "Unterschreiben" });
+  await expect
+    .soft(dialog)
+    .toHaveAccessibleDescription(
+      "Zeichne deine Unterschrift mit Maus, Stift oder Finger. Sie kommt in alle deine Felder; danach ist das PDF für dich abgeschlossen.",
+    );
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await drawSignature(guest);
   const action = dialog.getByRole("button", { name: "Unterschreiben und abschließen" });
   await action.click();
   await expect(dialog.getByRole("alert")).toContainText("Gerade geht es nicht.");
@@ -326,8 +435,8 @@ test("while the signature is on its way, a second click does not send it again",
     .getByRole("button", { name: "Unterschreiben und abschließen" });
   await action.click();
   await expect(action).toHaveAttribute("aria-busy", "true");
-  // Der Knopf bleibt bedienbar (der Fokus soll im Dialog bleiben), schickt aber nichts mehr.
-  await action.click();
+  // Der Knopf bleibt im Fokus, schickt aber nichts mehr. `force`: Playwright wartete sonst auf `aria-disabled`.
+  await action.click({ force: true });
   release();
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
   expect(sent).toBe(1);

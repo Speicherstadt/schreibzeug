@@ -4,6 +4,9 @@
   --foreground: #09090b;
   --muted: #71717a;
   --border: #e4e4e7;
+  /* Wie in apps/web/src/styles.css; apps/web/theme.test.ts hält beide gleich. */
+  --input: #71717a;
+  --danger: #b91c1c;
   font-family: system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -12,6 +15,8 @@
     --foreground: #fafafa;
     --muted: #a1a1aa;
     --border: #27272a;
+    --input: #71717a;
+    --danger: #f87171;
   }
 }
 body {
@@ -54,10 +59,14 @@ button {
   font-size: 0.875rem;
 }
 input {
-  border: 1px solid var(--border);
+  border: 1px solid var(--input);
   background: transparent;
   color: inherit;
   padding: 0 0.75rem;
+}
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 button {
   border: 0;
@@ -66,8 +75,14 @@ button {
   font-weight: 500;
   cursor: pointer;
 }
+/* Mit erzwungenen Farben (Kontrastmodus) fällt die Fläche weg. Nur dort: Sonst verteilte ein Rand die Zeile neu. */
+@media (forced-colors: active) {
+  button {
+    border: 1px solid;
+  }
+}
 #error {
-  color: #dc2626;
+  color: var(--danger);
 }
 #recent {
   list-style: none;

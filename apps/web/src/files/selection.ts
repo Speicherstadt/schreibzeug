@@ -1,18 +1,11 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { messageOf } from "../api/client";
 
-/** The ids of the selected rows of a list (node-table.tsx). */
+/** Die Ids der ausgewählten Zeilen einer Liste (node-table.tsx). */
 export type Selection = ReadonlySet<string>;
 
-export const toggled = (selection: Selection, id: string): Selection => {
-  const next = new Set(selection);
-  if (!next.delete(id)) next.add(id);
-  return next;
-};
-
 /**
- * A click with Shift: every row from the box clicked last (`anchor`) to this one, in the order on
- * the screen, gets the state of this box. Without such a box, only this one changes.
+ * Setzt das Kästchen `id` auf `checked`. Mit `anchor`, dem Kästchen davor (Umschalt-Klick), auch alle dazwischen, in der
+ * Reihenfolge auf dem Schirm; ist es nicht mehr in der Liste, nur dieses eine.
  */
 export const ranged = (
   order: readonly string[],
@@ -23,50 +16,50 @@ export const ranged = (
 ): Selection => {
   const from = anchor === null ? -1 : order.indexOf(anchor);
   const to = order.indexOf(id);
-  const range = from < 0 ? [id] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
-  const next = new Set(selection);
-  for (const each of range) {
-    if (checked) next.add(each);
-    else next.delete(each);
-  }
-  return next;
+  const range = new Set(from < 0 ? [id] : order.slice(Math.min(from, to), Math.max(from, to) + 1));
+  return checked
+    ? new Set([...selection, ...range])
+    : new Set([...selection].filter((each) => !range.has(each)));
 };
 
-/** "Select all": every row, or none once every row is selected. */
+/** „Alle auswählen“: alle Zeilen, oder keine, wenn schon alle gewählt sind. */
 export const everyOrNone = (order: readonly string[], selection: Selection): Selection =>
   order.every((id) => selection.has(id)) ? new Set() : new Set(order);
 
-/** Only what is still in the list; the same set when nothing went, so React sees no change. */
-export const kept = (selection: Selection, order: readonly string[]): Selection => {
-  const present = new Set(order);
-  return [...selection].every((id) => present.has(id))
-    ? selection
-    : new Set([...selection].filter((id) => present.has(id)));
-};
-
-export type Outcome<N> = { done: N[]; failed: { node: N; reason: string }[] };
+export type Failed<N> = { node: N; error: unknown };
+export type Outcome<N> = { done: N[]; failed: Failed<N>[] };
 
 /**
- * Runs `action` on one node after the other, as the server takes one request per node and checks
- * the rights of each (files/access.ts); a failure does not stop the rest and keeps its reason.
+ * Führt `action` für einen Eintrag nach dem anderen aus: Der Server nimmt je Eintrag eine Anfrage und prüft die
+ * Rechte jedes einzelnen (files/access.ts). Ein Fehler hält die übrigen nicht auf.
  */
-export const eachOf = async <N>(nodes: readonly N[], action: (node: N) => Promise<unknown>) => {
+export const eachOf = async <N>(
+  nodes: readonly N[],
+  action: (node: N) => Promise<unknown>,
+): Promise<Outcome<N>> => {
   const outcome: Outcome<N> = { done: [], failed: [] };
   for (const node of nodes) {
     try {
       await action(node);
       outcome.done.push(node);
     } catch (error) {
-      outcome.failed.push({ node, reason: messageOf(error) });
+      outcome.failed.push({ node, error });
     }
   }
   return outcome;
 };
 
+/** Die Namen je Grund, damit derselbe Grund nicht bei jedem Eintrag wieder steht. */
+export const byReason = (failures: readonly { name: string; reason: string }[]) =>
+  [...new Set(failures.map(({ reason }) => reason))].map((reason) => ({
+    reason,
+    names: failures.filter((each) => each.reason === reason).map(({ name }) => name),
+  }));
+
 /**
- * Whether dragged rows may go into `target`: a folder that is not one of them, of the user's own,
- * since only the owner moves a node and only into a folder of the same owner (files/repository.ts
- * updateNode); rows one may drag are the user's own.
+ * Ob gezogene Zeilen in `target` dürfen: in einen eigenen Ordner, der nicht selbst dabei ist. Verschieben darf nur die
+ * Eigentümerin, und nur in einen Ordner derselben Person (files/repository.ts updateNode); ziehen lassen sich nur
+ * eigene Zeilen.
  */
 export const canDrop = (target: FileNode, dragged: readonly FileNode[]): boolean =>
   target.kind === "folder" && target.role === "owner" && !dragged.some((node) => node.id === target.id);

@@ -2,36 +2,53 @@ import { copyName, type FileNode } from "@schreibzeug/files-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
+import { useUser } from "../account/context";
 import { isApiFailure } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { kindOf } from "../lib/format";
+import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
+import { withoutCopy } from "./file-menu";
 import { Failure, Loading } from "./page-states";
 import { TextView } from "./text-view";
 import { useEditorPage } from "./use-editor-page";
 import { useTextFile } from "./use-text-file";
+import { VersionBar } from "./version-bar";
 
 const MAX_COPY_ATTEMPTS = 20;
 
 /**
  * A Markdown or plain text file from the server. It has no editing session: the text editor saves
  * the whole file, each save made over the version before it, and a save over a version someone
- * else replaced meanwhile asks what to do (use-text-save.ts).
+ * else replaced meanwhile asks what to do (use-text-save.ts). Mit `version` diese ältere Version,
+ * nur zum Ansehen, unter der Versionsleiste.
  */
-export const TextPage = ({ fileId, node }: { fileId: string; node: FileNode }) => {
+export const TextPage = ({
+  fileId,
+  node,
+  version,
+}: {
+  fileId: string;
+  node: FileNode;
+  version?: number | undefined;
+}) => {
   const { commands } = useFiles();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [generation, setGeneration] = useState(0);
   const reload = () => setGeneration((current) => current + 1);
-  const opened = useTextFile(fileId, generation);
+  const user = useUser();
+  // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
+  const readOnly = node.role === "view" || version !== undefined;
+  const opened = useTextFile(fileId, generation, version, () => (readOnly ? null : textDrafts.take(fileId)));
+  const toCurrent = () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true });
   const page = useEditorPage({
     name: node.name,
     node,
     parentId: node.parentId,
     owned: node.role === "owner",
-    onRestored: reload,
+    onRestored: version === undefined ? reload : toCurrent,
   });
   const store = useCallback(
     async (bytes: Uint8Array, over: string) => {
@@ -41,39 +58,56 @@ export const TextPage = ({ fileId, node }: { fileId: string; node: FileNode }) =
     [commands, fileId, queryClient],
   );
 
-  /** "Notiz (Kopie).md", or the next name that is free, opened in place of this file. */
-  const saveCopy = async (bytes: Uint8Array) => {
+  /** "Notiz (Kopie).md", or the next name that is free. */
+  const createCopy = async (bytes: Uint8Array) => {
     const type = kindOf(node) === "md" ? "text/markdown" : "text/plain";
     for (let attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt++) {
       const created = await page
-        .createFile(copyName(node.name, attempt), bytes, type)
+        .createFile(copyName(node.name, attempt, m.text_page_copy_mark()), bytes, type)
         .catch((error: unknown) => {
           if (isApiFailure(error) && error.error.kind === "name_taken") return null;
           throw error;
         });
-      if (created) return void (await navigate({ to: "/edit/$fileId", params: { fileId: created.id } }));
+      if (created) return created;
     }
     throw new Error(m.text_page_no_copy_name());
   };
 
-  if (opened.status === "loading") return <Loading />;
-  if (opened.status === "error") return <Failure message={opened.message} />;
-  return (
-    <>
+  const content = () => {
+    if (opened.status === "loading") return <Loading />;
+    if (opened.status === "error") return <Failure message={opened.message} />;
+    return (
       <TextView
         // A reloaded or restored version is a new text: the editor starts over with it.
         key={`${fileId}:${generation}`}
         file={opened.file}
         name={node.name}
         markdown={kindOf(node) === "md"}
-        readOnly={node.role === "view"}
+        readOnly={readOnly}
         onStore={store}
-        fileActions={page.actions}
+        fileActions={version === undefined ? page.actions : withoutCopy(page.actions)}
         onRename={page.onRename}
         onReload={reload}
-        onSaveCopy={saveCopy}
+        onCreateCopy={createCopy}
+        // Ohne auf ein laufendes Speichern zu warten (use-leave-after-save.ts): Die Kopie hat alles, und was
+        // bis dahin noch getippt würde, fehlte ihr.
+        onOpenCopy={(id) => navigate({ to: "/edit/$fileId", params: { fileId: id }, ignoreBlocker: true })}
+        onSignedOut={(unsaved) => textDrafts.keep({ ...unsaved, userId: user.id, fileId })}
       />
+    );
+  };
+  if (version === undefined)
+    return (
+      <>
+        {content()}
+        {page.dialogs}
+      </>
+    );
+  return (
+    <div className="flex h-full flex-col">
+      <VersionBar file={node} number={version} />
+      <div className="min-h-0 flex-1">{content()}</div>
       {page.dialogs}
-    </>
+    </div>
   );
 };

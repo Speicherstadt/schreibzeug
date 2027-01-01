@@ -3,6 +3,7 @@ import { join, resolve, sep } from "node:path";
 import type { BunFile } from "bun";
 import { Hono } from "hono";
 import { createCompressionCache, type Encoding, encodingFor, isCompressible } from "./compression";
+import { appPolicy, isBuilderFrame } from "./security-headers";
 
 /** The file a path names inside the folder, or null for one outside it or that is not a file. */
 const fileIn = async (root: string, path: string): Promise<string | null> => {
@@ -19,21 +20,18 @@ const fileIn = async (root: string, path: string): Promise<string | null> => {
 };
 
 /**
- * Who may show the app in a frame: the app itself (the engine runs in frames of its own) and the
- * one site that embeds it (Kontext), no other.
- */
-export const frameAncestors = (embedOrigin: string | undefined) =>
-  `frame-ancestors 'self'${embedOrigin ? ` ${embedOrigin}` : ""}`;
-
-/**
  * How long a browser keeps a file. The app's scripts (/assets/, named by their content) and the
  * engine (/engine/<id>/, named by the prepared engine, apps/web/engine-plugin.ts) never change
  * under their name, so they are kept for good: opening a document a second time downloads none of
  * its 60 MB again. Everything else, index.html first, is asked for again each time and answered
- * with 304 while it is unchanged.
+ * with 304 while it is unchanged. Auch die HTML-Seiten der Engine (ihre Frames, wenige KB): Ihre
+ * Content-Security-Policy nennt in frame-ancestors die Seite, die einbettet
+ * (SCHREIBZEUG_EMBED_ORIGIN), und die kann sich ohne neue Engine ändern; frame-ancestors prüft jeden
+ * Vorfahren (CSP Level 3, 6.4.2), aus dem Cache bliebe der Editor in Kontext leer. Die 304 bringt
+ * die aktuellen Header mit.
  */
 export const cacheControlOf = (path: string): string =>
-  path.startsWith("/assets/") || path.startsWith("/engine/")
+  path.startsWith("/assets/") || (path.startsWith("/engine/") && !path.endsWith(".html"))
     ? "public, max-age=31536000, immutable"
     : "no-cache";
 
@@ -81,7 +79,8 @@ export type WebOptions = {
  */
 export const webRoutes = (folder: string, { embedOrigin, compress = true }: WebOptions = {}) => {
   const root = resolve(folder);
-  const policy = frameAncestors(embedOrigin);
+  const policy = appPolicy({ embedOrigin });
+  const builderFramePolicy = appPolicy({ embedOrigin, builderFrame: true });
   const compressed = createCompressionCache(COMPRESSION_BUDGET_BYTES);
   return new Hono().get("*", async (c, next) => {
     if (c.req.path === "/api" || c.req.path.startsWith("/api/")) return next();
@@ -91,19 +90,14 @@ export const webRoutes = (folder: string, { embedOrigin, compress = true }: WebO
     const encoding =
       compress && isCompressible(body.type, body.size) ? encodingFor(c.req.header("accept-encoding")) : null;
     const etag = etagOf(body, encoding);
+    // nosniff und die Referrer-Policy kommen aus securityHeaders (security-headers.ts), auch für die API.
     const headers: Record<string, string> = {
-      "content-security-policy": policy,
-      // nosniff: a browser takes each file as the type it is served with, never as what it guesses.
-      "x-content-type-options": "nosniff",
+      // Nur eine Seite, die es gibt: index.html unter einem erfundenen Pfad bekommt die strenge.
+      "content-security-policy": found && isBuilderFrame(c.req.path) ? builderFramePolicy : policy,
       "cache-control": found ? cacheControlOf(c.req.path) : "no-cache",
       etag,
       vary: "accept-encoding",
     };
-    // Auf der Seite zum Unterschreiben (apps/web, Route /sign/$token) ist der Link das Recht selbst:
-    // Er geht als Referer nur an diesen Server, dessen Prüfung der Herkunft ihn als Rückfall liest
-    // (auth/origin.ts). Nicht `no-referrer`: Damit setzt ein Browser nach dem Fetch-Standard
-    // („append a request `Origin` header“) bei POST `Origin: null`.
-    if (c.req.path.startsWith("/sign/")) headers["referrer-policy"] = "same-origin";
     if (matches(c.req.header("if-none-match"), etag)) return new Response(null, { status: 304, headers });
     headers["content-type"] = body.type;
     if (!encoding) return new Response(body, { headers });

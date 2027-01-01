@@ -1,54 +1,54 @@
-# Files { #files }
+---
+title: "Manage files, versions and trash"
+description: >-
+  Folders, uploads and search in Schreibzeug, restoring an older version, emptying the trash,
+  starting from templates and saving to an archive.
+---
 
-`apps/server` stores folders and files and every version of a file. It is a Hono app on
-Bun (`src/app.ts`) over SQLite (`bun:sqlite` with Drizzle, `src/db/schema.ts`) and a folder of
-blobs; both live in the data folder, so whoever copies that folder backs up everything.
+# Files and versions { #files }
 
-SQLite instead of PostgreSQL: one process and one folder to run, nothing else to install,
-the same database the desktop app can use locally, and the same choice as
-firsttris/sekretaer, which Schreibzeug is meant to join. While several people are editing,
-their changes go through the relay in memory; the database sees a save every few
-seconds, which one writer at a time handles easily. `bun:sqlite` is synchronous, so the
-repository functions are too: a function that does not wait (`await`) is not interleaved with
-other requests, and a transaction must not wait (`src/db/database.ts`).
+Your files live in folders on the server, or in a folder on your computer with the
+[desktop app](desktop.md). There, without a server, you have no versions, trash page, sharing or search.
 
-## Data { #data }
+**Jump to:** [restore a version](#versions) · [trash](#trash) · [templates](#templates) ·
+[search](#search) · [archive](#saving-to-an-archive)
 
-| Table | What it contains |
-|---|---|
-| `nodes` | Folders and files in a tree (`parent_id`, `null` is the root of the owner's files, `owner_id`, who they belong to; see [Accounts](accounts.md)). A file has `mime`, `size` and its newest `version`. |
-| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, and `kept` if someone wanted to keep it. |
-| `media` | Which image belongs to which file: the file and the SHA-256 of an image that was inserted into it while editing. |
-| `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts.md#sharing). |
-| `invites` | Links that share a node: a random token, the role, when it expires. |
-| `pending_shares` | Shares with an address that has no account yet, taken over at its first sign-in; see [Accounts](accounts.md). |
-| `signature_requests`, `signature_signers`, `signature_fields` | [Signatures from others](pdf.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, and their fields as shares of the page |
-| `access_tokens` | Personal access tokens for MCP clients: only their SHA-256, name, scope, expiry, last use; see [the MCP server](mcp.md#access-tokens). |
+## Work with your files { #file-list }
 
-The bytes live in the blob store (`src/blobs.ts`), under `data/blobs/ab/abcdef…` by their
-SHA-256: the same bytes are stored only once, and a blob is written under a temporary
-name and renamed, so a crash never leaves half a blob under a real
-key. Images inserted into a document while editing go there too,
-named after their hash (`src/files/media.ts`), and `media` records which file
-each was inserted into; after saving, the Office file contains them itself.
+- **Create** a document, spreadsheet, presentation or note with *New*, or upload files.
+- **Sort** by clicking *Name*, *Modified* or *Size*. Folders stay on top, and each list remembers its order.
+- **More actions** are in the “…” menu of a row: download, make a copy, rename, move, versions, move to the trash.
+  A right click on the row opens it too.
+- **Several at once:** [select them](#selection), or drag them onto a folder.
+- **A copy** goes into your own files if you may not add to the folder.
+- **Offline,** actions fail at once and are not sent later.
+- **Uploads** are limited to 512 MB unless the server [sets another size](installation.md#settings-server).
+- **Share** is a button of its own for the owner ([Sharing](accounts.md#sharing)).
 
-Names are unique per folder (at the top level per owner), regardless of
-upper and lower case, as on macOS and Windows (a partial unique index on
-`name_key` among the nodes outside the trash; the server keeps `name_key` as the name in
-lower case, because SQLite's own `lower()` only knows ASCII and would let “Übersicht” and “übersicht”
-stand side by side). Times are stored in milliseconds. Names may contain neither
-`/ \ : * ? " < > |` nor control characters, so that every file can be downloaded under
-its name on every system (`packages/files-api/src/schemas.ts`).
+Names are unique per folder, regardless of upper and lower case. They may not contain `/ \ : * ? " < > |`.
 
-Saving adds a version. Simultaneous saves of a file lock its row and
-get consecutive numbers.
+If a request got no answer, the message says that it **may have worked**, and the list reloads.
 
-## Versions { #versions }
+## Move, download or delete several at once { #selection }
 
-The editor saves a few seconds after every change (`AUTOSAVE_DELAY` in
-`packages/editor-core/src/session-progress.ts`); so a working day produces hundreds of
-versions. After every save and restore, the server thins out the file's older ones
-(`src/files/thinning.ts`), as Nextcloud does:
+1. In a folder, tick the boxes in front of the rows. **Shift** and a click selects everything in between,
+   **Ctrl+A** the whole folder, **Escape** nothing. On a phone, a long press on a row selects it too.
+2. Choose **Move**, **Download** or **Move to the trash** in the bar above the list.
+
+If some of them fail, for example because a name is taken, the message names them and why. The others are done.
+
+- **Download** saves each file on its own; your browser may ask whether it may save several. Folders are left out.
+- **Dragging** a selected row takes the whole selection along. Drop it on a folder in the list or in the path
+  above it. A folder that does not take it shows a red dashed frame. On touch screens, use *Move* instead.
+
+## Restore an older version { #versions }
+
+Every save is a new version.
+
+1. Open the “…” menu of the file and choose **Versions**.
+2. **View** shows one read-only. **Restore** makes it the newest version again.
+
+**Keep version** protects a version from being removed. Without it, old versions are thinned out:
 
 | Age | What stays |
 |---|---|
@@ -57,359 +57,58 @@ versions. After every save and restore, the server thins out the file's older on
 | up to one year | the newest per day |
 | older | the newest per week |
 
-The newest version always stays, and so does every version someone wanted to keep (“Keep
-version” in the versions dialog, `PATCH /files/:id/versions/:number` with `{ "kept": true }`, for
-everyone who may edit), and every version that was [saved to an archive](#saving-to-an-archive): the invoice that was sent, the signed contract. With
-`SCHREIBZEUG_VERSIONS=all` every version stays ([Installation](installation.md#settings)).
+The newest version always stays, as does every version saved to an archive. To keep all versions, set
+`SCHREIBZEUG_VERSIONS=all` ([Settings](installation.md#settings)). There is no comparison of two versions.
 
-The row of a thinned-out version disappears right away; its bytes stay in the blob store until
-collection (`src/blob-collection.ts`), which runs every six hours and removes the blobs
-that no version, no image and no signature request refers to and that were stored more than an hour ago. A
-save stores its bytes before it writes their row, and storing bytes that already exist
-renews their time, so collection never takes the blob of a save in progress. The hour counts from
-storing, not from thinning: the blob of an old version goes with the next collection, which is why
-the [backup](installation.md#backups) checks its blobs.
+??? note "Who saved a version"
+    The dialog names who saved each one, also through an access token. If that person can no longer open
+    the file, it says **Someone without access**; for a deleted account, **Deleted account**.
 
 ## Trash { #trash }
 
-When a node is moved to the trash, it and everything below it get `trashed_at` with the same
-time, and it is marked as `trash_root`. Everywhere else, “not in the trash” is then a
-single column. The trash lists the roots; restoring one brings back what went into the trash with
-it, while what was already there before stays in the trash. A
-restore fails if the old folder is itself in the trash or the name
-has been taken again.
+Files and folders you delete go to the trash. Restoring brings back a folder with everything that went
+with it. It fails if the old folder is in the trash itself or the name is taken again.
 
-## The file list { #file-list }
+!!! warning "Deleting for good cannot be undone"
+    **Delete for good** and **Empty trash** remove the files with all versions, shares and signature
+    requests. Only a [backup](backups.md) still holds them. A signed PDF is a file of its own and stays.
 
-Every list of files (a folder, *Recent*, *Shared with me*, the trash and the search) is the same
-table (`apps/web/src/files/node-table.tsx`). A click or Enter on the head of *Name*, *Modified* or
-*Size* sorts by that column; a second one turns the order round. A new column starts where people
-look first: names A to Z, the newest, the largest. Folders stay on top, and names sort as people
-read them (“Offer 9” before “Offer 10”, upper and lower case together). The head of the sorted
-column carries `aria-sort`, and a screen reader hears the new order. Each list remembers its own
-order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`, `.search`), so
-*Recent* sorted by name stays *Recent* everywhere else. Until something is chosen:
-
-- a folder is A to Z, as the server sends it;
-- *Recent* and the trash are newest first;
-- *Shared with me* keeps the server's order (the newest share first) and the search too (files
-  before folders, the newest first); no column is marked.
-
-On a phone, where the date and the size have no column, a menu next to the heads chooses the column
-and the direction; its button shows the order (“Size ↓”).
-
-At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
-“…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
-(`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
-*Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
-names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
-failed copy, download or move to the trash shows there as an alert naming the file, until it is
-closed, an action of a row succeeds or another folder is opened. With a mouse the buttons of a row show on hover and focus; on
-a touch screen they are always there. The menu of a row near the bottom of the window opens
-upwards.
-
-A right click on a row, or Shift+F10 and the menu key where the focus is in it, opens the same menu
-at that point; Escape closes it and the focus goes back to where it was. The trash has no such
-menu.
-
-### Several at once { #selection }
-
-In a folder, each row has a box in front, named after it, and the head has one for all rows
-(`apps/web/src/files/selection.ts`). A click with Shift selects every row from the box clicked
-before, in the order on the screen; Ctrl+A (Cmd+A) with the focus in the list selects all of them,
-Escape none. The line above the table tells a screen reader how many are selected. While rows are
-selected, a bar above the table shows how many and offers *Move* (the folder picker),
-*Download* and *Move to the trash* for all of them, and *Clear selection*.
-
-There is no route for several nodes: the page sends one request per node, one after the other,
-and the server checks the rights of each as for a single one (`bulk-actions.ts`). What went
-through is said above the table (“2 items moved”); what failed stays there as an alert naming each
-node with the server's reason (a missing right, a name already taken), and those rows stay
-selected for another try. *Download* fetches each file on its own (the browser may ask once whether the page may
-download several files); folders are named in the alert, as there is no archive of several files.
-
-Rows of one's own can also be dragged onto a folder of the list or onto a folder of the path above
-it: a selected row takes the whole selection along, any other goes alone. A folder that does not
-take the rows (not one's own, or one of the dragged rows) shows a red dashed frame and the pointer
-refuses the drop, so nothing is sent. On a touch screen rows are not dragged; a long press on a row
-selects it, as does its box, which is 44 px there.
-
-![Two files selected in a folder, with the bar for moving, downloading and the trash above the list](screenshots/selection-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Two files selected in a folder, with the bar for moving, downloading and the trash above the list](screenshots/selection-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+By default nothing is deleted on its own. With `SCHREIBZEUG_TRASH_DAYS` the server deletes what has been
+in the trash that long, for every account, without announcing it: **tell your users.**
 
 ## Search { #search }
 
-The field at the top of the file pages (`apps/web/src/files/search-field.tsx`, the key `/` puts
-the cursor there) searches by name from the second character on, once typing pauses for a
-quarter of a second, or at once on Enter; a word still being composed with an input method
-(Japanese, Chinese, …) waits until it is confirmed. The term is in the address, `/search?q=…`, so Back and reloading keep it;
-typing on the search page replaces the address rather than adding a step for every pause. The
-hits are shown like the other lists, with where each lies as the second line: from “My files”
-or, for what others shared, from “Shared with me” down to its folder (`path` of
-`GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
-A line under the title, which screen readers announce, says how many were found, or that only
-the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
-A path too long for the screen is cut at its start, so the folder stays in view.
-Only names are searched, not what is in the files. The local server of the desktop app has
-no search; there the field is left out.
+Press `/` or use the field at the top, and type at least two characters. Only **names** are searched,
+not the contents. The first 50 hits are shown. It finds your files and what is shared with you.
 
-## API { #api }
+## Start from a template { #templates }
 
-Everything under `/api`; bodies are JSON unless stated otherwise. Every route except `/health`,
-`/info`, Better Auth's `/auth/*`, `GET /invites/:token`, the routes under `/sign/:token` (the link alone, [below](#signing-routes)) and `DELETE /sessions` (only with a token
-from Kontext, [Kontext](kontext.md#tokens-from-kontext)) needs a session or a
-personal access token and acts for its user ([Accounts](accounts.md),
-[MCP server](mcp.md#access-tokens)). Errors are
-`{ "error": { "kind", "message" } }`, where `kind` is one of `not_found` (404), `invalid`
-(400), `unauthorized` (401), `forbidden` (403: the role is not enough), `not_a_folder` (422),
-`name_taken` and `conflict` (409), `too_large` (413), `internal` (500), from
-`POST /files/import` also `link_expired` (410) and `upstream_failed` (502), from
-`POST /files/:id/archive` also `upstream_failed` and `upstream_refused` (502), and from the routes
-under `/sign/:token` also `too_many_requests` (429, [below](#signing-routes)).
+**New → From template…** offers a letter (DIN 5008), a quote, an invoice with what § 14 UStG requires,
+a cost calculation, a project plan and a presentation. Fill in what stands in [square brackets].
 
-Only the uploads (`POST /files`, `PUT /files/:id/content`, `POST /files/:id/media`, `POST /files/:id/archive`) take bodies up to
-`SCHREIBZEUG_MAX_UPLOAD_MB`. Better Auth's `/auth/*` answers a body over 64 KB with `413`
-before reading it, and every other route one over 16 MB (`src/limits.ts`): Bun's own limit
-is set for the uploads, and Better Auth reads a JSON body in full before it checks who
-is asking.
+**Your own templates** are the documents, spreadsheets and presentations in a folder called “Vorlagen”
+at the top level of your files.
 
-Every node in a response carries `role`, what the user may do with it: `owner`, `edit` or
-`view`.
+## Save to an archive { #saving-to-an-archive }
 
-| Route | What it does |
-|---|---|
-| `GET /nodes?parent=root\|<id>` | A folder: the folder, its path from the root (for a shared folder, from the folder that was shared), its children (folders first, by name) |
-| `GET /nodes/:id` | A node |
-| `PATCH /nodes/:id` | Rename (`name`; needs edit and the folder it is in, [Sharing](accounts.md#sharing)) and/or move (`parentId`, owner only) |
-| `POST /nodes/:id/trash` | Move to the trash |
-| `POST /nodes/:id/restore` | Bring back from the trash |
-| `GET /trash`, `GET /recent` | What is in the trash; files by last change (both only the user's own) |
-| `GET /storage` | How much space there is, [below](#storage) |
-| `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 51 (one more than the 50 shown says the list was cut); each with `path`, the names of the folders it lies in, [below](#search) |
-| `GET /nodes/:id/shares` | Who the node is shared with (owner only) |
-| `PUT /nodes/:id/shares` | Share with the account behind `email` or change its `role` (`edit`, `view`) |
-| `DELETE /nodes/:id/shares/:userId` | Revoke a share |
-| `GET /shared` | What others have shared with the user, with `ownerName` |
-| `GET /nodes/:id/invites` | The node's links that are still valid (owner only) |
-| `POST /nodes/:id/invites` | A new link (`role`, `days`: 1, 7 or 30) |
-| `DELETE /nodes/:id/invites/:token` | Delete a link |
-| `GET /invites/:token` | What a link shares (`nodeName`, `kind`, `ownerName`, `role`, `expiresAt`); **no session needed** |
-| `POST /invites/:token/accept` | Accept a link: a share with its role, never weaker than one the user already has |
-| `POST /folders` | New folder (`parentId`, `name`) |
-| `POST /files` | Upload (multipart: `file`, optional `parentId`) |
-| `POST /files/import` | A copy of the file behind another app's link as a new file (`url`, optional `name`, `parentId`), [below](#opening-a-file-from-another-app) |
-| `POST /files/blank` | New file (`parentId`, `name`, `format`: `docx`, `xlsx`, `pptx`, or `md` and `txt`, which are empty) |
-| `GET /files/:id/content[?version=n]` | The bytes of the newest or a specific version, as a download (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) |
-| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` (409 if that session no longer exists; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
-| `GET /files/:id/versions` | All versions, newest first |
-| `POST /files/:id/media` | Store an image inserted into the file while editing (PNG, JPEG, GIF, BMP, by its first bytes); answers with its name, `<sha256>.<ext>`. Needs `edit` |
-| `GET /files/:id/media/:name` | That image, for everyone who may see the file; only images that were inserted into this file, never another blob by its hash; with `X-Content-Type-Options: nosniff` |
-| `POST /files/:id/copy` | A copy of the newest version, named “… (Kopie).docx”, next to the original if the user may add something there, otherwise in their own files |
-| `POST /files/:id/versions/:number/restore` | Make an older version the newest again (as a new version; the ones in between stay) |
-| `PATCH /files/:id/versions/:number` | `{ "kept": true }` protects a version from [thinning](#versions), `false` releases it again (edit) |
-| `POST /files/:id/archive` | Sends the newest version as PDF/A and/or the file itself to the archive and keeps it (edit), [below](#saving-to-an-archive) |
-| `GET /health` | `{ "ok": true }` |
-| `GET /info` | `{ "mode": "server" }`, with `oidc: { name }` if a sign-in provider is set up, `embedOrigin` if a website may show the app in a frame ([Kontext](kontext.md)), and `archive: { name? }` if documents can be [saved to an archive](#saving-to-an-archive); the local server of the desktop app answers `{ "mode": "local", "rootName" }` ([Desktop app](desktop.md#files-on-this-computer)). **No session needed** |
+If your server has an archive such as [Belegt](https://github.com/Speicherstadt/belegt), editors offer
+**File → Save to archive…** to everyone who may edit.
 
-More routes, described where they belong:
+It sends the saved version as PDF/A and, if you like, the Office file, and links the new documents. That
+version is then never thinned out. Sending it twice creates two documents. Setup:
+[Settings](installation.md#settings).
 
-| Route | Where |
-|---|---|
-| `GET /tokens`, `POST /tokens`, `DELETE /tokens/:id` | Personal access tokens, only with a session ([MCP server](mcp.md#access-tokens)) |
-| `POST /files/:id/agent`, `GET /files/:id/outline` | A job for the open editor ([MCP server](mcp.md#editing-in-the-open-tab)) |
-| `GET /collab/:fileId` (WebSocket) | The editing session of a file ([Collaboration](collaboration.md)) |
-| `GET /agent/:fileId` (WebSocket) | An open editor that accepts jobs ([MCP server](mcp.md#editing-in-the-open-tab)) |
-| `DELETE /sessions` | Kontext signs someone out everywhere ([Kontext](kontext.md#tokens-from-kontext)) |
-| `POST /files/:id/signature-requests`, `GET /files/:id/signature-requests`, `GET /signature-requests/:id/content`, `DELETE /signature-requests/:id` | Requesting signatures on a PDF, owner only ([below](#signing-routes)) |
-| `GET /sign/:token`, `GET /sign/:token/content`, `POST /sign/:token/sign`, `POST /sign/:token/decline` | Signing with a link, without a session ([below](#signing-routes)) |
-| `/mcp` (outside `/api`) | The MCP endpoint ([MCP server](mcp.md#the-endpoint)) |
+## Open a file from another app { #opening-a-file-from-another-app }
 
-### Requesting signatures { #signing-routes }
+Another app can hand over a file with a link, such as “Öffnen mit Schreibzeug”. You get a **copy** in
+your files; the original stays. The server's administrator has to
+[allow the other app](files-api.md#opening-a-file-from-another-app).
 
-What they do is described under [Signatures from others](pdf.md#signatures-from-others). Bodies
-and answers are the schemas in `packages/files-api/src/signing.ts`.
+## Storage space { #storage }
 
-| Route | What it does |
-|---|---|
-| `POST /files/:id/signature-requests` | A request (`signers`: 1–10 of `{ name, email, fields }`, 1–20 fields each as `{ page, x, y, width, height }`, shares of the page as shown; `days`: 1, 7 or 30; `version`: the version the person saw; `ordered`: sign in the order of `signers`, default `false`). Owner only; `400` for a file that is not a PDF or fields the PDF does not take, `409` if a newer version was saved, or if the file's open editing session holds another version than `version` (it was saved from outside the editor the dialog runs in: open the file again) |
-| `GET /files/:id/signature-requests` | The file's requests, newest first, each with `ordered` and each person with their link and status. Owner only, not with a token that may only read |
-| `GET /signature-requests/:id/content` | The request's PDF as signed so far. Owner only |
-| `DELETE /signature-requests/:id` | Cancels an open request; an ended one stays as it is. Owner only |
-| `GET /sign/:token` | What the person learns: `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`, `waitingFor` (how many before them have yet to sign, in a request in order; no names). **No session needed** |
-| `GET /sign/:token/content` | The request's PDF, as a download. **No session needed** |
-| `POST /sign/:token/sign` | `{ strokes }`: at most 1 MB, 200 strokes and 20,000 points; answers `{ completed }`, `409` while others before the person have yet to sign. **No session needed**, but a page of this server or a trusted origin |
-| `POST /sign/:token/decline` | `{ reason? }` ends the request. **No session needed**, but a page of this server or a trusted origin |
+The bottom of the navigation shows how much your files take up, with older versions and trash; the settings
+split it up. A shared file counts for its owner.
 
-Every route under `/sign/:token` answers `404` with the same message for a link that does not
-hold, whatever the reason, and `429` with `Retry-After` when a link or a client address asks too
-often ([how often](pdf.md#signatures-from-others)).
+A notice warns when less than 1 GB, or less than the upload limit, is free on the server.
 
-## Storage { #storage }
-
-`GET /api/storage` answers how much the user's own files take up and how much space
-is left (`src/files/storage.ts`, `src/disk.ts`):
-
-- `usage`: the sizes of their versions, split into `files` (the newest version of every file
-  outside the trash), `versions` (the older ones that [thinning](#versions) has left)
-  and `trash` (every version of what is in there). These are the sizes of the files: the
-  blob store keeps the same bytes only once, so the disk may use less. A shared
-  file counts for its owner.
-- `disk`: `free` and `total` of the drive the data folder is on (`statfs`; `free` is what
-  an unprivileged process may still write, without the blocks reserved for root),
-  queried fresh every time; `null` if the system does not say. Every signed-in account sees
-  it: they share the drive.
-- `uploadLimit`: `SCHREIBZEUG_MAX_UPLOAD_MB` in bytes.
-
-The app shows it at the bottom of the navigation (a bar that turns yellow from 80 % and red from 95 %, like
-Kontext's mailbox ring, and what the user's files take up) and in the
-settings, split as above (`apps/web/src/storage`,
-`apps/web/src/settings/storage-section.tsx`). With less than 1 GB free, or less than the
-upload limit if that is larger, a notice above every file page says that saves may soon
-fail (`apps/web/src/lib/storage.ts`); a share of the drive would not work, because
-5 % of a large one is still plenty. The local server of the desktop app answers the same
-route with the drive of its folder and without `usage`, and the app shows only this notice
-([Desktop app](desktop.md)).
-
-## Opening a file from another app { #opening-a-file-from-another-app }
-
-Another app can hand over a file with a link, such as an archive's “Öffnen mit Schreibzeug”
-(open with Schreibzeug) button. It opens `/open?url=<link>&name=<file name>` in the web app (both URL-encoded);
-the page asks the person to sign in first if needed, has the server fetch the file
-(`POST /api/files/import`) and opens the new file in its editor. Schreibzeug edits a
-copy in the user's files; the original stays in the other app. Whoever manages the archive
-enters `https://<schreibzeug>/open?url={url}&name={name}` as the address.
-
-The server only fetches links on an origin from `SCHREIBZEUG_IMPORT_ORIGINS`
-([Installation](installation.md#settings)); without the variable the route answers `404` and fetches
-nothing. A link must be `http(s)`, without a user name or password, and lie exactly on one of these
-origins (`src/files/import.ts`), so that nobody can make the server fetch addresses in its own
-network. Redirects are not followed. The download may take 60 seconds
-and be at most `SCHREIBZEUG_MAX_UPLOAD_MB` in size, counted as the bytes arrive, not by
-`Content-Length`. Then the file is stored like an upload.
-
-The name is `name` if it is a valid name, otherwise the one from the response's `Content-Disposition`,
-otherwise “Datei”; a name without a known extension gets the one for the `Content-Type`. If it is taken in the
-folder, the file becomes “Name (2).ext”, “Name (3).ext” and so on.
-
-| Response | When |
-|---|---|
-| `201` with the new node | Stored |
-| `404 not_found` | `SCHREIBZEUG_IMPORT_ORIGINS` is not set |
-| `403 forbidden` | The link's origin is not allowed |
-| `410 link_expired` | The other app answered `404` or `410`: the link has expired or the file was deleted |
-| `413 too_large` | Larger than `SCHREIBZEUG_MAX_UPLOAD_MB` |
-| `502 upstream_failed` | Not reachable, too slow, a redirect or another error |
-
-## Saving to an archive { #saving-to-an-archive }
-
-A server can be set up with an archive that keeps finished documents as unalterable
-originals, such as a quote that was sent or a signed contract, for example
-[Belegt](https://github.com/Speicherstadt/belegt), a self-hosted archive for GoBD (German record-keeping rules). Then
-the “File” menu of every editor that can create a PDF (documents, spreadsheets, presentations,
-PDFs) has the entry “Save to archive…” (`Save to <name>…` with `SCHREIBZEUG_ARCHIVE_NAME`) for
-everyone who may edit the file. The dialog sends the saved version as PDF/A, the same
-that “Download as PDF/A” creates ([PDF and printing](engine.md#pdf-and-printing)), and, if
-wanted, the Office file itself;
-afterwards it links each new document in the archive. Changes not yet saved are saved
-first, so the archive gets a saved version, and that version is then
-[kept](#versions): thinning never removes what is in the archive.
-
-The browser creates the PDF/A and sends it with the version number to
-`POST /api/files/:id/archive` (multipart: `pdf`, `original=true`, `version`). The server checks the
-PDF briefly (it starts with `%PDF-`, at most `SCHREIBZEUG_MAX_UPLOAD_MB`), takes the original from
-the blob store and sends each file as a document of its own to `<archive>/api/dokumente`
-(multipart field `datei`, `Authorization: Bearer <SCHREIBZEUG_ARCHIVE_TOKEN>`, 60 seconds each;
-`src/files/archive.ts`). Redirects are not followed, so the key only reaches
-`SCHREIBZEUG_ARCHIVE_URL`; it never goes to the browser, into a response or into the log. The
-archive answers each document with JSON that contains its `id`; its page is
-`<archive>/dokumente/<id>`. The response to the browser is
-`{ "version", "documents": [{ "kind": "pdf" | "original", "name", "id", "url" }] }`. Every upload
-is a new document in the archive, even if the same version goes twice.
-
-Edit rather than view is required, because the version is kept. In the archive the key needs
-the right “schreiben” (write); one that may only read is rejected.
-
-| Response | When |
-|---|---|
-| `201` | In the archive; the version is kept |
-| `400 invalid` | Nothing selected, or the body is not a PDF |
-| `403 forbidden`, `404 not_found` | The user may only view the file or not at all; `404` also without `SCHREIBZEUG_ARCHIVE_URL` and `_TOKEN` |
-| `409 conflict` | Someone has saved a newer version in the meantime; saving again sends that one |
-| `413 too_large` | Larger than `SCHREIBZEUG_MAX_UPLOAD_MB`, or the archive answered `413` |
-| `502 upstream_refused` | The archive answered `401` or `403`: whoever manages the server has to check the key |
-| `502 upstream_failed` | Not reachable, too slow, a redirect, a response without `id`, or another error |
-
-If the PDF went through and the original fails afterwards, the message says that the PDF is in the archive, and
-the version is kept.
-
-## Templates { #templates }
-
-“New → From template…” (`apps/web/src/files/template-dialog.tsx`) starts a file from a
-template:
-
-- **Built in** (`packages/ooxml/src/templates.ts`): a letter following DIN 5008, a quote, an
-  invoice with what § 14 UStG (German VAT law) requires of one, a cost calculation (formulas for the totals and
-  the tax, euro formats), a project plan and a presentation. They are written there as Office XML;
-  square brackets mark what is to be filled in.
-- **Your own templates**: every document, spreadsheet and presentation in a folder called
-  “Vorlagen” at the top level of the user's files. Nothing else needs to be set
-  up, on a server as on the computer.
-
-The new file is the bytes of the template, uploaded under the given name
-(`POST /files`); so the API needs nothing of its own for it, and your own template stays as it
-is.
-
-## Running it { #running-it }
-
-| Variable | Default |
-|---|---|
-| `SCHREIBZEUG_DATA_DIR` | `data`: the database `schreibzeug.db`, the blobs in `blobs/`, the generated `auth-secret` |
-| `PORT` | `3000` |
-| `SCHREIBZEUG_MAX_UPLOAD_MB` | `512` |
-| `SCHREIBZEUG_IMPORT_ORIGINS` | not set: no file is fetched from links, [above](#opening-a-file-from-another-app) |
-| `SCHREIBZEUG_ARCHIVE_URL`, `SCHREIBZEUG_ARCHIVE_TOKEN`, `SCHREIBZEUG_ARCHIVE_NAME` | not set: nothing is saved to an archive, [above](#saving-to-an-archive) |
-| `SCHREIBZEUG_OPEN_SIGNUP`, `SCHREIBZEUG_AUTH_SECRET`, `SCHREIBZEUG_TRUSTED_ORIGINS`, `SCHREIBZEUG_TRUSTED_PROXIES` | see [Accounts](accounts.md) |
-| `SCHREIBZEUG_URL`, `SCHREIBZEUG_EMBED_ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | see [Schreibzeug in Kontext](kontext.md#settings) |
-| `SCHREIBZEUG_WEB_DIR` | not set: only the API. The built web app (`apps/web/dist`, after `bun run build`), served next to it, so that one address serves app and API (every file with `X-Content-Type-Options: nosniff`, so a browser never takes it for another type); the [desktop app](desktop.md) opens this address |
-
-The image `tristanteu/schreibzeug` (`docker/Dockerfile`) contains the server and the built web app
-with its engine, with the data in `/data` (`SCHREIBZEUG_WEB_DIR=/app/web`, port 3000). **Actions →
-Release** publishes it on Docker Hub and as `ghcr.io/speicherstadt/schreibzeug` when a
-`v*` tag is pushed; to build it yourself, `docker build -f docker/Dockerfile .`
-([Installation](installation.md)).
-
-`bun run server` starts it with reload; on startup it applies the migrations in
-`apps/server/drizzle`. After a change to the schema,
-`bun run --filter @schreibzeug/server db:generate` writes the next migration. drizzle-kit 0.31 puts
-the expressions of an SQLite index in quotes like column names; check generated indexes on
-expressions (such as `nodes_name_per_parent` in `0000_init.sql`, corrected by hand).
-
-## Tests { #tests }
-
-`apps/server/test/files.test.ts` registers an account and runs the app with `app.request()` and
-Hono's typed test client against a real SQLite file: every test file gets
-its own temporary data folder (`test/harness.ts`), which is removed afterwards. Vitest runs
-on Bun (`bun --bun vitest`), which `bun:sqlite` needs. The E2E server starts on an empty
-`e2e/.data`; the screenshots set their dates in its database through a small Bun script
-(`e2e/sqlite.ts`), since Playwright runs on Node.
-`apps/server/test/media.test.ts` covers images stored while editing, `storage.test.ts`
-what `/storage` counts, `units.test.ts` the settings, names and small helper functions.
-Templates: `apps/web/src/files/templates.test.ts` (which files count, the names) and
-`e2e/templates.spec.ts` (a file from a built-in and from your own template, opened in its
-editor). `e2e/files.spec.ts` goes through the file list the way a person does,
-`e2e/selection.spec.ts` selects several rows (keyboard, Shift, the bar, a failure among several,
-the menu at the pointer, dragging, a phone) and `apps/web/src/files/selection.test.ts` the rules
-behind it.
-Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
-`apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
-of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).
-Opening from a link: `apps/server/test/import.test.ts` against a Bun server on a free
-port as the other app (allowed origins, redirects, limits, expired links, names) and
-`e2e/open.spec.ts` with a fake archive (`e2e/fake-archive.ts`), including signing in
-first. Saving to an archive: `apps/server/test/archive.test.ts` against a fake archive on
-a free port (the key only in the Authorization header and never in a response or
-in the log, redirects, rejected keys, limits, the original, the kept version),
-`apps/web/src/editor/archive.test.ts` (saving first, the steps, the texts) and
-`e2e/save-to-archive.spec.ts` with the same fake archive (a PDF/A and the original in the archive,
-a rejected key).
+How it works inside: [files and versions](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/files-internals.md) and the [files API](files-api.md).

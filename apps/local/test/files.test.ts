@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  CHANGED_SINCE,
+  apiError,
   type FileNode,
   folderListingSchema,
   ifMatchHeader,
@@ -12,6 +12,8 @@ import {
 } from "@schreibzeug/files-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Local, startLocal } from "./harness";
+
+/** Die API des lokalen Servers über einem temporären Ordner. */
 
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
@@ -170,7 +172,7 @@ describe("the local files API", () => {
     await writeFile(join(local.root, "Liste.md"), "- von außen\n");
     const refused = await saveOver("- eins\n- zwei\n- drei\n", "- eins\n- zwei\n");
     expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({ error: { kind: "conflict", message: CHANGED_SINCE } });
+    expect(await refused.json()).toEqual({ error: apiError("conflict", "changed_since") });
     expect(await readFile(join(local.root, "Liste.md"), "utf8")).toBe("- von außen\n");
 
     const both = await Promise.all([saveOver("a", "- von außen\n"), saveOver("b", "- von außen\n")]);
@@ -192,6 +194,15 @@ describe("the local files API", () => {
     expect(moved).toMatchObject({ name: "Text.docx", parentId: folder.id });
     const inside = await listing(folder.id);
     expect(inside.path.map((node) => node.name)).toEqual(["B", "A2"]);
+  });
+
+  it("says that the target is gone, not the entry", async () => {
+    const target = await created(await local.json("/api/folders", "POST", { parentId: null, name: "Weg" }));
+    const stays = await created(await local.json("/api/folders", "POST", { parentId: null, name: "Bleibt" }));
+    expect((await local.request(`/api/nodes/${target.id}/trash`, { method: "POST" })).ok).toBe(true);
+    const moved = await local.json(`/api/nodes/${stays.id}`, "PATCH", { parentId: target.id });
+    expect(moved.status).toBe(404);
+    expect(await moved.json()).toEqual({ error: apiError("not_found", "target_not_found") });
   });
 
   it("does not move a folder into itself", async () => {

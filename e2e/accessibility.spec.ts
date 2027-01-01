@@ -1,19 +1,24 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, createDocument, createFile, expectEditorReady, openOwnFolder } from "./app";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+  collectErrors,
+  createDocument,
+  createFile,
+  credentialsFor,
+  expectEditorReady,
+  openOwnFolder,
+  row,
+  rowAction,
+  signUp,
+  upload,
+} from "./app";
+import { violations } from "./axe";
 
 /**
  * WCAG 2.2 AA as far as a machine can check it (axe-core): the file list and every editor, in
  * light and dark. The document itself is a canvas; what a screen reader hears of it comes from the
- * engine's screen reader support, tested below. docs/accessibility.md has what a machine cannot judge.
+ * engine's screen reader support, tested below. docs/internals/accessibility-internals.md has what a machine cannot judge.
  */
-const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-
-const violations = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
-  return violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
-};
-
 const EDITORS = [
   ["Dokument", true],
   ["Tabelle", true],
@@ -40,6 +45,25 @@ for (const scheme of ["light", "dark"] as const) {
       expect(await violations(page), kind).toEqual([]);
       await page.goto(folder);
     }
+    // The versions dialog and an older version, read-only below its bar: a second version first.
+    const docx = await row(page, "Barrierefrei Dokument.docx").getByRole("link").getAttribute("href");
+    const docxId = docx?.split("/").at(-1);
+    const first = await page.request.get(`/api/files/${docxId}/content`);
+    expect((await page.request.put(`/api/files/${docxId}/content`, { data: await first.body() })).ok()).toBe(
+      true,
+    );
+    await page.reload();
+    await expect(row(page, "Barrierefrei Dokument.docx")).toBeVisible();
+    // Mit Dateien und vor dem Dialog: Was hinter einem modalen Dialog liegt, prüft axe nicht.
+    expect(await violations(page), "list").toEqual([]);
+    await rowAction(page, "Barrierefrei Dokument.docx", "Versionen");
+    await expect(page.getByRole("list", { name: "Versionen" }).getByRole("listitem")).toHaveCount(2);
+    expect(await violations(page), "versions").toEqual([]);
+    const errors = collectErrors(page);
+    await page.getByRole("link", { name: "Version 1 ansehen" }).click();
+    await expectEditorReady(page, errors);
+    await expect(page.getByRole("region", { name: "Ältere Version" })).toBeVisible();
+    expect(await violations(page), "version").toEqual([]);
     await page.goto("/search?q=Barrierefrei");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Barrierefrei");
     expect(await violations(page), "search").toEqual([]);
@@ -61,6 +85,84 @@ for (const scheme of ["light", "dark"] as const) {
     expect(placeholder[0]).toBe(muted);
   });
 }
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the settings keep to WCAG 2.2 AA as far as axe checks (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/settings");
+    await expect(
+      page.getByRole("region", { name: "Passwort" }).getByLabel("Aktuelles Passwort"),
+    ).toBeVisible();
+    expect(await violations(page), "settings").toEqual([]);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the browser's own controls follow the theme (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/search?q=Rechnung");
+    await expect(page.getByRole("searchbox", { name: "Dateien suchen" })).toHaveValue("Rechnung");
+    const styles = await page.evaluate(() => {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      document.body.append(checkbox);
+      const { colorScheme } = getComputedStyle(document.documentElement);
+      const { accentColor, color } = getComputedStyle(checkbox);
+      const text = getComputedStyle(document.body).color;
+      checkbox.remove();
+      return { colorScheme, accentColor, color, text };
+    });
+    expect(styles.colorScheme).toBe(scheme);
+    expect(styles.accentColor).toBe(styles.text);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the file pages keep to WCAG 2.2 AA on a phone, too (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 360, height: 640 });
+    await signUp(page, credentialsFor(testInfo));
+    for (const [path, title] of [
+      ["/", "Meine Dateien"],
+      ["/recent", "Zuletzt"],
+      ["/trash", "Papierkorb"],
+      ["/settings", "Einstellungen"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+      expect(await violations(page), path).toEqual([]);
+    }
+    // Der Name enthält, was zu sehen ist: Wer „AB“ sagt, trifft den Knopf (WCAG 2.5.3).
+    await expect(page.getByRole("button", { name: "AB, Konto", exact: true })).toBeVisible();
+  });
+}
+
+test("axe judges a dialog opened from a row as it is displayed, not as faded as the row's buttons", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/formular.pdf"), "formular.pdf");
+  await rowAction(page, "formular.pdf", "Versionen");
+  await expect(page.getByRole("list", { name: "Versionen" }).getByRole("listitem")).toHaveCount(1);
+  // Eine Überschrift mit 1,4:1 (#ddd auf Weiß): genau sie muss axe melden, sonst misst es nicht.
+  await page.addStyleTag({ content: "dialog h2 { color: #ddd !important; }" });
+  expect(await violations(page)).toEqual(["color-contrast: h2"]);
+});
+
+test("axe waits until a fade has ended, but not for an endless animation", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Anmelden", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    document.body.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 3000 });
+    document.body.animate([{ outlineOffset: "0px" }, { outlineOffset: "1px" }], {
+      duration: 1000,
+      iterations: Number.POSITIVE_INFINITY,
+    });
+  });
+  expect(await violations(page)).toEqual([]);
+});
 
 test("the menu bar works with the arrow keys", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);

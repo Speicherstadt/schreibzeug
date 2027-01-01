@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { AuthEnv } from "../session/context";
 import { checkLink, fetchLinked, importName } from "./import";
 import * as repository from "./repository";
-import { refuse, respond, validate } from "./routes";
+import { refuse, respond, savedVia, validate } from "./routes";
 import { toFileNode } from "./serialize";
 import { createStoredFile, type StoreDeps } from "./store";
 
@@ -36,7 +36,7 @@ export const importRoutes = ({ db, blobs, maxUploadBytes, importOrigins, importT
     const created = await createStoredFile(
       { db, blobs },
       user,
-      { parentId, name: importName(name, fetched.value), bytes: fetched.value.bytes },
+      { parentId, name: importName(name, fetched.value), bytes: fetched.value.bytes, ...savedVia(c) },
       { renumber: true },
     );
     return respond(c, created, toFileNode, 201);

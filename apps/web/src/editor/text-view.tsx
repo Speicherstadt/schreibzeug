@@ -1,3 +1,5 @@
+import type { LinkDraft } from "@schreibzeug/editor-core";
+import type { FileNode } from "@schreibzeug/files-api";
 import {
   ENCODING_LABEL,
   LINE_ENDING_LABEL,
@@ -9,6 +11,7 @@ import {
 } from "@schreibzeug/text-editor";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
+import type { UnsavedText } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { SizeGrid } from "../toolbar/table-menu";
 import { TextToolbar } from "../toolbar/text-toolbar";
@@ -18,11 +21,15 @@ import { ConflictDialog } from "./conflict-dialog";
 import { EditorHeader } from "./editor-header";
 import { tableColumnHeading } from "./engine-texts";
 import type { FileActions } from "./file-menu";
+import { textLeaving } from "./leave-source";
 import { LinkDialog } from "./link-dialog";
+import type { DocumentStatus } from "./save-status";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
+import { useTextCopy } from "./use-text-copy";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";
 import { textBytes, useTextSave } from "./use-text-save";
+import { useUnsavedText } from "./use-unsaved-text";
 import { useViewMode } from "./use-view-mode";
 import "./text-view.css";
 
@@ -37,11 +44,27 @@ export type TextViewProps = {
   onRename?: ((name: string) => Promise<unknown>) | undefined;
   /** Opens the newest version in place of this text. */
   onReload: () => void;
-  /** Keeps these bytes as a new file beside this one and opens it. */
-  onSaveCopy: (bytes: Uint8Array) => Promise<void>;
+  /** Keeps these bytes as a new file (where: use-editor-page.ts createFile). */
+  onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
+  /** Opens that file in place of this one. */
+  onOpenCopy: (fileId: string) => Promise<void>;
+  /** The session ended and the sign-in takes this place: what is not saved yet. */
+  onSignedOut: (unsaved: UnsavedText) => void;
 };
 
+/** Beide Meldungen hier sagen, dass etwas nicht gespeichert ist; wer gerade tippt, soll sie nicht verpassen. */
+const NOTICE_MS = 15_000;
+
 const MIME = { markdown: "text/markdown", plain: "text/plain" } as const;
+
+/** Eine Textdatei hat keine Sitzung, die abreißen, und keine Engine, die ausfallen könnte. */
+const textStatus = (isOpen: boolean, modified: boolean): DocumentStatus => ({
+  status: isOpen ? "ready" : "loading",
+  modified,
+  connected: true,
+  failed: false,
+  pasting: false,
+});
 
 /** Where the cursor is and what the file keeps of its form: encoding and line endings. */
 const StatusBar = ({
@@ -83,6 +106,34 @@ const Preview = ({ text }: { text: string }) => {
   );
 };
 
+/** Ein neuer Link in einer Notiz; auch auf relative Adressen und Anker wie „#abschnitt“ (docs/internals/text-internals.md). */
+const noteLink = (selected: string, run: (command: TextCommand) => void): LinkDraft => ({
+  link: { url: "", text: selected },
+  existing: false,
+  accepts: () => true,
+  apply: ({ url, text }) => run(TEXT_COMMANDS.link(url, text)),
+});
+
+/** Wie groß die neue Tabelle wird. */
+const TableDialog = ({
+  open,
+  onClose,
+  run,
+}: {
+  open: boolean;
+  onClose: () => void;
+  run: (command: TextCommand) => void;
+}) => (
+  <Dialog open={open} title={m.text_view_insert_table()} onClose={onClose}>
+    <SizeGrid
+      onPick={({ columns, rows }) => {
+        run(TEXT_COMMANDS.table(columns, rows, tableColumnHeading));
+        onClose();
+      }}
+    />
+  </Dialog>
+);
+
 /** A Markdown note or a plain text file: title and menus, the toolbar, the text, its status. */
 export const TextView = ({
   file,
@@ -93,13 +144,16 @@ export const TextView = ({
   fileActions,
   onRename,
   onReload,
-  onSaveCopy,
+  onCreateCopy,
+  onOpenCopy,
+  onSignedOut,
 }: TextViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useViewMode(markdown);
   const saveRef = useRef<() => void>(() => {});
   const { editor, state, text, revision } = useTextEditor(container, {
     text: file.text,
+    stored: file.unsaved?.stored,
     markdown,
     readOnly,
     mode,
@@ -109,12 +163,14 @@ export const TextView = ({
     editor,
     form: file.form,
     openedSha256: file.sha256,
+    lostSha256: file.unsaved?.lostSha256,
     modified: { value: state.modified, revision },
     readOnly,
     store: onStore,
   });
   saveRef.current = () => void saving.save();
-  const [notice, notify] = useNotice();
+  useUnsavedText(editor, file.form, saving, onSignedOut);
+  const [notice, notify] = useNotice(NOTICE_MS);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
 
@@ -124,6 +180,7 @@ export const TextView = ({
     if (!encoded.ok) notify(encoded.message);
     return encoded.ok ? encoded.bytes : null;
   };
+  const copy = useTextCopy({ editor, bytesNow, create: onCreateCopy, open: onOpenCopy, notify });
   const download = () => {
     const bytes = bytesNow();
     if (bytes) downloadBytes(bytes, name, markdown ? MIME.markdown : MIME.plain);
@@ -147,9 +204,10 @@ export const TextView = ({
       <EditorHeader
         name={name}
         format={markdown ? "md" : "txt"}
-        document={{ status: editor ? "ready" : "loading", modified: state.modified, connected: true }}
+        document={textStatus(editor !== null, state.modified || saving.unsure)}
         failure={null}
         saving={saving}
+        unsaved={textLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={readOnly}
         file={fileActions}
@@ -157,7 +215,7 @@ export const TextView = ({
         onDownload={download}
         menus={textMenus(context)}
         shortcuts={TEXT_SHORTCUTS}
-        notice={notice}
+        notice={notice === copy.outdated ? null : notice}
         // A plain text file has nothing to format; undo and redo are in "Bearbeiten".
         toolbar={markdown ? <TextToolbar {...context} disabled={editor === null} /> : null}
       />
@@ -177,31 +235,14 @@ export const TextView = ({
         open={saving.asking}
         onClose={saving.dismiss}
         onReload={onReload}
-        onSaveCopy={async () => {
-          const bytes = bytesNow();
-          if (bytes) await onSaveCopy(bytes);
-        }}
+        onSaveCopy={copy.saveCopy}
+        note={copy.lacking}
       />
       <LinkDialog
-        draft={
-          linkText === null
-            ? null
-            : {
-                link: { url: "", text: linkText },
-                existing: false,
-                apply: ({ url, text: label }) => run(TEXT_COMMANDS.link(url, label)),
-              }
-        }
+        draft={linkText === null ? null : noteLink(linkText, run)}
         onClose={() => setLinkText(null)}
       />
-      <Dialog open={tableDialog} title={m.text_view_insert_table()} onClose={() => setTableDialog(false)}>
-        <SizeGrid
-          onPick={({ columns, rows }) => {
-            run(TEXT_COMMANDS.table(columns, rows, tableColumnHeading));
-            setTableDialog(false);
-          }}
-        />
-      </Dialog>
+      <TableDialog open={tableDialog} onClose={() => setTableDialog(false)} run={run} />
     </div>
   );
 };

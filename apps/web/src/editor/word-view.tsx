@@ -13,6 +13,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { WORD_SHORTCUTS } from "./help-dialogs";
+import { engineLeaving } from "./leave-source";
 import { LinkDialog } from "./link-dialog";
 import { MailMergeBar } from "./mail-merge-bar";
 import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
@@ -32,6 +33,24 @@ import { useMailMerge } from "./use-mail-merge";
 import { useMobileView } from "./use-mobile-view";
 import { type WordMenuContext, wordContextMenu, wordMenus } from "./word-menus";
 
+type InsertTableDialogProps = {
+  open: boolean;
+  onClose: () => void;
+  onPick: (columns: number, rows: number) => void;
+};
+
+/** „Tabelle einfügen“: ein Klick ins Raster wählt die Größe und schließt den Dialog. */
+const InsertTableDialog = ({ open, onClose, onPick }: InsertTableDialogProps) => (
+  <Dialog open={open} title={m.word_view_insert_table()} onClose={onClose}>
+    <SizeGrid
+      onPick={({ columns, rows }) => {
+        onPick(columns, rows);
+        onClose();
+      }}
+    />
+  </Dialog>
+);
+
 /** A text document: title and menus, the toolbar above the page, comments beside it. */
 export const WordView = ({
   file,
@@ -44,18 +63,18 @@ export const WordView = ({
   folderId = null,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "word",
     openWordDocument,
     initialEditorState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly);
+  const saving = useDocumentSave(editor, state, onSave, { readOnly, file });
   const archive = useArchive({
     fileId,
     name,
-    readOnly: file.readOnly,
+    readOnly,
     editor,
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
@@ -65,17 +84,17 @@ export const WordView = ({
     editor,
     kind: "word",
     state,
-    readOnly: file.readOnly,
+    readOnly,
     save: saving.save,
     onCreateFile,
     name,
   });
   const cursorLabels = useCursorLabels(editor);
-  const chrome = useEditorChrome(editor, container, name, file.readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, file.readOnly);
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
+  const comments = useCommentsPanel(editor, state, file.readOnly, locked);
   const mobileView = useMobileView(editor?.mobileView ?? null);
   const [tableDialog, setTableDialog] = useState(false);
-  const links = useLinks(editor, file.readOnly, chrome.notify);
+  const links = useLinks(editor, readOnly, chrome.notify);
   const eInvoice = useEInvoice(editor, name, chrome.notify);
   const mailMerge = useMailMerge({
     mailMerge: editor?.mailMerge ?? null,
@@ -87,7 +106,7 @@ export const WordView = ({
   // The change at the cursor, beside it while changes are marked (not in "Endgültig" or "Original").
   const [firstRevision] = state.review.atCursor;
   const balloonAt =
-    firstRevision && state.review.display === "markup" && !file.readOnly
+    firstRevision && state.review.display === "markup" && !readOnly
       ? frameToWindow(container.current, firstRevision)
       : null;
 
@@ -125,9 +144,10 @@ export const WordView = ({
       <EditorHeader
         name={name}
         format="docx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}
@@ -136,10 +156,10 @@ export const WordView = ({
         pdf={chrome.pdf}
         archive={archive}
         downloads={chrome.pdf ? [eInvoice.item] : []}
-        menus={file.readOnly ? [] : wordMenus(context)}
+        menus={readOnly ? [] : wordMenus(context)}
         shortcuts={WORD_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <Toolbar
@@ -156,21 +176,20 @@ export const WordView = ({
       />
       {agent.bar}
       {agent.dialog}
-      {mailMerge.bar && <MailMergeBar {...mailMerge.bar} />}
+      {!readOnly && mailMerge.bar && <MailMergeBar {...mailMerge.bar} />}
       <div className="flex min-h-0 flex-1">
         <DocumentArea
           container={container}
           search={editor?.search ?? null}
           searchState={state.search}
           searchBar={chrome.searchBar}
-          readOnly={file.readOnly}
           cursorLabels={cursorLabels}
         />
         {comments.panel}
       </div>
       {eInvoice.dialog}
       <RecipientsDialog
-        open={mailMerge.choosing}
+        open={mailMerge.choosing && !readOnly}
         folderId={folderId}
         onClose={mailMerge.closeChooser}
         onChoose={mailMerge.choose}
@@ -185,22 +204,18 @@ export const WordView = ({
       )}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.word_view_context_menu()}
           groups={wordContextMenu(context)}
           onClose={chrome.closeMenu}
         />
       )}
-      <LinkDialog draft={links.draft} onClose={links.close} />
-      <Dialog open={tableDialog} title={m.word_view_insert_table()} onClose={() => setTableDialog(false)}>
-        <SizeGrid
-          onPick={({ columns, rows }) => {
-            editor?.commands.insertTable(columns, rows);
-            setTableDialog(false);
-          }}
-        />
-      </Dialog>
+      <LinkDialog draft={readOnly ? null : links.draft} onClose={links.close} />
+      <InsertTableDialog
+        open={tableDialog && !readOnly}
+        onClose={() => setTableDialog(false)}
+        onPick={(columns, rows) => editor?.commands.insertTable(columns, rows)}
+      />
     </div>
   );
 };

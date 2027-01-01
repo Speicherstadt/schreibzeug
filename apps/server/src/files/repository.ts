@@ -1,20 +1,10 @@
-import { CHANGED_SINCE, copyName, type Role } from "@schreibzeug/files-api";
+import { copyName, type Role } from "@schreibzeug/files-api";
 import { and, asc, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { type NodeRow, nameKey, nodes, type VersionRow, versions } from "../db/schema";
 import { fail, ok, type Result } from "../result";
-import {
-  type Accessible,
-  directRoles,
-  NOT_FOUND,
-  requireRole,
-  roleOf,
-  strongest,
-  type UserId,
-} from "./access";
-
-const NAME_TAKEN = "In diesem Ordner gibt es schon etwas mit diesem Namen.";
-const NOT_A_FILE = "Das ist ein Ordner, keine Datei.";
+import { type Accessible, directRoles, requireRole, roleOf, strongest, type UserId } from "./access";
+import { type VersionEntry, withAuthors } from "./version-authors";
 
 /** SQLite reports a broken unique index as SQLITE_CONSTRAINT_UNIQUE; drizzle may wrap the error. */
 const isUniqueViolation = (error: unknown): boolean => {
@@ -32,7 +22,7 @@ const nameTakenOnConflict = <T>(write: () => Result<T>): Result<T> => {
   try {
     return write();
   } catch (error) {
-    if (isUniqueViolation(error)) return fail("name_taken", NAME_TAKEN);
+    if (isUniqueViolation(error)) return fail("name_taken", "name_taken");
     throw error;
   }
 };
@@ -44,7 +34,7 @@ const asOwner = (node: NodeRow): Accessible => ({ node, role: "owner" });
 export const requireFile = (db: Queryable, user: UserId, id: string, needed: Role): Result<Accessible> => {
   const access = requireRole(db, user, id, needed);
   if (!access.ok) return access;
-  return access.value.node.kind === "file" ? access : fail("invalid", NOT_A_FILE);
+  return access.value.node.kind === "file" ? access : fail("invalid", "not_a_file");
 };
 
 /**
@@ -59,9 +49,9 @@ export const findTargetFolder = (
   if (parentId === null) return ok(null);
   const parent = requireRole(db, user, parentId, "edit");
   if (!parent.ok) {
-    return parent.error.kind === "not_found" ? fail("not_found", "Der Zielordner existiert nicht.") : parent;
+    return parent.error.kind === "not_found" ? fail("not_found", "target_not_found") : parent;
   }
-  if (parent.value.node.kind !== "folder") return fail("not_a_folder", "Das Ziel ist kein Ordner.");
+  if (parent.value.node.kind !== "folder") return fail("not_a_folder", "target_not_a_folder");
   return parent;
 };
 
@@ -163,10 +153,16 @@ export const createFolder = (db: Queryable, user: UserId, input: { parentId: str
 
 export type StoredContent = { size: number; sha256: string };
 
+/** Mit einem persönlichen Zugangsschlüssel gespeichert (MCP-Client, Skript), nicht in der App. */
+export type SavedVia = { viaToken?: boolean };
+
+/** Wer eine neue Version gespeichert hat, wie die Tabelle `versions` es festhält. */
+const authorOf = (user: UserId, { viaToken = false }: SavedVia) => ({ authorId: user, viaToken });
+
 export const createFile = (
   db: Queryable,
   user: UserId,
-  input: { parentId: string | null; name: string; mime: string } & StoredContent,
+  input: { parentId: string | null; name: string; mime: string } & StoredContent & SavedVia,
 ) =>
   nameTakenOnConflict(() =>
     db.transaction((tx): Result<Accessible> => {
@@ -187,26 +183,30 @@ export const createFile = (
         .returning()
         .get();
       tx.insert(versions)
-        .values({ fileId: file.id, number: 1, size: input.size, sha256: input.sha256 })
+        .values({
+          fileId: file.id,
+          number: 1,
+          size: input.size,
+          sha256: input.sha256,
+          ...authorOf(user, input),
+        })
         .run();
       return ok({ node: file, role: parent.value?.role ?? "owner" });
     }),
   );
 
 /**
- * A new version on top of the newest. SQLite writes one transaction at a time, so concurrent saves
- * of one file get consecutive numbers.
- */
-/**
- * Stores the content as the file's next version. With `over`, only while the newest version's
- * content is that SHA-256: a save made over an older one fails with a conflict instead.
+ * Stores the content as the file's next version, saved by `user`. SQLite writes one transaction at
+ * a time, so concurrent saves of one file get consecutive numbers. With `over`, only while the
+ * newest version's content is that SHA-256: a save made over an older one fails with a conflict
+ * instead.
  */
 export const addVersion = (
   db: Queryable,
   user: UserId,
   id: string,
   content: StoredContent,
-  over: string | null = null,
+  { over = null, ...via }: { over?: string | null } & SavedVia = {},
 ): Result<Accessible> => {
   const access = requireFile(db, user, id, "edit");
   if (!access.ok) return access;
@@ -216,7 +216,7 @@ export const addVersion = (
       .from(nodes)
       .where(and(eq(nodes.id, id), active))
       .get();
-    if (!file) return fail("not_found", NOT_FOUND);
+    if (!file) return fail("not_found", "not_found");
     const latest = tx
       .select({ number: max(versions.number) })
       .from(versions)
@@ -228,11 +228,11 @@ export const addVersion = (
         .from(versions)
         .where(and(eq(versions.fileId, id), eq(versions.number, latest?.number ?? 0)))
         .get();
-      if (newest?.sha256 !== over) return fail("conflict", CHANGED_SINCE);
+      if (newest?.sha256 !== over) return fail("conflict", "changed_since");
     }
     const number = (latest?.number ?? 0) + 1;
     tx.insert(versions)
-      .values({ fileId: id, number, ...content })
+      .values({ fileId: id, number, ...content, ...authorOf(user, via) })
       .run();
     const updated = tx
       .update(nodes)
@@ -244,10 +244,11 @@ export const addVersion = (
   });
 };
 
-export const listVersions = (db: Queryable, user: UserId, id: string): Result<VersionRow[]> => {
+export const listVersions = (db: Queryable, user: UserId, id: string): Result<VersionEntry[]> => {
   const file = requireFile(db, user, id, "view");
   if (!file.ok) return file;
-  return ok(db.select().from(versions).where(eq(versions.fileId, id)).orderBy(desc(versions.number)).all());
+  const rows = db.select().from(versions).where(eq(versions.fileId, id)).orderBy(desc(versions.number)).all();
+  return ok(withAuthors(db, user, id, rows));
 };
 
 /** The file and the version to read: the given number, or the newest. */
@@ -265,7 +266,7 @@ export const findVersion = (
     .from(versions)
     .where(and(eq(versions.fileId, id), eq(versions.number, wanted)))
     .get();
-  return version ? ok({ file: file.value.node, version }) : fail("not_found", "Diese Version gibt es nicht.");
+  return version ? ok({ file: file.value.node, version }) : fail("not_found", "version_not_found");
 };
 
 /** Marks a version to keep, or no longer: thinning (thinning.ts) never drops a kept one. */
@@ -284,7 +285,7 @@ export const keepVersion = (
     .where(and(eq(versions.fileId, id), eq(versions.number, number)))
     .returning()
     .get();
-  return row ? ok(row) : fail("not_found", "Diese Version gibt es nicht.");
+  return row ? ok(row) : fail("not_found", "version_not_found");
 };
 
 /**
@@ -296,14 +297,15 @@ export const restoreVersion = (
   user: UserId,
   id: string,
   number: number,
+  via: SavedVia = {},
 ): Result<Accessible> => {
   const found = findVersion(db, user, id, number);
   if (!found.ok) return found;
   const { size, sha256 } = found.value.version;
-  return addVersion(db, user, id, { size, sha256 });
+  return addVersion(db, user, id, { size, sha256 }, via);
 };
 
-/** "Angebot.docx" → "Angebot (Kopie).docx", then "Angebot (Kopie 2).docx" and so on. */
+/** "Angebot.docx" → "Angebot (Kopie).docx", then "Angebot (Kopie 2).docx" and so on (`mark`: "Kopie"). */
 const MAX_COPY_ATTEMPTS = 50;
 
 /**
@@ -311,7 +313,13 @@ const MAX_COPY_ATTEMPTS = 50;
  * the original when the user may add there, otherwise into their own files; the copy is theirs
  * or, in a shared folder, the folder owner's like everything created there.
  */
-export const copyFile = (db: Queryable, user: UserId, id: string): Result<Accessible> => {
+export const copyFile = (
+  db: Queryable,
+  user: UserId,
+  id: string,
+  mark: string,
+  via: SavedVia = {},
+): Result<Accessible> => {
   const found = findVersion(db, user, id);
   if (!found.ok) return found;
   const { file, version } = found.value;
@@ -321,17 +329,16 @@ export const copyFile = (db: Queryable, user: UserId, id: string): Result<Access
   for (let attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt += 1) {
     const copy = createFile(db, user, {
       parentId,
-      name: copyName(file.name, attempt),
+      name: copyName(file.name, attempt, mark),
       mime: file.mime ?? "application/octet-stream",
       size: version.size,
       sha256: version.sha256,
+      ...via,
     });
     if (copy.ok || copy.error.kind !== "name_taken") return copy;
   }
-  return fail("name_taken", NAME_TAKEN);
+  return fail("name_taken", "name_taken");
 };
-
-const RENAME_NEEDS_FOLDER = "Umbenennen geht nur, wo du den Ordner siehst, in dem es liegt.";
 
 /** Whether the user sees the folder a node lies in: the top level only its owner sees. */
 const seesFolder = (db: Queryable, user: UserId, node: NodeRow): boolean =>
@@ -361,17 +368,17 @@ export const updateNode = (
       const target = findTargetFolder(db, user, parentId);
       if (!target.ok) return target;
       if (target.value && target.value.node.ownerId !== node.ownerId) {
-        return fail("forbidden", "In fremde Ordner lässt sich nichts verschieben.");
+        return fail("forbidden", "move_into_foreign");
       }
       if (parentId !== null && isInside(db, parentId, id)) {
-        return fail("conflict", "Ein Ordner kann nicht in sich selbst verschoben werden.");
+        return fail("conflict", "move_into_itself");
       }
     }
     const name = update.name ?? node.name;
     // The unique index also covers siblings the caller cannot see, so a clash would tell a
     // grantee of this node alone which names lie next to it. Only who sees the folder may rename.
     if (nameKey(name) !== node.nameKey && !seesFolder(db, user, node)) {
-      return fail("forbidden", RENAME_NEEDS_FOLDER);
+      return fail("forbidden", "rename_needs_folder");
     }
     const updated = db
       .update(nodes)
@@ -379,7 +386,7 @@ export const updateNode = (
       .where(eq(nodes.id, id))
       .returning()
       .get();
-    return updated ? ok({ node: updated, role }) : fail("not_found", NOT_FOUND);
+    return updated ? ok({ node: updated, role }) : fail("not_found", "not_found");
   });
 
 /**
@@ -398,7 +405,7 @@ export const trashNode = (db: Queryable, user: UserId, id: string): Result<Acces
     )
     update ${nodes} set trashed_at = ${Date.now()}, trash_root = (id = ${id}) where id in (select id from tree)`);
   const trashed = db.select().from(nodes).where(eq(nodes.id, id)).get();
-  return trashed ? ok(asOwner(trashed)) : fail("not_found", NOT_FOUND);
+  return trashed ? ok(asOwner(trashed)) : fail("not_found", "not_found");
 };
 
 /**
@@ -417,14 +424,14 @@ export const restoreNode = (db: Queryable, user: UserId, id: string) =>
       .from(nodes)
       .where(and(eq(nodes.id, id), ownedBy(user), eq(nodes.trashRoot, true)))
       .get();
-    if (!node) return fail("not_found", "Das liegt nicht im Papierkorb.");
+    if (!node) return fail("not_found", "not_in_trash");
     if (node.parentId !== null) {
       const parent = db
         .select({ id: nodes.id })
         .from(nodes)
         .where(and(eq(nodes.id, node.parentId), active))
         .get();
-      if (!parent) return fail("conflict", "Der Ordner, in dem es lag, ist selbst im Papierkorb.");
+      if (!parent) return fail("conflict", "parent_in_trash");
     }
     db.run(sql`
       with recursive tree as (
@@ -435,7 +442,7 @@ export const restoreNode = (db: Queryable, user: UserId, id: string) =>
       )
       update ${nodes} set trashed_at = null, trash_root = 0 where id in (select id from tree)`);
     const restored = db.select().from(nodes).where(eq(nodes.id, id)).get();
-    return restored ? ok(asOwner(restored)) : fail("not_found", NOT_FOUND);
+    return restored ? ok(asOwner(restored)) : fail("not_found", "not_found");
   });
 
 export const listTrash = (db: Queryable, user: UserId): Accessible[] =>

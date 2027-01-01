@@ -3,13 +3,14 @@
  * document, JSON text both ways. It reconnects on its own; what sdkjs makes of a reconnect is up
  * to sdkjs (frame-socket.ts hands it the events socket.io would fire).
  */
+import { type CollabMessage, collabMessageSchema } from "@schreibzeug/files-api";
 
 export type SocketLike = {
   send: (data: string) => void;
   close: () => void;
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { code: number }) => void) | null;
 };
 
 export type CreateSocket = (url: string) => SocketLike;
@@ -17,15 +18,20 @@ export type CreateSocket = (url: string) => SocketLike;
 export type ChannelListener = {
   open: () => void;
   message: (json: string) => void;
-  /** The connection dropped; a reconnect follows. */
+  /** The connection dropped; it tries to reconnect until `open` or `restarted`. */
   lost: () => void;
-  /** The relay started a new session at another version: the document must be opened again. */
+  /**
+   * Das Dokument muss neu geöffnet werden: Das Relay begann eine neue Sitzung an einer anderen Version,
+   * schickte diese Verbindung für immer weg oder blieb unerreichbar.
+   */
   restarted: () => void;
 };
 
 export type CollabChannel = {
   /** The file version the session started from: open this one, then the changes follow. */
   baseVersion: number;
+  /** The relay's key of the session: a save sends it along (files-api SESSION_SAVE_HEADER). */
+  key: string;
   send: (json: string) => void;
   /**
    * The engine's listener: gets sdkjs's messages only, not ours (`schreibzeug:…`). Messages that came
@@ -37,36 +43,54 @@ export type CollabChannel = {
   close: () => void;
 };
 
-const SESSION = "schreibzeug:session";
-
-/** The `type` of a relay message, or null for anything else. */
-export const messageType = (json: string): string | null => {
+/** What a relay message says, or null for broken text. */
+export const parseMessage = (json: string): unknown => {
   try {
-    const value = JSON.parse(json) as { type?: unknown };
-    return typeof value?.type === "string" ? value.type : null;
+    return JSON.parse(json);
   } catch {
     return null;
   }
 };
 
-/** Our own messages; sdkjs never sees them. */
-const isOwnMessage = (json: string): boolean => messageType(json)?.startsWith("schreibzeug:") ?? false;
+/** Eine unserer Nachrichten, oder null für jede andere und für eine, die nicht zum Schema passt. */
+export const collabMessage = (message: unknown): CollabMessage | null =>
+  collabMessageSchema.safeParse(message).data ?? null;
+
+/**
+ * Unsere eigenen Nachrichten; sdkjs sieht sie nie. Es zählt der Name, nicht das Schema: Auch eine
+ * Nachricht, die nur ein neuerer Server kennt, geht die Engine nichts an.
+ */
+const isOwnMessage = (json: string): boolean => {
+  const type = (parseMessage(json) as { type?: unknown } | null)?.type;
+  return typeof type === "string" && type.startsWith("schreibzeug:");
+};
+
+/**
+ * So viele Versuche in Folge, wieder in eine Sitzung zu kommen, rund 90 Sekunden: Ein Update
+ * startet den Server neu, und der Container braucht dafür länger als ein paar Sekunden.
+ */
+const RECONNECT_ATTEMPTS = 20;
+
+/**
+ * Damit schließt das Relay für immer (apps/server collab/limits.ts SOCKET_CLOSE): Anmeldung beendet,
+ * Zugriff entzogen, Datei nicht gefunden.
+ */
+const FINAL_CODES: ReadonlySet<number | undefined> = new Set([4401, 4403, 4404]);
 
 /** Waits between reconnects, growing to a few seconds. */
 export const reconnectDelay = (attempt: number): number => Math.min(500 * 2 ** attempt, 5_000);
 
-const sessionVersion = (json: string): number | null => {
-  try {
-    const value = JSON.parse(json) as { type?: unknown; baseVersion?: unknown };
-    return value.type === SESSION && typeof value.baseVersion === "number" ? value.baseVersion : null;
-  } catch {
-    return null;
-  }
+type SessionStart = Extract<CollabMessage, { type: "schreibzeug:session" }>;
+
+/** The relay's `schreibzeug:session` message, or null for anything else. */
+const sessionStart = (json: string): SessionStart | null => {
+  const message = collabMessage(parseMessage(json));
+  return message?.type === "schreibzeug:session" ? message : null;
 };
 
 export type JoinOptions = {
   createSocket?: CreateSocket;
-  /** Gives up after this many failed reconnects in a row. */
+  /** Gives up joining after this many failed attempts; once in a session: RECONNECT_ATTEMPTS. */
   maxAttempts?: number;
   setTimer?: (run: () => void, ms: number) => void;
 };
@@ -79,7 +103,7 @@ export const joinSession = (
   url: string,
   {
     createSocket = (target) => new WebSocket(target) as unknown as SocketLike,
-    maxAttempts = 20,
+    maxAttempts = RECONNECT_ATTEMPTS,
     setTimer = (run, ms) => setTimeout(run, ms),
   }: JoinOptions = {},
 ): Promise<CollabChannel> =>
@@ -89,7 +113,8 @@ export const joinSession = (
     const pending: string[] = [];
     let socket: SocketLike;
     let baseVersion: number | null = null;
-    let closed = false;
+    /** Warum hier nichts mehr verbindet: Die Seite ist verlassen, oder das Dokument muss neu geöffnet werden. */
+    let closed: false | "left" | "ended" = false;
     let attempt = 0;
     let open = false;
 
@@ -98,12 +123,20 @@ export const joinSession = (
       if (!isOwnMessage(json)) listener?.message(json);
     };
 
-    const channel = (version: number): CollabChannel => ({
+    const channel = ({ baseVersion: version, key }: SessionStart): CollabChannel => ({
       baseVersion: version,
-      send: (json) => socket.send(json),
+      key,
+      // Die Engine hält sich nach einer Frage ohne Antwort auch getrennt wieder für verbunden (sdkjs
+      // common/docscoapi.js askSaveChanges): Beim Verbindungsaufbau würfe `send` in sie hinein. Verloren
+      // geht nichts, nach dem Beitritt fragt sie erneut.
+      send: (json) => {
+        if (open) socket.send(json);
+      },
       listen: (next) => {
         listener = next;
-        if (open) next.open();
+        // Es endete, während die Engine noch lud: Anmelden darf sie sich dann nicht mehr.
+        if (closed === "ended") next.restarted();
+        else if (open) next.open();
         for (const json of pending.splice(0)) deliver(json);
         return () => {
           if (listener === next) listener = null;
@@ -114,24 +147,36 @@ export const joinSession = (
         return () => observers.delete(observer);
       },
       close: () => {
-        closed = true;
+        closed = "left";
         socket.close();
       },
     });
 
+    /**
+     * Endgültig vorbei. Die Verbindung geht mit: In einer neuen Sitzung hielte der Editor sonst deren
+     * Speichern für seines, und sein ungespeicherter Rest gälte als gespeichert.
+     */
+    const end = () => {
+      closed = "ended";
+      socket.close();
+      listener?.restarted();
+    };
+
     const connect = () => {
+      // Die Seite ist verlassen, während ein Versuch schon anstand: Sonst bliebe seine Verbindung offen.
+      if (closed) return;
       socket = createSocket(url);
       socket.onmessage = ({ data }) => {
         if (typeof data !== "string") return;
-        const version = sessionVersion(data);
-        if (version !== null) {
+        const start = sessionStart(data);
+        if (start !== null) {
           attempt = 0;
           open = true;
           if (baseVersion === null) {
-            baseVersion = version;
-            resolve(channel(version));
-          } else if (version !== baseVersion) {
-            listener?.restarted();
+            baseVersion = start.baseVersion;
+            resolve(channel(start));
+          } else if (start.baseVersion !== baseVersion) {
+            end();
           } else {
             listener?.open();
           }
@@ -140,7 +185,7 @@ export const joinSession = (
         if (listener) deliver(data);
         else pending.push(data);
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         const wasOpen = open;
         open = false;
         if (closed) return;
@@ -149,7 +194,10 @@ export const joinSession = (
           return;
         }
         if (wasOpen) listener?.lost();
-        if (attempt >= maxAttempts) return;
+        if (baseVersion !== null && (attempt >= RECONNECT_ATTEMPTS || FINAL_CODES.has(event?.code))) {
+          end();
+          return;
+        }
         setTimer(connect, reconnectDelay(attempt));
         attempt += 1;
       };

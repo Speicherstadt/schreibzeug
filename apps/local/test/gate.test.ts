@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { COOKIE, isLoopback } from "../src/gate";
 import { type Local, startLocal, TOKEN } from "./harness";
 
+/** Prüfung von Host, Origin und Schlüssel des lokalen Servers. */
+
 let local: Local;
 beforeEach(async () => {
   local = await startLocal();

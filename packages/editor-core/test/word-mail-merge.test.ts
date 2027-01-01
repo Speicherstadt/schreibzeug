@@ -7,7 +7,7 @@ import { createMailMergeCommands } from "../src/word-mail-merge";
 const MERGEFIELD = 1;
 
 /** The parts of the engine a mail merge touches, recording what is asked of them. */
-const fakes = (recipients = 2) => {
+const fakes = (recipients = 2, image = new Response(new Uint8Array([7])), aborts?: string) => {
   const calls: unknown[][] = [];
   const merged = { merged: true };
   const fields = ["Name", "Ort", "Name", undefined].map((name) => ({ Get_Argument: () => name }));
@@ -35,11 +35,12 @@ const fakes = (recipients = 2) => {
       },
     },
     AscCommon: { g_oDocumentUrls: { getUrls: () => ({ "media/image1.png": "blob:image1" }) } },
-    fetch: async () => new Response(new Uint8Array([7])),
+    fetch: async () => image,
   } as unknown as WordWindow;
   const conversions: unknown[][] = [];
   const convert: Convert = async (bytes, from, to, media) => {
     conversions.push([new TextDecoder().decode(bytes), from, to, media]);
+    if (aborts) throw new Error(aborts);
     return { bytes: new Uint8Array([80, 75]), media: {} };
   };
   return { calls, conversions, commands: createMailMergeCommands(win, api, convert, ENGLISH_TEXTS) };
@@ -80,6 +81,17 @@ describe("mail merge", () => {
     const { conversions, commands } = fakes();
     expect(await commands.mergedDocx()).toEqual(new Uint8Array([80, 75]));
     expect(conversions).toEqual([["DOCY;v5;3;abc", "bin", "docx", { "image1.png": new Uint8Array([7]) }]]);
+  });
+
+  it("says why an image did not load when the letters cannot do without it", async () => {
+    const { commands } = fakes(2, new Response("{}", { status: 503 }), "x2t aborted");
+    await expect(commands.mergedDocx()).rejects.toThrow("503");
+  });
+
+  it("merges although an image the letters do not hold did not load", async () => {
+    const { conversions, commands } = fakes(2, new Response("{}", { status: 503 }));
+    await commands.mergedDocx();
+    expect(conversions).toEqual([["DOCY;v5;3;abc", "bin", "docx", { "image1.png": new Uint8Array(0) }]]);
   });
 
   it("refuses to merge without recipients", async () => {

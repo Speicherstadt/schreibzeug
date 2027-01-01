@@ -5,8 +5,6 @@ import { type NodeRow, nodes, pendingShares, shares, user } from "../db/schema";
 import { fail, ok, type Result } from "../result";
 import { requireRole, type UserId } from "./access";
 
-const NO_ACCOUNT = "Kein Konto mit dieser E-Mail.";
-
 /** The id a share with an address without an account goes by (to remove it). */
 const PENDING = "pending:";
 
@@ -74,13 +72,13 @@ export const putShare = (
     .from(user)
     .where(eq(sql`lower(${user.email})`, input.email))
     .get();
-  if (account?.id === owner) return fail("invalid", "Das gehört dir schon.");
+  if (account?.id === owner) return fail("invalid", "already_yours");
   // Where the provider confirms addresses, an account whose address nobody confirmed (a sign-up
   // with a password, maybe under a colleague's address) is not taken for the person: the share waits
   // until the address is confirmed. A share it already has keeps changing in place.
   const grantee =
     account && (!pending || account.confirmed || hasShare(db, nodeId, account.id)) ? account : undefined;
-  if (!grantee && !pending) return fail("not_found", NO_ACCOUNT);
+  if (!grantee && !pending) return fail("not_found", "no_account");
   if (!grantee) {
     db.insert(pendingShares)
       .values({ nodeId, email: input.email, role: input.role })

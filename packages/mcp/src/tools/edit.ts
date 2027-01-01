@@ -9,7 +9,7 @@ import { markdownParagraphs } from "@schreibzeug/ooxml";
 import { z } from "zod";
 import { failure, json, mapOutcome, type Outcome, withJson } from "../api";
 import { linkTo } from "../present";
-import { CONTENT_IS_DATA, defineTool, type ToolContext } from "../tool";
+import { CONTENT_IS_DATA, defineTool, type RunContext, type ToolContext } from "../tool";
 
 /*
  * Editing in the open tab (plan "MCP-Server", phase 4): the server hands the job to the tab that
@@ -28,13 +28,16 @@ const withLink = ({ origin }: ToolContext, fileId: string, outcome: Outcome<stri
     ? failure(NOT_OPEN_HINT(linkTo(origin, { id: fileId, kind: "file" })))
     : outcome;
 
-const run = async (context: ToolContext, fileId: string, command: AgentCommand) =>
+const run = async (context: RunContext, fileId: string, command: AgentCommand) =>
   withLink(
     context,
     fileId,
     mapOutcome(
       await json(
-        context.api(`/api/files/${fileId}/agent`, withJson<{ command: AgentCommand }>("POST", { command })),
+        context.api(`/api/files/${fileId}/agent`, {
+          ...withJson<{ command: AgentCommand }>("POST", { command }),
+          signal: context.signal,
+        }),
         agentResultSchema,
       ),
       (result) => result.text,
@@ -65,8 +68,19 @@ export const replaceText = defineTool({
     "Ersetzt in einem offenen Word-Dokument jedes Vorkommen eines Textes. Die Änderung ist im Editor sichtbar, lässt sich dort rückgängig machen und wird als neue Version gespeichert. Die Antwort nennt, wie oft ersetzt wurde.",
   input: {
     id,
-    search: z.string().min(1).max(1000).describe("Der gesuchte Text"),
-    replace: z.string().max(10_000).describe("Der neue Text"),
+    search: z
+      .string()
+      .min(1)
+      .max(1000)
+      .describe(
+        "Der gesuchte Text, wörtlich und innerhalb eines Absatzes, auch mit Tabulator (U+0009) und Zeilenumbruch (U+000A); Absatzende, Seiten- und Spaltenumbruch lassen sich nicht suchen",
+      ),
+    replace: z
+      .string()
+      .max(10_000)
+      .describe(
+        "Der neue Text, wörtlich, auch mit Tabulator (U+0009) und Zeilenumbruch im selben Absatz (U+000A); in Formeln entfallen beide. Neue Absätze fügt insert_content ein",
+      ),
     matchCase: z.boolean().default(true).describe("Groß- und Kleinschreibung beachten"),
   },
   writes: true,

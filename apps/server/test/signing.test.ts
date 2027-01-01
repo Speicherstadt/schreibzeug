@@ -149,6 +149,38 @@ describe("requesting signatures on a PDF", () => {
     expect(await requestContent(request)).toEqual(formular);
   });
 
+  it("needs no address of a person, for example of one who signs on the spot (#106)", async () => {
+    const [anna, bernd] = SIGNERS;
+    const { email: _, ...withoutEmail } = { ...anna };
+    const file = await upload("Lieferschein.pdf");
+    const response = await requestFor(file, { signers: [withoutEmail, { ...bernd, email: "" }] });
+    expect(response.status).toBe(201);
+    const request = signatureRequestSchema.parse(await response.json());
+    // Leer, nicht null: Ein Client von vorher liest die Liste mit `z.string()`.
+    expect(request.signers.map(({ name, email }) => [name, email])).toEqual([
+      ["Anna Berger", ""],
+      ["Bernd Krause", ""],
+    ]);
+    expect(await listOf(file)).toEqual([request]);
+
+    const token = tokenOf(request, 0);
+    expect(signingSchema.parse(await (await call(`/api/sign/${token}`)).json()).signerName).toBe(
+      "Anna Berger",
+    );
+    expect((await sign(token)).status).toBe(200);
+    expect(await (await sign(tokenOf(request, 1))).json()).toEqual({ completed: true });
+  });
+
+  it("still refuses an address that is none, and says so", async () => {
+    const file = await upload("Adresse.pdf");
+    for (const email of ["anna@", " ", null, `${"a".repeat(250)}@example.org`]) {
+      const response = await requestFor(file, { signers: [{ ...SIGNERS[0], email }] });
+      expect(response.status, String(email)).toBe(400);
+      expect(JSON.stringify(await response.json())).toContain("Das ist keine gültige E-Mail-Adresse.");
+    }
+    expect(await listOf(file)).toEqual([]);
+  });
+
   it("is only for the owner of the file: others learn nothing, shares are not enough", async () => {
     const file = await upload("Nur meins.pdf");
     const editor = await server.signUp("Edith");
@@ -234,7 +266,7 @@ describe("requesting signatures on a PDF", () => {
     });
     expect(offPage.status).toBe(400);
     expect(await offPage.json()).toMatchObject({
-      error: { message: "Ein Feld liegt auf einer Seite, die das PDF nicht hat." },
+      error: { code: "page_missing", message: "Ein Feld liegt auf einer Seite, die das PDF nicht hat." },
     });
 
     const tooMany = Array.from({ length: 11 }, (_, index) => ({
@@ -293,7 +325,11 @@ describe("signing with a link, without an account", () => {
     ]) {
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({
-        error: { kind: "not_found", message: "Dieser Link zum Unterschreiben gilt nicht (mehr)." },
+        error: {
+          kind: "not_found",
+          code: "signing_link_invalid",
+          message: "Dieser Link zum Unterschreiben gilt nicht (mehr).",
+        },
       });
     }
     expect((await call(`/api/sign/${tokenOf(request, 0)}`)).status).toBe(200);

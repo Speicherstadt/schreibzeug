@@ -9,6 +9,7 @@ mod local;
 mod opened;
 mod opening;
 mod settings;
+mod texts;
 mod windows;
 
 use std::path::{Path, PathBuf};
@@ -27,6 +28,11 @@ const CHOOSE_SERVER: &str = "choose-server";
 struct LocalState {
     token: String,
     running: Mutex<Option<local::Running>>,
+}
+
+/// The app's texts in the language the start page asked for (set_locale).
+fn texts_of(app: &AppHandle) -> &'static texts::Texts {
+    texts::texts(app.state::<texts::Current>().get())
 }
 
 /// The system's documents folder; at home "Documents" where none is configured, else home itself.
@@ -65,7 +71,7 @@ fn local_config(app: &AppHandle, token: &str) -> Result<local::Config, String> {
     let binary = local::server_binary(&exe, |path| path.is_file());
     Ok(local::Config {
         binary,
-        root_name: settings::folder_name(&root, &documents),
+        root_name: settings::folder_name(&root, &documents, texts_of(app).documents),
         root,
         web_dir: paths
             .resource_dir()
@@ -93,7 +99,7 @@ fn ensure_local(app: &AppHandle) -> Result<String, String> {
         current.stop();
         close_other_windows(app);
     }
-    let started = local::start(&config)?;
+    let started = local::start(&config, texts_of(app).local_not_started)?;
     let url = started.url.clone();
     *running = Some(started);
     Ok(url)
@@ -119,7 +125,7 @@ fn pick_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     let picked = app
         .dialog()
         .file()
-        .set_title("Ordner für deine Dateien")
+        .set_title(texts_of(app).folder_dialog)
         .set_directory(&current)
         .blocking_pick_folder();
     let Some(folder) = picked.and_then(|path| path.into_path().ok()) else {
@@ -166,19 +172,27 @@ async fn choose_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map(|folder| folder.map(|folder| folder.display().to_string()))
 }
 
-/// macOS has its menu bar at the top of the screen, and copy and paste need its "Bearbeiten";
+/// From the start page: the language of the app's own texts, the page's ("de" or "en"). A command
+/// without async runs on the main thread, where macOS wants its menu changed.
+#[tauri::command]
+fn set_locale(app: AppHandle, locale: String) -> Result<(), String> {
+    let locale = texts::locale_of(&locale);
+    app.state::<texts::Current>().set(locale);
+    #[cfg(target_os = "macos")]
+    menu(&app, texts::texts(locale))
+        .and_then(|menu| app.set_menu(menu))
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// macOS has its menu bar at the top of the screen, and copy and paste need its "Edit" menu;
 /// elsewhere the window's own bar would only repeat the app's title.
 #[cfg(target_os = "macos")]
-fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::DynRuntime>> {
-    let locally = MenuItem::with_id(app, WORK_LOCALLY, "Auf diesem Computer", true, None::<&str>)?;
-    let folder = MenuItem::with_id(app, CHOOSE_FOLDER, "Ordner wählen …", true, None::<&str>)?;
-    let server = MenuItem::with_id(
-        app,
-        CHOOSE_SERVER,
-        "Mit Server verbinden …",
-        true,
-        None::<&str>,
-    )?;
+fn menu(app: &AppHandle, texts: &texts::Texts) -> tauri::Result<Menu<tauri::DynRuntime>> {
+    let words = &texts.menu;
+    let locally = MenuItem::with_id(app, WORK_LOCALLY, words.work_locally, true, None::<&str>)?;
+    let folder = MenuItem::with_id(app, CHOOSE_FOLDER, words.choose_folder, true, None::<&str>)?;
+    let server = MenuItem::with_id(app, CHOOSE_SERVER, words.choose_server, true, None::<&str>)?;
     let file = Submenu::with_items(
         app,
         "Schreibzeug",
@@ -188,21 +202,21 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::DynRuntime>> {
             &folder,
             &server,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, Some("Beenden"))?,
+            &PredefinedMenuItem::quit(app, Some(words.quit))?,
         ],
     )?;
     let edit = Submenu::with_items(
         app,
-        "Bearbeiten",
+        words.edit,
         true,
         &[
-            &PredefinedMenuItem::undo(app, Some("Rückgängig"))?,
-            &PredefinedMenuItem::redo(app, Some("Wiederholen"))?,
+            &PredefinedMenuItem::undo(app, Some(words.undo))?,
+            &PredefinedMenuItem::redo(app, Some(words.redo))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::cut(app, Some("Ausschneiden"))?,
-            &PredefinedMenuItem::copy(app, Some("Kopieren"))?,
-            &PredefinedMenuItem::paste(app, Some("Einfügen"))?,
-            &PredefinedMenuItem::select_all(app, Some("Alles auswählen"))?,
+            &PredefinedMenuItem::cut(app, Some(words.cut))?,
+            &PredefinedMenuItem::copy(app, Some(words.copy))?,
+            &PredefinedMenuItem::paste(app, Some(words.paste))?,
+            &PredefinedMenuItem::select_all(app, Some(words.select_all))?,
         ],
     )?;
     Menu::with_items(app, &[&file, &edit])
@@ -305,10 +319,12 @@ pub fn run() {
             running: Mutex::new(None),
         })
         .manage(opening::Pending::default())
+        .manage(texts::Current::default())
         .invoke_handler(tauri::generate_handler![
             open_local,
             local_folder,
             choose_folder,
+            set_locale,
             opening::take_opened
         ])
         .setup(|app| {
@@ -319,7 +335,8 @@ pub fn run() {
             )?;
             #[cfg(target_os = "macos")]
             {
-                app.handle().set_menu(menu(app.handle())?)?;
+                app.handle()
+                    .set_menu(menu(app.handle(), texts_of(app.handle()))?)?;
                 app.on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
             }
             opening::from_arguments(app.handle());

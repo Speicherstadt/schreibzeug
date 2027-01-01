@@ -1,75 +1,85 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { createContext, type DragEvent, useContext, useEffect, useState } from "react";
+import { createContext, type DragEvent, type ReactNode, type RefObject, useContext, useState } from "react";
+import { type Target, useBulkActions } from "./bulk-actions";
+import type { TableContext } from "./table-notice";
 
-/**
- * Rows on their way to another folder (node-table.tsx): which, and what a drop on a folder does.
- * Only in a table whose rows can be selected; elsewhere there is nothing to drag.
- */
-export type DragMoveContext = {
-  dragged: FileNode[] | null;
-  start: (nodes: FileNode[]) => void;
+type DragMoveContext = {
+  dragged: readonly FileNode[] | null;
+  start: (nodes: readonly FileNode[]) => void;
   end: () => void;
-  drop: (nodes: FileNode[], parentId: string | null) => void;
+  drop: (target: Target) => void;
 };
 
-export const DragMove = createContext<DragMoveContext | null>(null);
+const DragMove = createContext<DragMoveContext | null>(null);
 
 export const useDragMove = () => useContext(DragMove);
 
-/** Whether the drop would be taken (`ready`) or is refused, for the look of the target. */
-export type DropState = "ready" | "refused";
+/** Zeilen auf dem Weg in einen anderen Ordner, für die Tabelle und den Pfad darüber (folder-page.tsx). */
+export const DragMoveProvider = ({
+  messages,
+  children,
+}: {
+  messages: RefObject<TableContext | null>;
+  children: ReactNode;
+}) => {
+  const [dragged, setDragged] = useState<readonly FileNode[] | null>(null);
+  const { move } = useBulkActions();
+  const end = () => setDragged(null);
+  const drop = (target: Target) => {
+    if (dragged && messages.current) void move(messages.current, dragged, target);
+    end();
+  };
+  return <DragMove value={{ dragged, start: setDragged, end, drop }}>{children}</DragMove>;
+};
+
+/** Ob `target` nimmt, was darüber ist (`ready`), oder ablehnt. */
+type DropState = "ready" | "refused";
+
+const isInside = ({ clientX, clientY, currentTarget }: DragEvent) => {
+  const { left, right, top, bottom } = currentTarget.getBoundingClientRect();
+  return clientX > left && clientX < right && clientY > top && clientY < bottom;
+};
 
 /**
- * A folder row or a link of the path that takes dragged rows into `parentId` when `allows` them.
- * A refusal shows on the target and the pointer says no drop (`dropEffect` "none"), so the drop
- * never reaches the server.
+ * Macht eine Ordnerzeile oder einen Teil des Pfads zum Ziel. Lehnt es ab, zeigen es der Rahmen (`DROP_LOOK`) und der
+ * Zeiger, und es geht nichts an den Server. Eine gezogene Zeile ist selbst kein Ziel.
  */
-export const useDropTarget = (parentId: string | null, allows: (dragged: FileNode[]) => boolean) => {
+export const useDropTarget = (target: Target, allows: (dragged: readonly FileNode[]) => boolean) => {
   const drag = useDragMove();
-  const [state, setState] = useState<DropState | null>(null);
-  const dragged = drag?.dragged ?? null;
-  useEffect(() => {
-    if (!dragged) setState(null);
-  }, [dragged]);
-  // A row being dragged is no target, neither taken nor refused.
-  if (!drag || !dragged || dragged.some((node) => node.id === parentId)) return {};
-  const over = (event: DragEvent) => {
-    const allowed = allows(dragged);
-    if (allowed) event.preventDefault();
+  // Gilt nur für dieses Ziehen: Endet es auf einem Ziel, das ablehnt, kommt dort kein Ereignis mehr, das ihn löscht.
+  const [over, setOver] = useState<{ dragged: readonly FileNode[]; state: DropState } | null>(null);
+  if (!drag?.dragged || drag.dragged.some(({ id }) => id === target.id)) return {};
+  const { dragged } = drag;
+  const allowed = allows(dragged);
+  const show = (event: DragEvent) => {
     event.dataTransfer.dropEffect = allowed ? "move" : "none";
-    setState(allowed ? "ready" : "refused");
+    setOver({ dragged, state: allowed ? "ready" : "refused" });
   };
   return {
-    "data-drop": state ?? undefined,
-    // Taken on entering, refused or not: otherwise the browser sends the drag on to the page
-    // (HTML, drag-and-drop processing model) and the refusal would never show here.
+    "data-drop": over?.dragged === dragged ? over.state : undefined,
+    // Auch wer ablehnt, nimmt `dragenter` an: Sonst meldet der Browser alles Weitere der Seite statt diesem Element
+    // (HTML, Drag-and-drop processing model), und die Ablehnung wäre nie zu sehen.
     onDragEnter: (event: DragEvent) => {
       event.preventDefault();
-      over(event);
+      show(event);
     },
-    onDragOver: over,
+    onDragOver: (event: DragEvent) => {
+      if (allowed) event.preventDefault();
+      show(event);
+    },
+    // Chrome nennt beim Ziehen kein `relatedTarget`: Ob es nur zur nächsten Zelle ging, sagt der Ort.
     onDragLeave: (event: DragEvent) => {
-      // Chrome gives a drag's leave no `relatedTarget`: going on to a cell of the same row is
-      // told apart by where the pointer is.
-      const box = event.currentTarget.getBoundingClientRect();
-      const inside =
-        event.clientX > box.left &&
-        event.clientX < box.right &&
-        event.clientY > box.top &&
-        event.clientY < box.bottom;
-      if (!inside) setState(null);
+      if (!isInside(event)) setOver(null);
     },
     onDrop: (event: DragEvent) => {
       event.preventDefault();
-      event.stopPropagation();
-      setState(null);
-      if (allows(dragged)) drag.drop(dragged, parentId);
-      drag.end();
+      setOver(null);
+      if (allowed) drag.drop(target);
     },
   };
 };
 
-/** The look of a drop target: a frame where the rows would go, dashed red where they may not. */
+/** Ein Rahmen, wo die Zeilen hinkämen; gestrichelt in `--danger`, wo sie nicht hindürfen. */
 export const DROP_LOOK =
-  "data-[drop=ready]:bg-[var(--docx-muted)] data-[drop=ready]:outline-2 data-[drop=ready]:-outline-offset-2 data-[drop=ready]:outline-[var(--docx)] " +
-  "data-[drop=refused]:cursor-not-allowed data-[drop=refused]:outline-2 data-[drop=refused]:-outline-offset-2 data-[drop=refused]:outline-dashed data-[drop=refused]:outline-red-600 dark:data-[drop=refused]:outline-red-400";
+  "data-drop:outline-2 data-drop:-outline-offset-2 data-[drop=ready]:bg-[var(--docx-muted)] " +
+  "data-[drop=ready]:outline-[var(--docx)] data-[drop=refused]:outline-dashed data-[drop=refused]:outline-[var(--danger)]";

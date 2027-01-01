@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import {
   type ApiError,
+  apiError,
   createBlankFileSchema,
   createFolderSchema,
   createInviteSchema,
@@ -10,11 +11,9 @@ import {
   nodeIdSchema,
   nodeNameSchema,
   putShareSchema,
-  SESSION_GONE,
-  SESSION_SAVE_HEADER,
+  readSessionSave,
   type SessionSaves,
   type Storage,
-  sessionSaveOf,
   updateNodeSchema,
 } from "@schreibzeug/files-api";
 import { blankDocx, blankPptx, blankXlsx } from "@schreibzeug/ooxml";
@@ -25,14 +24,15 @@ import { z } from "zod";
 import type { BlobStore } from "../blobs";
 import type { Database } from "../db/database";
 import type { Disk } from "../disk";
-import { fail, ok, type Result, statusOf } from "../result";
+import { fail, failSchema, ok, type Result, statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
 import * as invites from "./invites";
-import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordMedia } from "./media";
+import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordImage } from "./media";
 import * as repository from "./repository";
 import { searchResults } from "./search";
 import {
   contentDisposition,
+  copyMarkFor,
   toFileNode,
   toFileVersion,
   toInvitation,
@@ -42,7 +42,7 @@ import {
 import * as shares from "./shares";
 import { usageOf } from "./storage";
 import { createStoredFile } from "./store";
-import { thinVersions, type VersionPolicy } from "./thinning";
+import { thinAfterSave, type VersionPolicy } from "./thinning";
 
 export type FilesDeps = {
   db: Database;
@@ -54,6 +54,8 @@ export type FilesDeps = {
   pendingShares?: boolean;
   /** The collaboration relay, told of saves from its sessions (collab/hub.ts). */
   relay?: SessionSaves | undefined;
+  /** Die Version, an der die offene Sitzung einer Datei begann (collab/hub.ts); das Ausdünnen lässt sie stehen. */
+  baseVersion?: (fileId: string) => number | undefined;
   /**
    * Who may open what may have changed (a share, the trash, a move): the open editors' sockets are
    * checked again (app.ts).
@@ -65,6 +67,9 @@ export type FilesDeps = {
 
 /** Every route acts for the signed-in user (`requireUser` in app.ts). */
 const userOf = (c: Context<AuthEnv>) => c.var.user.id;
+
+/** Ob die Anfrage mit einem persönlichen Zugangsschlüssel kam: die Version merkt es sich. */
+export const savedVia = (c: Context<AuthEnv>) => ({ viaToken: c.var.via === "token" });
 
 /** Validation failures in the same shape as every other API error. */
 export const validate = <T extends "json" | "query" | "param" | "form", S extends z.ZodType>(
@@ -112,9 +117,6 @@ const uploadForm = z.object({
 });
 
 const mediaParam = z.object({ id: nodeIdSchema, name: z.string().max(100) });
-const NOT_AN_IMAGE = "Das ist kein Bild im Format PNG, JPEG, GIF oder BMP.";
-const NO_SUCH_IMAGE = "Dieses Bild gibt es nicht.";
-const BAD_IF_MATCH = "If-Match nennt keine Version (erwartet: SHA-256 in Anführungszeichen).";
 
 /** A new note or text file is empty: UTF-8 without a byte order mark (text-editor codec.ts). */
 const empty = () => new Uint8Array();
@@ -147,14 +149,11 @@ export const filesRoutes = ({
   disk,
   pendingShares = false,
   relay,
+  baseVersion = () => undefined,
   onAccessChange = () => {},
   versionPolicy = "thin",
 }: FilesDeps) => {
-  /** After a new version: the older ones of the file thinned out, unless every one is kept. */
-  const thinned = <T extends { node: { id: string } }>(result: Result<T>): Result<T> => {
-    if (result.ok && versionPolicy === "thin") thinVersions(db, result.value.node.id, new Date());
-    return result;
-  };
+  const thinned = thinAfterSave({ db, versionPolicy, baseVersion });
 
   /** A result of a change to who may open what; once it is done, the open sockets are checked. */
   const accessChanged = <T>(result: Result<T>): Result<T> => {
@@ -164,13 +163,13 @@ export const filesRoutes = ({
 
   const limit = bodyLimit({
     maxSize: maxUploadBytes,
-    onError: (c) => c.json({ error: { kind: "too_large" as const, message: "Die Datei ist zu groß." } }, 413),
+    onError: (c) => c.json({ error: apiError("too_large", "file_too_large") }, 413),
   });
 
   const store = async (bytes: Uint8Array) => ({ size: bytes.byteLength, sha256: await blobs.put(bytes) });
 
-  const createFile = (user: string, parentId: string | null, name: string, bytes: Uint8Array) =>
-    createStoredFile({ db, blobs }, user, { parentId, name, bytes });
+  const createFile = (c: Context<AuthEnv>, parentId: string | null, name: string, bytes: Uint8Array) =>
+    createStoredFile({ db, blobs }, userOf(c), { parentId, name, bytes, ...savedVia(c) });
 
   return (
     new Hono<AuthEnv>()
@@ -181,7 +180,7 @@ export const filesRoutes = ({
         if (!folder.ok) return c.json({ error: folder.error }, statusOf(folder.error.kind));
         const found = folder.value;
         if (found && found.node.kind !== "folder") {
-          return c.json({ error: { kind: "not_a_folder" as const, message: "Das ist kein Ordner." } }, 422);
+          return c.json({ error: apiError("not_a_folder", "not_a_folder") }, 422);
         }
         const [children, path] = await Promise.all([
           repository.listChildren(db, user, found),
@@ -225,23 +224,17 @@ export const filesRoutes = ({
       .post("/files", limit, validate("form", uploadForm), async (c) => {
         const { parentId, file } = c.req.valid("form");
         const name = nodeNameSchema.safeParse(file.name);
-        if (!name.success)
-          return respond(c, fail("invalid", name.error.issues[0]?.message ?? "Ungültiger Name."), toFileNode);
+        if (!name.success) return respond(c, failSchema(name.error, "Ungültiger Name."), toFileNode);
         const bytes = new Uint8Array(await file.arrayBuffer());
-        return respond(c, await createFile(userOf(c), parentId ?? null, name.data, bytes), toFileNode, 201);
+        return respond(c, await createFile(c, parentId ?? null, name.data, bytes), toFileNode, 201);
       })
       .post("/files/blank", validate("json", createBlankFileSchema), async (c) => {
         const { parentId, name, format } = c.req.valid("json");
         const blank = BLANK_FILES[format];
         // The name is checked again with its extension: a name of 255 characters must not grow past it.
         const fullName = nodeNameSchema.safeParse(withExtension(name, blank.extension));
-        if (!fullName.success)
-          return respond(
-            c,
-            fail("invalid", fullName.error.issues[0]?.message ?? "Ungültiger Name."),
-            toFileNode,
-          );
-        const created = await createFile(userOf(c), parentId, fullName.data, blank.bytes());
+        if (!fullName.success) return respond(c, failSchema(fullName.error, "Ungültiger Name."), toFileNode);
+        const created = await createFile(c, parentId, fullName.data, blank.bytes());
         return respond(c, created, toFileNode, 201);
       })
       .get("/files/:id/content", validate("param", idParam), validate("query", versionQuery), async (c) => {
@@ -271,16 +264,16 @@ export const filesRoutes = ({
         if (!access.ok) return c.json({ error: access.error }, statusOf(access.error.kind));
         // A save made over a version (files-api ifMatchOf) goes through only while that one is newest.
         const over = ifMatchOf(c.req.header("if-match"));
-        if (over === undefined) return respond(c, fail("invalid", BAD_IF_MATCH), toFileNode);
+        if (over === undefined) return respond(c, fail("invalid", "bad_if_match"), toFileNode);
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const content = await store(bytes);
         // From here to `stored` nothing waits, so no other save comes in between.
-        const sessionSave = sessionSaveOf(c.req.header(SESSION_SAVE_HEADER));
+        const sessionSave = readSessionSave((name) => c.req.header(name));
         if (sessionSave && relay && !relay.begin(id, sessionSave))
-          return respond(c, fail("conflict", SESSION_GONE), toFileNode);
+          return respond(c, fail("conflict", "session_gone"), toFileNode);
         let saved: ReturnType<typeof repository.addVersion>;
         try {
-          saved = repository.addVersion(db, userOf(c), id, content, over);
+          saved = repository.addVersion(db, userOf(c), id, content, { over, ...savedVia(c) });
         } catch (error) {
           if (sessionSave) relay?.abandon(id); // a begun save always ends (hub.ts `begin`)
           throw error;
@@ -298,10 +291,10 @@ export const filesRoutes = ({
         if (!file.ok) return c.json({ error: file.error }, statusOf(file.error.kind));
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const type = imageTypeOf(bytes);
-        if (!type) return c.json({ error: { kind: "invalid" as const, message: NOT_AN_IMAGE } }, 400);
+        if (!type) return c.json({ error: apiError("invalid", "not_an_image") }, 400);
         const sha256 = await blobs.put(bytes);
-        recordMedia(db, file.value.node.id, sha256);
-        return c.json({ name: mediaNameOf(sha256, type) }, 201);
+        const recorded = recordImage(db, userOf(c), file.value.node.id, sha256);
+        return respond(c, recorded, () => ({ name: mediaNameOf(sha256, type) }), 201);
       })
       .get("/files/:id/media/:name", validate("param", mediaParam), async (c) => {
         const { id, name } = c.req.valid("param");
@@ -310,8 +303,7 @@ export const filesRoutes = ({
         const parsed = parseMediaName(name);
         const media = parsed && hasMedia(db, id, parsed.sha256) ? parsed : null;
         const bytes = media && (await blobs.get(media.sha256).catch(() => null));
-        if (!media || !bytes)
-          return c.json({ error: { kind: "not_found" as const, message: NO_SUCH_IMAGE } }, 404);
+        if (!media || !bytes) return c.json({ error: apiError("not_found", "image_not_found") }, 404);
         return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
           "content-type": media.type.mime,
           "x-content-type-options": "nosniff",
@@ -319,14 +311,20 @@ export const filesRoutes = ({
         });
       })
       .post("/files/:id/copy", validate("param", idParam), (c) =>
-        respond(c, repository.copyFile(db, userOf(c), c.req.valid("param").id), toFileNode, 201),
+        respond(
+          c,
+          repository.copyFile(db, userOf(c), c.req.valid("param").id, copyMarkFor(c), savedVia(c)),
+          toFileNode,
+          201,
+        ),
       )
       .post(
         "/files/:id/versions/:number/restore",
         validate("param", z.object({ id: nodeIdSchema, number: z.coerce.number().int().positive() })),
         async (c) => {
           const { id, number } = c.req.valid("param");
-          return respond(c, thinned(repository.restoreVersion(db, userOf(c), id, number)), toFileNode);
+          const restored = repository.restoreVersion(db, userOf(c), id, number, savedVia(c));
+          return respond(c, thinned(restored), toFileNode);
         },
       )
       .patch(

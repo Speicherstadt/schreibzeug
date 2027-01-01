@@ -3,6 +3,8 @@ import { collectErrors, credentialsFor, expectEditorReady, row, save, signUp, st
 import { documentXml, paragraphTexts, styleNameOf } from "./docx";
 import { callTool, rpc, writeToken } from "./mcp";
 
+/** Was die Werkzeuge anlegen, öffnet der Editor; Überschrift und Tabelle überstehen das Speichern. */
+
 /*
  * Claude Code's way in: a personal access token made in the settings, then the MCP endpoint over
  * Streamable HTTP. The client's requests are written out here as JSON-RPC (MCP 2025-06-18), so the

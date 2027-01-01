@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+import { isLocked } from "../accounts/status";
 import type { Database } from "../db/database";
 import { type AuthEnv, refuse } from "../session/context";
 import { type Auth, sessionUser } from "./auth";
@@ -24,9 +25,10 @@ export const requireUser = (auth: Auth, db: Database, bearer?: Bearer) =>
     const token = bearerToken(c.req.raw.headers);
     if (token?.startsWith(TOKEN_PREFIX)) {
       const access = verifyToken(db, token);
-      if (!access) return refuse(c, 401, "Der Zugangsschlüssel gilt nicht (mehr).");
+      if (!access) return refuse(c, 401, "token_invalid");
+      if (isLocked(db, access.user.id)) return refuse(c, 403, "account_locked");
       if (access.scope === "read" && !READING.has(c.req.method)) {
-        return refuse(c, 403, "Dieser Zugangsschlüssel darf nur lesen.");
+        return refuse(c, 403, "token_read_only");
       }
       c.set("user", access.user);
       c.set("via", "token");
@@ -35,20 +37,11 @@ export const requireUser = (auth: Auth, db: Database, bearer?: Bearer) =>
     }
     const byProvider = Boolean(bearer && token);
     const user = bearer && token ? await bearer.person(token) : await sessionUser(auth, c.req.raw.headers);
-    if (!user) return refuse(c, 401, "Bitte melde dich an.");
+    if (!user) return refuse(c, 401, "signed_out");
+    // Ein gesperrtes Konto hat keine Sitzung mehr (accounts/routes.ts); ein Token von Kontext gilt
+    // aber weiter, bis es abläuft, und eine Sitzung könnte während des Sperrens entstanden sein.
+    if (isLocked(db, user.id)) return refuse(c, 403, "account_locked");
     c.set("user", user);
     c.set("via", byProvider ? "provider" : "session");
     await next();
   });
-
-/**
- * For what only the person themselves may do, in the app with a session: managing tokens, joining
- * a live session, taking jobs for an open document. Neither a personal access token nor a token
- * the sign-in provider sends on someone's behalf will do: else a five-minute token from Kontext
- * could make a lasting one.
- */
-export const requireSession = createMiddleware<AuthEnv>(async (c, next) => {
-  if (c.var.via !== "session")
-    return refuse(c, 403, "Das geht nur angemeldet in der App, nicht mit einem Zugangsschlüssel.");
-  await next();
-});

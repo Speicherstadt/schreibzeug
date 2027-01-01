@@ -1,6 +1,17 @@
+import { runInNewContext } from "node:vm";
 import { folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
-import { describe, expect, it } from "vitest";
-import { createApiClient, expectBytes, expectJson, isApiFailure, messageOf } from "./client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { overwriteGetLocale } from "../paraglide/runtime";
+import {
+  createApiClient,
+  expectBytes,
+  expectJson,
+  expectOk,
+  failureHere,
+  isApiFailure,
+  messageOf,
+  ownFailure,
+} from "./client";
 
 const reply = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -68,7 +79,119 @@ describe("expectBytes", () => {
 });
 
 describe("messageOf", () => {
+  afterEach(() => overwriteGetLocale(() => "de"));
+
+  const failed = (error: Record<string, unknown>) =>
+    expectOk(reply(409, { error })).catch((caught: unknown) => caught);
+
   it("says the server is unreachable when fetch itself failed", () => {
     expect(messageOf(new TypeError("Failed to fetch"))).toBe("Der Server ist nicht erreichbar.");
+  });
+
+  it("says what the app itself found, but never the raw text of an unexpected error", () => {
+    expect(messageOf(ownFailure("Die Änderungen ließen sich nicht speichern."))).toBe(
+      "Die Änderungen ließen sich nicht speichern.",
+    );
+    const drifted = nodeSchema.safeParse({ ...node, version: "4" }).error;
+    for (const technical of [drifted, new Error("The converter returned nothing."), "x", undefined])
+      expect(messageOf(technical)).toBe("Der Server ist nicht erreichbar.");
+  });
+
+  it("says an error the server names by its code in the interface's language", async () => {
+    overwriteGetLocale(() => "en");
+    const error = await failed({
+      kind: "name_taken",
+      code: "name_taken",
+      message: "In diesem Ordner gibt es schon etwas mit diesem Namen.",
+    });
+    expect(messageOf(error)).toBe("There is already something with this name in this folder.");
+    expect((error as Error).message).toBe("There is already something with this name in this folder.");
+    expect(error).toMatchObject({
+      error: { message: "In diesem Ordner gibt es schon etwas mit diesem Namen." },
+    });
+  });
+
+  it("says a refusal of the PDF signing in the interface's language too", async () => {
+    overwriteGetLocale(() => "en");
+    const error = await failed({
+      kind: "invalid",
+      code: "page_missing",
+      message: "Ein Feld liegt auf einer Seite, die das PDF nicht hat.",
+    });
+    expect(messageOf(error)).toBe("A field is on a page the PDF does not have.");
+  });
+
+  it("says why only the PDF went to the archive, with the reason in the interface's language", async () => {
+    overwriteGetLocale(() => "en");
+    const error = await failed({
+      kind: "upstream_refused",
+      code: "archive_partly",
+      message: "Das PDF liegt im Archiv, das Original nicht: Das Archiv hat …",
+      cause: { code: "archive_refused", message: "Das Archiv hat …" },
+    });
+    expect(messageOf(error)).toBe(
+      "The PDF is in the archive, the original is not: The archive refused this server’s access. The administrator needs to check the key for the archive.",
+    );
+  });
+
+  it("passes the server's message on for an error without a code, or with one it does not know", async () => {
+    overwriteGetLocale(() => "en");
+    expect(messageOf(await failed({ kind: "invalid", message: "Nichts zu ändern." }))).toBe(
+      "Nichts zu ändern.",
+    );
+    const newer = await failed({ kind: "conflict", code: "from_a_newer_server", message: "Neu." });
+    expect(messageOf(newer)).toBe("Neu.");
+    expect((newer as Error).message).toBe("Neu.");
+  });
+});
+
+describe("failureHere", () => {
+  const said = (error: unknown) => messageOf(failureHere(error, "Das PDF ließ sich nicht erstellen."));
+
+  it("names the step that failed here, but not over an answer of the server or a missing one", async () => {
+    expect(said(new Error("The converter returned nothing."))).toBe("Das PDF ließ sich nicht erstellen.");
+    expect(said(undefined)).toBe("Das PDF ließ sich nicht erstellen.");
+    expect(said(ownFailure("Nicht gespeichert."))).toBe("Nicht gespeichert.");
+    const refused = await expectOk(
+      reply(409, { error: { kind: "conflict", message: "Inzwischen geändert." } }),
+    ).catch((error: unknown) => error);
+    expect(said(refused)).toBe("Inzwischen geändert.");
+    // Was aus dem Rahmen der Engine kommt, ist hier keine Instanz von `Error`.
+    const inFrame = (code: string): unknown => runInNewContext(code);
+    const fromFrame = inFrame('new TypeError("Failed to fetch")');
+    expect(fromFrame instanceof Error).toBe(false);
+    expect(said(inFrame('new Error("x2t stopped")'))).toBe("Das PDF ließ sich nicht erstellen.");
+    // So sagen es Chromium, Firefox und Safari, bei `fetch` und beim Nachladen eines Moduls.
+    const words = [
+      "Failed to fetch",
+      "NetworkError when attempting to fetch resource.",
+      "Load failed",
+      "Failed to fetch dynamically imported module: https://example.org/a.js",
+      "error loading dynamically imported module: https://example.org/a.js",
+      "Importing a module script failed.",
+    ];
+    for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text))])
+      expect(said(unanswered)).toBe("Der Server ist nicht erreichbar.");
+    // Ein Programmfehler ist auch ein TypeError, hat aber mit dem Server nichts zu tun.
+    const bug = new TypeError("Cannot read properties of null (reading 'load')");
+    expect(said(bug)).toBe("Das PDF ließ sich nicht erstellen.");
+  });
+});
+
+describe("createApiClient", () => {
+  afterEach(() => {
+    overwriteGetLocale(() => "de");
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for the interface's language, so the server names a copy in it", async () => {
+    overwriteGetLocale(() => "en");
+    const sent: Request[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(new Request(input, init));
+      return Response.json(node, { status: 201 });
+    });
+    await createApiClient("http://localhost").files[":id"].copy.$post({ param: { id: node.id } });
+    expect(sent[0]?.headers.get("accept-language")).toBe("en");
   });
 });
