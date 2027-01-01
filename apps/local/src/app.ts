@@ -216,7 +216,7 @@ export const createLocalApp = ({
         const relay = sessionSave ? collab?.hub : undefined;
         if (sessionSave && relay && !relay.begin(id, sessionSave))
           return respond(c, fail("conflict", "session_gone"));
-        // Until the save is stored or abandoned, its session does not end (hub.ts `begin`).
+        // Until the save is stored or abandoned, its session does not end (saves.ts `begin`).
         const written = await folder.write(id, bytes, over).catch((error: unknown) => {
           if (sessionSave) relay?.abandon(id);
           throw error;

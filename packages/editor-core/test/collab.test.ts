@@ -146,7 +146,7 @@ describe("joinSession", () => {
     const joining = joinSession("ws://x", { createSocket: sockets.create, onOutdated });
     sockets.receive(session(6));
     const channel = await joining;
-    // Das Dokument lädt noch (use-session-file.ts), da nennt das Relay die neue Version (hub.ts `startOver`).
+    // Das Dokument lädt noch (use-session-file.ts), da nennt das Relay die neue Version (saves.ts `startOver`).
     sockets.receive(session(7));
     expect(outdated).toBe(1);
     const { events, listener } = recorder();

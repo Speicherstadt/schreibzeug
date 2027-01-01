@@ -32,15 +32,21 @@ export const isSaver = (saver: LastSaver, save: SessionSave): boolean =>
 export const isBehind = (saver: LastSaver, save: SessionSave): boolean =>
   isFromSessionOf(saver, save) ? saver.isWhole && !isSaver(saver, save) : saver.version > save.baseVersion;
 
-type Member = [id: string, connection: { viewer: boolean; user: { id: string } }];
+/** Eine Verbindung zur Datei (hub.ts). */
+export type Member = { viewer: boolean; user: { id: string } };
 
 /**
  * Ob in der Sitzung, die auf seine folgt, noch niemand etwas geändert hat, und außer ihm niemand, der
  * bearbeiten darf, die Datei offen hat oder gerade lädt: Dessen nächstes Speichern verdrängte die Kopie.
  */
-export const isAlone = (open: Session | undefined, members: Member[], { account }: LastSaver): boolean => {
+export const isAlone = (
+  open: Session | undefined,
+  members: Array<[id: string, member: Member]>,
+  { account }: LastSaver,
+): boolean => {
   const joined = new Set(open?.participants.map(({ connectionId }) => connectionId));
-  const isOther = ([id, { viewer, user }]: Member) => !viewer && (joined.has(id) || user.id !== account);
+  const isOther = ([id, { viewer, user }]: [string, Member]) =>
+    !viewer && (joined.has(id) || user.id !== account);
   return !open?.changes.length && !members.some(isOther);
 };
 
@@ -61,9 +67,9 @@ export const createLastSavers = () => {
       savers.set(fileId, { version, baseVersion, key, ids, isWhole: false, ...(account ? { account } : {}) });
     },
     /** Die Sitzung endet: Seine übrigen Kennungen (nach einem Abriss bekommt er eine neue) gelten auch. */
-    ended: (fileId: string, session: Session, isWhole: boolean): void => {
+    ended: (fileId: string, session: Session | undefined, isWhole: boolean): void => {
       const saver = savers.get(fileId);
-      if (!saver || !isFromSessionOf(saver, session)) return;
+      if (!session || !saver || !isFromSessionOf(saver, session)) return;
       const his = session.issued.filter(({ sessionId }) => saver.ids.includes(sessionId));
       const again = session.issued.filter(({ indexUser }) =>
         his.some((entry) => entry.indexUser === indexUser),
@@ -74,3 +80,5 @@ export const createLastSavers = () => {
     forget: (fileId: string): void => void savers.delete(fileId),
   };
 };
+
+export type LastSavers = ReturnType<typeof createLastSavers>;

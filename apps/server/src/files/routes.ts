@@ -118,6 +118,12 @@ const uploadForm = z.object({
 
 const mediaParam = z.object({ id: nodeIdSchema, name: z.string().max(100) });
 
+/** The newest version now: another one may have been stored since the request came in. */
+const newestOf = (db: Database, userId: string, id: string): number | undefined => {
+  const file = repository.requireFile(db, userId, id, "edit");
+  return file.ok ? (file.value.node.version ?? undefined) : undefined;
+};
+
 /** A new note or text file is empty: UTF-8 without a byte order mark (text-editor codec.ts). */
 const empty = () => new Uint8Array();
 
@@ -269,16 +275,13 @@ export const filesRoutes = ({
         const content = await store(bytes);
         // From here to `stored` nothing waits, so no other save comes in between.
         const sessionSave = readSessionSave((name) => c.req.header(name));
-        // `access` stammt von vor dem Warten; inzwischen kann eine neuere Version da sein.
-        const newest = repository.requireFile(db, userOf(c), id, "edit");
-        if (!newest.ok) return c.json({ error: newest.error }, statusOf(newest.error.kind));
-        if (sessionSave && relay && !relay.begin(id, sessionSave, newest.value.node.version ?? undefined))
+        if (sessionSave && relay && !relay.begin(id, sessionSave, newestOf(db, userOf(c), id)))
           return respond(c, fail("conflict", "session_gone"), toFileNode);
         let saved: ReturnType<typeof repository.addVersion>;
         try {
           saved = repository.addVersion(db, userOf(c), id, content, { over, ...savedVia(c) });
         } catch (error) {
-          if (sessionSave) relay?.abandon(id); // a begun save always ends (hub.ts `begin`)
+          if (sessionSave) relay?.abandon(id); // a begun save always ends (saves.ts `begin`)
           throw error;
         }
         const version = saved.ok ? saved.value.node.version : null;

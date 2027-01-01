@@ -141,7 +141,7 @@ A version saved from outside the session in the meantime (a restored version, an
 the waiting changes and wins: the next person opens it, as without the session. A save by the session itself that
 arrived after its editor's connection had dropped does not count as from outside.
 
-The file route announces a save before it stores anything (`hub.ts` `begin`), and the last person to leave ends the
+The file route announces a save before it stores anything (`saves.ts` `begin`), and the last person to leave ends the
 session only if a saved version holds the whole log and no save is running: one that arrives later is the newest
 version and can contain less.
 
@@ -172,7 +172,7 @@ The saving editor sends the header `x-schreibzeug-session-save: b:n:key` with th
 session that started at version `b` with that key, and holds the first `n` changes of its log. A second header,
 `x-schreibzeug-session-cuts`, says how often the log had been cut ([Undo after a save](#undo-after-a-save)).
 
-The file route tells the relay (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
+The file route tells the relay (`saves.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
 - Beside it, `x-schreibzeug-session-member` names the ID the relay gave the editor when it last joined (`auth`).
 

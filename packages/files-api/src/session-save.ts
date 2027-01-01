@@ -4,7 +4,7 @@
  * Sent with a save from a shared session as `<base version>:<n>:<key>`: the session it comes from
  * (the version that session started at and the key the relay gave it) and how many changes of its
  * log the stored file holds, so the relay knows the version is that session's own (apps/server
- * collab/hub.ts `stored`).
+ * collab/saves.ts `stored`).
  */
 export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
 
