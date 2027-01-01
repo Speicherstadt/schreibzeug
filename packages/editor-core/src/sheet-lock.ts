@@ -22,6 +22,12 @@ const WAIT_LIMIT_MS = 10_000;
 
 type Answer = (isGranted: boolean) => void;
 
+/** Sagt ohne das Relay zu. */
+const grant = (_wanted: object[], answer?: Answer): boolean => {
+  answer?.(true);
+  return true;
+};
+
 /** cell/model/CollaborativeEditing.js, so weit es diese Datei braucht. */
 export type SheetLocks = {
   /** Antwortet sofort, wenn niemand sonst da ist oder die Engine die Sperre schon kennt; sonst antwortet das Relay. */
@@ -46,14 +52,19 @@ const watchLock = (editing: SheetLocks, run: () => void, isCurrent: () => boolea
   const state = { isAsked: false };
   editing.lock = (wanted, answer) => {
     state.isAsked = true;
-    // Nur die erste Frage gilt dem Blatt. Allein antwortet sie sofort, und eine neue Pivot-Tabelle fragt dann auf dem
-    // neuen Blatt noch einmal (cell/api.js _changePivotWithLockExt).
-    editing.lock = lock;
     return lock.call(editing, wanted, (isGranted) => {
       // Auch nach einem Ja: Eine Änderung, die davor kam, kann noch warten, und bis dahin gilt ihre Sperre hier weiter.
       const isFree = wanted.every((each) => !editing.getLockIntersection(each, LOCKED_BY_OTHERS, false));
       const isAccepted = isGranted && isFree && isCurrent();
-      answer?.(isAccepted);
+      // Eine neue Pivot-Tabelle fragt jetzt noch einmal, auf ihrem neuen Blatt (cell/api.js _changePivotWithLockExt).
+      // Das kennt noch niemand sonst. Ginge die Frage ans Relay, bliebe nach einer Absage ein leeres Blatt: Speichert
+      // die Engine gerade, ginge sie erst danach hinaus, und dann kann jemand anderes ein Blatt gesperrt haben.
+      editing.lock = grant;
+      try {
+        answer?.(isAccepted);
+      } finally {
+        editing.lock = lock;
+      }
       onAnswer(isAccepted);
     });
   };
