@@ -28,6 +28,8 @@ export type AppDeps = FilesDeps & {
   dataDir: string;
   /** Signiert ein PDF nach jeder Unterschrift einer Person (signing/server-signature.ts). */
   serverSignature: ServerSignature;
+  /** Ob das Protokoll der Vorgänge IP-Adressen speichert und zeigt (SCHREIBZEUG_SIGNING_LOG_IP). */
+  logSigningIp: boolean;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;
   /** Requests from Kontext on someone's behalf (auth/bearer.ts); absent: sessions only. */

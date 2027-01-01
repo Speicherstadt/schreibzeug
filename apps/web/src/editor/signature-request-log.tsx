@@ -22,8 +22,8 @@ const EVENT: Record<SignatureEvent["kind"], (person: { name: string }) => string
 };
 
 /**
- * „Protokoll“ unter einem Vorgang: wer was wann tat, von welcher IP-Adresse und mit welchem Stand des
- * PDFs. Geladen wird es erst beim Aufklappen; sehen kann es nur, wem die Datei gehört.
+ * „Protokoll“ unter einem Vorgang: wer was wann tat, mit welchem Stand des PDFs und, wenn der Server sie
+ * speichert, von welcher IP-Adresse. Geladen wird es erst beim Aufklappen; sehen kann es nur, wem die Datei gehört.
  */
 export const RequestLog = ({ request }: { request: SignatureRequest }) => {
   const [open, setOpen] = useState(false);
@@ -99,7 +99,10 @@ const Events = ({ events }: { events: SignatureEvent[] }) => (
         <EventItem key={`${event.at} ${event.kind} ${event.signerName} ${event.byRequester}`} event={event} />
       ))}
     </ol>
-    <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_log_hint()}</p>
+    <p className="m-0 text-xs text-[var(--muted-foreground)]">
+      {events.some(({ ip }) => ip) && `${m.signature_request_log_hint_ip()} `}
+      {m.signature_request_log_hint()}
+    </p>
   </>
 );
 

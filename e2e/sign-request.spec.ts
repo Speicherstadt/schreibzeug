@@ -119,7 +119,8 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
   await page.getByRole("button", { name: "Schließen" }).click();
   await openRequests(page);
   await expect(request.getByTestId("signature-request-status")).toHaveText("Fertig");
-  // Das Protokoll: wer was tat, mit IP-Adresse; die Gäste öffneten ihre Links ohne Konto.
+  // Das Protokoll: wer was tat, ohne IP-Adresse (die speichert der Server nur auf Wunsch); die Gäste öffneten
+  // ihre Links ohne Konto.
   const log = dialog.getByTestId("signature-request-log");
   await expect(log).toHaveCount(0);
   await dialog.getByRole("button", { name: "Protokoll" }).click();
@@ -130,7 +131,8 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
     "Link geöffnet: Dora Engel",
     "Unterschrieben: Dora Engel",
   ]);
-  await expect(log.getByText(/^IP-Adresse /)).toHaveCount(5);
+  await expect(log.getByText(/^Prüfsumme/)).toHaveCount(5);
+  await expect(log).not.toContainText("IP-Adresse");
   await expect(log.getByText("anfordernden Person")).toHaveCount(0);
   await dialog.getByRole("link", { name: "Unterschriebenes PDF öffnen" }).click();
   await expect(page).toHaveURL(/\/edit\//);

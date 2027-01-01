@@ -111,6 +111,21 @@ describe("the log of a signature request", () => {
     void answer;
   });
 
+  it("says nothing about IP addresses where the server stores none", async () => {
+    api.events.mockResolvedValue([created, signed].map((event) => ({ ...event, ip: null })));
+    await open();
+    expect(entries()).toHaveLength(2);
+    expect(host.textContent).toContain("Wird diese Datei endgültig gelöscht");
+    expect(host.textContent).not.toContain("IP");
+  });
+
+  it("says where the IP addresses are and are not, where there are some", async () => {
+    api.events.mockResolvedValue([created]);
+    await open();
+    expect(host.textContent).toContain("IP-Adresse 2001:db8::7");
+    expect(host.textContent).toContain("Die IP-Adressen stehen nur hier");
+  });
+
   it("names seconds and the time zone, since the report in the PDF gives the same times in UTC", async () => {
     api.events.mockResolvedValue([created]);
     await open();

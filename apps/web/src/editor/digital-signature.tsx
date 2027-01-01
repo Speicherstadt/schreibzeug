@@ -1,10 +1,12 @@
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { readPicked } from "./in-editor";
 
 /** The signing code (node-forge) loads when someone signs or a PDF has signatures, not with the app. */
 export const loadPdfSign = () => import("@schreibzeug/pdf-sign");
@@ -43,12 +45,10 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
     if (!file) return;
     setBusy(true);
     setFailure(null);
-    const problem = await onSign({
-      certificate: new Uint8Array(await file.arrayBuffer()),
-      password,
-      reason: reason.trim(),
-      location: location.trim(),
-    });
+    const problem = await readPicked(file).then(
+      (certificate) => onSign({ certificate, password, reason: reason.trim(), location: location.trim() }),
+      (error: unknown) => m.in_editor_picked_failed({ name: file.name, error: messageOf(error) }),
+    );
     setBusy(false);
     if (problem) setFailure(problem);
     else onClose();

@@ -86,12 +86,14 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 
 The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you change a signed
 PDF and save it, its signatures no longer cover the whole file; after applying redactions they are invalid.
-Schreibzeug warns you when you change it, and once it is saved, none shows as valid above the pages. Signature
-fields still waiting to be signed stay in the file.
+Schreibzeug warns you when you change it, and once it is saved, none shows as valid above the pages. If someone else
+changes it while you have it open, you see that right away too. Signature fields still waiting to be signed stay in
+the file.
 
 ??? note "Which PDFs cannot be signed"
     Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
-    files. A signed PDF that was changed since you opened it is not signed again.
+    files. A signed PDF that you or someone else changed is not signed again until the change is saved, everyone has
+    closed it and you open it anew.
 
 When you open a signed PDF, Schreibzeug shows above the pages who signed and when. Each signature is shown as
 valid, invalid, or not covering what was added later (at most 32 are checked).
@@ -141,15 +143,15 @@ attempts a minute.
 
 ### Who did what: log and audit report { #audit-report }
 
-**Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with IP
-addresses and checksums (SHA-256). In the app only the owner of the file sees it; whoever runs the server can read
+**Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with checksums
+(SHA-256), and with IP addresses if whoever runs the server [turned that on](server-setup.md#signing-log-ip). In the app only the owner of the file sees it; whoever runs the server can read
 it in the database.
 
 The **audit report** at the end of the signed PDF lists the same in German and English, without IP or email
 addresses, because everyone who gets the PDF can read it; an account without a name shows its address there.
 Signers see its pages from the start, with a note that the report follows.
 
-- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign says what is stored, what ends up in the PDF, and who can see the IP address.
+- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign says what is stored, for how long, and what ends up in the PDF; if IP addresses are stored, also who can see them.
 - **“In the browser of the requester at the time”** means the browser was signed in to the account that then owned the request, as when someone signs on your device.
 - **The PDF was digitally signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
 - **Letters the report cannot show**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.

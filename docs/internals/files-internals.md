@@ -240,6 +240,7 @@ offline. As long as there is no list, the alert stays while the app asks again; 
 
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
+The dialog for choosing the recipients of a mail merge does the same (`apps/web/src/files/folder-walk.tsx`).
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring (a version
 too) do not wait for it and say so at once; an open dialog keeps what was typed or chosen, and nothing is sent later
@@ -252,7 +253,7 @@ not go through TanStack Query (`use-upload.ts`).
 
 A list of shares, links, tokens, accounts or versions that cannot be loaded again stays and says that it was not
 updated. If it could not load yet, it gives the reason, as do a section of the settings, the number of files before
-deleting an account, the choice of mail merge recipients, the signature requests and their log
+deleting an account, the signature requests and their log
 (`apps/web/src/ui/not-loaded.tsx`); “Accounts” is missing until the app knows that the person is an admin.
 
 On this computer and in the demo the list needs no network.

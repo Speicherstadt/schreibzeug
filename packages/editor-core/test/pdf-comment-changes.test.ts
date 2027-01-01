@@ -100,6 +100,65 @@ describe("applyToAnnotation", () => {
     expect(textsOf(play(add(BEN), add(thread)))).toEqual(["Ben", "Anna", "Ja"]);
   });
 
+  describe("on a note with an empty text", () => {
+    const EMPTY = { ...entry(""), m_sUserId: "", m_sOOTime: "" };
+    const fill = (to: Data): Step<State> => ({ from: EMPTY, to });
+    const empty = (from: Data): Step<State> => ({ from, to: EMPTY });
+
+    it("keeps two first comments written at the same moment, the second as an answer", () => {
+      expect(textsOf(play(add(EMPTY), fill(ANNA)))).toEqual(["Anna"]);
+      expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN)))).toEqual(["Anna", "Ben"]);
+    });
+
+    it("takes only the own one away again on undo", () => {
+      expect(textsOf(play(add(EMPTY), fill(ANNA), empty(ANNA)))).toEqual([""]);
+      expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN), empty(BEN)))).toEqual(["Anna"]);
+      expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN), empty(ANNA)))).toEqual(["", "Ben"]);
+    });
+
+    describe("with an answer", () => {
+      const CARL = entry("Carl", "carl");
+      const withCarl = (data: Data) => ({ ...data, m_aReplies: [CARL] });
+      const [START, FILL_ANNA, FILL_BEN] = [
+        add(withCarl(EMPTY)),
+        { from: withCarl(EMPTY), to: withCarl(ANNA) },
+        { from: withCarl(EMPTY), to: withCarl(BEN) },
+      ];
+
+      // An einer beantworteten Form (pdf-replies.ts); eine Notiz verschwindet ganz.
+      it("keeps the first comment when someone deletes the thread without a text at the same moment", () => {
+        const gone = remove(withCarl(EMPTY));
+        expect(textsOf(play(START, FILL_ANNA, gone))).toEqual(["Anna"]);
+        expect(textsOf(play(START, gone, FILL_ANNA))).toEqual(["Anna"]);
+      });
+
+      it("does not bring back an answer taken back at the same moment", () => {
+        const answerUndone = { from: withCarl(EMPTY), to: EMPTY };
+        expect(textsOf(play(START, answerUndone, fill(BEN), FILL_ANNA))).toEqual(["Ben", "Anna"]);
+      });
+
+      it("keeps it when the second first comment is undone", () => {
+        const undone = { from: withCarl(BEN), to: withCarl(EMPTY) };
+        expect(textsOf(play(START, FILL_ANNA, FILL_BEN, undone))).toEqual(["Anna", "Carl"]);
+      });
+    });
+
+    // Eine fehlende Person nennt die Engine undefined, übertragen „undefined“ und die Liste ""; die Zeit wird "0".
+    for (const person of [undefined, "undefined"])
+      it(`keeps time and person beside an answer to a note whose person is ${JSON.stringify(person)}`, () => {
+        const note = { ...EMPTY, m_sUserId: person as string };
+        const answer = { from: note, to: { ...entry("", SHAPE, entry("Ja", "ja")), m_sOOTime: "0" } };
+        const both = play(add(note), { from: note, to: BEN }, answer);
+        expect(both).toMatchObject({ m_sText: "Ben", m_sUserId: "Ben", m_sOOTime: "1" });
+        expect(textsOf(both)).toEqual(["Ben", "Ja"]);
+      });
+
+    it("has no person again once the first comment is undone", () => {
+      const undone = { from: ANNA, to: { ...EMPTY, m_sUserId: "undefined" } };
+      expect(play(add(EMPTY), fill(ANNA), undone)).toMatchObject({ m_sText: "", m_sUserId: undefined });
+    });
+  });
+
   it("keeps the own ID of a comment on a text box", () => {
     const [anna, ben] = [entry("Anna", "a"), entry("Ben", "b")];
     const both = play(add(anna), add(ben)) as Data;
@@ -151,6 +210,7 @@ const shape = () => ({
     return this.data;
   },
   GetReplies: () => [],
+  IsComment: () => false,
   IsUseContentAsComment: () => true,
   SetModDate: () => {},
   SetAuthor: () => {},
@@ -229,6 +289,7 @@ describe("the first comment on a shape", () => {
     const annotation = {
       GetId: () => SHAPE,
       GetContents: () => contents,
+      GetAscCommentData: () => undefined,
       IsUseContentAsComment: () => isComment,
       IsLink: () => isLink,
     };
@@ -237,13 +298,35 @@ describe("the first comment on a shape", () => {
       asc_changeComment: (id: string, data: { asc_getUserData(): string }) =>
         called.push(`change ${id} ${data.asc_getUserData()}`),
     };
-    const doc = { mouseDownAnnot: annotation, CheckComment: () => {} };
+    const doc = { mouseDownAnnot: annotation };
     pdfCommentApi({ getPDFDoc: () => doc } as never, calls as never).asc_addComment(fakeCommentData());
     return called;
   };
 
-  it("is one change with the ID of the shape", () => {
-    expect(pressed(undefined)).toEqual([`change ${SHAPE} ${SHAPE}`]);
+  it("is one change with the ID of the shape, or of the note with an empty text", () => {
+    for (const contents of [undefined, ""]) expect(pressed(contents)).toEqual([`change ${SHAPE} ${SHAPE}`]);
+  });
+
+  it("keeps the answers of a note with an empty text, and that it is resolved", () => {
+    const note = fakeCommentData();
+    note.asc_putSolved(true);
+    const answer = fakeCommentData();
+    note.asc_addReply(answer);
+    const annotation = {
+      GetId: () => "note",
+      GetContents: () => "",
+      GetAscCommentData: () => note,
+      IsUseContentAsComment: () => true,
+      IsLink: () => false,
+    };
+    const comment = fakeCommentData();
+    pdfCommentApi(
+      { getPDFDoc: () => ({ mouseDownAnnot: annotation }) } as never,
+      { asc_changeComment: () => {} } as never,
+    ).asc_addComment(comment);
+    expect(comment.asc_getSolved()).toBe(true);
+    expect(comment.asc_getRepliesCount()).toBe(1);
+    expect(comment.asc_getReply(0)).toBe(answer);
   });
 
   // Ein Text im Link stünde nicht in der Datei (pdf-note-page.ts).
@@ -252,7 +335,7 @@ describe("the first comment on a shape", () => {
   });
 
   it("stays with the engine where a text is there or belongs to the page", () => {
-    expect([pressed("Frage"), pressed(""), pressed(undefined, false)]).toEqual([["add"], ["add"], ["add"]]);
+    expect([pressed("Frage"), pressed(undefined, false)]).toEqual([["add"], ["add"]]);
   });
 });
 

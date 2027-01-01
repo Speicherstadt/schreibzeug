@@ -72,8 +72,8 @@ pub fn open(app: &AppHandle, path: PathBuf) {
     };
     let app = app.clone();
     std::thread::spawn(move || match take(&app) {
-        Ok(Some(url)) => crate::navigate_main(&app, &url),
+        Ok(Some(url)) => crate::windows::navigate_main(&app, &url),
         Ok(None) => {}
-        Err(error) => crate::navigate_main(&app, &crate::start_page(start, Some(&error))),
+        Err(error) => crate::windows::navigate_main(&app, &crate::start_page(start, Some(&error))),
     });
 }

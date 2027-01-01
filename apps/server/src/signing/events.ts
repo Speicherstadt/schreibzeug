@@ -1,5 +1,5 @@
 import type { SignatureEvent, SignatureRequestStatus } from "@schreibzeug/files-api";
-import { asc, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { type SignatureEventRow, signatureEvents, signatureSigners } from "../db/schema";
 
@@ -8,7 +8,7 @@ import { type SignatureEventRow, signatureEvents, signatureSigners } from "../db
  * Prüfbericht (report.ts) entsteht daraus, ohne die Adressen.
  */
 
-/** Von wo eine Anfrage kam: die Adresse, soweit bekannt, und das Konto, mit dem der Browser angemeldet ist. */
+/** Von wo eine Anfrage kam: die Adresse, wenn sie gespeichert werden soll und bekannt ist, und das Konto, mit dem der Browser angemeldet ist. */
 export type Visitor = { ip: string | null; userId: string | null };
 
 type NewEvent = {
@@ -61,13 +61,32 @@ export const eventsOf = (db: Queryable, requestId: string): LoggedEvent[] =>
     .orderBy(asc(signatureEvents.at), asc(signatureEvents.id))
     .all();
 
-/** Das Protokoll, wie es die API zeigt; ein abgelaufener Vorgang endet darin mit seiner Frist. */
+/**
+ * Das Protokoll, wie es die API zeigt; ein abgelaufener Vorgang endet darin mit seiner Frist. Ohne `showIp`
+ * (SCHREIBZEUG_SIGNING_LOG_IP aus) auch ohne Adressen, die aus der Zeit davor noch gespeichert sind.
+ */
 export const logOf = (
   db: Queryable,
   request: { id: string; expiresAt: Date; shownStatus: SignatureRequestStatus },
+  showIp: boolean,
 ): SignatureEvent[] => {
-  const logged = eventsOf(db, request.id).map((event) => ({ ...event, at: event.at.toISOString() }));
+  const logged = eventsOf(db, request.id).map((event) => ({
+    ...event,
+    at: event.at.toISOString(),
+    ip: showIp ? event.ip : null,
+  }));
   if (request.shownStatus !== "expired") return logged;
   const at = request.expiresAt.toISOString();
   return [...logged, { kind: "expired", at, ip: null, sha256: null, byRequester: false, signerName: null }];
+};
+
+/** Für das Log beim Start ohne die Einstellung: wie viele Adressen noch gespeichert sind, obwohl niemand sie sieht. */
+export const hiddenIpsNote = (db: Queryable): string | null => {
+  const stored = db
+    .select({ ips: count(signatureEvents.ip) })
+    .from(signatureEvents)
+    .get()?.ips;
+  return stored
+    ? `The log of signature requests still holds ${stored} IP addresses from when SCHREIBZEUG_SIGNING_LOG_IP was on. They are shown to no one and go with their files.`
+    : null;
 };

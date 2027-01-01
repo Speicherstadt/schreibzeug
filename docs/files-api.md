@@ -230,7 +230,7 @@ page said [who reads it](pdf.md#signatures-from-others).
 Each event of the log has `kind` (`created`, `opened`, `signed`, `declined`, `cancelled` or `expired`), `at`,
 `signerName` (whose link it was; `null` for `created`, `cancelled` and `expired`), `ip`, `sha256` (the PDF as it was
 then) and `byRequester` (the browser was signed in as the requester). `ip` and `sha256` are `null` where they are not
-known.
+known, and `ip` always unless the operator turned on [`SCHREIBZEUG_SIGNING_LOG_IP`](server-setup.md#signing-log-ip).
 
 A new request takes:
 
@@ -258,8 +258,9 @@ No session is needed.
 | `POST /sign/:token/sign` | Sign with `{ strokes }`; answers `{ completed }` |
 | `POST /sign/:token/decline` | `{ reason? }` ends the request; the owner can read the reason |
 
-- **The person learns** `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields` and `waitingFor`.
+- **The person learns** `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`, `waitingFor` and `logsIp`.
 - **`waitingFor`** is how many before them have yet to sign, in a request in order; no names.
+- **`logsIp`** is whether the server stores their IP address in the log.
 - **Strokes:** at most 1 MB, 200 strokes and 20,000 points; `409` while others before the person have yet to sign.
 - **Signing and declining** must come from a page of this server or a trusted origin.
 

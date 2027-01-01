@@ -34,6 +34,7 @@ services:
       SCHREIBZEUG_SIGNING_P12: ${SCHREIBZEUG_SIGNING_P12:-}
       SCHREIBZEUG_SIGNING_PASSWORD: ${SCHREIBZEUG_SIGNING_PASSWORD:-}
       SCHREIBZEUG_TSA_URL: ${SCHREIBZEUG_TSA_URL:-}
+      SCHREIBZEUG_SIGNING_LOG_IP: ${SCHREIBZEUG_SIGNING_LOG_IP:-}
     volumes:
       - schreibzeug-data:/data
       # Your own certificate for signed PDFs, the file SCHREIBZEUG_SIGNING_P12 names

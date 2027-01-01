@@ -117,6 +117,7 @@ With [Belegt](https://github.com/Speicherstadt/belegt), the archive key is a tok
 - **`SCHREIBZEUG_SIGNING_P12`** (default generated): PKCS#12 file the server [signs PDFs](server-setup.md#signing-certificate) with
 - **`SCHREIBZEUG_SIGNING_PASSWORD`**: Password of that file, a secret
 - **`SCHREIBZEUG_TSA_URL`**: Timestamp service (RFC 3161) for every signature of the server
+- **`SCHREIBZEUG_SIGNING_LOG_IP`** (default `false`): `true`: the log of signature requests [stores IP addresses](server-setup.md#signing-log-ip)
 - **`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`**: Sign-in through OpenID Connect, all three together ([Kontext](kontext.md))
 - **`OIDC_NAME`** (default `Kontext`): Name on the sign-in button
 - **`SCHREIBZEUG_EMBED_ORIGIN`**: The one website that may show Schreibzeug in a frame

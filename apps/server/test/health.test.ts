@@ -33,6 +33,7 @@ describe("GET /api/health", () => {
       db,
       dataDir: healthDataDir,
       serverSignature,
+      logSigningIp: false,
       auth: createAuth({ db, secret: "health-test-secret-that-is-long-enough", openSignup: false }),
       blobs: createBlobStore(join(dataDir, "blobs")),
       maxUploadBytes: 1024,

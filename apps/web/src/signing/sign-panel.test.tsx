@@ -28,6 +28,7 @@ const signing: Signing = {
   signerName: "Anna Berger",
   fields: [],
   waitingFor: 0,
+  logsIp: false,
   expiresAt: "2027-01-24T10:00:00Z",
 };
 
@@ -58,13 +59,13 @@ const openDialog = () => act(async () => openButton()?.click());
 const refusal = (code: string) =>
   Object.assign(new Error(), { status: 500, error: { kind: "internal", code, message: "" } });
 
-const showPanel = () =>
+const showPanel = (shown = signing) =>
   act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <SignPanel
           token="t"
-          signing={signing}
+          signing={shown}
           editor={{} as PdfEditor}
           onSigned={() => {}}
           onDeclined={() => {}}
@@ -136,5 +137,19 @@ it("says in the dialog that a lost answer leaves it open, and then what the serv
     expect(failure()).toBe(
       "Unterschreiben geht gerade nicht. Das liegt nicht an dir. Bitte sag der Person Bescheid, die dich darum gebeten hat. Deine Zeichnung bleibt, solange dieses Fenster offen ist; dein Link gilt weiter.",
     ),
+  );
+});
+
+it("says what is stored and for how long, and speaks of the IP address only where the server stores it", async () => {
+  await showPanel();
+  expect(host.textContent).toContain("bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist");
+  expect(host.textContent).toContain("Diese Dateien können länger bleiben");
+  expect(host.textContent).not.toContain("IP-Adresse");
+  await showPanel({ ...signing, logsIp: true });
+  expect(host.textContent).toContain("bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist");
+  expect(host.textContent).toContain("Diese Dateien können länger bleiben");
+  expect(host.textContent).toContain("speichert der Server deinen Namen, deine IP-Adresse, wann du");
+  expect(host.textContent).toContain(
+    "Die IP-Adresse sieht nur die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );
 });

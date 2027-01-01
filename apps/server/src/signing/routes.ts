@@ -67,16 +67,25 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
   })),
 });
 
-const toSigning = ({ node, requesterName, signer, request, fields, waitingFor }: Signing): SigningView => ({
+const toSigning = (
+  { node, requesterName, signer, request, fields, waitingFor }: Signing,
+  logsIp: boolean,
+): SigningView => ({
   fileName: node.name,
   requesterName,
   signerName: signer.name,
   expiresAt: request.expiresAt.toISOString(),
   fields,
   waitingFor,
+  logsIp,
 });
 
-const ipOf = (c: Context): string | null => c.req.header(CLIENT_IP_HEADER) ?? null;
+/** SCHREIBZEUG_SIGNING_LOG_IP: Ohne sie kommt keine Adresse ins Protokoll und keine heraus. */
+type LogDeps = { logSigningIp: boolean };
+
+/** Die Adresse fürs Protokoll; das Begrenzen der Versuche (unten) zählt sie auch ohne die Einstellung. */
+const loggedIp = (c: Context, { logSigningIp }: LogDeps): string | null =>
+  (logSigningIp && c.req.header(CLIENT_IP_HEADER)) || null;
 
 /** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */
 const pdfHeaders = (name: string) => ({
@@ -92,7 +101,7 @@ const pdfHeaders = (name: string) => ({
  * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links
  * dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
  */
-export const signatureRequestRoutes = (deps: RequestDeps) =>
+export const signatureRequestRoutes = (deps: RequestDeps & LogDeps) =>
   new Hono<AuthEnv>()
     .post(
       "/files/:id/signature-requests",
@@ -106,7 +115,7 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
             c.var.user.id,
             c.req.valid("param").id,
             c.req.valid("json"),
-            { ip: ipOf(c), userId: c.var.user.id },
+            { ip: loggedIp(c, deps), userId: c.var.user.id },
             new Date(),
           ),
           toSignatureRequest,
@@ -130,7 +139,7 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     )
     .get("/signature-requests/:id/events", refuseReadToken, validate("param", idParam), (c) =>
       respond(c, findOwnRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()), (request) =>
-        logOf(deps.db, request),
+        logOf(deps.db, request, deps.logSigningIp),
       ),
     )
     .get("/signature-requests/:id/content", validate("param", idParam), async (c) => {
@@ -147,7 +156,7 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     .delete("/signature-requests/:id", validate("param", idParam), (c) =>
       respond(
         c,
-        cancelRequest(deps.db, c.var.user.id, c.req.valid("param").id, ipOf(c), new Date()),
+        cancelRequest(deps.db, c.var.user.id, c.req.valid("param").id, loggedIp(c, deps), new Date()),
         toSignatureRequest,
       ),
     );
@@ -182,15 +191,16 @@ const tooMany = (retryAfter: number) => ({
   headers: { "retry-after": String(retryAfter) },
 });
 
-type GuestDeps = SigningDeps & {
-  trustedOrigins: readonly string[];
-  /** Das Konto, mit dem der Browser angemeldet ist: Das Protokoll sagt, wenn es das der anfordernden Person ist. */
-  signedInUser: (headers: Headers) => Promise<string | null>;
-};
+type GuestDeps = SigningDeps &
+  LogDeps & {
+    trustedOrigins: readonly string[];
+    /** Das Konto, mit dem der Browser angemeldet ist: Das Protokoll sagt, wenn es das der anfordernden Person ist. */
+    signedInUser: (headers: Headers) => Promise<string | null>;
+  };
 
 export const signingRoutes = (deps: GuestDeps) => {
   const visitorOf = async (c: Context): Promise<Visitor> => ({
-    ip: ipOf(c),
+    ip: loggedIp(c, deps),
     userId: await deps.signedInUser(c.req.raw.headers),
   });
   const perLink = createThrottle({ limit: SIGN_ATTEMPTS_PER_LINK, windowMs: MINUTE });
@@ -232,7 +242,9 @@ export const signingRoutes = (deps: GuestDeps) => {
       await next();
     })
     .get("/sign/:token", validate("param", tokenParam), async (c) =>
-      respond(c, openWithLink(deps, c.req.valid("param").token, await visitorOf(c), new Date()), toSigning),
+      respond(c, openWithLink(deps, c.req.valid("param").token, await visitorOf(c), new Date()), (signing) =>
+        toSigning(signing, deps.logSigningIp),
+      ),
     )
     .get("/sign/:token/content", validate("param", tokenParam), async (c) => {
       const found = await signingContent(deps, c.req.valid("param").token, await visitorOf(c), new Date());
