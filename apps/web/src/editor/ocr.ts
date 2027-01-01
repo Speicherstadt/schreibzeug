@@ -1,5 +1,5 @@
 import type { RecognizedLine } from "@schreibzeug/pdf-ocr";
-import type { Block } from "tesseract.js";
+import type { Block, Worker } from "tesseract.js";
 import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 
@@ -48,14 +48,20 @@ export type Recognizer = {
 export const createRecognizer = async (onProgress: (fraction: number) => void): Promise<Recognizer> => {
   const { createWorker, OEM } = await import("tesseract.js");
   const base = new URL(`${import.meta.env.BASE_URL}ocr/`, window.location.href).href;
-  const worker = await createWorker(["deu", "eng"], OEM.LSTM_ONLY, {
-    workerPath: `${base}worker.min.js`,
-    corePath: base,
-    langPath: base,
-    workerBlobURL: false,
-    logger: (message) => {
-      if (message.status === "recognizing text") onProgress(message.progress);
-    },
+  const worker = await new Promise<Worker>((resolve, reject) => {
+    // Lädt das Skript des Workers nicht, kommt ein Fehler ohne Text.
+    const fail = (error: unknown) => reject(error ?? new TypeError("Failed to fetch the text recognition."));
+    createWorker(["deu", "eng"], OEM.LSTM_ONLY, {
+      workerPath: `${base}worker.min.js`,
+      corePath: base,
+      langPath: base,
+      workerBlobURL: false,
+      logger: (message) => {
+        if (message.status === "recognizing text") onProgress(message.progress);
+      },
+      // Lädt eine Sprache nicht, erfährt es nur dieser: createWorker antwortet dann nie (tesseract.js createWorker.js).
+      errorHandler: fail,
+    }).then(resolve, fail);
   });
   await worker.setParameters({ user_defined_dpi: String(OCR_DPI) });
   return {

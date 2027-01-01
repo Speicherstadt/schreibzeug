@@ -151,7 +151,8 @@ test("an embedded object that cannot be read is not saved empty", async ({ page 
       .or(notice.getByText(/^Nicht gespeichert: /)),
   ).toBeVisible();
   expect(embeddedObject(await storedDocx(page, openFileId(page)))).toEqual(object);
-  await expect(notice).toHaveText(/^Nicht gespeichert: /);
+  // Das Objekt liegt im Browser; der Server hat damit nichts zu tun (#462).
+  await expect(notice).toHaveText("Nicht gespeichert: Im Editor ist ein Fehler aufgetreten.");
 });
 
 test("a picture in a spreadsheet is still there after saving twice and leaving at once", async ({

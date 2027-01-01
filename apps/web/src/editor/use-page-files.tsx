@@ -40,7 +40,9 @@ export const usePageFiles = ({
   const appendInput = useRef<HTMLInputElement>(null);
 
   const appendPdf = async (picked: File) => {
-    const bytes = await readPicked(picked).catch((error: unknown) => notify(messageOf(error)));
+    const bytes = await readPicked(picked).catch((error: unknown) =>
+      notify(m.in_editor_picked_failed({ name: picked.name, error: messageOf(error) })),
+    );
     if (!bytes) return;
     if (!isPdf(bytes)) return notify(m.pdf_view_not_pdf({ name: picked.name }));
     pages?.append(bytes, "end", {

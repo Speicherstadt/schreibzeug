@@ -3,6 +3,7 @@ import type { AppType } from "@schreibzeug/server";
 import { hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
+import { reasonOf } from "../lib/reason";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
 import { sayError } from "./errors";
@@ -100,17 +101,18 @@ export const ownFailure = (text: string, cause?: unknown): OwnFailure =>
 
 const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
-/** So beginnt es in Chromium, Firefox und Safari, wenn `fetch` oder ein Modul keine Antwort bekommt. */
-const UNANSWERED = /^(Failed to fetch|NetworkError|Load failed|error loading|Importing a module)/;
+/**
+ * So beginnt es in Chromium, Firefox und Safari, wenn `fetch`, ein Modul oder das Skript eines Workers keine Antwort
+ * bekommt.
+ */
+const UNANSWERED =
+  /^(TypeError: |NetworkError: )?(Failed to (fetch|execute 'importScripts')|NetworkError|Load failed|error loading|Importing a module)/;
 
 /**
- * Eine Anfrage ohne Antwort, kein Programmfehler; beide sind ein TypeError. Am Namen erkannt: Lädt der Rahmen
- * der Engine etwas nach, ist sein TypeError hier keine Instanz von `TypeError`.
+ * Eine Anfrage ohne Antwort, kein Programmfehler. Nur am Text erkannt: Ein Fehler aus dem Rahmen der Engine ist hier
+ * keine Instanz von `TypeError`, und aus einem Worker (x2t, Tesseract) kommt nur der Text.
  */
-const isUnanswered = (error: unknown): boolean => {
-  const { name, message } = (error ?? {}) as Partial<Error>;
-  return name === "TypeError" && UNANSWERED.test(message ?? "");
-};
+const isUnanswered = (error: unknown): boolean => UNANSWERED.test(reasonOf(error));
 
 /**
  * Für einen Schritt in der App, der unterwegs selbst etwas lädt, etwa Schriften für ein PDF: Was der Server

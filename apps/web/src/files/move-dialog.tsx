@@ -1,6 +1,6 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { ChevronLeft, ChevronRight, Folder } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
@@ -10,7 +10,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useShown } from "../ui/use-shown";
-import { type Place, useFolderWalk, useUnloaded } from "./folder-walk";
+import { useFolderWalk } from "./folder-walk";
 import { isGone, reportFailure, shortName, useTableNotice } from "./table-notice";
 
 export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => void };
@@ -123,24 +123,15 @@ const useMove = (node: FileNode, onClose: () => void) => {
 
 const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
   const { move, moveTo, isUnsure } = useMove(node, onClose);
-  const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
+  const { folderId, listing, here, list, unloaded, up, into } = useFolderWalk(node.parentId);
   // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
   // Nach einem Fehler laden die Listen auch neu; das sperrt den Knopf nicht, sonst verlöre er den Fokus.
   const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
   const targetId = useId();
-  const list = useRef<HTMLUListElement>(null);
-  const unloaded = useUnloaded(listing, list);
-  /** Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt. */
-  const open = (next: Place) => {
+  const walk = (step: () => void) => {
     move.reset();
-    go(next);
-    setOpened((count) => count + 1);
+    step();
   };
-  // Erst wenn die Liste ihren neuen Namen hat, sonst läse ein Screenreader den alten vor.
-  const [opened, setOpened] = useState(0);
-  useEffect(() => {
-    if (opened > 0) list.current?.focus();
-  }, [opened]);
   const moveHere = () => moveTo(folderId, here ?? "");
   // A folder cannot go into itself; it is left out of the choices.
   const folders = (listing.data?.children ?? []).filter(
@@ -152,8 +143,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
       <TargetRow
         id={targetId}
         name={here ?? m.move_dialog_unknown_folder()}
-        // Ist unbekannt, was darüber liegt, bleibt nach einem Fehler der Weg ganz nach oben.
-        onUp={!move.isPending && (above || unloaded) ? () => open(above ?? { id: null }) : undefined}
+        onUp={up && !move.isPending ? () => walk(up) : undefined}
         top={folderId === null}
       />
       <ul
@@ -170,7 +160,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
             key={folder.id}
             name={folder.name}
             disabled={move.isPending}
-            onOpen={() => open(into(folder))}
+            onOpen={() => walk(() => into(folder))}
           />
         ))}
       </ul>

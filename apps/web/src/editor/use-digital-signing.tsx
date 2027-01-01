@@ -39,8 +39,8 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
   const changedSinceOpen = useChangedSinceOpen(bytes, modified);
 
   /**
-   * Signiert den gespeicherten Stand. Ein signiertes PDF wird signiert, wie es geöffnet wurde: Über die Engine
-   * gespeichert, wäre es neu geschrieben und seine Signaturen ungültig; signPdf hängt die nächste als
+   * Signiert den gespeicherten Stand. Ein signiertes PDF wird signiert, wie es geöffnet wurde: Die Engine
+   * hängte ihre Änderungen an, und die Signaturen deckten die nicht ab; signPdf hängt die nächste als
    * inkrementelles Update an.
    */
   const signHere = async (pdfEditor: PdfEditor, request: SigningRequest): Promise<SignedHere> => {
@@ -62,9 +62,12 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
   /** Speichert das signierte PDF als neueste Version und öffnet sie. */
   const sign = async (request: SigningRequest): Promise<string | null> => {
     if (!editor || !onReplace) return m.use_digital_signing_unavailable();
+    const signed = await inEditor(() => signHere(editor, request)).catch((error: unknown) => ({
+      ok: false as const,
+      problem: m.use_digital_signing_failed({ error: messageOf(error) }),
+    }));
+    if (!signed.ok) return signed.problem;
     try {
-      const signed = await inEditor(() => signHere(editor, request));
-      if (!signed.ok) return signed.problem;
       await onReplace(signed.value);
       return null;
     } catch (error) {

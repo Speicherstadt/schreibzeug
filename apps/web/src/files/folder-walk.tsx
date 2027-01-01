@@ -1,6 +1,6 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
@@ -10,26 +10,13 @@ import { isGone } from "./table-notice";
 /** Durch die Ordner gehen, in den Dialogen „Verschieben“ und „Empfänger wählen“. */
 
 /** Ein Ordner, wie er sich zeigt, bevor er geladen ist: Name und Ordner darüber, soweit bekannt; `id` leer: ganz oben. */
-export type Place = { id: string | null; name?: string | undefined; parent?: Place | undefined };
+type Place = { id: string | null; name?: string | undefined; parent?: Place | undefined };
 
 /** Der ganze Weg nach oben, damit jede Ebene auch dann ein Schritt ist, wenn danach kein Ordner mehr lädt. */
 const aboveOf = (folder: FileNode, path: readonly FileNode[]): Place =>
   path
     .filter(({ id }) => id !== folder.id)
     .reduce<Place>((parent, { id, name }) => ({ id, name, parent }), { id: null });
-
-/** Geht vom Ordner des Eintrags aus durch den Baum; `here` ist der Name des gezeigten Ordners, leer, solange unbekannt. */
-export const useFolderWalk = (start: string | null) => {
-  const { queries, info } = useFiles();
-  const [place, setPlace] = useState<Place>({ id: start });
-  const listing = useQuery(queries.folder(place.id));
-  const here = place.id === null ? rootLabel(info) : (listing.data?.folder?.name ?? place.name);
-  const loaded = listing.data;
-  /** Der Ordner darüber: aus der Antwort, sonst der, aus dem man kam; leer, solange keines von beiden da ist. */
-  const above = loaded?.folder ? aboveOf(loaded.folder, loaded.path) : place.parent;
-  const into = ({ id, name }: FileNode): Place => ({ id, name, parent: { ...place, name: here } });
-  return { folderId: place.id, listing, here, above, into, go: setPlace };
-};
 
 /** Statt der Liste, wenn der Ordner sich nicht laden lässt. */
 const Unloaded = ({ error, onRetry }: { error: Error | null; onRetry: (() => void) | undefined }) => (
@@ -50,10 +37,7 @@ const Unloaded = ({ error, onRetry }: { error: Error | null; onRetry: (() => voi
  * Was statt der Liste dasteht, wenn ihr Ordner sich nicht laden lässt, sonst null. Lädt er von selbst, geht „Noch
  * einmal“: Lag der Fokus darauf, geht er an die Liste statt auf die Seite.
  */
-export const useUnloaded = (
-  listing: UseQueryResult<unknown>,
-  list: RefObject<HTMLElement | null>,
-): ReactNode => {
+const useUnloaded = (listing: UseQueryResult<unknown>, list: RefObject<HTMLElement | null>): ReactNode => {
   const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
   const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
   useEffect(() => {
@@ -67,4 +51,34 @@ export const useUnloaded = (
     list.current?.focus();
   };
   return unloaded ? <Unloaded error={listing.error} onRetry={canRetry ? retry : undefined} /> : null;
+};
+
+/**
+ * Geht vom Ordner `start` aus durch den Baum. `here` ist der Name des gezeigten Ordners, leer, solange unbekannt; `up`
+ * fehlt, solange der Weg nach oben unbekannt ist; `list` ist die Liste, `unloaded` steht statt ihr da.
+ */
+export const useFolderWalk = (start: string | null) => {
+  const { queries, info } = useFiles();
+  const [place, setPlace] = useState<Place>({ id: start });
+  const listing = useQuery(queries.folder(place.id));
+  const here = place.id === null ? rootLabel(info) : (listing.data?.folder?.name ?? place.name);
+  const loaded = listing.data;
+  /** Der Ordner darüber: aus der Antwort, sonst der, aus dem man kam; leer, solange keines von beiden da ist. */
+  const above = loaded?.folder ? aboveOf(loaded.folder, loaded.path) : place.parent;
+  const list = useRef<HTMLUListElement>(null);
+  const unloaded = useUnloaded(listing, list);
+  // Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt.
+  // Erst wenn sie ihren neuen Namen hat, sonst läse ein Screenreader den alten vor.
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    if (opened > 0) list.current?.focus();
+  }, [opened]);
+  const go = (next: Place) => {
+    setPlace(next);
+    setOpened((count) => count + 1);
+  };
+  // Ist unbekannt, was darüber liegt, bleibt nach einem Fehler der Weg ganz nach oben.
+  const up = above || unloaded ? () => go(above ?? { id: null }) : undefined;
+  const into = ({ id, name }: FileNode) => go({ id, name, parent: { ...place, name: here } });
+  return { folderId: place.id, listing, here, list, unloaded, up, into };
 };

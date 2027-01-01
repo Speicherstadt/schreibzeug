@@ -97,7 +97,10 @@ export type WithMedia = <T>(
 
 /** Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
 const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
-  const asked = win.fetch(url);
+  const asked = win.fetch(url).catch((cause: unknown) => {
+    // A blob is in this browser, so the server has no part in it.
+    throw url.startsWith("blob:") ? new Error("The image is no longer in the browser.", { cause }) : cause;
+  });
   await expectReply?.(asked);
   const reply = await asked;
   if (!reply.ok) throw new Error(`HTTP ${reply.status}: ${url}`);

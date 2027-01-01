@@ -47,7 +47,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
     setFailure(null);
     const problem = await readPicked(file).then(
       (certificate) => onSign({ certificate, password, reason: reason.trim(), location: location.trim() }),
-      messageOf,
+      (error: unknown) => m.in_editor_picked_failed({ name: file.name, error: messageOf(error) }),
     );
     setBusy(false);
     if (problem) setFailure(problem);

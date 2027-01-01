@@ -688,10 +688,13 @@ describe("openWordDocument", () => {
     expect(freed).toEqual([pictureOf(first.engine), pictureOf(aborted)]);
   });
 
-  /** An open document whose images the server refuses from now on, and a converter that cannot do without them. */
+  const MEDIA = "https://office.example.org/api/files/1/";
+
+  /** An open document whose images the server (or the browser, which holds those of the file) refuses from now on, and a converter that cannot do without them. */
   const openRefused = async (
     needsImages: boolean,
     image = async () => new Response("{}", { status: 404 }),
+    inBrowser = false,
   ) => {
     const engine = createFakeEngine();
     const converter = fakeConverter();
@@ -717,8 +720,12 @@ describe("openWordDocument", () => {
     await flush();
     engine.api().emit("asc_onDocumentContentReady");
     const editor = await opening;
+    const urls = engine.window.AscCommon.g_oDocumentUrls;
+    for (const [path, url] of Object.entries(urls.getUrls()))
+      if (url.startsWith("blob:") && !inBrowser) urls.addUrls({ [path]: `${MEDIA}${path}` });
     Object.assign(engine.window, {
-      fetch: async (url: string) => (url.startsWith("blob:") ? image() : new Response(new Uint8Array(40))),
+      fetch: async (url: string) =>
+        url.startsWith(inBrowser ? "blob:" : MEDIA) ? image() : new Response(new Uint8Array(40)),
     });
     return { engine, editor, given };
   };
@@ -750,6 +757,11 @@ describe("openWordDocument", () => {
   it.each(ways)("says for a %s that the server did not answer for an image", async (_way, run) => {
     const { editor } = await openRefused(true, noAnswer);
     await expect(run(editor)).rejects.toThrow("Failed to fetch");
+  });
+
+  it("does not blame the server for an image that is gone from the browser", async () => {
+    const { editor } = await openRefused(true, noAnswer, true);
+    await expect(editor.save()).rejects.toThrow("The image is no longer in the browser.");
   });
 
   it("says for a mail merge in the words of the app why an image did not load", async () => {

@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import { failureHere, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { FileBadge } from "../files/file-badge";
-import { useFolderWalk, useUnloaded } from "../files/folder-walk";
+import { useFolderWalk } from "../files/folder-walk";
 import { kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -125,14 +125,12 @@ const Preview = ({ recipients: { source, rows } }: { recipients: Recipients }) =
 
 const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogProps, "open">) => {
   const { commands } = useFiles();
-  const { folderId, listing, here, above, into, go } = useFolderWalk(start);
+  const { folderId, listing, here, list, unloaded, up, into } = useFolderWalk(start);
   const [chosen, setChosen] = useState<Recipients | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
   const placeId = useId();
-  const unloaded = useUnloaded(listing, list);
   const entries = (listing.data?.children ?? []).filter(
     (child) => child.kind === "folder" || isRecipientTable(child.name),
   );
@@ -146,6 +144,11 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
     if (result.ok) setChosen(result.recipients);
     else setFailure(m.recipients_dialog_failure({ name, error: result.error }));
   };
+  /** Die Meldung gehört zum Ordner davor; im neuen läse sie sich wie dessen Inhalt. */
+  const walk = (step: () => void) => {
+    setFailure(null);
+    step();
+  };
   const fromFiles = (node: FileNode) =>
     void take(node.name, async () => new Uint8Array(await commands.content(node.id)));
 
@@ -157,7 +160,9 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
           <Button
             variant="ghost"
             aria-label={m.recipients_dialog_up()}
-            onClick={() => go(above ?? { id: null })}
+            className="aria-disabled:opacity-40"
+            aria-disabled={!up || undefined}
+            onClick={up && (() => walk(up))}
           >
             <ChevronLeft size={16} />
           </Button>
@@ -184,7 +189,7 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
             key={node.id}
             node={node}
             busy={busy}
-            onChoose={() => (node.kind === "folder" ? go(into(node)) : fromFiles(node))}
+            onChoose={() => (node.kind === "folder" ? walk(() => into(node)) : fromFiles(node))}
           />
         ))}
       </ul>

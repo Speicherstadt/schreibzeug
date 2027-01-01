@@ -53,7 +53,7 @@ describe("useDownload", () => {
     await click();
     await act(async () => vi.advanceTimersByTime(14_900));
     expect(alert()?.textContent).toBe(
-      "Die Datei ließ sich nicht herunterladen: Im Editor ist ein Fehler aufgetreten.",
+      "Die Datei ließ sich nicht herunterladen: Im Editor ist ein Fehler aufgetreten. Versuche es noch einmal.",
     );
     await act(async () => vi.advanceTimersByTime(200));
     expect(alert()).toBeNull();

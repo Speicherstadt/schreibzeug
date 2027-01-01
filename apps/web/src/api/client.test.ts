@@ -170,7 +170,16 @@ describe("failureHere", () => {
       "error loading dynamically imported module: https://example.org/a.js",
       "Importing a module script failed.",
     ];
-    for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text))])
+    // Aus einem Worker kommt nur der Text, als Zeichenkette oder in einem neuen `Error`.
+    const fromWorkers = [
+      "TypeError: Failed to fetch",
+      new Error("Failed to fetch"),
+      new Error(
+        "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '/x2t.js' failed to load.",
+      ),
+      "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script failed to load.",
+    ];
+    for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text)), ...fromWorkers])
       expect(said(unanswered)).toBe("Der Server ist nicht erreichbar.");
     // Ein Programmfehler ist auch ein TypeError, hat aber mit dem Server nichts zu tun.
     const bug = new TypeError("Cannot read properties of null (reading 'load')");

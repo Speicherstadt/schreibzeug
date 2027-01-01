@@ -77,7 +77,10 @@ test("without an answer a signed PDF says that the server cannot be reached", as
   const dialog = page.getByRole("dialog", { name: "Digital signieren" });
   await dialog.getByLabel("Zertifikat (.p12 oder .pfx)").setInputFiles(certificate);
   await dialog.getByLabel("Passwort des Zertifikats").fill("geheim");
-  await goOffline(page);
+  // Nur das Speichern bleibt ohne Antwort: Der Code zum Signieren lädt erst jetzt.
+  await page.route("**/content", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.fallback(),
+  );
   await dialog.getByRole("button", { name: "Signieren" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(
     `Das signierte PDF konnte nicht gespeichert werden: ${UNREACHABLE}`,
@@ -139,6 +142,18 @@ test("a broken table of recipients is named as such, and another one can be chos
   await expect(dialog.getByTestId("recipients-preview")).toContainText("3 Empfänger");
 });
 
+test("a converter that does not load is not blamed on the table", async ({ page }, testInfo) => {
+  await open(page, testInfo, "einladung.docx");
+  const dialog = await openRecipients(page);
+  await page.context().route("**/x2t/x2t.wasm", (route) => route.abort());
+  await dialog.getByTestId("recipients-input").setInputFiles({
+    name: "kunden.ods",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("PK"),
+  });
+  await expect(dialog.getByRole("alert")).toHaveText(`„kunden.ods“: ${UNREACHABLE}`);
+});
+
 test("a file that is gone from the computer is not blamed on the server", async ({ page }, testInfo) => {
   await open(page, testInfo, "einladung.docx");
   const dialog = await openRecipients(page);
@@ -149,7 +164,7 @@ test("a file that is gone from the computer is not blamed on the server", async 
   });
   await dialog.getByTestId("recipients-input").setInputFiles(testFile("empfaenger.xlsx"));
   await expect(dialog.getByRole("alert")).toHaveText(
-    "„empfaenger.xlsx“: Die Datei ließ sich nicht öffnen. Vielleicht wurde sie verschoben oder gelöscht.",
+    "„empfaenger.xlsx“: Die Datei ließ sich nicht öffnen. Vielleicht wurde sie verschoben oder gelöscht. Wähle sie noch einmal aus.",
   );
   await expect(dialog.getByRole("button", { name: "Vom Computer …" })).toBeEnabled();
 });
@@ -166,7 +181,15 @@ test("a folder of recipients that does not load says why and loads on request", 
   await page.route(/\/api\/nodes\?/, (route) =>
     route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
   );
-  await dialog.getByRole("button", { name: "Ordner Kunden öffnen" }).click();
+  // Die Meldung zu einer Tabelle gehört zum Ordner davor.
+  await dialog.getByTestId("recipients-input").setInputFiles({
+    name: "kaputt.xlsx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("kein Archiv"),
+  });
+  await expect(dialog.getByRole("alert")).toContainText("kaputt.xlsx");
+  await dialog.getByRole("button", { name: "Ordner Kunden öffnen" }).press("Enter");
+  await expect(dialog.getByRole("list", { name: "Kunden" })).toBeFocused();
   await expect(dialog.getByRole("alert")).toHaveText("Gestört.", { timeout: 20_000 });
   await page.unroute(/\/api\/nodes\?/);
   await dialog.getByRole("button", { name: "Noch einmal" }).click();

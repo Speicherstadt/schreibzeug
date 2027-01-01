@@ -8,7 +8,8 @@ import { engineFrame } from "./engine-failure";
 
 /** Was die Engine oder der Browser sagt; das steht in der Konsole und nie in der Meldung (#462). */
 const REASON = "Absichtlicher Fehler (E2E)";
-const SAYS = "Die Datei ließ sich nicht herunterladen: Im Editor ist ein Fehler aufgetreten.";
+const SAYS =
+  "Die Datei ließ sich nicht herunterladen: Im Editor ist ein Fehler aufgetreten. Versuche es noch einmal.";
 
 const open = async (page: Page, testInfo: Parameters<typeof openOwnFolder>[1], name: string) => {
   const errors = collectErrors(page);

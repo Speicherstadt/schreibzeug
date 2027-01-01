@@ -21,9 +21,13 @@ describe("inEditor", () => {
     new TypeError("Cannot read properties of undefined (reading 'Save')"),
     "x",
   ])("keeps %s for the console and says it in words for the person", async (technical) => {
-    expect(await said(fail(technical))).toBe("Im Editor ist ein Fehler aufgetreten.");
+    expect(await said(fail(technical))).toBe(
+      "Im Editor ist ein Fehler aufgetreten. Versuche es noch einmal.",
+    );
     overwriteGetLocale(() => "en");
-    expect(await said(() => Promise.reject(technical))).toBe("An error occurred in the editor.");
+    expect(await said(() => Promise.reject(technical))).toBe(
+      "Something went wrong in the editor. Try again.",
+    );
     expect(logged.mock.calls).toEqual([[technical], [technical]]);
   });
 
@@ -44,7 +48,7 @@ describe("readPicked", () => {
     expect([...(await readPicked(file))]).toEqual([97]);
     file.arrayBuffer = () => Promise.reject(new DOMException("gone", "NotFoundError"));
     expect(await readPicked(file).then(() => "nichts", messageOf)).toBe(
-      "Die Datei ließ sich nicht öffnen. Vielleicht wurde sie verschoben oder gelöscht.",
+      "Die Datei ließ sich nicht öffnen. Vielleicht wurde sie verschoben oder gelöscht. Wähle sie noch einmal aus.",
     );
   });
 });

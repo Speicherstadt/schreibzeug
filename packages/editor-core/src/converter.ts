@@ -146,7 +146,8 @@ export const createConverter = (
       }
       if (running.damaged && pending.size === 0) stop(running, new Error("The converter stopped."));
     };
-    // Without a message the worker's script did not load (HTML, "run a worker"): the same as a fetch without an answer.
+    // Without a message the worker's script did not run (HTML, "run a worker"): it did not load, the same as a fetch
+    // without an answer, or it is broken, which a build would not ship.
     worker.onerror = ({ message }) =>
       stop(
         running,
