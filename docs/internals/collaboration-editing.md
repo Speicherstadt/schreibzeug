@@ -44,6 +44,8 @@ and passes them on with `asc_onAuthParticipantsChanged` and `asc_onParticipantsC
   account's ID, dark.
 - The name is the account's, as over the cursor. The relay sends this list to everyone in the session, viewers
   included. It has no field for the email address.
+- An editor that is late hears nothing about who comes or goes until it answers
+  ([Waiting for the first editor](collaboration-protocol.md#waiting-for-the-first-editor)).
 - Once the connection is lost, the session has ended or the engine has failed, the engine keeps its last list and
   does not learn who leaves. So the header shows nobody (`documentStatusOf` in `apps/web/src/editor/save-status.tsx`)
   until the next `auth` brings a new list.
