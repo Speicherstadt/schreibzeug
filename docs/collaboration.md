@@ -68,6 +68,14 @@ that were still waiting.
 The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
 long enough for a server update.
 
+What you typed just before the break is saved once you are connected again. It can be refused if
+
+- someone else, or another tab of yours, saved the newest version, even before the break;
+- someone else has changed the file since;
+- someone else who may edit has opened the file since, or you have it open in another tab.
+
+Then the editor says so, and you can download your copy.
+
 Before the server restarts, for an update for example, the open editors save at once. Then the status line says
 “Server restarting…” until you are connected again.
 
@@ -76,9 +84,11 @@ Before the server restarts, for an update for example, the open editors save at 
     only in this tab, and what you typed last may be missing. Use **Download copy** in the notice or *File → Download* ([when the editor stops](editors.md#when-the-editor-stops)).
 
 ??? note "Why a document sometimes has to be reopened"
-    Someone else changed the document while you were away, your right to edit was withdrawn, or the
-    editor stopped after an error. The others go on as usual. What had reached the server is there again after
-    **Reload**.
+    Someone else changed the document while you were away, you were alone in it and everything was saved when the
+    connection broke, your right to edit was withdrawn, or the editor stopped after an error. If you only view it,
+    also when someone's last words from before a break arrive.
+
+    The others go on as usual. What had reached the server is there again after **Reload**.
 
 ## Limits { #limits }
 

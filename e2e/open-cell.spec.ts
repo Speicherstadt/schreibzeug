@@ -190,9 +190,12 @@ test("Eine Zahl bleibt eine Zahl, auch wenn ihr Anfang beim Speichern ein Datum 
   await expect(formulaBar(page)).toHaveValue("");
 });
 
-test("Während einer Unterbrechung verwirft Strg+S den Text der offenen Zelle nicht", async ({
-  page,
-}, testInfo) => {
+/** „Strom“ steht in der offenen Zelle A2, die Verbindung bleibt weg; dann Strg+S. Gibt den Status der Antwort zurück. */
+const saveWhileAway = async (
+  page: Page,
+  testInfo: TestInfo,
+  beforeSave: () => Promise<unknown> = async () => {},
+) => {
   const links: WebSocketRoute[] = [];
   const network = { up: true };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
@@ -205,9 +208,31 @@ test("Während einer Unterbrechung verwirft Strg+S den Text der offenen Zelle ni
   network.up = false;
   await links.at(-1)?.close();
   await expect(status(page)).toHaveAttribute("data-connected", "false");
+  await beforeSave();
   const answered = page.waitForResponse((response) => response.request().method() === "PUT");
   await page.keyboard.press("Control+s");
-  await answered;
+  return (await answered).status();
+};
+
+test("Während einer Unterbrechung speichert Strg+S den Text der offenen Zelle (#595)", async ({
+  page,
+}, testInfo) => {
+  expect(await saveWhileAway(page, testInfo)).toBe(200);
+  await expect(formulaBar(page)).toHaveValue("Strom");
+  expect(await texts(page)).toMatch(/Miete.*Strom/s);
+  await expect(status(page)).toHaveAttribute("data-modified", "false");
+});
+
+test("Lehnt der Server das während einer Unterbrechung ab, verwirft Strg+S den Text der offenen Zelle nicht", async ({
+  page,
+}, testInfo) => {
+  const refuse = () =>
+    page.route(/\/content$/, (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 409, json: { error: { kind: "conflict", code: "session_gone" } } })
+        : route.fallback(),
+    );
+  expect(await saveWhileAway(page, testInfo, refuse)).toBe(409);
   await expect(formulaBar(page)).toHaveValue("Strom");
   await expect(status(page)).toHaveAttribute("data-modified", "true");
 });
