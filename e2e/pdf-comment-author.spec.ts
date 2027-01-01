@@ -193,3 +193,16 @@ for (const [name, answer] of [
     await expect(card(page)).toHaveCount(0);
     expect(await stored(page)).toEqual([["Jörg Fremd", ""]]);
   });
+
+test("a deleted comment gives the answered highlight back its name, whoever saves", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  await openForeign(anna, testInfo, KINDS.highlight, "Von Carla");
+  const ben = await openAsBen(anna, browser, testInfo);
+  await comment(anna, "Von Anna");
+  await expect(texts(ben)).toHaveText(["Von Anna", "Von Carla"]);
+  await card(anna).getByRole("button", { name: "Kommentar löschen" }).click();
+  for (const page of [anna, ben]) await expect(card(page)).toHaveCount(0);
+  for (const page of [anna, ben]) expect(await stored(page)).toEqual([["Jörg Fremd", ""]]);
+});
