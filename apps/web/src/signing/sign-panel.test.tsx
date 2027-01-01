@@ -162,21 +162,28 @@ it("says at a glance what is stored: the email address only where there is one, 
 
 it("says in the details what else is stored, who can see it, how long it stays, and what stays longer", async () => {
   await showPanel();
-  expect(details()?.querySelector("summary")?.textContent).toBe("Was noch, wer es sieht und wie lange");
+  expect(details()?.querySelector("summary")?.textContent).toBe(
+    "Was noch gespeichert wird, wer es sieht und wie lange",
+  );
   const text = details()?.textContent;
-  // Steht so auch im Prüfbericht: „im Browser der damals anfordernden Person“.
-  expect(text).toContain("ob der Browser dabei als Clara angemeldet war");
-  expect(text).toContain("dein Grund, wenn du beim Ablehnen einen nennst");
+  // Ohne Namen: Nach einer Übertragung nennt die Seite das neue Konto, gespeichert ist die Angabe zum alten.
+  expect(text).toContain("ob das im Browser der Person geschah, die dich damals gebeten hat");
+  expect(text).toContain("Das erste Öffnen dort zählt getrennt");
+  expect(text).not.toContain(signing.requesterName);
+  expect(text).toContain("Nennst du beim Ablehnen einen Grund, wird auch er gespeichert.");
   expect(text).toContain(
     "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );
   // Den Grund einer Ablehnung zeigt Schreibzeug niemandem; in der Datenbank steht er trotzdem.
   expect(text).toContain("Deinen Grund sieht nur, wer den Server betreibt.");
   expect(text).toContain("Alles bleibt gespeichert, bis die ursprüngliche Datei endgültig gelöscht ist");
-  expect(text).toContain("in Sicherungen des Servers möglicherweise länger");
-  expect(text).toContain("Diese Dateien können länger bleiben");
-  // Wer ablehnt, steht in keinem PDF; wer unterschreibt, auch in dem, das die Nächsten öffnen.
-  expect(text).toContain("Unterschreibst du, stehen dein Name, deine Unterschrift, die Zeiten");
-  expect(text).toContain("alle, die nach dir unterschreiben");
+  expect(text).toContain("In Sicherungen des Servers kann es länger bleiben");
+  // Wer ablehnt, steht in keinem PDF; wer unterschreibt, auch in dem, das die Nächsten öffnen. Die übrigen Zeiten
+  // stehen erst im Bericht, und den gibt es nur, wenn alle unterschreiben (apps/server/src/signing/flow.ts).
+  expect(text).toContain(
+    "Unterschreibst du, stehen dein Name, deine Unterschrift und ihre Zeit im PDF, auch für alle, die danach ihren Link öffnen.",
+  );
+  expect(text).toContain("Haben alle unterschrieben, kommt ein Prüfbericht dazu");
+  expect(text).toContain("diese Dateien können länger bleiben");
   expect(host.textContent).not.toContain("IP-Adresse");
 });
