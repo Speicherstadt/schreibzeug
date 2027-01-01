@@ -1,6 +1,6 @@
 import type { Signing } from "@schreibzeug/files-api";
 import { m } from "../paraglide/messages";
-import { FOCUS_RING } from "../ui/focus-ring";
+import { FOCUS_RING_INSIDE } from "../ui/focus-ring";
 
 /**
  * Was der Server über die Person speichert, wer es sieht und wie lange es bleibt. Das Wichtigste steht immer da;
@@ -23,13 +23,18 @@ export const StoredNotice = ({ signing }: { signing: Signing }) => (
           .join(", "),
       })}
     </p>
-    {/* Am Handy 44 px hoch zum Antippen; der Rand nimmt zurück, was davon leer aussähe. */}
-    <details className="-my-2.5 md:my-0">
-      <summary className={`cursor-pointer rounded-sm py-3.5 underline md:py-1 ${FOCUS_RING}`}>
+    {/* Am Handy 44 px hoch zum Antippen; der Rand nimmt zurück, was davon leer aussähe, und der Ring steht innen,
+        sonst liefe er durch die Zeile darüber. */}
+    <details className="-mt-1 -mb-2.5 open:mb-0 md:my-0">
+      <summary
+        className={`cursor-pointer rounded-sm py-3.5 underline hover:text-[var(--foreground)] md:py-1 ${FOCUS_RING_INSIDE}`}
+      >
         {m.sign_page_stored_more()}
       </summary>
       <div className="flex flex-col gap-1.5">
-        <p className="m-0">{m.sign_page_stored_also({ requester: signing.requesterName })}</p>
+        <p className="m-0">
+          {m.sign_page_stored_browser()} {m.sign_page_stored_reason()}
+        </p>
         <p className="m-0">
           {m.sign_page_stored_readers()} {m.sign_page_stored_reason_readers()}
         </p>
