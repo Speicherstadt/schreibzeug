@@ -52,5 +52,11 @@ export const ENGLISH_TEXTS: EngineTexts = {
   mailMergeFailed: "The mail merge could not be put together.",
 };
 
+/**
+ * An error whose text, one of `EngineTexts`, is for the person. What else is thrown here is technical; the app
+ * tells them apart by `own` (apps/web api/client.ts `messageOf`).
+ */
+export const errorForPerson = (text: string): Error => Object.assign(new Error(text), { own: true as const });
+
 /** The texts a document opens with: the app's, else the engine's English. */
 export const textsOf = (options: { texts?: EngineTexts }): EngineTexts => options.texts ?? ENGLISH_TEXTS;

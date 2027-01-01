@@ -1,4 +1,4 @@
-import type { EngineTexts } from "./engine-texts";
+import { type EngineTexts, errorForPerson } from "./engine-texts";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 
@@ -90,12 +90,12 @@ export const addInkSignature = (
   texts: Pick<EngineTexts, "signatureEmpty" | "signatureNoPage">,
 ): void => {
   const drawing = boundsOf(strokes);
-  if (!drawing) throw new Error(texts.signatureEmpty);
+  if (!drawing) throw errorForPerson(texts.signatureEmpty);
   const doc = api.getPDFDoc();
   const viewer = doc.Viewer;
   const page = viewer.currentPage;
   const native = viewer.file.pages[page];
-  if (!native) throw new Error(texts.signatureNoPage);
+  if (!native) throw errorForPerson(texts.signatureNoPage);
   const place = signaturePlace({ width: native.W, height: native.H }, viewer.getViewingRect(page), drawing);
   const pen = SIGNATURE_PEN / 2;
   const now = Date.now();

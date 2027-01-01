@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { newConverter } from "./engine";
 
@@ -46,7 +47,7 @@ describe("newConverter", () => {
     const saving = newConverter().convert(new Uint8Array(), "bin", "pptx", {
       "image1.svg": strToU8("<svg/>"),
     });
-    await expect(saving).rejects.toThrow(m.engine_picture_lost());
+    expect(await saving.then(() => null, messageOf)).toBe(m.engine_picture_lost());
   });
 });
 

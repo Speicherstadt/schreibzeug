@@ -64,6 +64,11 @@ having seen the later one takes only their own away: the later one moves up, wit
 
 An undo never takes the later one.
 
+The first comment on a note with an empty text, or on a shape that has answers but no text, goes the same way, but
+there the later one does not move up: when the earlier one is undone, it stays as an answer below the empty text.
+Deleting the note takes both. When someone deletes the answers of such a shape while the first comment is written, the
+comment stays, and undoing it then leaves no empty card.
+
 Adding and deleting a comment on a slide needs the same care. The presentation engine sends only the place in the
 slide's list, and the others remove whatever stands there now (`common/Drawings/DrawingsChanges.js`
 `private_RemoveInArrayLoad`): when two people deleted different comments at the same moment, a third one was gone from

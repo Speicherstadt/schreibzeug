@@ -84,12 +84,16 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 2. Pick your certificate file (.p12 or .pfx, with an RSA key) and enter its password.
 3. The signed PDF is saved as a new version.
 
-The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Editing a signed PDF
-breaks its signatures; Schreibzeug says so before you save.
+The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you change a signed
+PDF and save it, its signatures no longer cover the whole file; after applying redactions they are invalid.
+Schreibzeug warns you when you change it, and once it is saved, none shows as valid above the pages. If someone else
+changes it while you have it open, you see that right away too. Signature fields still waiting to be signed stay in
+the file.
 
 ??? note "Which PDFs cannot be signed"
     Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
-    files. A signed PDF that was changed since you opened it is not signed again.
+    files. A signed PDF that you or someone else changed is not signed again until the change is saved, everyone has
+    closed it and you open it anew.
 
 When you open a signed PDF, Schreibzeug shows above the pages who signed and when. Each signature is shown as
 valid, invalid, or not covering what was added later (at most 32 are checked).
@@ -174,7 +178,7 @@ A digitally signed PDF is not changed, because that would break the signature.
 ## Download for archiving { #pdfa }
 
 **File → Download as PDF/A** gives you a PDF/A-2 with your changes; the saved file stays as it is. The copy is
-drawn anew, so a digital signature may not be valid in it.
+drawn anew and holds no digital signature any more.
 
 If the original leaves out a standard font such as Helvetica, Times or Courier, that text looks the
 same but can no longer be searched or copied.

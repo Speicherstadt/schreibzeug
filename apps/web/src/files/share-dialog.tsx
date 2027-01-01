@@ -1,7 +1,6 @@
 import { type FileNode, putShareSchema, type ShareRole } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
 import { useInputError } from "../api/use-input-error";
@@ -9,6 +8,7 @@ import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { NotLoaded } from "../ui/not-loaded";
 import { StaleList } from "../ui/stale-list";
 import { InviteLinks } from "./invite-links";
 import { RoleSelect } from "./role-select";
@@ -84,11 +84,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         )}
       </form>
 
-      {shares.isError && !shares.data && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(shares.error)}
-        </p>
-      )}
+      {!shares.data && <NotLoaded query={shares} about={m.share_dialog_not_loaded} />}
       <StaleList query={shares} />
       {shares.data && shares.data.length === 0 && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.share_dialog_nobody()}</p>

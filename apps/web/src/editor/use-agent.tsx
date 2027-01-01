@@ -14,6 +14,7 @@ import { Bot } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUser } from "../account/context";
 import { useFiles } from "../api/context";
+import { reasonOf } from "../lib/reason";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -143,7 +144,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         try {
           return await executeRef.current(command);
         } catch (error) {
-          return { ok: false, text: error instanceof Error ? error.message : String(error) };
+          return { ok: false, text: reasonOf(error) };
         }
       },
     });

@@ -1,6 +1,8 @@
 import type { MailMergeCommands } from "@schreibzeug/editor-core";
 import { useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
+import { inEditor } from "./in-editor";
 import { mergedNameFor, missingFields, type Recipients } from "./mail-merge";
 import type { MailMergeBarProps } from "./mail-merge-bar";
 import { MIME } from "./opened-file";
@@ -12,8 +14,6 @@ type UseMailMerge = {
   onCreateFile: ((name: string, bytes: Uint8Array, type: string) => Promise<string>) | undefined;
   notify: (message: string) => void;
 };
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * The mail merge of a text document: which recipients, the preview, and the letters as a new
@@ -49,14 +49,14 @@ export const useMailMerge = ({ mailMerge, name, onCreateFile, notify }: UseMailM
     if (!mailMerge || !recipients || !onCreateFile) return;
     setBusy(true);
     try {
-      const bytes = await mailMerge.mergedDocx();
+      const bytes = await inEditor(() => mailMerge.mergedDocx());
       const saved = await onCreateFile(mergedNameFor(name), bytes, MIME.docx);
       const count = recipients.rows.length - 1;
       notify(
         (count === 1 ? m.use_mail_merge_saved_one : m.use_mail_merge_saved_other)({ count, name: saved }),
       );
     } catch (error) {
-      notify(m.use_mail_merge_failed({ reason: message(error) }));
+      notify(m.use_mail_merge_failed({ reason: messageOf(error) }));
     } finally {
       setBusy(false);
     }

@@ -163,6 +163,7 @@ describe("mergePdfCommentChanges", () => {
   };
   const annotationWith = (Data: CommentData | undefined) => ({
     Data,
+    IsComment: () => false,
     GetAscCommentData(): CommentData | undefined {
       return this.Data;
     },

@@ -90,10 +90,16 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 
 3. The PDF view saves the signed PDF as the newest version and opens it.
 
-   An unsigned PDF is signed as the engine saves it; a signed one as it was opened, because the engine would write it
-   anew and break its signatures.
+   An unsigned PDF is signed as the engine saves it; a signed one as it was opened, because the engine would add
+   its changes, and the signatures would not cover those.
 
-   If a signed PDF was changed since it was opened, it is not signed again.
+   If a signed PDF differs from the opened bytes, whoever changed it, it is not signed again: those bytes lack the
+   change. The view checks this before signing and again before saving. What it cannot know, without a connection or
+   during the upload, the server checks: the save names the opened bytes (`If-Match`,
+   [Files API](https://schreibzeug.app/files-api.html)) and is refused if the newest version has others.
+
+   Reopening helps only once the session has ended, because until then everyone who joins opens the same bytes
+   ([Saving](collaboration-saving.md#saving)).
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed message digest, the
 RSA signature over the signed attributes with the certificate the signature names (if a signed attribute holds a
@@ -109,7 +115,15 @@ the gap; the signing time comes from the signed attributes, else from /M.
 
 The view shows the result above the pages, with who signed, when and why; a self-signed certificate is called that,
 and the chain of trust of other certificates is not checked. As soon as a signed PDF is changed, the view warns that
-saving breaks the signature: the engine rewrites the file.
+saving makes the signature invalid. What the save does to it: x2t appends the changes to the file, so the signature is
+intact but no longer covers the whole file (“The PDF was extended after signing”); after a redaction, or in a PDF made
+of selected pages, x2t writes everything anew, and the signature no longer matches (“Signature invalid”). A PDF/A is
+drawn anew, without signatures. After a save that changed the file, and as soon as the session's log holds a change,
+whoever made it, or while the newest version still holds one that was undone, the open view says “extended” without
+checking again; only opening the file after the session has ended tells an invalid signature. If someone alone undoes
+everything, the log is empty again, and the next save writes the opened bytes: the signature is valid again. With
+several people an undo adds the reverse to the log and to the file, so it stays “extended”.
+`e2e/pdf-signed-save.spec.ts` checks it.
 
 A PDF can be signed several times, one person after another; every earlier signature stays valid, and Poppler's
 `pdfsig` agrees (“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not cover
