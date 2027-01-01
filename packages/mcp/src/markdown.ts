@@ -12,6 +12,9 @@ export const tableMarkdown = (rows: string[][]): string => {
   return [line(header), `|${" --- |".repeat(width)}`, ...body.map(line)].join("\n");
 };
 
+/** Die tiefste Ebene einer Liste: Word kennt neun, von 0 bis 8 (ECMA-376 Part 1, A.1, CT_AbstractNum: höchstens neun `lvl`). */
+const DEEPEST_LEVEL = 8;
+
 /** A Word document's blocks as Markdown: headings, list items, paragraphs and tables. */
 export const blocksMarkdown = (blocks: DocxBlock[]): string =>
   blocks
@@ -20,7 +23,8 @@ export const blocksMarkdown = (blocks: DocxBlock[]): string =>
     .map((block) => {
       if (block.type === "table") return tableMarkdown(block.rows);
       if (block.heading !== undefined) return `${"#".repeat(Math.min(block.heading, 6))} ${block.text}`;
-      if (block.list !== undefined) return `${"  ".repeat(block.list)}- ${block.text}`;
+      if (block.list !== undefined)
+        return `${"  ".repeat(Math.min(Math.max(block.list, 0), DEEPEST_LEVEL))}- ${block.text}`;
       return block.text;
     })
     // A list stays together.

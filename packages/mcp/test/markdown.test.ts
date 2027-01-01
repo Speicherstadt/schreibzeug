@@ -26,6 +26,13 @@ describe("blocksMarkdown", () => {
     ).toBe("Text");
   });
 
+  it("indents a list at most as deep as Word's lists go, by eight levels", () => {
+    const item = (list: number) => blocksMarkdown([{ type: "paragraph", text: "Tief", list }]);
+    expect(item(8)).toBe(`${"  ".repeat(8)}- Tief`);
+    expect(item(1_000)).toBe(item(8));
+    expect(item(-1)).toBe("- Tief");
+  });
+
   it("caps headings at six levels", () => {
     expect(tableMarkdown([[]])).toBe("|  |\n| --- |");
     expect(blocksMarkdown([{ type: "paragraph", text: "Tief", heading: 9 }])).toBe("###### Tief");
