@@ -61,7 +61,7 @@ export const useSheetChanges = (
 
 /** Die Live-Region bleibt immer da, sonst sagte ein Screenreader den Text nicht an (WCAG 4.1.3). */
 const WaitingNote = ({ isWaiting }: { isWaiting: boolean }) => (
-  <p role="status" className="m-0 shrink-0 text-xs text-[var(--muted-foreground)] empty:sr-only">
+  <p role="status" className="m-0 text-xs text-[var(--muted-foreground)] empty:sr-only">
     {useLate(isWaiting) && m.sheet_tabs_waiting()}
   </p>
 );
@@ -200,7 +200,9 @@ export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
       >
         <EllipsisVertical size={16} />
       </MenuButton>
-      <WaitingNote isWaiting={isWaiting} />
+      <div className="shrink-0">
+        <WaitingNote isWaiting={isWaiting} />
+      </div>
       <RenameDialog
         open={renaming && !locked}
         sheet={sheets[active]}
@@ -301,14 +303,17 @@ const RenameForm = ({ name, onRename, onClose }: RenameFormProps) => {
           {error.message}
         </p>
       )}
-      <div className="flex items-center justify-end gap-2">
+      {/* Auf dem Handy steht der Hinweis über den Knöpfen. */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <WaitingNote isWaiting={waiting !== null} />
-        <Button variant="outline" onClick={onClose}>
-          {m.common_cancel()}
-        </Button>
-        <Button variant="primary" type="submit" busy={waiting !== null}>
-          {m.common_rename()}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onClose}>
+            {m.common_cancel()}
+          </Button>
+          <Button variant="primary" type="submit" busy={waiting !== null}>
+            {m.common_rename()}
+          </Button>
+        </div>
       </div>
     </form>
   );
