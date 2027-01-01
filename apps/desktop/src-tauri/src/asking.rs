@@ -196,6 +196,47 @@ mod tests {
         assert_eq!(outcome_of(&stays, Haste::Ends), (Outcome::Stays, 3, 1));
     }
 
+    /// Laptop zugeklappt, während der Dialog offen ist: Auf manchen Systemen läuft die Uhr im Schlaf weiter.
+    /// Wie in der App kommt jede Antwort erst kurz nach der Frage.
+    #[test]
+    fn still_waits_for_the_person_after_the_computer_slept() {
+        let asked = Cell::new(0);
+        let ask = |answer: mpsc::Sender<String>| {
+            asked.set(asked.get() + 1);
+            if asked.get() == 2 {
+                std::thread::sleep(SOON * 5);
+            }
+            let text = if asked.get() < 4 { "asking" } else { "stays" };
+            std::thread::spawn(move || {
+                std::thread::sleep(POLL);
+                let _ = answer.send(text.to_owned());
+            });
+        };
+        let outcome = wait_for_page(ask, || {}, SOON, Haste::Ends);
+        assert_eq!(outcome, Outcome::Stays);
+    }
+
+    #[test]
+    fn lets_a_save_go_on_after_the_computer_slept() {
+        let asked = Cell::new(0);
+        let ask = |answer: mpsc::Sender<String>| {
+            asked.set(asked.get() + 1);
+            if asked.get() == 2 {
+                std::thread::sleep(SOON * 5);
+            }
+            say(&answer, if asked.get() < 4 { "false" } else { "true" });
+        };
+        wait_for_page(ask, || {}, SOON, Haste::Ends);
+        assert_eq!(asked.get(), 4);
+    }
+
+    /// Eine anderswo geänderte Textdatei: Der Konfliktdialog ist offen, ohne dass die Seite „asking“ sagt.
+    #[test]
+    fn shows_a_window_that_stays_without_having_asked() {
+        let answers = ["false", "stays"];
+        assert_eq!(outcome_of(&answers, Haste::Ends), (Outcome::Stays, 2, 1));
+    }
+
     #[test]
     fn waits_for_the_person_as_long_as_the_page_asks() {
         let start = Instant::now();

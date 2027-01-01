@@ -31,12 +31,20 @@ const Editor = () => {
 };
 
 /** Der Editor auf seiner Seite; die Startseite ist die Dateiliste. */
+const list = { loads: Promise.resolve() };
 const createPages = () => {
   const rootRoute = createRootRoute();
-  const at = (path: string, component: () => null) =>
-    createRoute({ getParentRoute: () => rootRoute, path, component });
+  const at = (path: string, component: () => null, beforeLoad = async () => {}) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component, beforeLoad });
   return createRouter({
-    routeTree: rootRoute.addChildren([at("/", () => null), at("/edit", Editor)]),
+    routeTree: rootRoute.addChildren([
+      at(
+        "/",
+        () => null,
+        () => list.loads,
+      ),
+      at("/edit", Editor),
+    ]),
     history: createMemoryHistory({ initialEntries: ["/edit"] }),
   });
 };
@@ -206,6 +214,28 @@ describe("Schließen in der Desktop-App", () => {
     expect(path()).toBe("/");
     expect(await mayClose()).toBeUndefined();
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("fragt nach „Ohne Speichern“ nicht noch einmal, solange die Dateiliste lädt, und hält dann nichts mehr auf (#744)", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "Date", "setTimeout", "clearTimeout"] });
+    // Ohne Netz kommt die Antwort auf die Frage nach der Sitzung nie (router.tsx).
+    list.loads = new Promise(() => {});
+    try {
+      const { source, save, stored } = typedDocument();
+      await show(source);
+      await mayClose();
+      stored.resolve(false);
+      expect(await mayClose()).toBe("asking");
+      await act(async () => shown.leaving?.leave());
+      expect(await mayClose()).toBe(false);
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      expect(await mayClose()).toBe(true);
+      expect(shown.leaving?.question).toBeNull();
+      expect(save).toHaveBeenCalledTimes(1);
+    } finally {
+      list.loads = Promise.resolve();
+      vi.useRealTimers();
+    }
   });
 
   it("sagt nach „Bleiben“, dass das Fenster offen bleibt, auch wenn zwei fragen; später speichert es wieder (#744)", async () => {
