@@ -4,6 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DigitalSignatureDialog } from "./digital-signature";
 import { SignatureDialog } from "./signature-dialog";
 import { useDigitalSigning } from "./use-digital-signing";
 import { useEInvoice } from "./use-e-invoice";
@@ -31,6 +32,8 @@ const Probe = ({ use }: { use: () => void }) => {
   use();
   return null;
 };
+const Append = () =>
+  usePageFiles({ pages: null, name: "a.pdf", onCreateFile: async () => "x", notify }).input;
 /** Was ein Hook zurückgibt, zuletzt gerendert. */
 const render = async <T,>(use: () => T): Promise<{ now: T }> => {
   const result = {} as { now: T };
@@ -133,4 +136,29 @@ it("a drawn signature", async () => {
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(
     `Die Unterschrift konnte nicht eingefügt werden: ${SAYS}`,
   );
+});
+
+it("names the file from the computer that is gone", async () => {
+  const gone = new File(["x"], "anna.pdf");
+  gone.arrayBuffer = () => Promise.reject(new DOMException("gone", "NotFoundError"));
+  const says =
+    "„anna.pdf“: Die Datei ließ sich nicht öffnen. Vielleicht wurde sie verschoben oder gelöscht. Wähle sie noch einmal aus.";
+  const choose = (input: Element | null) =>
+    act(async () => {
+      Object.defineProperty(input, "files", { value: [gone] });
+      input?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+  await act(async () => root.render(<Append />));
+  await choose(document.querySelector('input[type="file"]'));
+  expect(notify).toHaveBeenLastCalledWith(says);
+
+  const onSign = vi.fn(async () => null);
+  await act(async () => root.render(<DigitalSignatureDialog open onClose={() => {}} onSign={onSign} />));
+  await choose(document.querySelector('input[type="file"]'));
+  await act(async () =>
+    document.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(says);
+  expect(onSign).not.toHaveBeenCalled();
 });

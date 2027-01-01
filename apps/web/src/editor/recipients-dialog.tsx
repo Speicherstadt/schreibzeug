@@ -142,7 +142,7 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
     const result = await loadTable(name, load);
     setBusy(false);
     if (result.ok) setChosen(result.recipients);
-    else setFailure(m.recipients_dialog_failure({ name, error: result.error }));
+    else setFailure(m.in_editor_picked_failed({ name, error: result.error }));
   };
   /** Die Meldung gehört zum Ordner davor; im neuen läse sie sich wie dessen Inhalt. */
   const walk = (step: () => void) => {

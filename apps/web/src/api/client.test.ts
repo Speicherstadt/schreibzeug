@@ -178,6 +178,11 @@ describe("failureHere", () => {
         "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '/x2t.js' failed to load.",
       ),
       "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script failed to load.",
+      new Error(
+        "WorkerGlobalScope.importScripts: Failed to load worker script at /x2t.js (nsresult = 0x804b000d)",
+      ),
+      new Error("x2t.wasm could not be loaded from /x2t/x2t.wasm (503 text/plain)"),
+      "Error: Network error while fetching /ocr/deu.traineddata.gz. Response code: 503",
     ];
     for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text)), ...fromWorkers])
       expect(said(unanswered)).toBe("Der Server ist nicht erreichbar.");

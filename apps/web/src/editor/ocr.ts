@@ -60,6 +60,7 @@ export const createRecognizer = async (onProgress: (fraction: number) => void): 
         if (message.status === "recognizing text") onProgress(message.progress);
       },
       // Lädt eine Sprache nicht, erfährt es nur dieser: createWorker antwortet dann nie (tesseract.js createWorker.js).
+      // Beenden lässt sich der Worker danach nicht, er bleibt bis zum Neuladen: createWorker gibt ihn nicht heraus.
       errorHandler: fail,
     }).then(resolve, fail);
   });

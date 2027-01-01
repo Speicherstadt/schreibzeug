@@ -103,10 +103,20 @@ const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof E
 
 /**
  * So beginnt es in Chromium, Firefox und Safari, wenn `fetch`, ein Modul oder das Skript eines Workers keine Antwort
- * bekommt.
+ * bekommt, und so sagen es x2t (engine/frame/x2t/worker.js) und Tesseract, wenn ihnen eine Datei fehlt.
  */
-const UNANSWERED =
-  /^(TypeError: |NetworkError: )?(Failed to (fetch|execute 'importScripts')|NetworkError|Load failed|error loading|Importing a module)/;
+const UNANSWERED = new RegExp(
+  `^(\\w*Error: )?(${[
+    "Failed to (fetch|execute 'importScripts')",
+    "WorkerGlobalScope\\.importScripts",
+    "NetworkError",
+    "Network error while fetching",
+    "Load failed",
+    "error loading",
+    "Importing a module",
+    "x2t\\.wasm could not be loaded",
+  ].join("|")})`,
+);
 
 /**
  * Eine Anfrage ohne Antwort, kein Programmfehler. Nur am Text erkannt: Ein Fehler aus dem Rahmen der Engine ist hier
