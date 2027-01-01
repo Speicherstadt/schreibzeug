@@ -43,14 +43,19 @@ const first = <I, T>(items: I[], read: (item: I) => T | undefined): T | undefine
 const after = (pattern: RegExp) => (text: string) => real(pattern.exec(text)?.[1]);
 
 /**
- * Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. Der
- * Leerraum nach dem Doppelpunkt zählt nur mit ihm, sonst dauert die Suche in langen Lücken zu lange.
+ * Ein Doppelpunkt und der Leerraum darum. Der dahinter zählt nur mit ihm, sonst dauert die Suche in langen Lücken zu
+ * lange.
  */
-const NUMBER = /Rechnungs(?:-?nummer|nr\.?|-Nr\.?)\s*(?::\s*)?([^\s·|,;\d]{0,20}\d[^\s·|,;]*)/i;
-const NUMBER_IN_HEADING = /^Rechnung\s+(?:Nr\.?\s*)?([A-Z0-9][\w\-/]*\d[\w\-/]*)\s*$/i;
-const dateAfter = (label: string) => new RegExp(`${label}\\s*:?\\s*${DATE_PATTERN.source}`, "i");
+const COLON = "\\s*(?::\\s*)?";
+/** Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. */
+const NUMBER = new RegExp(
+  `Rechnungs(?:-?nummer|nr\\.?|-Nr\\.?)${COLON}([^\\s·|,;\\d]{0,20}\\d[^\\s·|,;]*)`,
+  "i",
+);
+const NUMBER_IN_HEADING = /^Rechnung\s+(?:Nr\.?\s*)?(?=[A-Z0-9][\w\-/]*\d)([\w\-/]+)\s*$/i;
+const dateAfter = (label: string) => new RegExp(`${label}${COLON}${DATE_PATTERN.source}`, "i");
 const SERVICE = new RegExp(
-  `(?:Leistungs(?:zeitraum|datum)|Lieferdatum|Lieferzeitraum)\\s*:?\\s*${DATE_PATTERN.source}(?:\\s*(?:-|–|bis)\\s*${DATE_PATTERN.source})?`,
+  `(?:Leistungs(?:zeitraum|datum)|Lieferdatum|Lieferzeitraum)${COLON}${DATE_PATTERN.source}(?:\\s*(?:-|–|bis)\\s*${DATE_PATTERN.source})?`,
   "i",
 );
 // "bis" after a date ends a period ("01.10.2026 bis 20.10.2026"), it is no due date.
@@ -61,12 +66,16 @@ const DUE = new RegExp(
 const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
 const TOTAL = /Rechnungsbetrag|Gesamt-?betrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
 /** After a space only digits go on ("DE 123 456 789"), so the next word is not taken along. */
-const VAT_ID = /USt-?Id(?:\.|-)?(?:Nr\.?)?\s*:?\s*([A-Z]{2}\s?[\dA-Z]+(?:\s\d[\dA-Z]*)*)/i;
-const TAX_NUMBER = /Steuer(?:-?nummer|-?Nr\.?)\s*:?\s*(\d[\d/ ]{7,}\d)/i;
-const IBAN = /IBAN\s*:?\s*([A-Z]{2}\d{2}(?:\s?[A-Z\d]){11,30})/i;
-const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
-const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(.+)$/;
+const VAT_ID = new RegExp(
+  `USt-?Id(?:\\.|-)?(?:Nr\\.?)?${COLON}([A-Z]{2}\\s?[\\dA-Z]+(?:\\s\\d[\\dA-Z]*)*)`,
+  "i",
+);
+const TAX_NUMBER = new RegExp(`Steuer(?:-?nummer|-?Nr\\.?)${COLON}(\\d[\\d/ ]{7,}\\d)`, "i");
+const IBAN = new RegExp(`IBAN${COLON}([A-Z]{2}\\d{2}(?:\\s?[A-Z\\d]){11,30})`, "i");
+const BIC = new RegExp(`BIC${COLON}([A-Z]{6}[A-Z\\d]{2}(?:[A-Z\\d]{3})?)\\b`, "i");
+/** Nur vom Anfang eines Worts an, sonst suchte jeder Buchstabe eines langen noch einmal nach dem "@". */
+const EMAIL = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(\S.*)$/;
 const STREET = /^\D.*\s\d+\s?[a-z]?(?:\s?-\s?\d+)?$/i;
 
 /** The VAT ID formats with a fixed length, as the European Commission's VIES lists them. */
@@ -113,7 +122,7 @@ type FoundAddress = {
 /** "Firma · Straße 1 · 12345 Ort" → the parts of a one-line address. */
 const addressInLine = (line: string): FoundAddress | undefined => {
   const parts = line
-    .split(/\s*[·•|,]\s*/)
+    .split(/[·•|,]/)
     .map((part) => part.trim())
     .filter(Boolean);
   const place = parts.findIndex((part) => POSTCODE_CITY.test(part));
@@ -209,7 +218,10 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
 
   const totalLine = all.filter((text) => TOTAL.test(text)).at(-1);
   const statedTotal = totalLine
-    ? [...totalLine.matchAll(/-?\d[\d.\s]*,\d{2}/g)].map((match) => parseMoney(match[0])).at(-1)
+    ? [...totalLine.matchAll(/-?\d[\d.\s]*(,\d{2})?/g)]
+        .filter(([, cents]) => cents !== undefined)
+        .map(([amount]) => parseMoney(amount))
+        .at(-1)
     : undefined;
 
   const sellerFound = first(sellerLines, addressInLine);
