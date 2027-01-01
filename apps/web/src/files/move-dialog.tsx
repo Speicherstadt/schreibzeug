@@ -1,9 +1,8 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Folder } from "lucide-react";
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { isApiFailure, messageOf } from "../api/client";
-import { rootLabel, useFiles } from "../api/context";
+import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
@@ -11,52 +10,16 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useShown } from "../ui/use-shown";
+import { type Place, useFolderWalk, useUnloaded } from "./folder-walk";
 import { isGone, reportFailure, shortName, useTableNotice } from "./table-notice";
 
 export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => void };
-
-/** Ein Ordner, wie er sich zeigt, bevor er geladen ist: Name und Ordner darüber, soweit bekannt; `id` leer: ganz oben. */
-type Place = { id: string | null; name?: string | undefined; parent?: Place | undefined };
 
 /** Picks a target folder by walking the tree from where the node is, then moves it there. */
 export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
   <Dialog open={open} title={m.move_dialog_title({ name: node.name })} onClose={onClose}>
     {open && <FolderPicker node={node} onClose={onClose} />}
   </Dialog>
-);
-
-/** Der ganze Weg nach oben, damit jede Ebene auch dann ein Schritt ist, wenn danach kein Ordner mehr lädt. */
-const aboveOf = (folder: FileNode, path: readonly FileNode[]): Place =>
-  path
-    .filter(({ id }) => id !== folder.id)
-    .reduce<Place>((parent, { id, name }) => ({ id, name, parent }), { id: null });
-
-/** Geht vom Ordner des Eintrags aus durch den Baum; `here` ist der Name des gezeigten Ordners, leer, solange unbekannt. */
-const useFolderWalk = (start: string | null) => {
-  const { queries, info } = useFiles();
-  const [place, setPlace] = useState<Place>({ id: start });
-  const listing = useQuery(queries.folder(place.id));
-  const here = place.id === null ? rootLabel(info) : (listing.data?.folder?.name ?? place.name);
-  const loaded = listing.data;
-  /** Der Ordner darüber: aus der Antwort, sonst der, aus dem man kam; leer, solange keines von beiden da ist. */
-  const above = loaded?.folder ? aboveOf(loaded.folder, loaded.path) : place.parent;
-  const into = ({ id, name }: FileNode): Place => ({ id, name, parent: { ...place, name: here } });
-  return { folderId: place.id, listing, here, above, into, go: setPlace };
-};
-
-/** Statt der Liste, wenn der Ordner sich nicht laden lässt. */
-const Unloaded = ({ error, onRetry }: { error: Error | null; onRetry: (() => void) | undefined }) => (
-  <li className="flex flex-col items-start gap-2 p-2 text-sm">
-    <p role="alert" className="m-0 text-[var(--danger)]">
-      {error ? messageOf(error) : m.move_dialog_offline()}
-    </p>
-    {/* Ohne Netz wartet die Abfrage (TanStack Query, Network Mode); sie lädt von selbst, sobald es wieder da ist. */}
-    {onRetry && (
-      <Button variant="outline" className={TOUCH_SIZE} onClick={onRetry}>
-        {m.move_dialog_retry()}
-      </Button>
-    )}
-  </li>
 );
 
 const FolderRow = ({ name, disabled, onOpen }: { name: string; disabled: boolean; onOpen: () => void }) => (
@@ -108,15 +71,6 @@ const TargetRow = ({
     </span>
   </div>
 );
-
-/** Lädt der Ordner von selbst, geht „Noch einmal“: Lag der Fokus darauf, geht er an die Liste statt auf die Seite. */
-const useFocusAfterRetry = (list: RefObject<HTMLElement | null>, canRetry: boolean) =>
-  useEffect(() => {
-    if (!canRetry) return;
-    return () => {
-      if (document.activeElement === document.body) list.current?.focus();
-    };
-  }, [list, canRetry]);
 
 /**
  * Verschiebt den Eintrag und sagt, was daraus wurde: über der Liste, oder im Dialog (`move.isError`), solange er
@@ -170,14 +124,12 @@ const useMove = (node: FileNode, onClose: () => void) => {
 const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
   const { move, moveTo, isUnsure } = useMove(node, onClose);
   const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
-  const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
-  const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
   // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
   // Nach einem Fehler laden die Listen auch neu; das sperrt den Knopf nicht, sonst verlöre er den Fokus.
   const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
   const targetId = useId();
   const list = useRef<HTMLUListElement>(null);
-  useFocusAfterRetry(list, canRetry);
+  const unloaded = useUnloaded(listing, list);
   /** Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt. */
   const open = (next: Place) => {
     move.reset();
@@ -210,19 +162,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         aria-labelledby={targetId}
         className={`m-0 flex max-h-64 min-h-24 list-none flex-col overflow-y-auto rounded-md border border-[var(--border)] p-1 ${FOCUS_RING}`}
       >
-        {unloaded && (
-          <Unloaded
-            error={listing.error}
-            onRetry={
-              canRetry
-                ? () => {
-                    void listing.refetch();
-                    list.current?.focus();
-                  }
-                : undefined
-            }
-          />
-        )}
+        {unloaded}
         {listing.isPending && !unloaded && <Note>{m.move_dialog_loading()}</Note>}
         {listing.data && folders.length === 0 && <Note>{m.move_dialog_no_subfolders()}</Note>}
         {folders.map((folder) => (

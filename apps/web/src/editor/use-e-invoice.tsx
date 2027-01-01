@@ -1,5 +1,6 @@
 import type { InvoiceDraft } from "@schreibzeug/einvoice/draft";
 import { useState } from "react";
+import { messageOf } from "../api/client";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import {
@@ -12,13 +13,12 @@ import {
   withRemembered,
 } from "./e-invoice";
 import { EInvoiceDialog, type EInvoiceStart } from "./e-invoice-dialog";
+import { editorFailure } from "./in-editor";
 
 type EInvoiceSource = {
   save: () => Promise<{ bytes: Uint8Array }>;
   exportPdf: ((pdfa?: boolean) => Promise<Uint8Array>) | null;
 };
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * "Als E-Rechnung (ZUGFeRD) …" of a text document: reads the invoice from the document, lets the
@@ -39,7 +39,7 @@ export const useEInvoice = (
       const form = formFromDraft(draft);
       setStart({ form: { ...form, seller: withRemembered(form.seller, rememberedSeller()) }, statedTotal });
     } catch (error) {
-      notify(m.use_e_invoice_unreadable({ error: message(error) }));
+      notify(m.use_e_invoice_unreadable({ error: messageOf(editorFailure(error)) }));
     }
   };
 
@@ -58,7 +58,7 @@ export const useEInvoice = (
       downloadBytes(made.value, eInvoiceNameFor(name), "application/pdf");
       return null;
     } catch (error) {
-      return m.use_e_invoice_failed({ error: message(error) });
+      return m.use_e_invoice_failed({ error: messageOf(editorFailure(error)) });
     }
   };
 

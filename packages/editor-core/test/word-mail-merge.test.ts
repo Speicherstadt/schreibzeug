@@ -94,7 +94,10 @@ describe("mail merge", () => {
     expect(conversions).toEqual([["DOCY;v5;3;abc", "bin", "docx", { "image1.png": new Uint8Array(0) }]]);
   });
 
-  it("refuses to merge without recipients", async () => {
-    await expect(fakes(0).commands.mergedDocx()).rejects.toThrow(ENGLISH_TEXTS.mailMergeNoRecipients);
+  it("refuses to merge without recipients, with a text marked as for the person", async () => {
+    await expect(fakes(0).commands.mergedDocx()).rejects.toMatchObject({
+      own: true,
+      message: ENGLISH_TEXTS.mailMergeNoRecipients,
+    });
   });
 });

@@ -88,7 +88,10 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** Was in der App selbst scheiterte, nicht am Server, in Worten für die Person (`messageOf`). */
+/**
+ * Was in der App selbst scheiterte, nicht am Server, in Worten für die Person (`messageOf`). So kennzeichnet auch
+ * editor-core seine Texte für die Person (engine-texts.ts `errorForPerson`).
+ */
 type OwnFailure = Error & { own: true };
 
 /** `cause`: der technische Fehler dahinter, nicht für die Person. */
@@ -111,10 +114,14 @@ const isUnanswered = (error: unknown): boolean => {
 
 /**
  * Für einen Schritt in der App, der unterwegs selbst etwas lädt, etwa Schriften für ein PDF: Was der Server
- * sagte oder nicht beantwortete, bleibt, wie es ist; alles andere heißt `text`.
+ * sagte oder nicht beantwortete, bleibt, wie es ist; alles andere heißt `text`, und der technische Fehler steht in
+ * der Konsole.
  */
-export const failureHere = (error: unknown, text: string): unknown =>
-  isApiFailure(error) || isOwnFailure(error) || isUnanswered(error) ? error : ownFailure(text);
+export const failureHere = (error: unknown, text: string): unknown => {
+  if (isApiFailure(error) || isOwnFailure(error) || isUnanswered(error)) return error;
+  console.error(error);
+  return ownFailure(text, error);
+};
 
 /**
  * Die Meldung zu allem, was eine Anfrage oder ein Schritt darum herum wirft: der Fehler des Servers in der

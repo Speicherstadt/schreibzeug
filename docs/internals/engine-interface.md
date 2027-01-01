@@ -63,6 +63,22 @@ are not critical do not set this state; that the relay sends an engine away for 
 - The warning before closing the tab stays while something is not saved.
 - The sheet tabs still switch between the sheets; adding, renaming and deleting them is off.
 
+## What a failed step says
+
+Saving, a PDF, a mail merge and the like first run here in the browser (engine, converter, PDF code) and then send
+something. The app keeps the two apart, so a message never blames the server for the editor or the other way round:
+
+- **What runs here** goes through `inEditor` (`apps/web/src/editor/in-editor.ts`). If it fails, the person reads “An
+  error occurred in the editor.”, or a text of the step's own such as “The table could not be read.”; the technical error
+  goes to the browser's console.
+- **What is sent or loaded** goes through `messageOf` (`apps/web/src/api/client.ts`): what the server said, else “The
+  server cannot be reached.” A step here that loads something on the way (fonts, pictures, the converter's script)
+  keeps that message too.
+- **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
+  they are. Every other error it throws is technical.
+
+`e2e/editor-failures.spec.ts` goes through them without a network.
+
 ## Builder scripts
 
 `OpenedDocument.runBuilder` runs a script against the engine's Builder API (`word/apiBuilder.js`,

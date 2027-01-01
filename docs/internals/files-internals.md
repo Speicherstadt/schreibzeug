@@ -239,6 +239,7 @@ is offline, such a list says that it is loading.
 
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
+The dialog for choosing the recipients of a mail merge does the same (`apps/web/src/files/folder-walk.tsx`).
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring (a version
 too) do not wait for it and say so at once; an open dialog keeps what was typed or chosen, and nothing is sent later

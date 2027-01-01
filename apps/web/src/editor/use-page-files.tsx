@@ -1,6 +1,8 @@
 import type { PageCommands } from "@schreibzeug/editor-core";
 import { type ReactNode, useRef } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
+import { inEditor, readPicked } from "./in-editor";
 import { MIME } from "./opened-file";
 import { pagesLabel } from "./pdf-menus";
 import type { EditorViewProps } from "./props";
@@ -38,7 +40,8 @@ export const usePageFiles = ({
   const appendInput = useRef<HTMLInputElement>(null);
 
   const appendPdf = async (picked: File) => {
-    const bytes = new Uint8Array(await picked.arrayBuffer());
+    const bytes = await readPicked(picked).catch((error: unknown) => notify(messageOf(error)));
+    if (!bytes) return;
     if (!isPdf(bytes)) return notify(m.pdf_view_not_pdf({ name: picked.name }));
     pages?.append(bytes, "end", {
       onWait: () => notify(m.pdf_view_append_waits({ name: picked.name })),
@@ -50,15 +53,11 @@ export const usePageFiles = ({
       ? async () => {
           const label = pagesLabel(pages.selected());
           try {
-            const saved = await onCreateFile(`${baseName(name)} – ${label}.pdf`, pages.extract(), MIME.pdf);
+            const bytes = await inEditor(() => pages.extract());
+            const saved = await onCreateFile(`${baseName(name)} – ${label}.pdf`, bytes, MIME.pdf);
             notify(m.pdf_view_pages_saved({ pages: label, name: saved }));
           } catch (error) {
-            notify(
-              m.pdf_view_pages_failed({
-                pages: label,
-                error: error instanceof Error ? error.message : String(error),
-              }),
-            );
+            notify(m.pdf_view_pages_failed({ pages: label, error: messageOf(error) }));
           }
         }
       : null;

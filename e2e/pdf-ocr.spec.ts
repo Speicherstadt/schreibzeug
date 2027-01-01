@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { textlessPages } from "@schreibzeug/pdf-ocr";
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
+import { collectErrors, goOffline, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
 
 /** A4 at 150 dpi, as an office scanner saves a letter. */
 const SCAN = { width: 1240, height: 1754 };
@@ -86,4 +86,22 @@ test("recognises the text of a scanned PDF and stores it searchable", async ({ p
   await dialog.getByRole("button", { name: "Text erkennen" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Jede Seite des PDFs enthält schon Text.");
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test("says that the server cannot be reached when the recognition cannot load (#462)", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  const scan = testInfo.outputPath("scan.pdf");
+  writeFileSync(scan, await scannedLetter(page));
+  await upload(page, scan, "scan.pdf");
+  await openDocument(page, "scan.pdf", errors);
+  await page.getByTestId("scan-notice").getByRole("button", { name: "Text erkennen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Text erkennen" });
+  await goOffline(page);
+  await dialog.getByRole("button", { name: "Text erkennen" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Der Text konnte nicht erkannt werden: Der Server ist nicht erreichbar.",
+  );
 });

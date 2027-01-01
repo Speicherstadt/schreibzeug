@@ -6,7 +6,9 @@ import { engineFrame } from "./engine-failure";
 
 /** „Herunterladen“ sagt, wenn sich die Datei nicht erstellen lässt (#325). */
 
+/** Was die Engine oder der Browser sagt; das steht in der Konsole und nie in der Meldung (#462). */
 const REASON = "Absichtlicher Fehler (E2E)";
+const SAYS = "Die Datei ließ sich nicht herunterladen: Im Editor ist ein Fehler aufgetreten.";
 
 const open = async (page: Page, testInfo: Parameters<typeof openOwnFolder>[1], name: string) => {
   const errors = collectErrors(page);
@@ -38,7 +40,7 @@ const breakOutput = async (page: Page, isPdf = false) => {
   );
 };
 
-const failure = (page: Page) => page.getByRole("alert").filter({ hasText: REASON });
+const failure = (page: Page) => page.getByRole("alert").filter({ hasText: "nicht herunterladen" });
 const fileMenu = (page: Page) =>
   page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true });
 
@@ -63,7 +65,7 @@ for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]
 
     await breakOutput(page, name.endsWith(".pdf"));
     await button.press("Enter");
-    await expect(failure(page)).toHaveText(`Die Datei ließ sich nicht herunterladen: ${REASON}`);
+    await expect(failure(page)).toHaveText(SAYS);
     await expect(button).toBeFocused();
 
     // Noch einmal: Die Zeile ist neu, sonst sagte ein Screenreader sie nicht wieder an.
@@ -78,7 +80,7 @@ test("a failed CSV download says why", async ({ page }, testInfo) => {
   await open(page, testInfo, "preise.xlsx");
   await breakOutput(page);
   await chooseWithKeys(page, "Als CSV herunterladen");
-  await expect(failure(page)).toHaveText(`Die Datei ließ sich nicht herunterladen: ${REASON}`);
+  await expect(failure(page)).toHaveText(SAYS);
   await expect(engineInput(page)).toBeFocused();
 });
 

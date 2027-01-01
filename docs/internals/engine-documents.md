@@ -38,6 +38,8 @@ letter as “<Name> – Mail merge.docx” (`apps/web/src/editor/use-mail-merge.
 saved letters; a second test takes a Windows-1252 CSV from the computer and checks the warning for
 fields the spreadsheet lacks.
 Two more let a spreadsheet fail to load and check that the dialog says why and takes another try.
+`e2e/editor-failures.spec.ts` does the same for a broken spreadsheet, a file gone from the computer and a folder that does
+not load.
 
 ## Comments
 

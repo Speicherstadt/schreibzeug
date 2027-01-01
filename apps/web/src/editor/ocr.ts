@@ -1,5 +1,6 @@
 import type { RecognizedLine } from "@schreibzeug/pdf-ocr";
 import type { Block } from "tesseract.js";
+import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** The code that lays text over a PDF (pdf-lib) loads when it is needed, not with the app. */
@@ -28,7 +29,10 @@ export const linesOf = (blocks: Block[] | null): RecognizedLine[] =>
  */
 const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(m.ocr_page_unreadable()))), "image/png"),
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(ownFailure(m.ocr_page_unreadable()))),
+      "image/png",
+    ),
   );
 
 export type Recognizer = {
