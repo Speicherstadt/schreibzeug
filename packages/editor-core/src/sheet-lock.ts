@@ -27,6 +27,8 @@ export type SheetLocks = {
   /** Antwortet sofort, wenn niemand sonst da ist oder die Engine die Sperre schon kennt; sonst antwortet das Relay. */
   lock(wanted: object[], answer?: Answer): boolean;
   getLockIntersection(wanted: object, holder: number, onlySheet: boolean): object | false;
+  /** Ob noch jemand da ist. */
+  getCollaborativeEditing(): boolean;
   Set_GlobalLock(isLocked: boolean): void;
   onStartCheckLock(): void;
   addCheckLock(wanted: object): void;
@@ -73,7 +75,9 @@ const watchLock = (editing: SheetLocks, run: () => void, isCurrent: () => boolea
       // Eine neue Pivot-Tabelle fragt jetzt noch einmal, auf ihrem neuen Blatt (cell/api.js _changePivotWithLockExt).
       // Das kennt noch niemand sonst. Ginge die Frage ans Relay, bliebe nach einer Absage ein leeres Blatt: Speichert
       // die Engine gerade, ginge sie erst danach hinaus, und dann kann jemand anderes ein Blatt gesperrt haben.
-      editing.lock = grantIn(editing);
+      // Allein antwortet die Engine selbst sofort, und das Relay muss die Sperre kennen: Sie gilt dort über das
+      // Speichern hinaus (`sendChanges`), und wer dazukommt, schriebe sonst in dieselbe Zelle.
+      editing.lock = editing.getCollaborativeEditing() ? grantIn(editing) : lock;
       try {
         answer?.(isAccepted);
       } finally {
