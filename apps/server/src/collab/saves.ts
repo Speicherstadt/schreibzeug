@@ -61,7 +61,7 @@ export const savesOf = (hub: Hub): SessionSaves => {
      */
     stored: (fileId, version, save: SessionSave) => {
       countDown(fileId);
-      savers.stored(fileId, version, sessions.get(fileId), save);
+      savers.stored(fileId, version, save);
       if (resumed.delete(fileId) && sessions.has(fileId)) return startOver(fileId, version);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);

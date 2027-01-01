@@ -15,7 +15,7 @@ export type LastSaver = {
   /** Wie viele Änderungen der Sitzung sie hält (SessionSave `index`). */
   index: number;
   /** Sein Konto und die Kennungen, unter denen er in der Sitzung war (session.ts `issued`). */
-  account?: string;
+  account: string | undefined;
   ids: readonly string[];
   /** Ob die Sitzung endete, als diese Version ihr ganzes Protokoll hielt. */
   isWhole: boolean;
@@ -31,6 +31,7 @@ const isFromSessionOf = (saver: LastSaver, { baseVersion, key }: Pick<SessionSav
 export const isSaver = (saver: LastSaver, save: SessionSave): boolean =>
   isFromSessionOf(saver, save) &&
   save.member !== undefined &&
+  save.account === saver.account &&
   saver.ids.includes(save.member) &&
   (!saver.isWhole || save.index === saver.index);
 
@@ -67,21 +68,12 @@ export const createLastSavers = () => {
       const saver = savers.get(fileId);
       return saver?.version === newest ? saver : undefined;
     },
-    stored: (fileId: string, version: number, session: Session | undefined, save: SessionSave): void => {
-      const { baseVersion, key, index, member } = save;
+    stored: (fileId: string, version: number, save: SessionSave): void => {
+      const { baseVersion, key, index, member, account } = save;
       const before = savers.get(fileId);
       if (before && isSaver(before, save)) return void savers.set(fileId, { ...before, version, index });
-      const account = session?.issued.find(({ sessionId }) => sessionId === member)?.account;
       const ids = member === undefined ? [] : [member];
-      savers.set(fileId, {
-        version,
-        baseVersion,
-        key,
-        index,
-        ids,
-        isWhole: false,
-        ...(account ? { account } : {}),
-      });
+      savers.set(fileId, { version, baseVersion, key, index, account, ids, isWhole: false });
     },
     /** Die Sitzung endet: Seine übrigen Kennungen (nach einem Abriss bekommt er eine neue) gelten auch. */
     ended: (fileId: string, session: Session | undefined, isWhole: boolean): void => {

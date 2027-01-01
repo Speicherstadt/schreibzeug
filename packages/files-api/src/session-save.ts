@@ -32,6 +32,8 @@ export type SessionSave = {
   key?: string;
   cuts?: number;
   member?: string | undefined;
+  /** Das Konto, das speichert: vom Server ergänzt, nie aus der Anfrage. Die anderen kennen `member` auch. */
+  account?: string;
 };
 
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
