@@ -7,7 +7,7 @@ import type { CommentWindow } from "./comment-changes";
 import type { CommentedDocument, CommentLockWindow } from "./comment-lock";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CommentUndoWindow, UndoneHistory } from "./comment-undo";
-import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
+import type { CursorLabelArgs, EngineLabelColor, ForeignCursors } from "./cursor-labels";
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputFonts } from "./held-fonts";
@@ -20,9 +20,11 @@ import type { EngineHighlight, MarkingApi } from "./marking";
 import type { SendingRelay, SharedHistory } from "./own-changes";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
 import type { JoiningDocument, JoinWindow } from "./paragraph-locks";
+import type { EngineUsers } from "./participants";
 import type { EditedWorkbook, SheetHistory } from "./refused-cell";
 import type { GlobalLock, StepHistory } from "./relay-lock";
 import type { DisplayModes, RevisionTypes } from "./review";
+import type { SheetLocks } from "./sheet-lock";
 import type {
   DesignApi,
   DesignConstants,
@@ -105,6 +107,9 @@ export type CommonEventArgs = {
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
+  /** common/apiBase.js: die Teilnehmenden nach dem eigenen `auth` und nach jedem `connectState` (participants.ts). */
+  asc_onAuthParticipantsChanged: [users: EngineUsers];
+  asc_onParticipantsChanged: [users: EngineUsers];
   /** common/apiBase.js setViewModeDisconnect: getrennt für immer, ab jetzt nur noch Ansicht. */
   asc_onCoAuthoringDisconnect: [enableDownload: boolean];
 };
@@ -599,6 +604,8 @@ export interface EngineWindow extends Window {
     CollaborativeEditing?: ForeignCursors & CollaborativeUndo & { CoHistory: SharedHistory & UndoneHistory };
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
     History: SendingHistory & StepHistory;
+    /** common/editorscommon.js: die Farbe eines Kontos; mit `isDark` die, in der sein Cursor steht. */
+    getUserColorById(userId: string, userName: null, isDark: true): EngineLabelColor;
     align_Right: number;
     align_Left: number;
     align_Center: number;
@@ -948,7 +955,7 @@ export interface CellEngineApi
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
   /** cell/model/CollaborativeEditing.js, sobald das Dokument lädt. */
-  collaborativeEditing?: GlobalLock;
+  collaborativeEditing?: GlobalLock & SheetLocks;
   /** cell/view/WorkbookView.js undo: „Rückgängig“ wartet auf das Relay (cell/api.js _onSaveCallbackInner). */
   forceSaveUndoRequest?: boolean;
   /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
@@ -995,9 +1002,12 @@ export interface CellEngineApi
   canUndoRedoByRestrictions(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
-  asc_renameWorksheet(name: string): boolean;
-  /** Deletes the active sheet; false when it cannot (the last visible one). */
-  asc_deleteWorksheet(): boolean;
+  /** The sheet with this id, otherwise the active one. */
+  asc_renameWorksheet(name: string, id?: string): boolean;
+  /** Takes the sheets' indexes; false when it cannot, e.g. all sheets there are. */
+  asc_deleteWorksheet(indexes: number[]): boolean;
+  /** cell/api.js: the file does not let anyone rename, move or delete its sheets. */
+  asc_isProtectedWorkbook(): boolean;
   /** Moves the selection to a reference, e.g. "C7" or "Tabelle2!A1". */
   asc_findCell(reference: string): void;
   asc_Copy(): boolean | undefined;

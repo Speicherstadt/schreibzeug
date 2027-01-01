@@ -500,16 +500,18 @@ describe("a save from a shared session", () => {
   };
 
   it("tells the relay which version holds how much of the session's log", async () => {
-    const { relayed, put, file, stored } = await relayedServer();
+    const { relayed, put, file, stored, anna } = await relayedServer();
     try {
+      const session = await relayed.app.request("/api/auth/get-session", { headers: { cookie: anna } });
+      const account = ((await session.json()) as { user: { id: string } }).user.id;
       const key = "1f0c3b8e-7d2a-4c55-9e61-2b7d4a9c0e13";
       await expectNode(await put(file.id, { [SESSION_SAVE_HEADER]: `1:7:${key}` }));
       await expectNode(await put(file.id, {})); // a save from outside a session
       await expectNode(await put(file.id, { [SESSION_SAVE_HEADER]: "7" }));
       await expectNode(await put(file.id, { [SESSION_SAVE_HEADER]: "1:8" })); // an editor from before keys
       expect(stored).toEqual([
-        [file.id, 2, { baseVersion: 1, index: 7, key }],
-        [file.id, 5, { baseVersion: 1, index: 8 }],
+        [file.id, 2, { baseVersion: 1, index: 7, key, account }],
+        [file.id, 5, { baseVersion: 1, index: 8, account }],
       ]);
     } finally {
       await relayed.stop();

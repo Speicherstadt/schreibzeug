@@ -21,7 +21,7 @@ import { contentDisposition } from "../files/serialize";
 import { fail, type Result, statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
 import { type DeliveryDeps, planAgain, startDelivery, type WithMails } from "./delivery";
-import { logOf, type Visitor } from "./events";
+import { hasStoredIp, logOf, type Visitor } from "./events";
 import {
   declineWithLink,
   openWithLink,
@@ -276,7 +276,8 @@ export const signingRoutes = (deps: GuestDeps) => {
     })
     .get("/sign/:token", validate("param", tokenParam), async (c) =>
       respond(c, openWithLink(deps, c.req.valid("param").token, await visitorOf(c), new Date()), (signing) =>
-        toSigning(signing, deps.logSigningIp),
+        // Auch eine Adresse von vor dem Ausschalten ist gespeichert, und die Person soll es wissen.
+        toSigning(signing, deps.logSigningIp || hasStoredIp(deps.db, signing.signer.id)),
       ),
     )
     .get("/sign/:token/content", validate("param", tokenParam), async (c) => {
