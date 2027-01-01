@@ -4,10 +4,10 @@ import { boundedUnzip } from "./unzip";
 /**
  * A paragraph's text, or a table as rows of cell texts (a cell's paragraphs joined by "\n"). A
  * paragraph says, when it is one, that it is a heading (level 1–9) or an item of a list (its level
- * from 0), and whether it stands in a text box.
+ * from 0), and in which text box it stands (counted from 1 in its part).
  */
 export type DocxBlock =
-  | { type: "paragraph"; text: string; heading?: number; list?: number; box?: true }
+  | { type: "paragraph"; text: string; heading?: number; list?: number; box?: number }
   | { type: "table"; rows: string[][] };
 
 /** What a Word document says, in order: the body, and its headers and footers. */
@@ -163,14 +163,17 @@ const withoutAlternatives = (xml: string): string => {
 type Table = { rows: string[][]; cell: DocxBlock[] | null };
 type Paragraph = Extract<DocxBlock, { type: "paragraph" }>;
 
+type Part = { dropped: Set<DocxBlock>; boxes: number };
+
 /**
  * Was gerade offen ist: im Teil selbst und je Textfeld für sich, damit es den Absatz darum nicht stört.
- * `blocks` ist, wohin der Inhalt kommt; `dropped` sammelt für den ganzen Teil, welche Absätze dort nicht zählen.
+ * `blocks` ist, wohin der Inhalt kommt; `part` gilt für den ganzen Teil: welche Absätze nicht zählen und wie
+ * viele Textfelder es bisher sind.
  */
-const newScope = (blocks: DocxBlock[], dropped: Set<DocxBlock>, box = false) => ({
+const newScope = (blocks: DocxBlock[], part: Part, box?: number) => ({
   box,
   blocks,
-  dropped,
+  part,
   tables: [] as Table[],
   fields: fieldCodes(),
   paragraph: null as Paragraph | null,
@@ -186,7 +189,7 @@ const targetOf = ({ tables, blocks }: Scope): DocxBlock[] => {
 
 /** Der Absatz steht ab hier an seinem Platz, der Text kommt nach: So folgen ihm seine Textfelder. */
 const startParagraph = (scope: Scope) => {
-  scope.paragraph = { type: "paragraph", text: "", ...(scope.box ? { box: true } : {}) };
+  scope.paragraph = { type: "paragraph", text: "", ...(scope.box === undefined ? {} : { box: scope.box }) };
   scope.style = undefined;
   targetOf(scope).push(scope.paragraph);
 };
@@ -201,7 +204,7 @@ const finishParagraph = (scope: Scope, headings: Map<string, number>) => {
   const target = targetOf(scope);
   if (paragraph?.text === "" && target.at(-1) !== paragraph) {
     // Ohne Text ist er die Leerzeile nach seinen Textfeldern: Sie trennt sie vom nächsten Absatz, etwa der Anschrift.
-    scope.dropped.add(paragraph);
+    scope.part.dropped.add(paragraph);
     target.push({ ...paragraph });
   }
   scope.paragraph = null;
@@ -213,7 +216,7 @@ const linesOf = (block: DocxBlock): string[] =>
 
 /** Follows <w:tbl>, <w:tr> and <w:tc>. */
 const followTable = (scope: Scope, tag: string, closing: boolean) => {
-  const { tables, dropped } = scope;
+  const { tables, part } = scope;
   const table = tables.at(-1);
   if (tag === "tbl") {
     if (!closing) tables.push({ rows: [], cell: null });
@@ -223,7 +226,7 @@ const followTable = (scope: Scope, tag: string, closing: boolean) => {
     if (!closing) table.rows.push([]);
   } else if (!closing) table.cell = [];
   else {
-    const cell = (table.cell ?? []).filter((block) => !dropped.has(block));
+    const cell = (table.cell ?? []).filter((block) => !part.dropped.has(block));
     table.rows.at(-1)?.push(cell.flatMap(linesOf).join("\n"));
     table.cell = null;
   }
@@ -232,8 +235,8 @@ const followTable = (scope: Scope, tag: string, closing: boolean) => {
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
 export const blocksOf = (part: string, headings: Map<string, number> = new Map()): DocxBlock[] => {
   const xml = withoutAlternatives(withoutDeleted(part));
-  const dropped = new Set<DocxBlock>();
-  const body = newScope([], dropped);
+  const state: Part = { dropped: new Set(), boxes: 0 };
+  const body = newScope([], state);
   const scopes = [body];
   let textFrom = -1;
 
@@ -254,7 +257,10 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
       if (closing || selfClosing) finishParagraph(scope, headings);
     } else if (tag === "txbxContent") {
       if (closing && scopes.length > 1) scopes.pop();
-      else if (!closing && !selfClosing) scopes.push(newScope(targetOf(scope), dropped, true));
+      else if (!closing && !selfClosing) {
+        state.boxes += 1;
+        scopes.push(newScope(targetOf(scope), state, state.boxes));
+      }
     } else if (tag === "tbl" || tag === "tr" || tag === "tc") followTable(scope, tag, closing);
     else if (tag === "fldChar") fields.follow(whole);
     else if (!paragraph) continue;
@@ -267,8 +273,8 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
     } else if (character !== undefined && !closing && !fields.inside()) paragraph.text += character;
   }
   // Ein Absatz ohne Ende zählt nicht: Ab dort ist die Datei kaputt.
-  for (const { paragraph } of scopes) if (paragraph) dropped.add(paragraph);
-  return body.blocks.filter((block) => !dropped.has(block));
+  for (const { paragraph } of scopes) if (paragraph) state.dropped.add(paragraph);
+  return body.blocks.filter((block) => !state.dropped.has(block));
 };
 
 const partsLike = (
