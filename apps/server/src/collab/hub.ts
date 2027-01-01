@@ -1,11 +1,12 @@
-import type { SessionSave } from "@schreibzeug/files-api";
 import { closingOf } from "./closing";
-import { CHANGING, withUser } from "./incoming";
+import { isFromViewer, withUser } from "./incoming";
 import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
+import { createLastSavers } from "./last-saver";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
-import { accepts, endedOf, isFrom, isOld, restoreLoaded, startAfter } from "./restart";
+import { accepts, endedOf, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
+import { savesOf } from "./saves";
 import {
   admitWaiting,
   disconnect,
@@ -13,7 +14,6 @@ import {
   hasUnsavedChanges,
   type Incoming,
   licenseMessage,
-  markSaved,
   type Outgoing,
   receive,
   type Session,
@@ -88,13 +88,6 @@ export type Close = (code: number, reason: string) => void;
 
 type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; close: Close };
 
-/** Zählt um eins herunter; bei null fällt der Eintrag weg. */
-const countDown = (counts: Map<string, number>, key: string) => {
-  const left = (counts.get(key) ?? 0) - 1;
-  if (left > 0) counts.set(key, left);
-  else counts.delete(key);
-};
-
 /**
  * Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts): wie bei
  * vollem Protokoll, mit ihrer Kopie zum Herunterladen.
@@ -133,6 +126,7 @@ export const createHub = ({
    * changed document or locks, DocsCoServer.js auth).
    */
   const ended = new Map<string, Ended>();
+  const savers = createLastSavers();
   /** How many sessions each file has had in this process: which one a session is. */
   const generations = new Map<string, number>();
   /**
@@ -174,6 +168,7 @@ export const createHub = ({
    * dem Journal geht; ohne, mit Änderungen, die keine Version hält und die verloren sind.
    */
   const end = (fileId: string, last?: Ended) => {
+    savers.ended(fileId, sessions.get(fileId), last !== undefined);
     sessions.delete(fileId);
     storedAt.delete(fileId);
     leftSinceChange.delete(fileId);
@@ -306,7 +301,7 @@ export const createHub = ({
     message: (connectionId: string, data: Incoming) => {
       const connection = connections.get(connectionId);
       if (!connection) return;
-      if (connection.viewer && CHANGING.has(String(data.type))) return;
+      if (isFromViewer(data, connection, connectionId, sessions.get(connection.fileId))) return;
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
       );
@@ -344,6 +339,7 @@ export const createHub = ({
     forget: (fileId: string) => {
       ended.delete(fileId);
       end(fileId);
+      savers.forget(fileId);
     },
 
     /** A sign-in session ended (signed out, revoked): its connections are sent away. */
@@ -352,31 +348,7 @@ export const createHub = ({
     /** All of a user's sessions ended (Kontext's lockout, bearer.ts): their connections are sent away. */
     closeUser: (userId: string) => signOut(({ user }) => user.id === userId),
 
-    /**
-     * A save from a shared session starts (files-api SessionSaves): false when its copy is known
-     * to be old. Until it is stored or abandoned, the file's session does not end.
-     */
-    begin: (fileId: string, save: SessionSave): boolean => {
-      if (isOld(sessions.get(fileId), ended.get(fileId), awaiting.has(fileId), save)) return false;
-      saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
-      return true;
-    },
-
-    /**
-     * A save begun was stored as `version`, holding the first `index` changes of its session's log
-     * (the save's SESSION_SAVE_HEADER); one from another session is a version from outside. Told by
-     * the save itself, so it counts even when the client's connection dropped meanwhile. A session
-     * nobody is in waits for the next person or close.
-     */
-    stored: (fileId: string, version: number, save: SessionSave) => {
-      countDown(saving, fileId);
-      if (!isFrom(sessions.get(fileId), save)) return;
-      storedAt.set(fileId, version);
-      apply(fileId, "", (session) => markSaved(session, save));
-    },
-
-    /** A save begun stored nothing (it failed). */
-    abandon: (fileId: string) => countDown(saving, fileId),
+    ...savesOf({ sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, apply }),
 
     /**
      * The newest version the file's open session knows holds its document (`storedAt`, kept only

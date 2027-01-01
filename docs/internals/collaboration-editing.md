@@ -31,6 +31,25 @@ label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), 
 foreign text cursor only while you are in a text box yourself
 (`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
 
+## Who is in the file
+
+The header shows everyone else who has the file open (`apps/web/src/editor/participants.tsx`), from `participants` in
+the store (`packages/editor-core/src/participants.ts`). The engine keeps the participants of `auth` and `connectState`
+and passes them on with `asc_onAuthParticipantsChanged` and `asc_onParticipantsChanged` (`common/apiBase.js`,
+`common/docscoapi.js`), for every editor.
+
+- There is one entry per account (`asc_getIdOriginal`), without one's own. It is a viewer if none of its connections
+  may edit.
+- The color is the one the engine draws the cursor in: `getUserColorById` (`common/editorscommon.js`) with the
+  account's ID, dark.
+- The name is the account's, as over the cursor. The relay sends this list to everyone in the session, viewers
+  included. It has no field for the email address.
+- An editor that is late hears nothing about who comes or goes until it answers
+  ([Waiting for the first editor](collaboration-protocol.md#waiting-for-the-first-editor)).
+- Once the connection is lost, the session has ended or the engine has failed, the engine keeps its last list and
+  does not learn who leaves. So the header shows nobody (`documentStatusOf` in `apps/web/src/editor/save-status.tsx`)
+  until the next `auth` brings a new list.
+
 ## Comments
 
 The engine sends a comment whole, answers included, as it was before a change and after it, and puts the new state in.

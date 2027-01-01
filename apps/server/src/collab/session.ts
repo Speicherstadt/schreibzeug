@@ -163,7 +163,7 @@ export const asHeld = <Save extends Pick<SessionSave, "index" | "member">>(
 
 /**
  * A client stored the document as a new version holding the first `index` changes of the log (told
- * by its upload, hub.ts `stored`). The newest version is what is stored, so its index counts, also
+ * by its upload, saves.ts `stored`). The newest version is what is stored, so its index counts, also
  * when it is lower than an earlier one's: saves land in the order of their versions. A copy from
  * before the log was last cut holds changes that are gone.
  */

@@ -61,6 +61,8 @@ export const useSessionFile = (fileId: string, generation: number): SessionFile 
   const { queries, commands, collabUrl } = files;
   const queryClient = useQueryClient();
   const [state, setState] = useState<SessionFile>({ status: "loading" });
+  /** Wie oft die Datei neu geöffnet wurde, weil es beim Laden schon eine neue Version gab. */
+  const [again, setAgain] = useState(0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new generation opens the session again
   useEffect(() => {
@@ -81,7 +83,11 @@ export const useSessionFile = (fileId: string, generation: number): SessionFile 
 
     const open = async () => {
       const createSocket = watchedSocket(() => void checkAccess());
-      const channel = await joinSession(collabUrl(fileId), { maxAttempts: 3, createSocket });
+      const channel = await joinSession(collabUrl(fileId), {
+        maxAttempts: 3,
+        createSocket,
+        onOutdated: () => cancelled || setAgain((count) => count + 1),
+      });
       close = channel.close;
       if (cancelled) return close();
       const [node, bytes] = await Promise.all([
@@ -111,7 +117,7 @@ export const useSessionFile = (fileId: string, generation: number): SessionFile 
       cancelled = true;
       close();
     };
-  }, [fileId, generation]);
+  }, [fileId, generation, again]);
 
   return state;
 };
