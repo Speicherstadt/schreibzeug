@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
+  requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
+  version stay hidden, because the dialog did not say so then.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
   connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
@@ -92,7 +95,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 **Upgrading:**
 
 - Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
-  of signature requests (migration 0013), and never goes back.
+  of signature requests (migration 0013) and a column that says whether the owner may read a reason for declining
+  (migration 0014), and never goes back.
 - The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only

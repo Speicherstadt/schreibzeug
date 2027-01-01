@@ -343,7 +343,7 @@ export const recordDecline = (
   now: Date,
 ) => {
   db.update(signatureSigners)
-    .set({ status: "declined", declinedAt: now, declineReason: reason ?? null })
+    .set({ status: "declined", declinedAt: now, declineReason: reason || null, declineReasonForOwner: true })
     .where(eq(signatureSigners.id, signer.id))
     .run();
   db.update(signatureRequests)

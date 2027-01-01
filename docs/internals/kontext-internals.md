@@ -124,7 +124,7 @@ Schreibzeug offers for it; Kontext's side is still to come.
 1. The person creates the request in the frame. The page posts `{ source: "schreibzeug", type: "signature-request", id }`
    to Kontext.
 2. Kontext's server reads `GET /api/signature-requests/:id` with a [token for that person](#tokens-from-kontext): people,
-   links, state of each, deadline ([Files API](https://schreibzeug.app/files-api.html#signing-owner)).
+   links, state of each, why someone declined, deadline ([Files API](https://schreibzeug.app/files-api.html#signing-owner)).
 3. For the state later on it reads the same again, or `GET /api/signature-requests` for the person's newest 100.
    There is no message when someone signs.
 
