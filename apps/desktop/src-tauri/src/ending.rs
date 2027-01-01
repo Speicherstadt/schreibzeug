@@ -127,8 +127,13 @@ pub fn quit(app: &AppHandle) {
     std::thread::spawn(move || {
         save_pages(&app);
         stop_local(&app);
-        app.exit(0);
+        exit_by(|| app.exit(0), app.state::<Ending>().deadline());
     });
+}
+
+/// Beendet den Prozess über `exit`.
+fn exit_by(exit: impl FnOnce(), _deadline: Instant) {
+    exit();
 }
 
 /// Ob mit den Fenstern in `closing` die App endet: Von den offenen (`open`) bleibt keines.
@@ -191,6 +196,24 @@ mod tests {
         assert!(!ending.begin());
         assert_eq!(ending.deadline(), first);
         assert!(ending.has_begun());
+    }
+
+    /// Läuft in einem eigenen Prozess, den es beendet: diesem Testprogramm mit nur diesem Test.
+    #[test]
+    fn ends_even_if_the_webviews_never_do() {
+        const ENDS: &str = "SCHREIBZEUG_TEST_ENDS";
+        if std::env::var_os(ENDS).is_some() {
+            exit_by(|| {}, Instant::now());
+            panic!("the process went on");
+        }
+        let name = "ending::tests::ends_even_if_the_webviews_never_do";
+        let ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(ENDS, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&ended.stdout);
+        assert!(ended.status.success(), "{said}");
     }
 
     #[test]
