@@ -19,6 +19,7 @@ const together = (names = ["Preise", "Archiv"], hidden: string[] = []) => {
     busy: false,
     loading: false,
     cellOpen: false,
+    wrongFormula: false,
     isProtected: false,
     isSlow: false,
   };
@@ -41,9 +42,15 @@ const together = (names = ["Preise", "Archiv"], hidden: string[] = []) => {
     };
   const api = {
     collaborativeEditing: editing,
-    asc_closeCellEditor: () => calls.push(["close"]),
+    asc_closeCellEditor: () => {
+      calls.push(["close"]);
+      return !state.wrongFormula;
+    },
     asc_getCellEditMode: () => state.cellOpen,
     isLongAction: () => state.loading,
+    asc_getWorksheetsCount: () => sheets.current.length,
+    asc_getWorksheetId: (index: number) => sheets.current[index]?.id,
+    asc_getWorksheetName: (index: number) => sheets.current[index]?.name,
     asc_isProtectedWorkbook: () => state.isProtected,
     asc_addWorksheet: asking("add"),
     asc_renameWorksheet: asking("rename"),
@@ -146,6 +153,56 @@ describe("the commands for sheets", () => {
       ["add", "Tabelle2"],
       ["delete", [1]],
     ]);
+  });
+
+  // Solange die Engine speichert, fragt sie erst danach (common/docscoapi.js askLock, _lockBuffer) und übernimmt
+  // vorher Fremdes (cell/api.js _onSaveCallbackInner). Name und Stelle des Blatts hat sie sich da schon gemerkt.
+  it.each([
+    ["the sheets changed before the answer came", "Tabelle2", 100],
+    ["a font for another person's change loads when the answer comes", "Tabelle1", 500],
+  ])("looks at the sheets anew when %s", async (_when, name, loadingMs) => {
+    const { changes, commands, pending, sheets, state } = together();
+    state.isSlow = true;
+    const added = commands.add();
+    await vi.advanceTimersByTimeAsync(300);
+    if (name === "Tabelle2") {
+      sheets.current = [{ id: "Neu", name: "Tabelle1", hidden: false }, ...sheets.current];
+    } else state.loading = true;
+    state.isSlow = false;
+    pending[0]?.(true);
+    expect(changes()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(loadingMs);
+    state.loading = false;
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(added).resolves.toBe("done");
+    expect(changes()).toEqual([["add", name]]);
+  });
+
+  it("does not wait for a cell that a wrong formula keeps open", async () => {
+    const { changes, commands, state } = together();
+    Object.assign(state, { cellOpen: true, wrongFormula: true });
+    const outcomes = Promise.all([commands.rename("Ausgaben"), commands.add()]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(outcomes).resolves.toEqual(["done", "done"]);
+    expect(changes()).toEqual([
+      ["rename", "Ausgaben", "Preise"],
+      ["add", "Tabelle1"],
+    ]);
+  });
+
+  it("waits for a cell opened after the one with the wrong formula", async () => {
+    const { changes, commands, state } = together();
+    Object.assign(state, { cellOpen: true, wrongFormula: true, locked: true });
+    const added = commands.add();
+    await vi.advanceTimersByTimeAsync(500);
+    state.cellOpen = false;
+    await vi.advanceTimersByTimeAsync(100);
+    Object.assign(state, { cellOpen: true, locked: false });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(changes()).toEqual([]);
+    state.cellOpen = false;
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(added).resolves.toBe("done");
   });
 
   it("neither renames nor deletes another sheet when the other person has deleted this one", async () => {

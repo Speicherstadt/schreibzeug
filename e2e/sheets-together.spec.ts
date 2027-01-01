@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, type TestInfo } from "@playwright/test
 import { collectErrors, openAs, openDocument, openOwnFolder, upload } from "./app";
 import { canUndo, slowLine } from "./comments-together";
 import { engineFrame } from "./engine-failure";
+import { formulaBar, goTo } from "./sheet";
 import { test } from "./test";
 
 /**
@@ -120,6 +121,99 @@ test("a sheet deleted while another person's new sheet is being saved is gone fo
   for (const page of [anna, ben]) await expect(page.getByRole("tab", { name, exact: true })).toHaveCount(0);
   await expectSameTabs(anna, ben, 2);
   await ben.context().close();
+});
+
+/**
+ * Ben fragt gerade, ob er speichern darf, und die Antwort ist noch unterwegs. Was `change` tut, fragt erst danach nach
+ * der Sperre (sdkjs common/docscoapi.js askLock), und dazwischen kommt Annas neues Blatt vor seinem an.
+ */
+const whileBenSaves = async (
+  ben: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  change: (page: Page) => Promise<void>,
+) => {
+  const line = await slowLine(ben, ["getLock"]);
+  await openAlone(ben, testInfo);
+  const { page: anna } = await openAs(browser, ben.url(), testInfo);
+  await tabs(ben).last().click();
+  await expect(tabs(ben).last()).toHaveAttribute("aria-selected", "true");
+  await goTo(ben, "F20");
+  await canUndo(ben);
+  line.hold();
+  await ben.keyboard.type("Hallo");
+  await ben.keyboard.press("Enter");
+  const engine = await engineFrame(ben);
+  const canSave = () =>
+    engine.evaluate(
+      () => (window as unknown as { Asc: { editor: { canSave: boolean } } }).Asc.editor.canSave,
+    );
+  await expect.poll(canSave).toBe(false);
+  await change(ben);
+  await addSheet(anna);
+  await expect(tabs(anna)).toHaveCount(3);
+  await line.othersFirst();
+  line.release();
+  return anna;
+};
+
+test("a rename meets the sheet shown, also when another person's new sheet arrives before the answer", async ({
+  page: ben,
+  browser,
+}, testInfo) => {
+  const anna = await whileBenSaves(ben, browser, testInfo, (page) => renameShown(page, "Ausgaben"));
+  for (const page of [anna, ben])
+    await expect.poll(() => tabs(page).allTextContents()).toEqual(["Preise", "Tabelle1", "Ausgaben"]);
+});
+
+test("two sheets added at the same moment never have the same name", async ({
+  page: ben,
+  browser,
+}, testInfo) => {
+  const anna = await whileBenSaves(ben, browser, testInfo, addSheet);
+  for (const page of [anna, ben])
+    await expect
+      .poll(() => tabs(page).allTextContents())
+      .toEqual(["Preise", "Tabelle1", "Notizen", "Tabelle2"]);
+});
+
+test("a deletion meets the sheet shown while the font for another person's change loads", async ({
+  page: ben,
+  browser,
+}, testInfo) => {
+  await openAlone(ben, testInfo);
+  const { page: anna } = await openAs(browser, ben.url(), testInfo);
+  await tabs(ben).last().click();
+  await expect(tabs(ben).last()).toHaveAttribute("aria-selected", "true");
+  const fonts = Promise.withResolvers<void>();
+  const asked = ben.waitForRequest(/\/fonts\/\d+/);
+  await ben.route(/\/fonts\/\d+/, async (route) => {
+    await fonts.promise;
+    await route.continue();
+  });
+  // Annas Blatt und die Schrift darin kommen in einer Änderung an.
+  const engine = await engineFrame(anna);
+  const saveEvery = (seconds: number) =>
+    engine.evaluate((gap) => {
+      type Api = { asc_setAutoSaveGap(seconds: number): void };
+      (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_setAutoSaveGap(gap);
+    }, seconds);
+  await saveEvery(0);
+  await addSheet(anna);
+  await expect(tabs(anna)).toHaveCount(3);
+  await goTo(anna, "B2");
+  await anna.keyboard.type("漢字");
+  await anna.keyboard.press("Enter");
+  await goTo(anna, "B2");
+  await expect(formulaBar(anna)).toHaveValue("漢字");
+  await saveEvery(1);
+  await asked;
+  await expect(tabs(ben)).toHaveCount(2);
+  await deleteShown(ben);
+  await expect(ben.getByRole("status").filter({ hasText: "Wartet auf andere" })).toBeVisible();
+  fonts.resolve();
+  for (const page of [anna, ben])
+    await expect.poll(() => tabs(page).allTextContents()).toEqual(["Preise", "Tabelle1"]);
 });
 
 /** Jede Nachricht dieser Person ist `ms` unterwegs, hin wie zurück. */
