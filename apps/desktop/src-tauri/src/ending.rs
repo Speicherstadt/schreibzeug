@@ -5,7 +5,7 @@
 //! Text, den die Engine noch nicht gesendet hat, und Textdateien kennen seine Sitzungen nicht.
 //!
 //! Gewartet wird in eigenen Threads, die Fenster bleiben bedienbar. Eine Seite oder ein Server, der
-//! hängt, hält das Ende der App höchstens local::STOP_TIMEOUT auf.
+//! hängt, hält das Ende der App höchstens local::STOP_TIMEOUT und EXIT_TIMEOUT auf.
 
 use std::collections::HashSet;
 use std::sync::{mpsc, Mutex, OnceLock, TryLockError};
@@ -22,6 +22,9 @@ const SAVE_TIMEOUT: Duration = Duration::from_secs(5);
 /// einem großen Dokument so lange beschäftigt (docs/internals/collaboration-protocol.md, JOIN_WAIT_MS).
 const WINDOW_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(20);
+
+/// So lange nach der Frist hat die Laufzeit noch, um ihre Fenster abzubauen; meist braucht sie 0,2 Sekunden.
+const EXIT_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Jede Seite ohne offene Datei lässt die Frage unbeantwortet: Sie darf zugehen. Ein Wort statt eines
 /// Wahrheitswerts, den ein Webview auch als 0 übergeben könnte.
@@ -131,9 +134,12 @@ pub fn quit(app: &AppHandle) {
     });
 }
 
-/// Beendet den Prozess über `exit`.
-fn exit_by(exit: impl FnOnce(), _deadline: Instant) {
+/// Beendet den Prozess über `exit` und, hat das EXIT_TIMEOUT nach `deadline` nicht gewirkt, hart: CEF wartet
+/// beim Ende ohne Grenze auf jede Seite (tauri-runtime-cef, exit_if_done), auch auf eine, deren Skript hängt.
+fn exit_by(exit: impl FnOnce(), deadline: Instant) {
     exit();
+    std::thread::sleep((deadline + EXIT_TIMEOUT).saturating_duration_since(Instant::now()));
+    std::process::exit(0);
 }
 
 /// Ob mit den Fenstern in `closing` die App endet: Von den offenen (`open`) bleibt keines.

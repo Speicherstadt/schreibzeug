@@ -13,7 +13,7 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
-  last save was lost without a warning. If saving hangs, the app still ends after about eight seconds.
+  last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
   The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or

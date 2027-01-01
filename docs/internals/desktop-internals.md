@@ -100,8 +100,10 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/ending.r
 2. Then the local server's stdin closes, if it has to stop. It asks the editors once more
    ([Stopping the server](collaboration-saving.md#stopping-the-server)), for what was typed since.
 
-When the app ends, both together take eight seconds at most (`STOP_TIMEOUT`), then it kills the server. It ends with the
-last window that is not closing already. The waiting happens on threads of its own, so the windows stay usable.
+When the app ends, both together take eight seconds at most (`STOP_TIMEOUT`), then it kills the server. A second later
+the app ends its own process, should the webviews still be there: CEF waits without limit for a page whose script hangs.
+It ends with the last window that is not closing already. The waiting happens on threads of its own, so the windows stay
+usable.
 
 On macOS, “Quit” in the menu is an item of the app's own, because the predefined one ends the app at once. If macOS
 ends the app without asking (from the Dock, at logout or shutdown) or Windows shuts down, no page can be asked any more
