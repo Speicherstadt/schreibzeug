@@ -81,6 +81,8 @@ const openLocal = async () => {
     window.location.assign(url);
   } catch (error) {
     showError(texts.localFailed(String(error)));
+    // The app goes back to the folder before if the person stayed with an unsaved file (lib.rs ensure_local).
+    void showFolder();
   }
 };
 
