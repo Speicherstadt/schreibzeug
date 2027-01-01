@@ -38,10 +38,10 @@ export type SheetOutcome = "done" | "locked" | "protected" | "invalid";
 
 /**
  * Ruft den Befehl der Engine auf und meldet, ob sie die Sperre dafür bekam. Gibt zurück, ob sie überhaupt fragte.
- * Will niemand mehr die Antwort (`isWanted`), bekommt auch die Engine ein Nein: Sonst käme der Befehl noch, nachdem
- * die Oberfläche ihn aufgegeben hat.
+ * Gilt die Frage nicht mehr (`isCurrent`), bekommt auch die Engine ein Nein, sonst führte sie den Befehl so aus, wie er
+ * beim Fragen gemeint war.
  */
-const watchLock = (editing: SheetLocks, run: () => void, isWanted: () => boolean, onAnswer: Answer) => {
+const watchLock = (editing: SheetLocks, run: () => void, isCurrent: () => boolean, onAnswer: Answer) => {
   const { lock } = editing;
   const state = { isAsked: false };
   editing.lock = (wanted, answer) => {
@@ -49,7 +49,7 @@ const watchLock = (editing: SheetLocks, run: () => void, isWanted: () => boolean
     return lock.call(editing, wanted, (isGranted) => {
       // Auch nach einem Ja: Eine Änderung, die davor kam, kann noch warten, und bis dahin gilt ihre Sperre hier weiter.
       const isFree = wanted.every((each) => !editing.getLockIntersection(each, LOCKED_BY_OTHERS, false));
-      const isAccepted = isGranted && isFree && isWanted();
+      const isAccepted = isGranted && isFree && isCurrent();
       answer?.(isAccepted);
       onAnswer(isAccepted);
     });
@@ -62,6 +62,15 @@ const watchLock = (editing: SheetLocks, run: () => void, isWanted: () => boolean
   return state.isAsked;
 };
 
+/** Die Blätter, wie die Engine sie gerade hat; gemeldet hat sie sie vielleicht noch nicht. */
+const sheetsIn = (api: CellEngineApi): string =>
+  JSON.stringify(
+    Array.from({ length: api.asc_getWorksheetsCount() }, (_, index) => [
+      api.asc_getWorksheetId(index),
+      api.asc_getWorksheetName(index),
+    ]),
+  );
+
 /**
  * Führt `run` aus, sobald kein Blatt gesperrt ist, und hinter allem, was davor getippt wurde. `run` läuft bei jedem
  * Versuch neu, denn inzwischen können die Blätter andere sein; gibt es etwas zurück, ist es ohne die Engine entschieden.
@@ -72,7 +81,8 @@ export const withSheetLock = (
   signal?: AbortSignal,
 ): Promise<SheetOutcome> =>
   new Promise((resolve) => {
-    const state = { isDone: false };
+    /** `isStuck`: Eine falsche Formel hält die Zelle offen, die es beim Klick schon war. */
+    const state = { isDone: false, isStuck: false };
     const finish = (outcome: SheetOutcome) => {
       state.isDone = true;
       clearTimeout(limit);
@@ -88,14 +98,19 @@ export const withSheetLock = (
       // Lädt eine Schrift zu fremden Änderungen, hat die Engine die Blätter schon geändert, es aber noch nicht gemeldet
       // (cell/model/Workbook.js DeserializeHistory): `run` träfe ein anderes. Und wer weiterschreibt, während der
       // Befehl wartet, soll nicht mitten im Wort auf einem neuen Blatt landen.
-      if (api.isLongAction() || isCellOpen(api)) return later();
+      const isOpen = isCellOpen(api);
+      state.isStuck &&= isOpen;
+      if (api.isLongAction() || (isOpen && !state.isStuck)) return later();
+      const sheets = sheetsIn(api);
       const decided: { outcome?: SheetOutcome | undefined } = {};
       const isAsked = watchLock(
         editing,
         () => {
           decided.outcome = run();
         },
-        () => !state.isDone,
+        // Die Engine merkt sich Stelle und Name schon beim Fragen. Speichert sie gerade, fragt sie erst danach und
+        // übernimmt vorher Fremdes (common/docscoapi.js askLock, cell/api.js _onSaveCallbackInner).
+        () => !state.isDone && !api.isLongAction() && sheetsIn(api) === sheets,
         (isAccepted) => (isAccepted ? finish("done") : later()),
       );
       if (decided.outcome) finish(decided.outcome);
@@ -104,7 +119,7 @@ export const withSheetLock = (
     };
     afterHeldInput(api, () => {
       // Solange eine Zelle offen ist, übernimmt die Engine nichts von anderen (cell/api.js _autoSaveInner).
-      if (!state.isDone) api.asc_closeCellEditor();
+      if (!state.isDone) state.isStuck = api.asc_closeCellEditor() === false;
       attempt();
     });
   });
