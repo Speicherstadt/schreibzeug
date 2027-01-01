@@ -33,7 +33,7 @@ const Probe = ({ onShow, ...props }: SigningProps & { onShow: (signing: Signing)
 };
 
 /** Der Dialog über dem signierten PDF; `change` ist eine Änderung, von wem auch immer. */
-const openSigning = (bytes: Uint8Array) => {
+const openSigning = (bytes: Uint8Array, editor = {} as PdfEditor) => {
   const onReplace = vi.fn(async (_bytes: Uint8Array, _over?: string) => {});
   const root = createRoot(document.createElement("div"));
   let signing: Signing | undefined;
@@ -41,7 +41,7 @@ const openSigning = (bytes: Uint8Array) => {
     act(() =>
       root.render(
         <Probe
-          editor={{} as PdfEditor}
+          editor={editor}
           bytes={bytes}
           modified={modified}
           readOnly={false}
@@ -56,8 +56,38 @@ const openSigning = (bytes: Uint8Array) => {
   return { onReplace, sign: () => signing?.dialog.props.onSign(request), change: () => show(true) };
 };
 
+const unsignedPdf = async (): Promise<Uint8Array> => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  return pdf.save();
+};
+
 describe("useDigitalSigning", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("stores nothing if the signed PDF changes only once the signature is being made", async () => {
+    const { onReplace, sign, change } = openSigning(await signedPdf());
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    // Den Hash rechnet erst signPdf, nach der ersten Prüfung.
+    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce((...args) => {
+      change();
+      return digest(...args);
+    });
+    expect(await sign()).toBe(m.use_digital_signing_signed_changed());
+    expect(onReplace).not.toHaveBeenCalled();
+  });
+
+  it("signs a changed PDF without a signature as the engine saves it, whatever version is the newest", async () => {
+    const saved = await unsignedPdf();
+    const editor = { save: async () => ({ bytes: saved }) } as unknown as PdfEditor;
+    const { onReplace, sign, change } = openSigning(await unsignedPdf(), editor);
+    change();
+    expect(await sign()).toBeNull();
+    expect(onReplace).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), undefined);
+  });
 
   it("stores nothing if someone changes the signed PDF while it is being signed", async () => {
     const { onReplace, sign, change } = openSigning(await signedPdf());
