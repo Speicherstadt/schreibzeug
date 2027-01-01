@@ -170,9 +170,10 @@ describe("requesting signatures on a PDF", () => {
     expect(await listOf(file)).toEqual([request]);
 
     const token = tokenOf(request, 0);
-    expect(signingSchema.parse(await (await call(`/api/sign/${token}`)).json()).signerName).toBe(
-      "Anna Berger",
-    );
+    expect(signingSchema.parse(await (await call(`/api/sign/${token}`)).json())).toMatchObject({
+      signerName: "Anna Berger",
+      hasEmail: false,
+    });
     expect((await sign(token)).status).toBe(200);
     expect(await (await sign(tokenOf(request, 1))).json()).toEqual({ completed: true });
   });
@@ -297,6 +298,7 @@ describe("signing with a link, without an account", () => {
       expiresAt: request.expiresAt,
       fields: SIGNERS[1]?.fields,
       waitingFor: 0,
+      hasEmail: true,
       logsIp: false,
     });
     expect(JSON.stringify(body)).not.toMatch(/anna|example\.org|token/i);

@@ -77,6 +77,7 @@ const toSigning = (
   expiresAt: request.expiresAt.toISOString(),
   fields,
   waitingFor,
+  hasEmail: signer.email !== "",
   logsIp,
 });
 
