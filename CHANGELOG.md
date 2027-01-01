@@ -39,6 +39,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
   text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
   deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+- **PDFs, comments on empty notes**: a comment on a note that has no text yet, for example from another program, now
+  reaches the others with its text, and stays after their reply. Before, they saw it empty, and replying deleted the
+  text, also in the file.
 - **PDFs, requesting signatures**: a person's email address is now optional, for example for a customer who signs
   on your device. An address you do enter still has to be a valid one.
 

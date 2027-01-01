@@ -18,6 +18,8 @@ export interface PdfChange {
     /** Falsch bei Textfeld und beschrifteter Linie: Ihr Text steht auf der Seite. */
     IsUseContentAsComment?(): boolean;
     _contents?: unknown;
+    /** Das PDF einer Anmerkung; `CheckComment` meldet ihren Kommentar (pdf/src/document.js). */
+    GetDocument?(): { CheckComment(annotation: object): void };
   } | null;
   /** historyitem_… (common/HistoryCommon.js) */
   Type: number;

@@ -202,7 +202,9 @@ describe("reportFilledNotes", () => {
     const annotation = {
       _contents: before,
       IsUseContentAsComment: () => isComment,
-      GetDocument: () => ({ CheckComment: (given: { _contents?: string }) => reported.push(given._contents) }),
+      GetDocument: () => ({
+        CheckComment: (given: { _contents?: string }) => reported.push(given._contents),
+      }),
     };
     const prototype = {
       Class: annotation,

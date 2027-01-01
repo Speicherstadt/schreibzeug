@@ -111,6 +111,9 @@ field and says so. Two cases need a look of their own:
   For an annotation with an empty text the engine does not report the change (`pdf/src/annotations/base.js`
   `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported.
 
+  On redo and for the others it does not either, so a comment on a note with an empty text had no text there, and a
+  reply, which sends the whole comment back, deleted it. `reportFilledNotes` in `src/pdf-notes.ts` has it reported.
+
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
 (`common/Drawings/Metafile.js` `WriteBool`): a reply, or undoing a change to the note, could mark it as
