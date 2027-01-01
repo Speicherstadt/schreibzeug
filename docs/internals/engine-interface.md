@@ -74,7 +74,8 @@ something. The app keeps the two apart, so a message never blames the server for
   browser's console.
 - **What is sent or loaded** goes through `messageOf` (same file as `failureHere`): what the server said, else “The
   server cannot be reached.” A step here that loads something on the way (fonts, pictures, the converter, the text recognition)
-  keeps that message too; `UNANSWERED` there knows the browsers' words for it.
+  keeps that message too; `UNANSWERED` there knows the browsers' words for it. If the server answers with an error
+  instead of the converter or a language of the text recognition, the person reads its status.
 - **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
   they are. Every other error it throws is technical.
 
