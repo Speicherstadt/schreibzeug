@@ -62,6 +62,22 @@ describe("Schließen in der Desktop-App", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it("speichert bei der nächsten Frage wieder, wenn das Fenster doch offen blieb", async () => {
+    const text = { modified: true };
+    const save = vi.fn(async (): Promise<SaveOutcome> => {
+      text.modified = false;
+      return "stored";
+    });
+    const editor = { state: () => text } as Parameters<typeof textLeaving>[0];
+    await show(textLeaving(editor, { save, bases: () => ["a"], conflict: false }));
+    expect(await mayClose()).toBe(false);
+    expect(await mayClose()).toBe(true);
+    text.modified = true;
+    expect(await mayClose()).toBe(false);
+    expect(await mayClose()).toBe(true);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it("speichert auch eine Textdatei, von der der Server nichts weiß", async () => {
     const text = { modified: true };
     const save = vi.fn(async (): Promise<SaveOutcome> => {

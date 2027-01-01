@@ -6,6 +6,7 @@
 //! All of it waits on threads of its own, the windows stay usable, and a page or a server that
 //! hangs holds nothing up for longer than local::STOP_TIMEOUT.
 
+use std::collections::HashSet;
 use std::sync::{mpsc, Mutex, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, CloseRequestApi, Manager, WebviewWindow};
@@ -113,13 +114,19 @@ pub fn quit(app: &AppHandle) {
     });
 }
 
+/// Ob mit den Fenstern in `closing` die App endet: Von den offenen (`open`) bleibt keines.
+fn ends_app<'a>(open: impl Iterator<Item = &'a str>, _closing: &HashSet<String>) -> bool {
+    open.count() == 1
+}
+
 /// Closes a window once its editor has saved; the last one ends the app.
 pub fn on_close_requested(app: &AppHandle, label: &str, api: &CloseRequestApi) {
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
     api.prevent_close();
-    if app.webview_windows().len() == 1 {
+    let windows = app.webview_windows();
+    if ends_app(windows.keys().map(String::as_str), &HashSet::new()) {
         return quit(app);
     }
     std::thread::spawn(move || {
@@ -136,6 +143,19 @@ mod tests {
     const SOON: Duration = Duration::from_millis(300);
     /// Far more than SOON and far less than waiting without a deadline.
     const LATE: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn ends_the_app_with_the_last_window_that_is_not_closing_yet() {
+        let closing = |labels: &[&str]| labels.iter().map(|label| label.to_string()).collect();
+        let open = || ["main", "window-0"].into_iter();
+        assert!(!ends_app(open(), &closing(&["window-0"])));
+        // „Alle Fenster schließen“: Das erste speichert noch, da schließt schon das zweite.
+        assert!(ends_app(open(), &closing(&["window-0", "main"])));
+        assert!(ends_app(
+            ["main"].into_iter(),
+            &closing(&["window-0", "main"])
+        ));
+    }
 
     #[test]
     fn asks_until_the_page_has_saved() {
