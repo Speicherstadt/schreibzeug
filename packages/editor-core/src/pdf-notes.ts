@@ -1,5 +1,5 @@
 import type { EngineCommentData } from "./engine-types";
-import type { PdfAnswer, PdfAnsweredKind } from "./pdf-note-types";
+import type { PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 import { keepTextOfTextBoxes } from "./pdf-text-box";
 import type { PdfWindow } from "./pdf-types";
 
@@ -170,16 +170,23 @@ export const unrecorded = ({ AscCommon }: Pick<PdfWindow, "AscCommon">, run: () 
 /**
  * Entfernt mit dem Kommentar auch den Text der Form. Die Engine überträgt das als zweite Änderung
  * (pdf/src/annotations/base.js RemoveComment); bei den anderen träfe sie den Kommentar, der inzwischen dort steht.
+ * Die Form heißt danach wieder nach dem, der sie angelegt hat: Den Autor ersetzt der Kommentar (EditCommentData), und
+ * die Engine ließe ihn stehen (#748).
  */
 export const removeTextWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscPDF">): void => {
+  const makers = new WeakMap<PdfAnswered, string | undefined>();
   for (const kind of ANSWERED) {
     const { prototype } = win.AscPDF[`CAnnotation${kind}`];
     const edit = prototype.EditCommentData;
     prototype.EditCommentData = function (data) {
+      if (data && !this.GetContents()) makers.set(this, this.GetAuthor());
       edit.call(this, data);
       if (!this.IsUseContentAsComment()) return;
       unrecorded(win, () => {
-        if (!data) this.SetContents(undefined);
+        if (!data) {
+          this.SetContents(undefined);
+          if (makers.has(this)) this.SetAuthor(makers.get(this));
+        }
         // Ein Kommentar aus der Datei kann ohne Datum sein; nach „Rückgängig“ stünde dort sonst ein ungültiges.
         else if (Number(this.GetModDate()) === 0) this.SetModDate(undefined);
       });

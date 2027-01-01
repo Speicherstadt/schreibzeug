@@ -73,6 +73,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   a shape or highlight that has only answers, now reaches the others with its text, and stays after their reply.
   Before, they saw it empty, and replying deleted the text, also in the file. When two people comment on such a note
   at the same moment, both comments stay.
+- **PDFs, names on comments**: the first comment on a note, highlight or shape that someone made in another program is
+  now saved under the name of whoever wrote it. Before, the file kept the other person's name on it. A PDF has room for
+  one name per note or shape, so the earlier one is replaced; comments already saved keep the name they have.
 - **PDFs, saving a signed one**: a signed PDF can be changed and saved again, also one with a signature field nobody
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
