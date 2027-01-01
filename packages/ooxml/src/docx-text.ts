@@ -21,9 +21,10 @@ export type DocxContent = { body: DocxBlock[]; headers: DocxBlock[]; footers: Do
  * left out: what is deleted (<w:del>, <w:delText>), field codes (<w:instrText>) and <w:softHyphen/>, which
  * only shows where a line breaks (17.3.3.29).
  * Ein Textfeld <w:txbxContent> steht mitten in einem Absatz und enthält selbst Absätze und Tabellen.
+ * Ein Tag endet vor dem nächsten "<": Sonst wächst bei Tags ohne Ende die Suche mit dem Quadrat der Länge.
  */
 const TOKEN =
-  /<(\/?)w:(p|txbxContent|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|fldChar|pStyle|ilvl|numId)(?=[\s/>])[^>]*?(\/?)>/g;
+  /<(\/?)w:(p|txbxContent|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|fldChar|pStyle|ilvl|numId)(?=[\s/>])[^<>]*?(\/?)>/g;
 
 /**
  * Was ein <w:sym> (17.3.3.30) als Text heißt: Welches Zeichen gemeint ist, sagt nur die Schrift. Gelesen wird
