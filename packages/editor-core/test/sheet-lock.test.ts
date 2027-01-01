@@ -7,12 +7,21 @@ type Answer = (isGranted: boolean) => void;
 
 /**
  * Eine Mappe mit „Preise“ (gezeigt) und „Archiv“, zu zweit. `locked`: Jemand anderes hält eine Sperre; die Engine kennt
- * sie (`isKnown`) oder erst das Relay. Die Befehle fragen danach wie in sdkjs cell/api.js.
+ * sie oder erst das Relay. Die Befehle fragen danach wie in sdkjs cell/api.js: Hinzufügen geht trotz Schutz
+ * (_addWorksheetsCheck), und ist die Engine beschäftigt, fragt sie nicht.
  */
 const together = (names = ["Preise", "Archiv"], hidden: string[] = []) => {
   const calls: unknown[][] = [];
   const pending: Answer[] = [];
-  const state = { locked: false, unapplied: false, busy: false, isProtected: false, isSlow: false };
+  const state = {
+    locked: false,
+    unapplied: false,
+    busy: false,
+    loading: false,
+    cellOpen: false,
+    isProtected: false,
+    isSlow: false,
+  };
   const sheets = { current: names.map((name) => ({ id: name, name, hidden: hidden.includes(name) })) };
   const editing = {
     lock: (_wanted: object[], answer?: Answer) => {
@@ -26,20 +35,32 @@ const together = (names = ["Preise", "Archiv"], hidden: string[] = []) => {
   const asking =
     (name: string) =>
     (...args: unknown[]) => {
-      if (state.busy || state.isProtected) return false;
+      if (state.busy || (state.isProtected && name !== "add")) return false;
       editing.lock([{}], (isGranted) => isGranted && calls.push([name, ...args]));
       return true;
     };
   const api = {
     collaborativeEditing: editing,
-    asc_closeCellEditor: vi.fn(),
+    asc_closeCellEditor: () => calls.push(["close"]),
+    asc_getCellEditMode: () => state.cellOpen,
+    isLongAction: () => state.loading,
     asc_isProtectedWorkbook: () => state.isProtected,
     asc_addWorksheet: asking("add"),
     asc_renameWorksheet: asking("rename"),
     asc_deleteWorksheet: asking("delete"),
   } as unknown as CellEngineApi;
   const getState = (): SheetState => ({ ...initialSheetState, sheets: sheets.current, activeSheet: 0 });
-  return { calls, pending, state, sheets, editing, lock, api, commands: createSheetCommands(api, getState) };
+  const commands = createSheetCommands(api, getState);
+  return {
+    calls,
+    changes: () => calls.filter(([name]) => name !== "close"),
+    pending,
+    state,
+    sheets,
+    editing,
+    lock,
+    commands,
+  };
 };
 
 describe("the commands for sheets", () => {
@@ -51,46 +72,66 @@ describe("the commands for sheets", () => {
     await expect(commands.add()).resolves.toBe("done");
     await expect(commands.rename(" Ausgaben ")).resolves.toBe("done");
     await expect(commands.remove()).resolves.toBe("done");
+    // Vorher schließt jeder die offene Zelle: Bis dahin übernähme die Engine nichts von anderen.
     expect(calls).toEqual([
+      ["close"],
       ["add", "Tabelle1"],
+      ["close"],
       ["rename", "Ausgaben", "Preise"],
+      ["close"],
       ["delete", [0]],
     ]);
     expect(editing.lock).toBe(lock);
   });
 
   it("does not ask for a name that is not allowed, nor for the one the sheet has", async () => {
-    const { calls, commands } = together();
+    const { changes, commands } = together();
     await expect(commands.rename("Archiv")).resolves.toBe("invalid");
     await expect(commands.rename("Q1/Q2")).resolves.toBe("invalid");
     await expect(commands.rename("Preise")).resolves.toBe("done");
-    expect(calls).toEqual([]);
+    expect(changes()).toEqual([]);
   });
 
   it("does not delete the last visible sheet", async () => {
-    const { calls, commands } = together(["Preise", "Versteckt"], ["Versteckt"]);
+    const { changes, commands } = together(["Preise", "Versteckt"], ["Versteckt"]);
     await expect(commands.remove()).resolves.toBe("invalid");
-    expect(calls).toEqual([]);
+    expect(changes()).toEqual([]);
   });
 
   it.each([
     ["another person holds a sheet", "locked"],
     ["another person's change is not applied yet", "unapplied"],
     ["the engine still waits for another answer", "busy"],
+    ["a cell is open, typed into since", "cellOpen"],
+    ["fonts for another person's change are loading", "loading"],
   ] as const)("tries again while %s", async (_when, reason) => {
-    const { calls, commands, state } = together();
+    const { changes, commands, state } = together();
     state[reason] = true;
     const added = commands.add();
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(calls).toEqual([]);
+    expect(changes()).toEqual([]);
     state[reason] = false;
     await vi.advanceTimersByTimeAsync(100);
     await expect(added).resolves.toBe("done");
-    expect(calls).toEqual([["add", "Tabelle1"]]);
+    expect(changes()).toEqual([["add", "Tabelle1"]]);
+  });
+
+  // Die Engine hat das neue Blatt dann schon, meldet es aber erst mit der Schrift (cell/model/Workbook.js
+  // DeserializeHistory). Mit der alten Reihenfolge träfe der Index ein anderes Blatt.
+  it("deletes the sheet meant, not one that came in before it while its font loads", async () => {
+    const { changes, commands, sheets, state } = together();
+    state.loading = true;
+    const deleted = commands.remove();
+    await vi.advanceTimersByTimeAsync(500);
+    sheets.current = [{ id: "Neu", name: "Neu", hidden: false }, ...sheets.current];
+    state.loading = false;
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(deleted).resolves.toBe("done");
+    expect(changes()).toEqual([["delete", [1]]]);
   });
 
   it("looks at the sheets anew with every try", async () => {
-    const { calls, commands, sheets, state } = together();
+    const { changes, commands, sheets, state } = together();
     state.locked = true;
     const added = commands.add();
     const renamed = commands.rename("Ausgaben");
@@ -101,14 +142,14 @@ describe("the commands for sheets", () => {
     state.locked = false;
     await vi.advanceTimersByTimeAsync(100);
     await expect(Promise.all([added, renamed, deleted])).resolves.toEqual(["done", "invalid", "done"]);
-    expect(calls).toEqual([
+    expect(changes()).toEqual([
       ["add", "Tabelle2"],
       ["delete", [1]],
     ]);
   });
 
   it("neither renames nor deletes another sheet when the other person has deleted this one", async () => {
-    const { calls, commands, sheets, state } = together(["Preise", "Archiv", "Notizen"]);
+    const { changes, commands, sheets, state } = together(["Preise", "Archiv", "Notizen"]);
     state.locked = true;
     const renamed = commands.rename("Ausgaben");
     const deleted = commands.remove();
@@ -117,11 +158,11 @@ describe("the commands for sheets", () => {
     state.locked = false;
     await vi.advanceTimersByTimeAsync(100);
     await expect(Promise.all([renamed, deleted])).resolves.toEqual(["invalid", "done"]);
-    expect(calls).toEqual([]);
+    expect(changes()).toEqual([]);
   });
 
   it("gives up after ten seconds, and a late yes changes nothing", async () => {
-    const { calls, commands, pending, state } = together();
+    const { changes, commands, pending, state } = together();
     state.isSlow = true;
     const renamed = commands.rename("Ausgaben");
     await vi.advanceTimersByTimeAsync(10_000);
@@ -129,12 +170,12 @@ describe("the commands for sheets", () => {
     expect(pending).toHaveLength(1);
     pending[0]?.(true);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(calls).toEqual([]);
+    expect(changes()).toEqual([]);
     expect(pending).toHaveLength(1);
   });
 
   it("stops trying once the person gives up", async () => {
-    const { calls, commands, state } = together();
+    const { changes, commands, state } = together();
     state.locked = true;
     const waiting = new AbortController();
     const renamed = commands.rename("Ausgaben", waiting.signal);
@@ -143,13 +184,21 @@ describe("the commands for sheets", () => {
     await expect(renamed).resolves.toBe("locked");
     state.locked = false;
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(calls).toEqual([]);
+    expect(changes()).toEqual([]);
   });
 
   it("says at once that the sheets of a file are protected", async () => {
-    const { commands, state } = together();
+    const { changes, commands, state } = together();
     state.isProtected = true;
     await expect(commands.rename("Ausgaben")).resolves.toBe("protected");
     await expect(commands.remove()).resolves.toBe("protected");
+    // Eines hinzufügen lässt die Engine zu, auch wenn sie gerade noch auf etwas wartet.
+    state.busy = true;
+    const added = commands.add();
+    await vi.advanceTimersByTimeAsync(500);
+    state.busy = false;
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(added).resolves.toBe("done");
+    expect(changes()).toEqual([["add", "Tabelle1"]]);
   });
 });

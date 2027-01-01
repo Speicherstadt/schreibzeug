@@ -70,7 +70,9 @@ it("keeps the dialog and the name typed when the sheets stay locked, and closes 
   await click("Umbenennen", dialog() ?? undefined);
   expect(button("Umbenennen", dialog() ?? undefined)?.getAttribute("aria-disabled")).toBe("true");
   await answer("locked");
-  expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(/^Nicht umbenannt: Jemand anderes/);
+  expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(/^Nicht umbenannt: /);
+  // Am Namen liegt es nicht (DESIGN.md, „Ein Feld ist nur ungültig“).
+  expect(field()?.getAttribute("aria-invalid")).toBe("false");
   expect(field()?.value).toBe("Ausgaben");
   await click("Umbenennen", dialog() ?? undefined);
   await answer("done");
@@ -110,6 +112,34 @@ it("adds one sheet however often the button is pressed while it waits, and says 
   expect(notify).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Kein Blatt hinzugefügt/));
   await click("Blatt hinzufügen");
   expect(asked).toHaveLength(2);
+});
+
+it("marks the field when the name is the reason", async () => {
+  const { commands, answer } = waitingCommands();
+  await show(commands);
+  await openRename();
+  await click("Umbenennen", dialog() ?? undefined);
+  await answer("invalid");
+  expect(field()?.getAttribute("aria-invalid")).toBe("true");
+  expect(field()?.getAttribute("aria-describedby")).toBe(dialog()?.querySelector('[role="alert"]')?.id);
+});
+
+it("says that it waits, in the dialog and under the sheet, once it takes a moment", async () => {
+  vi.useFakeTimers();
+  const { commands, answer } = waitingCommands();
+  const said = (within: ParentNode | null) => within?.querySelector('[role="status"]')?.textContent;
+  await show(commands);
+  await click("Blatt hinzufügen");
+  expect(said(host)).toBe("");
+  await act(async () => vi.advanceTimersByTime(700));
+  expect(said(host)).toBe("Wartet auf andere …");
+  await answer("done");
+  expect(said(host)).toBe("");
+  await openRename();
+  await click("Umbenennen", dialog() ?? undefined);
+  await act(async () => vi.advanceTimersByTime(700));
+  expect(said(dialog())).toBe("Wartet auf andere …");
+  vi.useRealTimers();
 });
 
 it.each([

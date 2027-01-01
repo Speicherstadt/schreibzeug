@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   createCellCommands,
-  createSheetCommands,
   isValidSheetName,
   nextSheetName,
 } from "../src/cell-commands";
@@ -160,9 +159,6 @@ describe("createCellCommands", () => {
 });
 
 describe("sheets", () => {
-  const sheets = (names: string[], hidden: string[] = []) =>
-    names.map((name, index) => ({ id: String(index), name, hidden: hidden.includes(name) }));
-
   it("names a new sheet with the first free number", () => {
     expect(nextSheetName([])).toBe("Tabelle1");
     expect(nextSheetName(["Tabelle1", "tabelle2", "Daten"])).toBe("Tabelle3");
