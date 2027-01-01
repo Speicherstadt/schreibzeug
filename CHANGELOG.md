@@ -7,6 +7,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signature requests, links by email**: if you enter a mail server (`SCHREIBZEUG_SMTP_URL`, `SCHREIBZEUG_SMTP_PASSWORD`,
+  `SCHREIBZEUG_SMTP_FROM`), Schreibzeug sends everyone with an email address their link to sign, and whoever asked never
+  sees it. The list says whether the mail server took each email, and can send it again. Without these settings
+  nothing changes, and inside Kontext neither
+  ([how to set it up](https://schreibzeug.app/server-setup.html#email)). In the API, `token` is `null` for a link sent this way.
+- **Signature requests with large text**: with text at 200 % nothing sticks out of the dialog on a phone any more.
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.

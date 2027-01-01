@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type SignatureRequest,
   serverInfoSchema,
@@ -8,6 +11,7 @@ import {
 import { formular, hasPoppler, tempFile } from "@schreibzeug/pdf-sign/testing/pdfs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connect, migrateDatabase } from "../src/db/database";
 import { signatureMails, signatureSigners } from "../src/db/schema";
 import { createMailer } from "../src/mail/mailer";
 import { failInterruptedMails, MAILS_PER_DAY } from "../src/signing/mails";
@@ -272,6 +276,52 @@ describe("an email that does not go out", () => {
     failInterruptedMails(server.db);
     expect(mailStates(await read(request))).toEqual(["failed"]);
     expect((await resend(request, 0)).status).toBe(200);
+  });
+
+  it("is looked after when the server starts", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "schreibzeug-mail-"));
+    const open = () => connect(join(dir, "schreibzeug.db"));
+    const before = open();
+    migrateDatabase(before.db);
+    before.db.insert(signatureMails).values({ at: new Date() }).run();
+    before.close();
+    const child = Bun.spawn(["bun", join(import.meta.dirname, "../src/main.ts")], {
+      env: { ...process.env, NODE_ENV: "test", PORT: "39873", SCHREIBZEUG_DATA_DIR: dir },
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    try {
+      let printed = "";
+      for await (const text of child.stdout.pipeThrough(new TextDecoderStream())) {
+        printed += text;
+        if (/localhost:\d+\n/.test(printed)) break;
+      }
+    } finally {
+      child.kill("SIGKILL");
+      await child.exited;
+    }
+    const after = open();
+    expect(after.db.select().from(signatureMails).all()).toMatchObject([{ status: "failed" }]);
+    after.close();
+    await rm(dir, { recursive: true, force: true });
+  }, 20_000);
+
+  it("is logged at the time the mail server took it, not when it was asked for", async () => {
+    await server.stop();
+    const answer = Promise.withResolvers<{ ok: true }>();
+    server = await startServer({ mail: { publicUrl: PUBLIC_URL, send: () => answer.promise } });
+    owner = await server.signUp("Olga");
+    const request = await created([CLARA]);
+    await new Promise((done) => setTimeout(done, 30));
+    const taken = Date.now();
+    answer.resolve({ ok: true });
+    await settled(request);
+    const events = await (await call(`/api/signature-requests/${request.id}/events`)).json();
+    const mailed = signatureEventSchema
+      .array()
+      .parse(events)
+      .find(({ kind }) => kind === "mailed");
+    expect(Date.parse(mailed?.at ?? "")).toBeGreaterThanOrEqual(taken);
   });
 
   it("is not sent once the request is cancelled", async () => {

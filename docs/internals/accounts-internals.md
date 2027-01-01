@@ -206,7 +206,7 @@ locked, its last sign-in and the room its files take (all versions and the trash
   unlocked.
 - **Make admin** and **Remove admin role**.
 - **Link to reset the password**, only for an account with a password: one that signs in only through Kontext changes
-  it there. The admin passes the link on themselves (the server sends no email).
+  it there. The admin passes the link on themselves (the server emails only [links to sign](pdf-signatures.md#links-by-email)).
 
   It opens `/reset/<token>` in the app, works once and for 24 hours, ends the links made for the account before it,
   and signs the account out everywhere.
