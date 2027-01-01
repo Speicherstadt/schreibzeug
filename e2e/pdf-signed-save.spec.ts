@@ -363,6 +363,14 @@ test("after saving a change, the open PDF no longer shows its signature as valid
   await save(page);
   expect(await stored(page)).toEqual(original);
   await expect(notice).toContainText("Signatur gültig");
+
+  // Gespeichert ist wieder die geöffnete Fassung: Sie lässt sich signieren.
+  await signDigitally(page, "Bernd Krause");
+  await expect(notice).toContainText("Digital signiert von Bernd Krause", { timeout: 60_000 });
+  expect(checkSignatures(await stored(page))).toMatchObject([
+    extended,
+    { intact: true, coversWholeFile: true },
+  ]);
 });
 
 test("a save that arrived without its answer no longer shows the signature as valid", async ({
@@ -418,7 +426,7 @@ test("a signed PDF that someone else has changed is signed with their change, on
   await expect.poll(async () => rotationOf(await stored(page)), { timeout: 60_000 }).toBe(90);
   await page.bringToFront();
   const dialog = await signDigitally(page, "Bernd Krause");
-  await expect(dialog.getByRole("alert")).toContainText("seit dem Öffnen geändert");
+  await expect(dialog.getByRole("alert")).toContainText("Das signierte PDF wurde geändert");
   expect(await rotationOf(await stored(page))).toBe(90);
 
   // Was die Meldung rät: Erst wenn alle es geschlossen haben, öffnet es mit der Änderung in den Bytes.
