@@ -7,6 +7,7 @@
  */
 import type { EngineTexts } from "./engine-texts";
 import type { CellEngineApi, CellWindow, EngineCellInfo, EnginePivotTable } from "./engine-types";
+import { type SheetOutcome, withSheetLock } from "./sheet-lock";
 
 /** Where a field of the source sits in the table: Excel's four areas. */
 export type PivotArea = "filters" | "columns" | "rows" | "values";
@@ -97,14 +98,11 @@ export const readPivot = (
   return { fields: names.map((name, index) => ({ index, name, used: used.has(index) })), items };
 };
 
-/** Why no pivot table could be made from the range. */
-export type PivotFailure = "invalidRange";
-
 export type PivotCommands = {
   /** The range a new pivot table would take: the table around the active cell ("Preise!$A$1:$D$4"). */
   sourceRange: () => string;
-  /** A pivot table of the range on a new sheet; or why there is none. */
-  insert: (source: string) => PivotFailure | null;
+  /** A pivot table of the range on a new sheet; `invalid` when the range is none. `signal` gives up waiting. */
+  insert: (source: string, signal?: AbortSignal) => Promise<SheetOutcome>;
   /** Puts a column of the source into the table (numbers to the values, others to the rows), or out. */
   toggleField: (field: number, on: boolean) => void;
   /** Moves a field to another area. */
@@ -136,6 +134,12 @@ export const createPivotCommands = (
   changed: () => void,
   valueName: EngineTexts["pivotValueName"],
 ): PivotCommands => {
+  const state = { hasHeadings: true };
+  // So lehnt die Engine einen Bereich ohne Überschriften ab, noch bevor sie nach der Sperre fragt (cell/api.js
+  // asc_insertPivotNewWorksheet). Ihre Rückgabe sagt es nicht: Zu zweit ist sie immer leer.
+  api.asc_registerCallback("asc_onError", (id) => {
+    if (id === Asc.c_oAscError.ID.PivotLabledColumns) state.hasHeadings = false;
+  });
   const current = () => api.asc_getCellInfo().asc_getPivotTableInfo();
   const withPivot = (change: (pivot: EnginePivotTable) => void) => {
     const pivot = current();
@@ -159,13 +163,20 @@ export const createPivotCommands = (
   };
   return {
     sourceRange: () => api.asc_getAddPivotTableOptions()?.asc_getRange() ?? "",
-    insert: (source) => {
-      const check = api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.PivotTableData, source, false);
-      if (check === Asc.c_oAscError.ID.DataRangeError) return "invalidRange";
-      const pivot = api.asc_insertPivotNewWorksheet(source, newSheetName(sheetNames()));
-      if (!pivot) return "invalidRange";
-      changed();
-      return null;
+    insert: async (source, signal) => {
+      const outcome = await withSheetLock(
+        api,
+        () => {
+          const check = api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.PivotTableData, source, false);
+          if (check === Asc.c_oAscError.ID.DataRangeError) return "invalid";
+          state.hasHeadings = true;
+          api.asc_insertPivotNewWorksheet(source, newSheetName(sheetNames()));
+          return state.hasHeadings ? undefined : "invalid";
+        },
+        { signal },
+      );
+      if (outcome === "done") changed();
+      return outcome;
     },
     toggleField: (field, on) =>
       withPivot((pivot) => {

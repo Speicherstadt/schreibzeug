@@ -80,8 +80,8 @@ export type SheetCommands = {
   show: (index: number) => void;
   /** Adds a sheet named "Tabelle<n>" with the first free number, and shows it. */
   add: () => Promise<SheetOutcome>;
-  /** Renames the active sheet; `invalid` when the name is not allowed or taken. `signal` gives up waiting. */
-  rename: (name: string, signal?: AbortSignal) => Promise<SheetOutcome>;
+  /** Renames the sheet with this id; `invalid` when the name is not allowed or taken. `signal` gives up waiting. */
+  rename: (id: string, name: string, signal?: AbortSignal) => Promise<SheetOutcome>;
   /** Deletes the active sheet; `invalid` for the last visible one. */
   remove: () => Promise<SheetOutcome>;
 };
@@ -124,8 +124,7 @@ export const createSheetCommands = (api: CellEngineApi, getState: () => SheetSta
         api.asc_addWorksheet(nextSheetName(names()));
         return undefined;
       }),
-    rename: (name, signal) => {
-      const id = activeId();
+    rename: (id, name, signal) => {
       const trimmed = name.trim();
       return withSheetLock(
         api,
@@ -133,7 +132,8 @@ export const createSheetCommands = (api: CellEngineApi, getState: () => SheetSta
           const { sheets } = getState();
           const others = sheets.filter((sheet) => sheet.id !== id).map((sheet) => sheet.name);
           // Ohne das Blatt nähme die Engine das aktive (cell/api.js asc_renameWorksheet).
-          if (others.length === sheets.length || !isValidSheetName(trimmed, others)) return "invalid";
+          if (others.length === sheets.length) return "gone";
+          if (!isValidSheetName(trimmed, others)) return "invalid";
           if (sheets.some((sheet) => sheet.id === id && sheet.name === trimmed)) return "done";
           if (api.asc_isProtectedWorkbook()) return "protected";
           api.asc_renameWorksheet(trimmed, id);

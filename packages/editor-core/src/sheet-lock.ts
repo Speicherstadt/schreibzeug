@@ -4,7 +4,7 @@ import { afterHeldInput } from "./held-commands";
 import { isCellOpen } from "./open-cell";
 
 /*
- * Blätter hinzufügen, umbenennen und löschen, zu zweit (#723).
+ * Blätter hinzufügen, auch für eine Pivot-Tabelle, umbenennen und löschen, zu zweit (#723, #746).
  *
  * Die Engine fragt dafür nach einer Sperre vom Typ „Blatt“. Hält jemand anderes irgendeine davon, bekommt sie keine,
  * auch nicht für ein anderes Blatt, damit nicht zwei zusammen alle löschen (cell/model/CollaborativeEditing.js
@@ -31,10 +31,10 @@ export type SheetLocks = {
 
 /**
  * Was aus einem Befehl an den Blättern wurde. `locked`: Es war zu lange gesperrt, oder er wurde abgebrochen;
- * `protected`: Die Datei lässt ihre Blätter nicht umbenennen oder löschen; `invalid`: Der Name geht nicht, oder es ist
- * das letzte Blatt.
+ * `protected`: Die Datei lässt ihre Blätter nicht umbenennen oder löschen; `gone`: Das Blatt gibt es nicht mehr;
+ * `invalid`: Der Name geht nicht, es ist das letzte Blatt, oder der Bereich taugt nicht für eine Pivot-Tabelle.
  */
-export type SheetOutcome = "done" | "locked" | "protected" | "invalid";
+export type SheetOutcome = "done" | "locked" | "protected" | "gone" | "invalid";
 
 /**
  * Ruft den Befehl der Engine auf und meldet, ob sie die Sperre dafür bekam. Gibt zurück, ob sie überhaupt fragte.
@@ -46,6 +46,9 @@ const watchLock = (editing: SheetLocks, run: () => void, isCurrent: () => boolea
   const state = { isAsked: false };
   editing.lock = (wanted, answer) => {
     state.isAsked = true;
+    // Nur die erste Frage gilt dem Blatt. Allein antwortet sie sofort, und eine neue Pivot-Tabelle fragt dann auf dem
+    // neuen Blatt noch einmal (cell/api.js _changePivotWithLockExt).
+    editing.lock = lock;
     return lock.call(editing, wanted, (isGranted) => {
       // Auch nach einem Ja: Eine Änderung, die davor kam, kann noch warten, und bis dahin gilt ihre Sperre hier weiter.
       const isFree = wanted.every((each) => !editing.getLockIntersection(each, LOCKED_BY_OTHERS, false));

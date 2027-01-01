@@ -12,7 +12,15 @@ const Asc = {
   },
   c_oAscCFRuleTypeSettings: { dataBar: 1, colorScale: 2 },
   c_oAscSelectionForCFType: { selection: 1 },
-  c_oAscError: { ID: { No: 0, MaxDataSeriesError: -91, MoreOneTypeDataValidate: -96, DataRangeError: -75 } },
+  c_oAscError: {
+    ID: {
+      No: 0,
+      MaxDataSeriesError: -91,
+      MoreOneTypeDataValidate: -96,
+      DataRangeError: -75,
+      PivotLabledColumns: -313,
+    },
+  },
 };
 
 const validation = (type = 0, list: string | null = null) => {

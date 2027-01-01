@@ -32,7 +32,6 @@ export {
   PIVOT_SUMMARIES,
   type PivotArea,
   type PivotCommands,
-  type PivotFailure,
   type PivotItem,
   type PivotState,
   type PivotSummary,

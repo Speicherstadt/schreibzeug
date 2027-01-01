@@ -1,12 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createPivotCommands, newSheetName, readPivot, VALUES_FIELD } from "../src/cell-pivot";
 import { ENGLISH_TEXTS } from "../src/engine-texts";
 import type { CellEngineApi, EngineCellInfo, EnginePivotTable, EnginePivotValue } from "../src/engine-types";
 
+/** common/errorCodes.js PivotLabledColumns */
+const NO_HEADINGS = -313;
+
 const Asc = {
   c_oAscDataConsolidateFunction: { Average: 1, Count: 3, Max: 4, Min: 5, Sum: 9 },
   c_oAscSelectionDialogType: { Chart: 2, PivotTableData: 6 },
-  c_oAscError: { ID: { No: 0, MaxDataSeriesError: -91, MoreOneTypeDataValidate: -96, DataRangeError: -75 } },
+  c_oAscError: {
+    ID: {
+      No: 0,
+      MaxDataSeriesError: -91,
+      MoreOneTypeDataValidate: -96,
+      DataRangeError: -75,
+      PivotLabledColumns: NO_HEADINGS,
+    },
+  },
   CT_DataField: function FakeDataField() {
     return dataValue(-1, null, null);
   } as unknown as new () => EnginePivotValue,
@@ -69,18 +80,47 @@ const pivotTable = (
 const info = (pivot: EnginePivotTable | null) =>
   ({ asc_getPivotTableInfo: () => pivot }) as unknown as EngineCellInfo;
 
-const fakeApi = (pivot: EnginePivotTable | null, range = "Preise!$A$1:$D$4", check = 0) =>
-  ({
+/**
+ * Wie sdkjs cell/api.js asc_insertPivotNewWorksheet: Ohne Überschriften meldet sie nur einen Fehler, sonst fragt sie nach
+ * der Sperre und legt die Tabelle mit der Antwort an. Dafür fragt sie noch einmal, auf dem neuen Blatt.
+ */
+const fakeApi = (pivot: EnginePivotTable | null, range = "Preise!$A$1:$D$4", check = 0) => {
+  const sheets = ["Preise", "Pivot1"];
+  const onError: ((id: number) => void)[] = [];
+  const isLocked = { current: false };
+  const collaborativeEditing = {
+    lock: (_wanted: object[], answer?: (isGranted: boolean) => void) => {
+      answer?.(!isLocked.current);
+      return true;
+    },
+    getLockIntersection: () => false,
+  };
+  const api = {
+    collaborativeEditing,
+    asc_registerCallback: (_event: string, run: (id: number) => void) => onError.push(run),
+    asc_closeCellEditor: () => true,
+    asc_getCellEditMode: () => false,
+    isLongAction: () => false,
+    asc_getWorksheetId: (index: number) => sheets[index],
     asc_getCellInfo: () => info(pivot),
     asc_getAddPivotTableOptions: () => ({ asc_getRange: () => range }),
     asc_checkDataRange: () => check,
-    asc_getWorksheetsCount: () => 2,
-    asc_getWorksheetName: (index: number) => ["Preise", "Pivot1"][index],
+    asc_getWorksheetsCount: () => sheets.length,
+    asc_getWorksheetName: (index: number) => sheets[index],
     asc_insertPivotNewWorksheet: (source: string, name: string) => {
-      calls.push(["insert", source, name]);
-      return source.includes("!") ? pivot : undefined;
+      if (!source.includes("!")) {
+        for (const run of onError) run(NO_HEADINGS);
+        return;
+      }
+      collaborativeEditing.lock([{}], (isGranted) => {
+        if (!isGranted) return;
+        sheets.push(name);
+        collaborativeEditing.lock([{}], (isPlaced) => isPlaced && calls.push(["insert", source, name]));
+      });
     },
-  }) as unknown as CellEngineApi;
+  } as unknown as CellEngineApi;
+  return Object.assign(api, { isLocked });
+};
 
 describe("the pivot table at the active cell", () => {
   it("lists the source's columns and what sits in each area", () => {
@@ -117,7 +157,7 @@ describe("the pivot table at the active cell", () => {
 });
 
 describe("the pivot commands", () => {
-  it("make a table of the range on a new sheet with a free name", () => {
+  it("make a table of the range on a new sheet with a free name", async () => {
     calls.length = 0;
     let changed = 0;
     const commands = createPivotCommands(
@@ -129,17 +169,34 @@ describe("the pivot commands", () => {
       valueName,
     );
     expect(commands.sourceRange()).toBe("Preise!$A$1:$D$4");
-    expect(commands.insert("Preise!$A$1:$D$4")).toBeNull();
+    await expect(commands.insert("Preise!$A$1:$D$4")).resolves.toBe("done");
     expect(calls).toEqual([["insert", "Preise!$A$1:$D$4", "Pivot2"]]);
     expect(changed).toBe(1);
     expect(newSheetName(["Tabelle1"])).toBe("Pivot1");
   });
 
-  it("refuse a range that is not one", () => {
-    expect(createPivotCommands(fakeApi(null, "", -75), Asc, () => {}, valueName).insert("Quatsch")).toBe(
-      "invalidRange",
-    );
-    expect(createPivotCommands(fakeApi(null), Asc, () => {}, valueName).insert("A1:B2")).toBe("invalidRange");
+  it("refuse a range that is not one, also right after one that was", async () => {
+    const noRange = createPivotCommands(fakeApi(null, "", -75), Asc, () => {}, valueName);
+    await expect(noRange.insert("Quatsch")).resolves.toBe("invalid");
+    const commands = createPivotCommands(fakeApi(pivotTable()), Asc, () => {}, valueName);
+    await expect(commands.insert("A1:B2")).resolves.toBe("invalid");
+    await expect(commands.insert("Preise!$A$1:$D$4")).resolves.toBe("done");
+    await expect(commands.insert("A1:B2")).resolves.toBe("invalid");
+  });
+
+  it("wait while another person holds a sheet, and make one table then", async () => {
+    vi.useFakeTimers();
+    calls.length = 0;
+    const api = fakeApi(pivotTable());
+    api.isLocked.current = true;
+    const inserted = createPivotCommands(api, Asc, () => {}, valueName).insert("Preise!$A$1:$D$4");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(calls).toEqual([]);
+    api.isLocked.current = false;
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(inserted).resolves.toBe("done");
+    expect(calls).toEqual([["insert", "Preise!$A$1:$D$4", "Pivot2"]]);
+    vi.useRealTimers();
   });
 
   it("put fields in and out and name a new value in German", () => {

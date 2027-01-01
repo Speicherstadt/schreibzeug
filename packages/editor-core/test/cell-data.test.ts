@@ -15,7 +15,15 @@ const Asc = {
   c_oAscAutoFilterTypes: { Filters: 4 },
   c_oAscChartTypeSettings: { barNormal: 0, hBarNormal: 16, lineNormal: 7, pie: 14, areaNormal: 22 },
   c_oAscSelectionDialogType: { Chart: 2, PivotTableData: 6 },
-  c_oAscError: { ID: { No: 0, MaxDataSeriesError: -91, MoreOneTypeDataValidate: -96, DataRangeError: -75 } },
+  c_oAscError: {
+    ID: {
+      No: 0,
+      MaxDataSeriesError: -91,
+      MoreOneTypeDataValidate: -96,
+      DataRangeError: -75,
+      PivotLabledColumns: -313,
+    },
+  },
   c_oAscSelectionType: { RangeChart: 6, RangeChartText: 10 },
   c_oAscDataConsolidateFunction: { Average: 1, Count: 3, Max: 4, Min: 5, Sum: 9 },
 };

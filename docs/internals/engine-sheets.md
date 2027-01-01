@@ -194,7 +194,9 @@ conditional formats):
   `asc_insertPivotNewWorksheet(source, "Pivot<n>")` puts it on a new sheet with the first free name
   (`createSheetName`).
 
-  Where the range has no headers, it answers nothing; the dialog says so.
+  Where the range has no headers, it reports `PivotLabledColumns` through `asc_onError`; the dialog says so. With several
+  people it waits for the lock on the new sheet
+  ([sheets together](collaboration-editing.md#sheets-together)).
 - **The table at the active cell** comes with the selection: `asc_getCellInfo().asc_getPivotTableInfo()`.
 
   Its fields are `asc_getPivotFields()` (or the names from the source's `asc_getCacheFields()`), and the four areas
