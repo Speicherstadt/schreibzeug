@@ -213,6 +213,23 @@ test("the list stays inside the window and scrolls when more people come while i
   await expect(last).toBeInViewport({ ratio: 1 });
 });
 
+test("from five people on the last place says how many more, on a phone from three", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await uploadAndOpen("hello.docx")(page);
+  await expectEditorReady(page, collectErrors(page));
+  const people = ["Ada Berg", "Cem Demir", "Eva Falk", "Gül Horn", "Ina Jung"];
+  await tellParticipants(page, people.slice(0, 4));
+  await expect(whoIsIn(page)).toHaveAccessibleName(/Gül Horn ?AB ?CD ?EF ?GH$/);
+  await tellParticipants(page, people);
+  await expect(whoIsIn(page)).toHaveAccessibleName(/Ina Jung ?AB ?CD ?EF ?\+2$/);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(whoIsIn(page)).toHaveAccessibleName(/Ina Jung ?AB ?\+4$/);
+  await tellParticipants(page, people.slice(0, 2));
+  await expect(whoIsIn(page)).toHaveAccessibleName(/Cem Demir ?AB ?CD$/);
+});
+
 const OTHER_EDITORS = {
   spreadsheet: (page: Page) => createFile(page, "Tabelle", "Zusammen"),
   presentation: (page: Page) => createFile(page, "Präsentation", "Zusammen"),
