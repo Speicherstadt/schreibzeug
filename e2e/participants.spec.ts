@@ -57,6 +57,26 @@ const engineConnections = async (page: Page): Promise<number> => {
   });
 };
 
+/**
+ * Sagt der Engine über ihr eigenes Ereignis, wer da ist, ohne dafür so viele Konten anzulegen
+ * (common/docscoapi.js `callback_OnParticipantsChanged`, die Personen wie common/docscoapicommon.js asc_CUser).
+ */
+const tellParticipants = async (page: Page, names: string[]) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  await frame.evaluate((names) => {
+    const { editor } = window as unknown as {
+      editor: { CoAuthoringApi: { callback_OnParticipantsChanged(users: object): void } };
+    };
+    const users = names.map((name, index) => ({
+      asc_getIdOriginal: () => `person-${index}-`,
+      asc_getUserName: () => name,
+      asc_getView: () => false,
+    }));
+    editor.CoAuthoringApi.callback_OnParticipantsChanged({ ...users });
+  }, names);
+};
+
 const backgroundOf = (element: Element) => getComputedStyle(element).backgroundColor;
 
 test("each sees the other in the header, once for two tabs, and nobody once they have left", async ({
@@ -171,6 +191,26 @@ test("on a phone the button has a finger's size, the list fits and the document 
   await ben.context().close();
   await expect(whoIsIn(page)).toBeHidden({ timeout: 30_000 });
   expect(await documentTop()).toBe(topWithBen);
+});
+
+test("the list stays inside the window and scrolls when more people come while it is open", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await uploadAndOpen("hello.docx")(page);
+  await expectEditorReady(page, collectErrors(page));
+  // So niedrig wie ein quer gehaltenes Handy.
+  await page.setViewportSize({ width: 740, height: 360 });
+  const people = ["Alexandra Mustermann", ...Array.from({ length: 14 }, (_, index) => `Person ${index}`)];
+  await tellParticipants(page, people.slice(0, 3));
+  await whoIsIn(page).click();
+  await expect(list(page).getByRole("listitem")).toHaveCount(3);
+  await tellParticipants(page, people);
+  await expect(list(page).getByRole("listitem")).toHaveCount(15);
+  await expect(list(page).locator("xpath=ancestor-or-self::*[@data-panel]")).toBeInViewport({ ratio: 1 });
+  const last = list(page).getByRole("listitem").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
 });
 
 const OTHER_EDITORS = {
