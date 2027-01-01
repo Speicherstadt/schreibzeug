@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type CoreState, initialCoreState } from "../src/core-state";
 import { type EditorBinding, type OpenOptions, openDocument } from "../src/document";
 import type { CommonEventArgs, EngineApiBase, EngineWindow } from "../src/engine-types";
-import { savePdf } from "../src/pdf";
 import { savePdfA } from "../src/pdf-a";
+import { savePdf } from "../src/pdf-saving";
 import type { PdfEngineApi } from "../src/pdf-types";
 import { createFakeEngine } from "./fake-engine";
 
