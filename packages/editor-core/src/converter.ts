@@ -27,7 +27,10 @@ export const OFFICE_FORMAT_OF_LEGACY: Record<LegacyFormat, OfficeFormat> = {
 /** Formats the converter moves between: Office files, CSV, and the engine's own binary format. */
 export type ConvertFormat = OfficeFormat | OpenDocumentFormat | LegacyFormat | "csv" | "bin";
 
-/** The images of a document by their file name in its "media" folder, e.g. "image1.png". */
+/**
+ * The images of a document by their file name in its "media" folder, e.g. "image1.png"; those of a built-in design by
+ * the engine's name for them, "theme5/media/image1.jpg" (engine/frame/x2t/worker.js).
+ */
 export type MediaFiles = Record<string, Uint8Array>;
 
 /** A converted document and its images: x2t takes them out of an Office file and puts them back. */

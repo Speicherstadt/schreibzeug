@@ -6,6 +6,7 @@ import { isWrongPassword, PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { NotLoaded } from "../ui/not-loaded";
 
 /** Was die Person eingibt; das neue Passwort zweimal, damit ein Tippfehler sie nicht aussperrt. */
 const EMPTY = { current: "", next: "", repeat: "" };
@@ -96,7 +97,7 @@ const ChangeForm = () => {
 
 /**
  * Das eigene Passwort ändern, mit dem aktuellen. Ein Konto, das sich nur über den anderen Dienst
- * (Kontext) anmeldet, hat hier keins; es wird dort geändert (docs/accounts.md).
+ * (Kontext) anmeldet, hat hier keins; es wird dort geändert (docs/internals/accounts-internals.md).
  */
 export const PasswordSection = () => {
   const account = useAccount();
@@ -111,11 +112,7 @@ export const PasswordSection = () => {
           <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.password_section_hint()}</p>
         )}
       </div>
-      {hasPassword.isError && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {hasPassword.error.message}
-        </p>
-      )}
+      <NotLoaded query={hasPassword} />
       {hasPassword.data === true && <ChangeForm />}
       {hasPassword.data === false && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">

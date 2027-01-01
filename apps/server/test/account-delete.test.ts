@@ -11,7 +11,7 @@ import { dump, errorCode, json, type Person, type Steps, stepsOn, tablesNaming }
 import { startServer, type TestServer } from "./harness";
 
 /**
- * Ein Konto löschen (#153, docs/accounts.md „Deleting an account“): wer es darf, was mit den Dateien
+ * Ein Konto löschen (#153, docs/internals/accounts-internals.md „Deleting an account“): wer es darf, was mit den Dateien
  * geschieht, dass nichts vom Konto übrig bleibt und dass bei einem Fehler nichts halb gelöscht ist.
  */
 

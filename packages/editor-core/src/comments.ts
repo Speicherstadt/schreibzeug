@@ -1,4 +1,4 @@
-import type { CellCommentApi, CommentApi, EngineCommentData } from "./engine-types";
+import type { CellCommentApi, CommentApi, CommentedSheet, EngineCommentData } from "./engine-types";
 import type { Comment, CommentEntry } from "./state";
 
 /**
@@ -18,17 +18,21 @@ const readTime = (data: EngineCommentData, offsetMs: number): number => {
   return time ? Number.parseInt(time, 10) + offsetMs : 0;
 };
 
-const readEntry = (data: EngineCommentData, offsetMs: number): CommentEntry => ({
-  authorId: data.asc_getUserId(),
-  author: data.asc_getUserName(),
-  text: data.asc_getText(),
-  time: readTime(data, offsetMs),
-});
+const readEntry = (data: EngineCommentData, offsetMs: number): CommentEntry => {
+  const tag = data.asc_getUserData();
+  return {
+    authorId: data.asc_getUserId(),
+    author: data.asc_getUserName(),
+    text: data.asc_getText(),
+    time: readTime(data, offsetMs),
+    ...(tag && { tag }),
+  };
+};
 
 export const readComment = (id: string, data: EngineCommentData, offsetMs = timezoneOffsetMs()): Comment => ({
   id,
   ...readEntry(data, offsetMs),
-  quote: data.asc_getQuoteText() || null,
+  quote: data.asc_getQuoteText() ?? null,
   resolved: data.asc_getSolved(),
   guid: data.asc_getGuid(),
   replies: Array.from({ length: data.asc_getRepliesCount() }, (_, index) =>
@@ -44,12 +48,15 @@ const writeEntry = (data: EngineCommentData, entry: CommentEntry, offsetMs: numb
   data.asc_putOnlyOfficeTime(String(entry.time));
   data.asc_putUserId(entry.authorId);
   data.asc_putUserName(entry.author);
+  if (entry.tag) data.asc_putUserData(entry.tag);
   return data;
 };
 
 /**
  * A whole comment as the engine takes it. asc_changeComment replaces the comment, so every change
- * (a reply, resolving) sends all of it again, replies included.
+ * (a reply, resolving) sends all of it again, replies included. Im PDF hält die Engine jeden Eintrag ohne
+ * seine Kennung für neu: Die Notiz stand dann noch einmal als Antwort in der Datei, die Antworten
+ * verkehrt herum (pdf/src/annotations/base.js EditCommentData, #405).
  */
 export const writeComment = (
   create: CommentDataFactory,
@@ -69,9 +76,12 @@ export type CommentAuthor = { id: string; name: string };
 export type CommentCommands = {
   /**
    * Ein Kommentar zur Auswahl oder am Cursor. Gibt seine ID zurück, "" wenn die Engine sie nicht nennt, und
-   * null, wenn sie ihn ablehnt: Der Text steht dann nirgends.
+   * null, wenn sie ihn ablehnt: Der Text steht dann nirgends. Zu zweit kommt das im Textdokument erst, wenn der
+   * Absatz frei ist (comment-lock.ts).
    */
-  add: (text: string) => string | null;
+  add: (text: string) => string | null | Promise<string | null>;
+  /** Der Kommentar, der den Platz schon hat, wo es nur einen gibt (Tabelle: an der aktiven Zelle), sonst null. */
+  existing: () => string | null;
   reply: (id: string, text: string) => void;
   setResolved: (id: string, resolved: boolean) => void;
   remove: (id: string) => void;
@@ -79,14 +89,30 @@ export type CommentCommands = {
   select: (id: string) => void;
 };
 
+type CommentedCell = { wb: { getWorksheet(): CommentedSheet } };
+
+/**
+ * Die ID des Kommentars an der aktiven Zelle, auch eines erledigten. Gefragt wie in addComment; asc_getCellInfo()
+ * nennt ihn nicht, solange ein Diagramm oder Bild ausgewählt ist.
+ */
+export const commentOfCell = (api: CommentedCell): string | null => {
+  const { model, cellCommentator } = api.wb.getWorksheet();
+  const { col, row } = model.selectionRange.activeCell;
+  return cellCommentator.getComment(col, row, false, true)?.asc_getId() ?? null;
+};
+
 /**
  * Die Aufrufe der Tabelle (cell/api.js asc_addComment): false heißt abgelehnt. Sonst nennt sie keine ID, und
- * wenn mehrere daran arbeiten, legt sie den Kommentar erst nach der Antwort des Servers an. Auf einer Zelle, die
- * schon einen hat, verwirft sie ihn, ohne es zu sagen (cell/model/CellComment.js addComment, #482).
+ * wenn mehrere daran arbeiten, legt sie den Kommentar erst nach der Antwort des Servers an.
  */
-export const cellCommentApi = (api: CellCommentApi, isProtected = () => false): CommentApi => ({
-  // Auf einem geschützten Blatt legt sie keinen an und sagt nichts (cell/model/CellComment.js addComment).
-  asc_addComment: (data) => (isProtected() || api.asc_addComment(data) === false ? null : ""),
+export const cellCommentApi = (
+  api: CellCommentApi & CommentedCell,
+  isProtected = () => false,
+): CommentApi => ({
+  // Auf einem geschützten Blatt und auf einer Zelle, die schon einen hat, legt sie keinen an und sagt nichts
+  // (cell/model/CellComment.js addComment).
+  asc_addComment: (data) =>
+    isProtected() || commentOfCell(api) !== null || api.asc_addComment(data) === false ? null : "",
   asc_changeComment: (id, data) => api.asc_changeComment(id, data),
   asc_removeComment: (id) => api.asc_removeComment(id),
   asc_selectComment: (id) => api.asc_selectComment(id),
@@ -100,15 +126,18 @@ export const createCommentCommands = (
   now: () => number = Date.now,
   /** Runs once a comment is there. */
   onAdded: () => void = () => {},
-): CommentCommands => {
+  /** Führt aus, was an einem Kommentar geschieht, sobald die Engine es annimmt (comment-wait.ts). */
+  whenUnlocked: (run: () => void) => void = (run) => run(),
+): Omit<CommentCommands, "add"> & { add: (text: string) => string | null } => {
   const entry = (text: string): CommentEntry => ({
     authorId: author.id,
     author: author.name,
     text: text.trim(),
     time: now(),
   });
+  const find = (id: string) => getComments().find((candidate) => candidate.id === id);
   const change = (id: string, update: (comment: Comment) => Comment) => {
-    const comment = getComments().find((candidate) => candidate.id === id);
+    const comment = find(id);
     if (comment) api.asc_changeComment(id, writeComment(create, update(comment)));
   };
 
@@ -124,10 +153,20 @@ export const createCommentCommands = (
       if (id !== null) onAdded();
       return id;
     },
-    reply: (id, text) =>
-      change(id, (comment) => ({ ...comment, replies: [...comment.replies, entry(text)] })),
-    setResolved: (id, resolved) => change(id, (comment) => ({ ...comment, resolved })),
-    remove: (id) => api.asc_removeComment(id),
+    existing: () => null,
+    reply: (id, text) => {
+      const reply = entry(text);
+      whenUnlocked(() => change(id, (comment) => ({ ...comment, replies: [...comment.replies, reply] })));
+    },
+    // Wer beim Warten noch einmal klickt, bekäme sonst einen zweiten Schritt, den „Rückgängig“ einzeln zurücknimmt.
+    setResolved: (id, resolved) =>
+      whenUnlocked(() => {
+        if (find(id)?.resolved !== resolved) change(id, (comment) => ({ ...comment, resolved }));
+      }),
+    remove: (id) =>
+      whenUnlocked(() => {
+        if (find(id)) api.asc_removeComment(id);
+      }),
     select: (id) => api.asc_selectComment(id),
   };
 };

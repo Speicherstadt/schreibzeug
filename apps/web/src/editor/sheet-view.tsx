@@ -20,6 +20,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { SHEET_SHORTCUTS } from "./help-dialogs";
+import { engineLeaving } from "./leave-source";
 import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";
@@ -56,14 +57,14 @@ export const SheetView = ({
   onCreateFile,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure, readOnly } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "cell",
     openSheetDocument,
     initialSheetState,
   );
-  const saving = useDocumentSave(editor, state, onSave, readOnly);
+  const saving = useDocumentSave(editor, state, onSave, { readOnly, busy: editor?.copyLacks, file });
   const archive = useArchive({
     fileId,
     name,
@@ -89,7 +90,7 @@ export const SheetView = ({
     comments: state.comments.filter((comment) => sheetId !== undefined && isOnSheet(comment, sheetId)),
     activeComments: state.activeComments,
   };
-  const comments = useCommentsPanel(editor, sheetComments, file.readOnly, state.document.failed, "cell");
+  const comments = useCommentsPanel(editor, sheetComments, file.readOnly, locked, "cell");
   const filter = useColumnFilter(editor, container, readOnly);
   // The dropdown dialog with the selection's list when it opened; undefined while closed.
   const [dropdown, setDropdown] = useState<string[] | null | undefined>(undefined);
@@ -142,6 +143,7 @@ export const SheetView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}

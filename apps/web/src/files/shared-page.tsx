@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader, PageMessage } from "./page";
 import { useListStatus } from "./page-status";
 
 const DETAIL = {
@@ -22,7 +21,7 @@ export const SharedPage = () => {
     <section className="flex flex-col gap-4" aria-label={m.shared_page_title()}>
       <PageHeader title={m.shared_page_title()} />
       {shared.isPending && <PageMessage>{m.shared_page_loading()}</PageMessage>}
-      {shared.isError && <PageMessage tone="error">{messageOf(shared.error)}</PageMessage>}
+      <ListFailure query={shared} />
       {shared.data && (
         <NodeTable
           nodes={shared.data}

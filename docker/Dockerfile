@@ -53,7 +53,7 @@ RUN bun install --frozen-lockfile --production --ignore-scripts --omit=peer
 COPY --from=build /app/apps/web/dist ./web
 # The server runs as the image's unprivileged user `bun` (uid 1000), which may write only /data.
 # The folder is made and handed to it before VOLUME, so a new volume starts out owned by it; an
-# older volume made by root needs a chown once (docs/installation.md).
+# older volume made by root needs a chown once (docs/backups.md).
 RUN mkdir -p /data && chown bun:bun /data
 USER bun
 VOLUME /data

@@ -49,9 +49,9 @@ export type RequestFormProps = {
 const ABOVE_FOOTER = "flex flex-col gap-4 [&_:is(button,input)]:scroll-mb-64";
 
 /**
- * Wer unterschreiben soll und wo: je Person Name und Adresse, ihre Felder auf den Seiten (ein Klick
- * setzt eins für die gewählte Person), und wie lange die Links gelten. Was fehlt, steht an der
- * Person, und der Fokus geht zur ersten Lücke.
+ * Wer unterschreiben soll und wo: je Person Name und, wenn man will, Adresse, ihre Felder auf den
+ * Seiten (ein Klick setzt eins für die gewählte Person), und wie lange die Links gelten. Was fehlt,
+ * steht an der Person, und der Fokus geht zur ersten Lücke.
  */
 export const RequestForm = ({
   pages,

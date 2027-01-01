@@ -146,7 +146,9 @@ export const expectEditorReady = async (page: Page, errors: string[]) => {
   const status = page.getByTestId("editor-status");
   await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 90_000 });
   if ((await status.getAttribute("data-status")) !== "ready") {
-    throw new Error(`The document did not open: ${await status.textContent()}\n${errors.join("\n")}`);
+    throw new Error(
+      `The document did not open: ${await page.getByTestId("save-notice").textContent()}\n${errors.join("\n")}`,
+    );
   }
 };
 
@@ -191,11 +193,47 @@ export const focusStaysInDialog = (page: Page) =>
       }),
   );
 
+/**
+ * Hält Anfragen zurück, wie auf einer langsamen Leitung, bis das Ergebnis aufgerufen wird. Das prüft auch, dass
+ * eine wartete: Träfe das Muster nichts, wäre das Dokument womöglich schon zu früh fertig.
+ */
+export const hold = async (page: Page, url: string) => {
+  let arrive = () => {};
+  let isHeld = false;
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(url, async (route) => {
+    isHeld = true;
+    await arrived;
+    await route.continue();
+  });
+  return async () => {
+    await expect.poll(() => isHeld).toBe(true);
+    arrive();
+  };
+};
+
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
   const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];
   if (!id) throw new Error(`Not in the editor: ${page.url()}`);
   return id;
+};
+
+/**
+ * The text the engine shows, read from its document model (word/Editor/DocumentContentBase.js
+ * GetText; word/api.js keeps the API on `window.editor`). Only a test looks there.
+ */
+export const documentText = async (page: Page): Promise<string> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    const engine = (
+      window as unknown as { editor?: { WordControl: { m_oLogicDocument: { GetText(): string } } } }
+    ).editor;
+    return engine?.WordControl.m_oLogicDocument.GetText() ?? "";
+  });
 };
 
 /** Saves to the server and waits until the server has the new version and the editor says so. */
@@ -250,16 +288,15 @@ export const chooseImage = async (page: Page, open: () => Promise<void>, png: Ui
   await input.setInputFiles(file);
 };
 
+/** „Einfügen → Bild …“, das den Dateidialog des Browsers öffnet. */
+export const openImageDialog = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
+};
+
 /** Einfügen → Bild … in the menu bar, with the image given to the browser's file dialog. */
 export const insertImageFromMenu = async (page: Page, png: Uint8Array) => {
-  await chooseImage(
-    page,
-    async () => {
-      await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
-      await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
-    },
-    png,
-  );
+  await chooseImage(page, () => openImageDialog(page), png);
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
 };
 

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -17,6 +17,7 @@ import { paragraphTexts, partXml } from "./docx";
 import { callTool, writeToken } from "./mcp";
 import { isInField } from "./pdf-page";
 import { goTo } from "./sheet";
+import { test } from "./test";
 
 /*
  * Speichern gleich nach einer Änderung (#414): Die Engine sendet sie von selbst erst nach ein bis zwei
@@ -144,6 +145,31 @@ for (const [name, open, change] of [
     };
     expect(await newVersions(page, testInfo, open, typeAndSave)).toBe(1);
   });
+
+test("Kam die Kopie an und nur die Antwort nicht, bleibt es bei einer Version", async ({
+  page,
+}, testInfo) => {
+  let isLost = false;
+  await page.route("**/content", async (route) => {
+    if (isLost || route.request().method() !== "PUT") return route.continue();
+    isLost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("Eins");
+  const before = await versionsOf(page);
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => versionsOf(page)).toBe(before + 1);
+  // Nach einem Fehler speichert der Editor von selbst erst nach 15 s wieder (session-progress.ts).
+  await page.waitForTimeout(20_000);
+  expect(await versionsOf(page)).toBe(before + 1);
+  await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
+});
 
 test("Wer während des Speicherns weitertippt, bekommt auch das gespeichert", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);

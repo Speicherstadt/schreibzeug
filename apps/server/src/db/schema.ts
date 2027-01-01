@@ -354,6 +354,8 @@ export const collabSessions = sqliteTable("collab_sessions", {
   /** Die neueste Version, von der die Sitzung weiß, dass sie ihr Dokument hält (hub.ts `storedAt`). */
   storedVersion: integer("stored_version").notNull(),
   savedIndex: integer("saved_index").notNull(),
+  /** Wie oft das Protokoll gekürzt wurde (saved-log.ts `cuts`). */
+  cuts: integer("cuts").notNull().default(0),
   nextIndexUser: integer("next_index_user").notNull(),
   editorType: integer("editor_type").notNull(),
   endedAt: timestamp("ended_at"),
@@ -373,7 +375,7 @@ export const collabSessionIds = sqliteTable(
     /**
      * Wie lang das Protokoll war, als die Verbindung ging; leer, solange sie besteht. Bei einem
      * Neustart gehen alle: Ganz ist die Kopie derer, die noch da waren oder nach der letzten
-     * Änderung gingen.
+     * Änderung gingen. -1, wenn sie Gestrichenes hält (journal.ts `HOLDS_CUT`).
      */
     leftAt: integer("left_at"),
   },

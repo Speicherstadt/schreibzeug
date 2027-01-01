@@ -29,15 +29,20 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type ApiClient, expectBytes, expectJson, expectOk } from "./client";
+import { rememberLost, sentOnline } from "./lost";
 
 /** Query keys: everything about files sits under "files", so one invalidation refreshes every list. */
 export const fileKeys = {
   all: ["files"] as const,
+  /** Every folder that was read. */
+  folders: ["files", "folder"] as const,
   folder: (folderId: string | null) => ["files", "folder", folderId ?? "root"] as const,
   node: (id: string) => ["files", "node", id] as const,
   recent: ["files", "recent"] as const,
   trash: ["files", "trash"] as const,
   shared: ["files", "shared"] as const,
+  /** Every search. */
+  searches: ["files", "search"] as const,
   search: (term: string) => ["files", "search", term] as const,
   shares: (id: string) => ["files", "shares", id] as const,
   invites: (id: string) => ["files", "invites", id] as const,
@@ -152,6 +157,8 @@ export const fileCommands = (api: ApiClient) => ({
   update: (id: string, update: UpdateNode) =>
     expectJson(api.nodes[":id"].$patch({ param: { id }, json: update }), nodeSchema),
   ...trashCommands(api),
+  /** Wie die Abfrage `node`, aber ohne TanStack Query, dessen 401 zur Anmeldung führt (main.tsx). */
+  readNode: (id: string) => expectJson(api.nodes[":id"].$get({ param: { id } }), nodeSchema),
   content: (id: string, version?: number) =>
     expectBytes(
       api.files[":id"].content.$get({ param: { id }, query: version ? { version: String(version) } : {} }),
@@ -255,12 +262,14 @@ export const useFileMutation = <A extends unknown[], T = FileNode>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),
+    onMutate: sentOnline,
     onSuccess: () => {
       const refreshed = refreshFiles(queryClient);
       return waitForLists ? refreshed : undefined;
     },
     // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Listen (7 s).
-    onError: () => {
+    onError: (error, _args, sent) => {
+      rememberLost(error, sent);
       void refreshFiles(queryClient);
     },
   });

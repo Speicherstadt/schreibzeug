@@ -11,6 +11,7 @@ import { DocumentArea } from "./document-area";
 import { ButtonLabel, EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { SLIDE_SHORTCUTS } from "./help-dialogs";
+import { engineLeaving } from "./leave-source";
 import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";
@@ -34,14 +35,14 @@ export const SlideView = ({
   onCreateFile,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure, readOnly } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "slide",
     openPresentation,
     initialSlideState,
   );
-  const saving = useDocumentSave(editor, state, onSave, readOnly);
+  const saving = useDocumentSave(editor, state, onSave, { readOnly, file });
   const archive = useArchive({
     fileId,
     name,
@@ -62,7 +63,7 @@ export const SlideView = ({
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   const present = useSlideShow(editor, container, state.show.running, state.document.pages > 0);
-  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "slide");
+  const comments = useCommentsPanel(editor, state, file.readOnly, locked, "slide");
 
   const download = async () => {
     const format = savedFormatOf(file.name, "pptx");
@@ -90,6 +91,7 @@ export const SlideView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}

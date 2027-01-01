@@ -7,8 +7,10 @@ export type ConflictDialogProps = {
   open: boolean;
   /** Throws away this text and opens the version saved meanwhile. */
   onReload: () => void;
-  /** Keeps this text as a new file beside the original. */
+  /** Keeps this text as a new file. */
   onSaveCopy: () => Promise<void>;
+  /** Was einer schon angelegten Kopie fehlt (use-text-copy.ts). */
+  note?: string | null;
   onClose: () => void;
 };
 
@@ -16,15 +18,36 @@ export type ConflictDialogProps = {
  * Someone saved the text file after it was opened here (use-text-save.ts): saving would
  * overwrite their change, so nothing is saved until the person chooses.
  */
-export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: ConflictDialogProps) => {
+export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: ConflictDialogProps) => {
   const textId = useId();
+  const noteId = useId();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const close = () => {
+    // Nach einem Klick daneben meldet der Browser das Schließen noch einmal.
+    if (!open) return;
+    // Eine gelesene Meldung stünde beim nächsten Öffnen sonst noch da; scheitert die Kopie erst nach dem
+    // Schließen, hat sie noch niemand gelesen, und sie bleibt.
+    setFailure(null);
+    onClose();
+  };
   return (
-    <Dialog open={open} title={m.conflict_dialog_title()} describedBy={textId} onClose={onClose}>
+    <Dialog
+      open={open}
+      title={m.conflict_dialog_title()}
+      describedBy={note ? `${textId} ${noteId}` : textId}
+      onClose={close}
+    >
       <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
         {m.conflict_dialog_text()}
       </p>
+      <div role="status" className="empty:sr-only">
+        {note && (
+          <p id={noteId} className="m-0 text-sm">
+            {note}
+          </p>
+        )}
+      </div>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
@@ -43,7 +66,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
             setBusy(false);
           }}
         >
-          {m.conflict_dialog_save_copy()}
+          {busy ? m.conflict_dialog_creating() : m.conflict_dialog_save_copy()}
         </Button>
         <Button variant="primary" busy={busy} onClick={onReload}>
           {m.conflict_dialog_reload()}

@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startServer, type TestServer } from "./harness";
 import { call, connect as connectTo, tokenFor as makeToken, ORIGIN } from "./mcp-client";
 
+/** /mcp mit dem Client des SDK: ohne Token, mit Lese-Token, dieselben Prüfungen wie in der App, widerrufenes Token. */
+
 let server: TestServer;
 let anna: string;
 beforeAll(async () => {

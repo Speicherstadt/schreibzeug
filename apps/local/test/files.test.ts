@@ -13,6 +13,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Local, startLocal } from "./harness";
 
+/** Die API des lokalen Servers über einem temporären Ordner. */
+
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 let local: Local;

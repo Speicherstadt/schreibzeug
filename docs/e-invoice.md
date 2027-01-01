@@ -1,87 +1,52 @@
+---
+title: "Create ZUGFeRD e-invoices"
+description: >-
+  Turn an invoice written as a text document into a ZUGFeRD e-invoice, a PDF with XML inside, and
+  see what Schreibzeug reads and checks for you.
+---
+
 # E-invoices { #e-invoices }
 
-Since 2025, German businesses must be able to receive e-invoices; from 2027 the larger ones
-and from 2028 all of them must also send them. A ZUGFeRD invoice is both at once: a PDF for
-people, with the invoice for machines as attached XML. Schreibzeug reads them
-([PDFs](pdf.md#e-invoices-zugferd)) and creates them from a text document.
+A ZUGFeRD invoice is a PDF for people with the invoice for machines attached as XML. Since 2025 German
+businesses must be able to receive e-invoices; from 2027 the larger ones, and from 2028 the others, must also
+send them ([§ 27(38) UStG](https://www.gesetze-im-internet.de/ustg_1980/__27.html)). Small businesses have an
+exemption ([§ 34a UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__34a.html)).
 
-## Making one from a Word invoice { #making-one-from-a-word-invoice }
+Schreibzeug creates them from a text document and [shows received ones](pdf.md#e-invoices-zugferd).
 
-“File → As e-invoice (ZUGFeRD)…” in the text editor opens a dialog with the invoice's data,
-read from the document: number, dates, seller and buyer, the line items, the
-VAT rate, the bank details. The person checks and completes them; “Create e-invoice” downloads
-`<Name> (E-Rechnung).pdf`.
+## Make one from your invoice { #making-one-from-a-word-invoice }
 
-What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
+1. Open your invoice (.docx). The built-in invoice [template](files.md#templates) fits.
+2. Choose **File → As e-invoice (ZUGFeRD)…**.
+3. **Check and complete** the data that was read from the document. Make sure the unit prices are **net**: not every gross price is recognized.
+4. Choose **Create e-invoice**. It downloads `<Name> (E-Rechnung).pdf`.
 
-1. The document as it is now (`editor.save()`, the .docx) is read as text:
-   `packages/ooxml` `docxContent` returns its paragraphs and tables, with headers and footers.
-2. `packages/einvoice` `draftFromDocument` reads the invoice from this text, the way German
-   invoices arrange it and Schreibzeug's invoice template has it (DIN 5008): the
-   sender line above the address field is the seller, the address field the buyer,
-   “Rechnungsnummer”, “Rechnungsdatum”, “Leistungszeitraum” and “bis zum …” (invoice number,
-   invoice date, service period, due by) the details, the first
-   table with a description and a price column the line items (without their total rows),
-   “Umsatzsteuer 19 %” the rate (and “§ 19 UStG” a small business without VAT),
-   “Steuernummer”, “USt-IdNr.”, “IBAN” and “BIC” in the footer the seller's. A template's
-   placeholders (“[Nr.]”) count as empty. Nothing is guessed: what isn't found stays empty for
-   the dialog.
-3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
-   XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
-   of the line items, it says so: the e-invoice contains the line items as they are in the dialog,
-   and a recipient's software checks the XML, not the page. `draftProblems` names
-   what an invoice needs under EN 16931 and what is missing, before anything is created. The
-   seller's details can be remembered in the browser for the next invoice (localStorage).
-4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
-   it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
-   (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
-   Haben. The amounts are calculated in cents as whole numbers, the VAT once per
-   rate from its taxable amount (BR-CO-17). Regular VAT is category S (Z at 0 %);
-   a small business is E with the exemption reason that § 19 UStG requires, and its
-   tax number becomes the seller's identifier where there is no VAT ID (BR-CO-26). The payment
-   is a SEPA credit transfer (code 58) to the IBAN with the invoice number, or the payment
-   reference given, as remittance information; without an IBAN there are no payment
-   instructions and no remittance information. The business process (BT-23) is PEPPOL BIS
-   Billing 3.0.
-5. The document is exported as PDF/A ([PDF/A](pdf.md#pdfa)), and `zugferdPdf` turns it into a
-   ZUGFeRD invoice with pdf-lib: `factur-x.xml` attached with `/AFRelationship /Alternative` and
-   listed in the catalog's `/AF`, the XMP metadata rewritten to PDF/A-3, with the
-   Factur-X properties (`fx:DocumentType` INVOICE, `fx:ConformanceLevel` EN 16931) and the
-   PDF/A extension schema that declares them, unfiltered, and the info dictionary to match.
-   Producer and Creator are “Schreibzeug”.
+The XML contains what is in the dialog, not what is on the page. If a total in the document differs from
+the sum of the line items, the dialog says so. **Remember in this browser** keeps your company's details.
 
-Not yet: credit notes and corrections (a negative total is rejected), allowances and
-charges (a line item with a negative price, which BR-27 forbids, is rejected), down payments,
-currencies other than the euro, XRechnung (the CIUS for public-sector buyers) and UBL.
-`@speicherstadt/einvoice` writes both, but XRechnung also needs the seller's contact with name and
-phone (BR-DE-2, BR-DE-5, BR-DE-6), which the draft doesn't have, and always a buyer reference such as the
-Leitweg-ID (BT-10, BR-DE-15) and payment instructions (BR-DE-1).
-That is what Haben, the accounting app, writes; Schreibzeug turns a document into an invoice.
+## What is read, and what stays empty { #what-is-read }
+
+Schreibzeug reads invoices arranged the usual German way (DIN 5008): seller, buyer, number, dates, line
+items, VAT rate, tax numbers, IBAN and BIC.
+
+It rather leaves a field empty than guesses. Fill in:
+
+- **Unit prices** that do not match quantity and line total, or that include VAT.
+- **The VAT rate**, if the document names several or a foreign one. If it names none, the dialog starts with 19 %.
+- **The country** of the buyer and seller; it starts as Germany.
+- **For a small business** (§ 19 UStG) no rate is needed.
+- **A quantity of 0** is not accepted. Without an IBAN the invoice carries no payment instructions.
+
+The exact rules: [how the invoice is read](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/e-invoice-internals.md).
+
+## Not possible to create yet { #not-yet }
+
+- Credit notes and corrections
+- Allowances, charges and down payments
+- Currencies other than the euro
+- XRechnung (for public-sector buyers) and UBL
 
 ## Checked against the rules { #checked-against-the-rules }
 
-When this was written, the XML was checked against the CII schema and the EN 16931 business rules
-from the CEN validation artifacts (ConnectingEurope/eInvoicing-EN16931: `cii/schema`,
-`cii/xslt/EN16931-CII-validation.xslt`, run with SaxonJS): the sample invoice from
-`packages/einvoice/test` with regular VAT at two rates, as a small business, with a
-single service date, without a bank account, with a line item at 0 % and a note, and the invoice
-the E2E test creates, passed without a single failed assertion. In the CI, the
-`einvoice` job runs Mustang's validator (ZUGFeRD/mustangproject, the open-source library for
-ZUGFeRD) on the PDF that `e2e/e-invoice.spec.ts` creates: XML schema and rules, and the
-PDF/A-3 with veraPDF. Then the KoSIT validator (itplr-kosit/validator with the XRechnung
-configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from that PDF;
-its report is kept when the job fails.
-
-## Tests { #tests }
-
-`packages/einvoice/test`: the totals and their rounding, the XML read back with the reader, the
-XML compared with what Schreibzeug wrote itself before it used `@speicherstadt/einvoice`
-(`fixtures/write-cii`; the only differences are BT-23 and no remittance information without an
-IBAN), the checks, reading documents (the filled-in template, a small business's invoice with its bank in
-the footer, a document that isn't an invoice), German
-numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
-`packages/ooxml/test/docx-text.test.ts`: paragraphs, tables, nested tables, deleted
-text, field codes, non-breaking hyphens and the minus of the font Symbol, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
-filled-in invoice template), checks what the dialog read, completes it, downloads the invoice
-and reads it back; a second test opens a document that isn't an invoice and
-checks what the dialog says is missing.
+The XML follows EN 16931. Automated tests check the created PDFs with the Mustang and KoSIT validators
+([details](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/e-invoice-internals.md#checked-against-the-rules)).

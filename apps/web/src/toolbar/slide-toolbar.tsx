@@ -107,7 +107,6 @@ export type SlideToolbarProps = { state: SlideState; commands: SlideCommands | n
 export const SlideToolbar = ({ state, commands }: SlideToolbarProps) => {
   const disabled = !commands || state.status !== "ready";
   const { text, catalog, document, layouts } = state;
-  const fontSize = text.fontSize ?? 18;
   const run = (command: (commands: SlideCommands) => void) => () => commands && command(commands);
 
   const marks: Toggle[] = [
@@ -201,7 +200,7 @@ export const SlideToolbar = ({ state, commands }: SlideToolbarProps) => {
           variant="ghost"
           aria-label={m.toolbar_font_smaller()}
           disabled={disabled}
-          onClick={run((c) => c.setFontSize(fontSize - 1))}
+          onClick={run((c) => c.changeFontSize("smaller"))}
         >
           <Minus size={14} />
         </Button>
@@ -212,7 +211,7 @@ export const SlideToolbar = ({ state, commands }: SlideToolbarProps) => {
           variant="ghost"
           aria-label={m.toolbar_font_larger()}
           disabled={disabled}
-          onClick={run((c) => c.setFontSize(fontSize + 1))}
+          onClick={run((c) => c.changeFontSize("larger"))}
         >
           <Plus size={14} />
         </Button>

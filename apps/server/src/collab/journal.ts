@@ -11,11 +11,12 @@
  * übrigen bleiben in der Datenbank, bis ihre Wartezeit abläuft, und ihre Editoren öffnen das Dokument
  * neu. Sperren schreibt der Hub nicht mit: Wer zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
  */
-import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { collabChanges, collabSessionIds, collabSessions } from "../db/schema";
 import { LOAD_BUDGET, type LoadBudget } from "./limits";
 import { chooseToLoad } from "./load-choice";
+import { NO_SAVE_LOCK } from "./save-lock";
 import { createSession, type Issued, type Session, type StoredChange } from "./session";
 
 /** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
@@ -82,6 +83,7 @@ const rowOf = (session: Session, storedAt: number) => ({
   key: session.key,
   storedVersion: storedAt,
   savedIndex: session.savedIndex,
+  cuts: session.cuts,
   nextIndexUser: session.nextIndexUser,
   editorType: session.editorType,
 });
@@ -117,7 +119,16 @@ const changesOf = (db: Queryable, fileId: string): StoredChange[] =>
       useridoriginal: userOriginal,
     }));
 
+/** `leftAt` einer Kopie, die Gestrichenes hält: kürzer als jedes Protokoll. */
+const HOLDS_CUT = -1;
+
 type SessionRow = typeof collabSessions.$inferSelect;
+
+/** Wer zuletzt mit Gestrichenem ging (`HOLDS_CUT`), kommt damit nicht zurück: wie abgelehnt (save-lock.ts). */
+const refusedOf = (ids: ReturnType<typeof idsOf>) => {
+  const latest = new Map(ids.map((id) => [`${id.account}${id.indexUser}`, id.leftAt]));
+  return Object.fromEntries([...latest].filter(([, at]) => at === HOLDS_CUT).map(([user]) => [user, 0]));
+};
 
 const restoredOf = (db: Queryable, row: SessionRow): Restored => {
   const changes = changesOf(db, row.fileId);
@@ -127,10 +138,12 @@ const restoredOf = (db: Queryable, row: SessionRow): Restored => {
     ...createSession(row.fileId, row.baseVersion, row.key),
     changes,
     savedIndex: Math.min(row.savedIndex, changes.length),
+    cuts: row.cuts,
     // Nie unter einem vergebenen Index: sdkjs baut seine Objekt-IDs daraus (session.ts `restore`).
     nextIndexUser: Math.max(row.nextIndexUser, ...issued.map(({ indexUser }) => indexUser + 1)),
     editorType: row.editorType,
     issued,
+    saveLock: { ...NO_SAVE_LOCK, refused: refusedOf(ids) },
   };
   // Beim Neustart gingen alle, die noch da waren; ganz ist auch die Kopie derer, die nach der
   // letzten Änderung gingen (hub.ts `leftSinceChange`).
@@ -144,13 +157,13 @@ const restoredOf = (db: Queryable, row: SessionRow): Restored => {
 const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: number): Loaded["ended"] =>
   rows.flatMap((row) => {
     if (row.endedAt === null) return [];
-    // Ein Editor gibt das Wiederverbinden nach wenigen Minuten auf (editor-core collab.ts).
+    // Ein Editor gibt das Wiederverbinden nach rund 90 Sekunden auf (editor-core collab.ts).
     if (now - row.endedAt.getTime() > maxAge) {
       db.delete(collabSessions).where(eq(collabSessions.fileId, row.fileId)).run();
       return [];
     }
-    const { fileId, storedVersion: version, baseVersion, key } = row;
-    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key, cuts: 0 }];
+    const { fileId, storedVersion: version, baseVersion, key, cuts } = row;
+    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key, cuts }];
   });
 
 const loadOpen = (db: Queryable, rows: SessionRow[], budget: LoadBudget) => {
@@ -211,6 +224,7 @@ const prepareWrites = (db: Database) => ({
       key: sql.placeholder("key"),
       storedVersion: sql.placeholder("storedVersion"),
       savedIndex: sql.placeholder("savedIndex"),
+      cuts: sql.placeholder("cuts"),
       nextIndexUser: sql.placeholder("nextIndexUser"),
       editorType: sql.placeholder("editorType"),
     })
@@ -221,6 +235,7 @@ const prepareWrites = (db: Database) => ({
         key: sql`excluded.key`,
         storedVersion: sql`excluded.stored_version`,
         savedIndex: sql`excluded.saved_index`,
+        cuts: sql`excluded.cuts`,
         nextIndexUser: sql`excluded.next_index_user`,
         editorType: sql`excluded.editor_type`,
         endedAt: null,
@@ -237,10 +252,13 @@ type Step = { row: Row; from: number; cut: boolean; changes: readonly StoredChan
 const writeStep = (db: Queryable, writes: Writes, { row, from, cut, changes, ids }: Step) => {
   // Immer die Zeile der Sitzung: Ist ihr Anlegen gescheitert, legt dies sie an.
   writes.writeRow.run(row);
-  if (cut)
-    db.delete(collabChanges)
-      .where(and(eq(collabChanges.fileId, row.fileId), gte(collabChanges.idx, from)))
-      .run();
+  if (cut) {
+    const cutAway = and(eq(collabChanges.fileId, row.fileId), gte(collabChanges.idx, from));
+    db.delete(collabChanges).where(cutAway).run();
+    // Wer mit mehr ging, hält Gestrichenes und ist nie wieder ganz (`restoredOf`), so kurz das Protokoll auch wird.
+    const holding = and(eq(collabSessionIds.fileId, row.fileId), gt(collabSessionIds.leftAt, from));
+    db.update(collabSessionIds).set({ leftAt: HOLDS_CUT }).where(holding).run();
+  }
   for (let idx = from; idx < changes.length; idx++) {
     const { change, time, user, useridoriginal } = changes[idx] as StoredChange;
     writes.insertChange.run({ fileId: row.fileId, idx, change, time, user, userOriginal: useridoriginal });
@@ -260,6 +278,7 @@ const writeEnd = (db: Queryable, fileId: string, ended: Ended, now: number) => {
       key: ended.key,
       storedVersion: ended.version,
       savedIndex: 0,
+      cuts: ended.cuts,
       endedAt: new Date(now),
     })
     .where(eq(collabSessions.fileId, fileId))

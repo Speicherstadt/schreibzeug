@@ -3,6 +3,8 @@ import { TEMPLATES } from "@schreibzeug/ooxml";
 import { describe, expect, it } from "vitest";
 import { choiceName, fileNameFor, formatOf, ownTemplates, templateFolderOf } from "./templates";
 
+/** Welche Dateien als Vorlagen zählen und wie sie heißen. */
+
 const node = (name: string, kind: "file" | "folder" = "file"): FileNode => ({
   id: crypto.randomUUID(),
   parentId: null,

@@ -172,6 +172,25 @@ test.describe("menus of the text editor", () => {
     );
   });
 
+  test("Strg+click on a link opens its address", async ({ page }, testInfo) => {
+    await page.context().route("https://example.org/**", (route) => route.fulfill({ body: "Ziel" }));
+    await openHello(page, testInfo);
+    const frame = page.getByTestId("engine-frame");
+    await frame.click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("Shift+End");
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Link einfügen" });
+    await dialog.getByLabel("Adresse").fill("https://example.org/");
+    await dialog.getByRole("button", { name: "Einfügen" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const opened: string[] = [];
+    page.context().on("page", (tab) => opened.push(tab.url()));
+    await frame.click({ position: { x: 230, y: 210 }, modifiers: ["Control"] });
+    await expect.poll(() => opened.length).toBe(1);
+  });
+
   test("highlights text and copies formatting with the format painter", async ({ page }, testInfo) => {
     const { fileId } = await openHello(page, testInfo);
     const frame = page.getByTestId("engine-frame");

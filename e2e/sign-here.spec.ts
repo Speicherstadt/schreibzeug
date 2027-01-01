@@ -5,7 +5,7 @@ import { collectErrors, openDocument, openFileId, openOwnFolder, upload } from "
 import { drawAndFinish, openRequests } from "./signing";
 
 /**
- * Vor Ort unterschreiben (docs/pdf.md, „Signing on this device“, issue #106): Die Person, die
+ * Vor Ort unterschreiben (docs/internals/pdf-signatures.md, „Signing on this device“, issue #106): Die Person, die
  * angefordert hat, gibt ihr Gerät weiter; aus der Liste des Vorgangs öffnet sich die Seite des Links
  * in einem neuen Tab, nur zum Lesen und Unterschreiben, und das fertige PDF liegt danach als neue
  * Datei neben dem Original.
@@ -72,6 +72,36 @@ test("the owner hands over the device, and the person signs on it", async ({ pag
   // Auf die Sekunde genau, wie ein PDF-Datum sie schreibt.
   expect(date?.getTime()).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
   expect(date?.getTime()).toBeLessThanOrEqual(Date.now());
+});
+
+test("someone who signs on the spot needs no address", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  // Das Feld sagt selbst, dass es leer bleiben darf, sichtbar und im Namen.
+  const email = dialog.getByRole("textbox", { name: "E-Mail-Adresse von Person 1 (freiwillig)" });
+  await expect(email).toHaveAttribute("placeholder", "E-Mail-Adresse (freiwillig)");
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  // In der Liste steht nur der Name, ohne Lücke dahinter.
+  const person = dialog.getByTestId("signature-request").getByRole("listitem");
+  await expect(person.getByText("Clara Diehl", { exact: true }).first()).toHaveJSProperty(
+    "textContent",
+    "Clara Diehl",
+  );
+  const here = dialog.getByRole("link", { name: /^Hier unterschreiben lassen \(Clara Diehl, / });
+  const [signing] = await Promise.all([page.waitForEvent("popup"), here.click()]);
+  await drawAndFinish(signing);
+  await signing.close();
+  await page.getByRole("button", { name: "Schließen" }).click();
+  await openRequests(page);
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Fertig");
 });
 
 test("in order, only the person whose turn it is can sign on this device", async ({ page }, testInfo) => {

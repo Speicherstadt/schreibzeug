@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { FileOutput } from "lucide-react";
 import { useState } from "react";
-import { failureText } from "../api/client";
+import { failureHere, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { askNow, refreshFiles } from "../api/files";
 import { m } from "../paraglide/messages";
@@ -38,7 +38,9 @@ export const ConvertPage = ({ file, name, onClose }: ConvertPageProps) => {
     setFailure(null);
     const converter = newConverter();
     try {
-      const converted = await converter.convert(file.bytes, plan.from, plan.to);
+      const converted = await converter.convert(file.bytes, plan.from, plan.to).catch((error: unknown) => {
+        throw failureHere(error, m.convert_page_unreadable());
+      });
       const folder = await askNow(queryClient, queries.folder(parentId));
       const taken = new Set(folder.children.map((child) => child.name));
       const copyName = copyNameFor(name, plan.to, taken);
@@ -49,7 +51,7 @@ export const ConvertPage = ({ file, name, onClose }: ConvertPageProps) => {
       await refreshFiles(queryClient);
       await navigate({ to: "/edit/$fileId", params: { fileId: created.id } });
     } catch (error) {
-      setFailure(m.convert_page_failed({ error: failureText(error) }));
+      setFailure(m.convert_page_failed({ error: messageOf(error) }));
       setBusy(false);
     } finally {
       converter.terminate();

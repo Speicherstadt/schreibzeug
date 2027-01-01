@@ -8,6 +8,8 @@ import { createBlobStore } from "../src/blobs";
 import { invites } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
+/** Einladungslinks: lesen ohne Sitzung, annehmen, Rollen werden nie schwächer, löschen, Ablauf, Papierkorb, geschlossene Registrierung. */
+
 let server: TestServer;
 beforeAll(async () => {
   server = await startServer();

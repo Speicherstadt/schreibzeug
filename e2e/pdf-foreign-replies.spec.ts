@@ -231,6 +231,76 @@ for (const { on, answered } of [
     expect(problems()).toEqual([]);
   });
 
+/** Wo diese Anmerkung in der gespeicherten Datei steht: links, unten, rechts, oben. */
+const storedPlace = async (page: Page, fileId: string, text: string) => {
+  const pdf = await PDFDocument.load(await storedDocx(page, fileId));
+  const annots = pdf.getPage(0).node.Annots()?.asArray() ?? [];
+  const dict = annots
+    .map((ref) => pdf.context.lookup(ref, PDFDict))
+    .find((entry) => (entry.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText() === text);
+  const { x, y, width, height } = dict?.lookup(PDFName.of("Rect"), PDFArray).asRectangle() ?? {};
+  return [x, y, Number(x) + Number(width), Number(y) + Number(height)].map((side) =>
+    Math.round(Number(side)),
+  );
+};
+
+// Immer aus der Datei gelesen, anders als nach „Speichern“ und neuem Öffnen (pdf-answers.spec.ts): Schickt
+// die Engine ihre Änderungen erst nach dem Speichern, spielt das Relay sie dem Nächsten vor.
+for (const { on, answered } of [
+  { on: "a note", answered: { Subtype: "Text", Contents: PDFString.of("Frage") } },
+  { on: "a marker", answered: { ...MARKED, ...COMMENT } },
+  { on: "a text box", answered: TEXT_BOX },
+])
+  test(`keeps the replies to ${on} at their own place when the comment is resolved`, async ({
+    page,
+  }, testInfo) => {
+    const pdf = await pdfWithReply({ ...answered, ...DATES }, DATES);
+    const { problems, fileId } = await openForeign(page, testInfo, pdf);
+    const card = cards(page).filter({ hasText: "Antwort von Carl" });
+    await card.getByRole("button", { name: "Als erledigt markieren", exact: true }).click();
+    await expect(card).toHaveAttribute("data-resolved", "true");
+    await save(page);
+    expect(await storedPlace(page, fileId, "Antwort von Carl")).toEqual([400, 700, 420, 720]);
+    expect(await storedPlace(page, fileId, "Noch eine")).toEqual([400, 680, 420, 700]);
+    expect(problems()).toEqual([]);
+  });
+
+const CAPTIONED_LINE = {
+  Subtype: "Line",
+  Rect: [72, 600, 240, 720],
+  L: [80, 610, 230, 710],
+  C: [1, 0, 0],
+  Cap: true,
+  Contents: PDFString.of("Beschriftung"),
+};
+
+for (const { on, answered, own } of [
+  { on: "a marker", answered: { ...MARKED, ...COMMENT }, own: ["Kommentar der Markierung"] },
+  // Ihr Text ist die Beschriftung, der Kommentar ist die erste Antwort.
+  { on: "a captioned line", answered: CAPTIONED_LINE, own: ["Beschriftung"] },
+])
+  test(`shows a resolved comment on ${on} as resolved and keeps new replies in order`, async ({
+    page,
+  }, testInfo) => {
+    const pdf = await pdfWith((add) => {
+      const ref = add({ Rect: [72, 700, 240, 720], ...answered, ...DATES });
+      add(note("Antwort von Carl", 700, { IRT: ref, State: PDFString.of("Accepted"), ...DATES }));
+    });
+    const { problems, fileId } = await openForeign(page, testInfo, pdf);
+    const card = cards(page).first();
+    await expect(card).toHaveAttribute("data-resolved", "true");
+    await card.getByRole("button", { name: "Wieder öffnen", exact: true }).click();
+    for (const text of ["Danach", "Zuletzt"]) {
+      await card.getByRole("textbox").fill(text);
+      await card.getByRole("button", { name: "Antworten", exact: true }).click();
+      await expect(card).toContainText(text);
+    }
+    await save(page);
+    const texts = (await storedNotes(page, fileId)).map(({ text }) => text);
+    expect(texts).toEqual([...own, "Antwort von Carl", "Danach", "Zuletzt"]);
+    expect(problems()).toEqual([]);
+  });
+
 test("opens a PDF with text boxes and a reply to a marker without a text", async ({ page }, testInfo) => {
   // Der Abbruch beim Einlesen ließ die Engine danach auch beim Zeichnen abstürzen, je nach Lauf.
   const pdf = await pdfWith((add) => {

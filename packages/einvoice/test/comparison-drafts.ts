@@ -37,7 +37,7 @@ export const comparisonDrafts: { name: string; title: string; draft: InvoiceDraf
       seller: { ...sample.seller, bic: undefined },
       lines: [
         ...sample.lines,
-        { description: "Fachbuch", quantity: 1000, unit: "H87", unitPrice: 4500, taxRate: 0 },
+        { description: "Fachbuch", quantity: 1_000_000, unit: "H87", unitPrice: 45_000_000, taxRate: 0 },
       ],
     },
   },

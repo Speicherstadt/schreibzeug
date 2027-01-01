@@ -4,7 +4,7 @@ Issues and pull requests are welcome. For a bug please use the
 [form](https://github.com/Speicherstadt/schreibzeug/issues/new?template=bug_report.yml); for a rendering problem
 attach the file that shows it (or a small one that reproduces it) and name the program
 that created it. For a larger change open an issue first, so that we agree on the approach.
-Security problems go in confidence, see [SECURITY.md](SECURITY.md).
+Security problems never go into an issue, see [SECURITY.md](SECURITY.md).
 
 How a contribution comes about (taking on a task, branch, title, checks, review) is described under
 [Contributing](https://schreibzeug.app/mitwirken.html); the setup under

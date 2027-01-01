@@ -1,3 +1,5 @@
+/** Papierkorb in der Oberfläche: die Rückfrage, der Fokus, Leeren, ein Wiederherstellen, das scheitert. */
+
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { createFolder, expectQuestion, openOwnFolder, row, rowAction } from "./app";
 import { violations } from "./axe";

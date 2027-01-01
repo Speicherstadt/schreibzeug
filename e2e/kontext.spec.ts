@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { hold } from "./app";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL, kontextNameOf } from "./kontext";
 
 /**
- * Schreibzeug with Kontext (docs/kontext.md): signing in through Kontext, and the module
+ * Schreibzeug with Kontext (docs/internals/kontext-internals.md): signing in through Kontext, and the module
  * "Dokumente", where Kontext shows Schreibzeug in a frame (here its stand-in, fake-kontext.ts).
  */
 
@@ -92,6 +95,45 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   await expect(frame.getByRole("heading", { name: "Anmelden" })).toBeVisible();
 });
 
+test("tells Kontext about a new signature request by its id, without the links", async ({
+  page,
+}, testInfo) => {
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await expect(frame.getByRole("heading", { name: "Meine Dateien" })).toBeVisible();
+  const headers = { origin: E2E_EMBEDDED_URL };
+  const uploaded = await page.request.post(`${E2E_EMBEDDED_URL}/api/files`, {
+    headers,
+    multipart: {
+      file: {
+        name: "Vertrag.pdf",
+        mimeType: "application/pdf",
+        buffer: readFileSync(join(import.meta.dirname, "../test-files/formular.pdf")),
+      },
+    },
+  });
+  const file = (await uploaded.json()) as { id: string };
+  await tell(page, { type: "navigate", path: `/edit/${file.id}` });
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await frame.getByRole("menubar").getByRole("menuitem", { name: "Kommentieren", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Unterschriften anfordern …" }).click();
+  await frame.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await frame.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await frame.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await frame.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await frame.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(frame.getByTestId("signature-request")).toHaveCount(1);
+
+  const listed = await page.request.get(`${E2E_EMBEDDED_URL}/api/signature-requests`);
+  const [request] = (await listed.json()) as { id: string; signers: { token: string }[] }[];
+  const messages = (await received(page)).filter(({ type }) => type === "signature-request");
+  expect(messages).toEqual([{ source: "schreibzeug", type: "signature-request", id: request?.id }]);
+  expect(JSON.stringify(await received(page))).not.toContain(request?.signers[0]?.token);
+});
+
 test("a spreadsheet's formula bar follows Kontext's theme, not the device's", async ({ page }, testInfo) => {
   // Ohne Playwrights Vorgabe: Eine emulierte Farbe gilt in jedem Frame, egal was der äußere sagt.
   await page.emulateMedia({ colorScheme: null });
@@ -151,6 +193,69 @@ test("a dialog that closes by itself leaves the focus in Kontext's page", async 
   await page.keyboard.type("Rechnung");
   await expect(field).toHaveValue("Rechnung");
 });
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading leaves the focus in Kontext's page (${name})`, async ({
+    page,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    await page.evaluate(() => {
+      const field = document.createElement("input");
+      field.setAttribute("aria-label", "Suche in Kontext");
+      document.body.prepend(field);
+    });
+    const field = page.getByLabel("Suche in Kontext");
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    await field.click();
+    await page.keyboard.type("Rech");
+    await arrive();
+    await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+      timeout: 90_000,
+    });
+    await page.waitForTimeout(1_000);
+    await page.keyboard.type("nung");
+    await expect(field).toHaveValue("Rechnung");
+    expect(await frame.getByTestId("editor-status").getAttribute("data-modified")).toBe("false");
+
+    // Ein Klick ins Dokument holt den Fokus wie immer.
+    const engine = frame.getByTestId("engine-frame");
+    await engine.click({ position: { x: 300, y: 200 } });
+    await expect(field).not.toBeFocused();
+    await expect(engine).toBeFocused();
+    await page.keyboard.type("x");
+    await expect(field).toHaveValue("Rechnung");
+  });
+}
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading in a background tab has the focus on coming back (${name})`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    const status = frame.getByTestId("editor-status");
+    await expect(status).toHaveAttribute("data-status", "loading");
+    // Playwright lässt sonst jede Seite glauben, sie sei vorn.
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    const other = await context.newPage();
+    await other.bringToFront();
+    await arrive();
+    await expect(status).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
+    await other.waitForTimeout(1_000);
+    await page.bringToFront();
+    await expect(frame.getByTestId("engine-frame")).toBeFocused();
+  });
+}
 
 test("while a file is being saved, the last link clicked in Kontext counts", async ({ page }, testInfo) => {
   // Eine langsame Verbindung zum Relay: So lange wartet das Speichern (editor-core send-pending.ts).

@@ -16,10 +16,10 @@ export type DialogProps = {
    */
   locked?: boolean;
   /**
-   * Id des Textes, den ein Screenreader beim Öffnen nach dem Titel vorliest: nur für einen kurzen, wie in
-   * einer Rückfrage; einen langen Inhalt läse er sonst am Stück.
+   * Id des kurzen Textes, den ein Screenreader beim Öffnen nach dem Titel vorlesen kann. Wann ein Dialog
+   * einen bekommt, steht in DESIGN.md, „Bausteine“.
    */
-  describedBy?: string;
+  describedBy?: string | undefined;
   children: ReactNode;
 };
 

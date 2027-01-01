@@ -180,7 +180,11 @@ describe("the share dialog", () => {
     invites.mockRejectedValue(lost());
     await comeBack();
     const stale = "Liste nicht aktualisiert: Der Server ist nicht erreichbar.";
-    expect(notes()).toEqual([stale, stale]);
+    // Ist die Maschine beschäftigt, kommen die Antworten später als `settled`.
+    await vi.waitFor(async () => {
+      await settled();
+      expect(notes()).toEqual([stale, stale]);
+    });
     expect(alerts()).toEqual([]);
   });
 
