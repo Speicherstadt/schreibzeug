@@ -22,7 +22,7 @@ type UseDigitalSigning = {
   editor: PdfEditor | null;
   /** Das PDF, wie es geöffnet wurde. */
   bytes: Uint8Array;
-  /** Das PDF hat Änderungen, die noch nicht gespeichert sind. */
+  /** Das PDF ist gegenüber `bytes` geändert, von wem auch immer. */
   modified: boolean;
   readOnly: boolean;
   /** Speichert das PDF als neueste Version und öffnet sie (die Bearbeiten-Seite). */

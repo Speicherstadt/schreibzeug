@@ -86,12 +86,14 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 
 The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you change a signed
 PDF and save it, its signatures no longer cover the whole file; after applying redactions they are invalid.
-Schreibzeug warns you when you change it, and once it is saved, none shows as valid above the pages. Signature
-fields still waiting to be signed stay in the file.
+Schreibzeug warns you when you change it, and once it is saved, none shows as valid above the pages. If someone else
+changes it while you have it open, you see that right away too. Signature fields still waiting to be signed stay in
+the file.
 
 ??? note "Which PDFs cannot be signed"
     Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
-    files. A signed PDF that was changed since you opened it is not signed again.
+    files. A signed PDF that you or someone else changed since you opened it is not signed again until everyone has
+    closed it and you open it anew.
 
 When you open a signed PDF, Schreibzeug shows above the pages who signed and when. Each signature is shown as
 valid, invalid, or not covering what was added later (at most 32 are checked).

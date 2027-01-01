@@ -60,9 +60,9 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
 /**
  * Die Signaturen der gespeicherten Fassung, und `store`, das sie speichert. Ist sie noch die geöffnete, gibt
  * `savePdf` dieselben Bytes zurück (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die
- * ganze Datei (#726).
+ * ganze Datei (#726). `seen` zählt, was seit der geöffneten Fassung im Protokoll der Sitzung steht, von allen.
  */
-const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
+const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave"], seen: number) => {
   const checks = useSignatureChecks(opened);
   const [stored, setStored] = useState(opened);
   useEffect(() => setStored(opened), [opened]);
@@ -80,7 +80,10 @@ const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave
   );
   return {
     store,
-    checks: stored === opened ? checks : checks.map((check) => ({ ...check, coversWholeFile: false })),
+    checks:
+      stored === opened && seen === 0
+        ? checks
+        : checks.map((check) => ({ ...check, coversWholeFile: false })),
   };
 };
 
@@ -162,7 +165,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const { store, checks } = useStoredSignatures(file.bytes, onSave);
+  const { store, checks } = useStoredSignatures(file.bytes, onSave, state.session.seen);
   const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
@@ -180,7 +183,7 @@ export const PdfView = ({
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
-    modified: state.document.modified,
+    modified: state.document.modified || state.session.seen > 0,
     readOnly,
     onReplace: replace,
   });
