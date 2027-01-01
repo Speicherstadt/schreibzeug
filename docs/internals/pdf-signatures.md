@@ -119,10 +119,11 @@ saving makes the signature invalid. What the save does to it: x2t appends the ch
 intact but no longer covers the whole file (“The PDF was extended after signing”); after a redaction, or in a PDF made
 of selected pages, x2t writes everything anew, and the signature no longer matches (“Signature invalid”). A PDF/A is
 drawn anew, without signatures. After a save that changed the file, and as soon as the session's log holds a change,
-whoever made it, the open view says “extended” without checking again; only opening the file after the session has
-ended tells an invalid signature. If someone alone undoes everything, the log is empty again, and the next save
-writes the opened bytes: the signature is valid again. With several people an undo adds the reverse to the log and to
-the file, so it stays “extended”. `e2e/pdf-signed-save.spec.ts` checks it.
+whoever made it, or while the newest version still holds one that was undone, the open view says “extended” without
+checking again; only opening the file after the session has ended tells an invalid signature. If someone alone undoes
+everything, the log is empty again, and the next save writes the opened bytes: the signature is valid again. With
+several people an undo adds the reverse to the log and to the file, so it stays “extended”.
+`e2e/pdf-signed-save.spec.ts` checks it.
 
 A PDF can be signed several times, one person after another; every earlier signature stays valid, and Poppler's
 `pdfsig` agrees (“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not cover
