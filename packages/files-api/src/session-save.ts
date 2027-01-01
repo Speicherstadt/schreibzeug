@@ -58,11 +58,12 @@ export type SessionSaves = {
   abandon: (fileId: string) => void;
   /**
    * Ob eine Version die der Sitzung ersetzen darf: eine aus ihrem Dokument gemachte (`from`, `SessionSave.replaces`),
-   * wenn ihr keine Änderung fehlt, und eine von außen (ohne `from`), wenn alles gespeichert ist.
+   * wenn ihr keine Änderung fehlt, und eine von außen (ohne `from`), wenn alles gespeichert ist. Nach true nimmt das
+   * Relay kein anderes Speichern der Datei an, bis `replaced` kommt.
    */
   mayReplace: (fileId: string, from: SessionSave | null, newest?: number) => boolean;
-  /** So eine Version ist gespeichert: Die Sitzung ist zu Ende, und die nächste beginnt an ihr. */
-  replaced: (fileId: string, version: number, from: SessionSave | null) => void;
+  /** So eine Version ist gespeichert, oder null, wenn nicht: Die Sitzung ist zu Ende, und die nächste beginnt an ihr. */
+  replaced: (fileId: string, version: number | null, from: SessionSave | null) => void;
 };
 
 /** The header's value for a save. */

@@ -24,6 +24,11 @@ export type LastSaver = {
    * kam erst danach und kann halten, was nie gesendet wurde.
    */
   isWhole: boolean;
+  /**
+   * Die Kennungen, deren Speichern in der Sitzung abgelehnt wurde (save-lock.ts `refused`), sobald sie zu Ende ist:
+   * Ihre Kopien zählen Änderungen mit, die sie nicht haben.
+   */
+  refused: readonly string[];
 };
 
 const isFromSessionOf = (saver: LastSaver, { baseVersion, key }: Pick<SessionSave, "baseVersion" | "key">) =>
@@ -51,7 +56,8 @@ const holdsLess = (save: SessionSave, { index, cuts }: LastSaver): boolean =>
  */
 export const isBehind = (saver: LastSaver, save: SessionSave): boolean => {
   if (!isFromSessionOf(saver, save)) return saver.version > save.baseVersion;
-  return saver.isWhole ? !isSaver(saver, save) : holdsLess(save, saver);
+  if (saver.isWhole) return !isSaver(saver, save);
+  return holdsLess(save, saver) || (save.member !== undefined && saver.refused.includes(save.member));
 };
 
 /** Eine Verbindung zur Datei (hub.ts). */
@@ -85,7 +91,17 @@ export const createLastSavers = () => {
       const { baseVersion, key, index, cuts, member, account } = save;
       const before = savers.get(fileId);
       const ids = before && isSaver(before, save) ? before.ids : member === undefined ? [] : [member];
-      savers.set(fileId, { version, baseVersion, key, index, cuts, account, ids, isWhole: isOver });
+      savers.set(fileId, {
+        version,
+        baseVersion,
+        key,
+        index,
+        cuts,
+        account,
+        ids,
+        isWhole: isOver,
+        refused: [],
+      });
     },
     /** `version` kam nicht aus einer Sitzung: Keine Kopie aus einer, die davor begann, folgt auf sie. */
     outside: (fileId: string, version: number): void =>
@@ -98,6 +114,7 @@ export const createLastSavers = () => {
         account: undefined,
         ids: [],
         isWhole: true,
+        refused: [],
       }),
     /** Die Sitzung endet: Seine übrigen Kennungen (nach einem Abriss bekommt er eine neue) gelten auch. */
     ended: (fileId: string, session: Session | undefined, isWhole: boolean): void => {
@@ -108,7 +125,10 @@ export const createLastSavers = () => {
         his.some((entry) => entry.indexUser === indexUser),
       );
       const ids = [...new Set([...saver.ids, ...again.map(({ sessionId }) => sessionId)])];
-      savers.set(fileId, { ...saver, ids, isWhole });
+      const refused = session.issued
+        .filter(({ account, indexUser }) => `${account}${indexUser}` in session.saveLock.refused)
+        .map(({ sessionId }) => sessionId);
+      savers.set(fileId, { ...saver, ids, isWhole, refused });
     },
     forget: (fileId: string): void => void savers.delete(fileId),
   };

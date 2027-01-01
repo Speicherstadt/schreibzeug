@@ -19,7 +19,7 @@ export const admit = (
   if (!save || save.replaces) {
     if (!relay.mayReplace(id, save, newest))
       return fail("conflict", save ? "changed_since" : "not_all_saved");
-    return ok((version) => version !== null && relay.replaced(id, version, save));
+    return ok((version) => relay.replaced(id, version, save));
   }
   if (!relay.begin(id, save, newest)) return fail("conflict", "session_gone");
   return ok((version) => (version === null ? relay.abandon(id) : relay.stored(id, version, save)));

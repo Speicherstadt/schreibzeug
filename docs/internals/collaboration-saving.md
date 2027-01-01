@@ -201,6 +201,10 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
   After a server restart the relay knows the open and the ended sessions from the database (an ended
   one if it ended at most an hour before). Otherwise a save from a session it no longer knows is
   stored: the editor's copy may be the only one of its changes.
+- A copy whose session ran out after an hour unsaved can also come while the next one, at the same version, is open. If
+  nobody has changed anything in that one, it goes on from the copy. If someone has, the copy is stored too, as it may be
+  the only one of its changes, but the next save of the open session replaces it; once someone has saved there, it is
+  refused.
 - One copy counts although its session has ended: that of the editor that stored the newest version,
   under any ID it had in that session and with the same account; another tab of the same person does not count
   (`src/collab/last-saver.ts`). If the connection breaks before the engine has sent the last keys, the session ends
@@ -231,9 +235,13 @@ with such a version, and the next one starts at it (`saves.ts` `replaced`, for b
 - **Made from the session's document** (signed, text recognized): the save carries the session's headers and
   `x-schreibzeug-session-replaces: 1`. It is refused with 409 `changed_since` if the log holds a change the file lacks,
   saved or not, or the file still holds one that was undone. Without a connection it goes through if nobody has changed
-  anything since.
+  anything since. Unlike for a save, it does not matter that the copy may be the only one of its changes: it can still be
+  saved itself.
 - **Everything else** is refused with 409 `not_all_saved` while the log is ahead of the newest version and someone who
   may edit takes part: they save within seconds. If nobody is left who could, it wins over the waiting changes.
+
+While such a version is being written, the relay takes no other save of the file; on the server nothing comes in
+between, the desktop app waits for the disk.
 
 The relay then sends everyone the new session (`schreibzeug:session`, after `schreibzeug:saved` for what the file
 holds). The engine is told that its session is over, its editor saves what is left, and if nothing is, the page opens

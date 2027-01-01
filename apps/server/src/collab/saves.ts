@@ -44,13 +44,49 @@ export const savesOf = (hub: Hub): SessionSaves => {
     for (const [, { send }] of membersOf(fileId)) send(sessionMessage(session));
   };
 
-  /** Was für eine Kopie gilt: Ihre Sitzung nimmt sie an, sie folgt auf die eigene Version, oder sie ist alt. */
+  /** Die Dateien, für die gerade eine Version geschrieben wird, mit der die Sitzung endet (`mayReplace`). */
+  const replacing = new Set<string>();
+
+  /** Was für eine Kopie gilt: Ihre Sitzung nimmt sie an, mit ihr beginnt die nächste, oder sie ist alt. */
   const standingOf = (fileId: string, save: SessionSave, newest?: number): "current" | "resumed" | "old" => {
     const open = sessions.get(fileId);
-    const saver = open?.baseVersion === save.baseVersion ? undefined : savers.of(fileId, newest);
+    const saver = isFrom(open, save) ? undefined : savers.of(fileId, newest);
     if (saver && isSaver(saver, save) && isAlone(open, membersOf(fileId), saver)) return "resumed";
-    if (saver && !open && isBehind(saver, save)) return "old";
-    return isOld(open, ended.get(fileId), awaiting.has(fileId), save) ? "old" : "current";
+    const couldFollow = !open || open.baseVersion === save.baseVersion;
+    if (saver && couldFollow && isBehind(saver, save)) return "old";
+    if (isOld(open, ended.get(fileId), awaiting.has(fileId), save)) return "old";
+    // Ihre Sitzung verfiel, und die offene begann an derselben Version: Hat darin noch niemand etwas geändert, geht es
+    // mit der Kopie weiter. Sonst steht sie nur unter den Versionen, denn sie kann die einzige ihrer Änderungen sein.
+    return open && !isFrom(open, save) && open.changes.length === 0 ? "resumed" : "current";
+  };
+
+  /**
+   * Ob die Kopie alles hält, was jetzt gilt. Anders als beim Speichern zählt nicht, dass sie die einzige ihrer
+   * Änderungen sein kann: Abgelehnt ist nur, was aus ihr gemacht wurde, sie selbst lässt sich weiter speichern.
+   */
+  const holdsNewest = (fileId: string, from: SessionSave, newest?: number): boolean => {
+    const open = sessions.get(fileId);
+    const standing = standingOf(fileId, from, newest);
+    if (open) {
+      const isNewest = newest === undefined || newest === storedAt.get(fileId);
+      return (
+        standing === "resumed" ||
+        (standing === "current" && isFrom(open, from) && holdsAll(open, from) && isNewest)
+      );
+    }
+    const isSame = newest === undefined || newest === from.baseVersion;
+    // Niemand hat seither gespeichert, und sie hält nichts von anderen, auch nichts Zurückgenommenes.
+    if (isSame && from.index === 0 && from.cuts === ended.get(fileId)?.cuts) return true;
+    return standing !== "old" && (isSame || savers.of(fileId, newest) !== undefined);
+  };
+
+  /**
+   * Ob alles gespeichert ist, oder niemand mehr da, der das Ungespeicherte speichern könnte: Dann geht eine Version
+   * von außen vor, wie beim Öffnen (hub.ts `open`).
+   */
+  const isSettled = (fileId: string): boolean => {
+    const open = sessions.get(fileId);
+    return !open || !hasUnsavedChanges(open) || open.participants.every(({ view }) => view);
   };
 
   return {
@@ -60,7 +96,7 @@ export const savesOf = (hub: Hub): SessionSaves => {
      */
     begin: (fileId, save, newest) => {
       const standing = standingOf(fileId, save, newest);
-      if (standing === "old") return false;
+      if (standing === "old" || replacing.has(fileId)) return false;
       if (standing === "resumed") resumed.add(fileId);
       saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
       return true;
@@ -87,23 +123,16 @@ export const savesOf = (hub: Hub): SessionSaves => {
       countDown(fileId);
     },
 
-    /**
-     * Ohne `from` reicht es, wenn niemand mehr da ist, der das Ungespeicherte speichern könnte: Dann geht die Version
-     * von außen vor, wie beim Öffnen (hub.ts `open`).
-     */
     mayReplace: (fileId, from, newest) => {
-      const open = sessions.get(fileId);
-      if (!from) return !open || !hasUnsavedChanges(open) || open.participants.every(({ view }) => view);
-      if (open)
-        return standingOf(fileId, from, newest) !== "old" && (!isFrom(open, from) || holdsAll(open, from));
-      // Seit ihre Sitzung begann, hat niemand gespeichert, und sie hält nichts von anderen, auch nichts Zurückgenommenes.
-      const isUntouched = newest === from.baseVersion && from.index === 0;
-      return (
-        (isUntouched && from.cuts === ended.get(fileId)?.cuts) || standingOf(fileId, from, newest) !== "old"
-      );
+      if (replacing.has(fileId) || !(from ? holdsNewest(fileId, from, newest) : isSettled(fileId)))
+        return false;
+      replacing.add(fileId);
+      return true;
     },
 
     replaced: (fileId, version, from) => {
+      replacing.delete(fileId);
+      if (version === null) return;
       // Zuerst, was gespeichert ist: Sonst hielten die anderen Editoren ihre Änderungen für verloren.
       if (from && isFrom(sessions.get(fileId), from))
         apply(fileId, "", (session) => markSaved(session, from));
