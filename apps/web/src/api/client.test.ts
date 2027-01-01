@@ -190,6 +190,21 @@ describe("failureHere", () => {
     const bug = new TypeError("Cannot read properties of null (reading 'load')");
     expect(said(bug)).toBe("Das PDF ließ sich nicht erstellen.");
   });
+
+  it("does not say that a server cannot be reached that answered the worker with an error", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const answers = [
+      [new Error("x2t.wasm could not be loaded from https://example.org/x2t/x2t.wasm (500 text/plain)"), 500],
+      // So sieht es aus, wenn statt der Datei die Startseite kommt; was x2t noch schrieb, hängt dahinter.
+      [new Error("x2t.wasm could not be loaded from /x2t/x2t.wasm (200 text/html): warning (404 x)"), 200],
+      ["Error: Network error while fetching /ocr/deu.traineddata.gz. Response code: 404", 404],
+    ] as const;
+    for (const [error, status] of answers) {
+      expect(said(error)).toBe(`Der Server antwortet nicht wie erwartet (HTTP ${status}).`);
+      expect(logged).toHaveBeenLastCalledWith(error);
+    }
+    logged.mockRestore();
+  });
 });
 
 describe("createApiClient", () => {
