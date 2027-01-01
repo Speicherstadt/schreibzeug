@@ -99,7 +99,10 @@ it("renames the sheet it was opened for, and only says so once that is gone", as
   await showSheets(["3", "2"]);
   expect(asked[0]?.signal?.aborted).toBe(true);
   expect(field()).toBeNull();
-  expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe("Dieses Blatt gibt es nicht mehr.");
+  // Der Fokus ist auf der Meldung, nicht auf dem Knopf: Weitertippen schlösse sie sonst ungelesen.
+  expect(document.activeElement?.textContent).toBe(
+    "Nicht umbenannt: Dieses Blatt wurde inzwischen gelöscht.",
+  );
   await click("Schließen", dialog() ?? undefined);
   expect(dialog()).toBeNull();
 });

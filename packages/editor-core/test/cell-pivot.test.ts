@@ -81,12 +81,12 @@ const info = (pivot: EnginePivotTable | null) =>
   ({ asc_getPivotTableInfo: () => pivot }) as unknown as EngineCellInfo;
 
 /**
- * Wie sdkjs cell/api.js asc_insertPivotNewWorksheet: Ohne Überschriften meldet sie nur einen Fehler, sonst fragt sie nach
- * der Sperre und legt die Tabelle mit der Antwort an. Dafür fragt sie noch einmal, auf dem neuen Blatt.
+ * Wie sdkjs cell/api.js asc_insertPivotNewWorksheet: Sie fragt nach der Sperre, legt die Tabelle mit der Antwort an und
+ * fragt dafür noch einmal, auf dem neuen Blatt. Einen Bereich ohne Überschriften (hier: ohne „!“) nimmt sie nicht, und
+ * nur die volle Prüfung sagt es vorher (common/editorscommon.js checkDataRange).
  */
 const fakeApi = (pivot: EnginePivotTable | null, range = "Preise!$A$1:$D$4", check = 0) => {
   const sheets = ["Preise", "Pivot1"];
-  const onError: ((id: number) => void)[] = [];
   const isLocked = { current: false };
   const collaborativeEditing = {
     lock: (_wanted: object[], answer?: (isGranted: boolean) => void) => {
@@ -97,21 +97,18 @@ const fakeApi = (pivot: EnginePivotTable | null, range = "Preise!$A$1:$D$4", che
   };
   const api = {
     collaborativeEditing,
-    asc_registerCallback: (_event: string, run: (id: number) => void) => onError.push(run),
     asc_closeCellEditor: () => true,
     asc_getCellEditMode: () => false,
     isLongAction: () => false,
     asc_getWorksheetId: (index: number) => sheets[index],
     asc_getCellInfo: () => info(pivot),
     asc_getAddPivotTableOptions: () => ({ asc_getRange: () => range }),
-    asc_checkDataRange: () => check,
+    asc_checkDataRange: (_dialog: number, source: string, full: boolean) =>
+      check || (full && !source.includes("!") ? NO_HEADINGS : 0),
     asc_getWorksheetsCount: () => sheets.length,
     asc_getWorksheetName: (index: number) => sheets[index],
     asc_insertPivotNewWorksheet: (source: string, name: string) => {
-      if (!source.includes("!")) {
-        for (const run of onError) run(NO_HEADINGS);
-        return;
-      }
+      if (!source.includes("!")) return;
       collaborativeEditing.lock([{}], (isGranted) => {
         if (!isGranted) return;
         sheets.push(name);

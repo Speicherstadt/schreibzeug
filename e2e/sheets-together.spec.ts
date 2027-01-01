@@ -245,10 +245,15 @@ test("renaming a sheet that another person deletes meanwhile renames no other on
 }, testInfo) => {
   const ben = await renamingTogether(anna, browser, testInfo);
   await deleteShown(ben);
-  await expect(anna.getByRole("dialog").getByRole("alert")).toHaveText("Dieses Blatt gibt es nicht mehr.");
-  await anna.keyboard.type("aben");
+  const message = anna.getByRole("dialog").getByRole("status");
+  await expect(message).toHaveText("Nicht umbenannt: Dieses Blatt wurde inzwischen gelöscht.");
+  // Wer weitertippt, schließt die Meldung nicht ungelesen und schreibt nicht in eine Zelle.
+  await anna.keyboard.type("aben 2026");
   await anna.keyboard.press("Enter");
+  await expect(message).toBeFocused();
+  await anna.getByRole("dialog").getByRole("button", { name: "Schließen" }).click();
   await expect(anna.getByRole("dialog")).toHaveCount(0);
+  await expect(formulaBar(anna)).toHaveValue("Artikel");
   for (const page of [anna, ben]) await expect.poll(() => tabs(page).allTextContents()).toEqual(["Preise"]);
 });
 

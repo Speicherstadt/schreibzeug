@@ -38,13 +38,15 @@ test("an invalid source of a pivot table is described by its message", async ({ 
   await page.getByRole("menuitem", { name: "Pivot-Tabelle …" }).click();
   const dialog = page.getByRole("dialog", { name: "Pivot-Tabelle einfügen" });
   const field = dialog.getByLabel("Datenbereich mit Überschriften");
+  const message =
+    "Den Bereich gibt es nicht, oder ihm fehlt eine Zeile mit Überschriften und Daten darunter, z. B. Tabelle1!A1:D20.";
   await field.fill("kein Bereich");
   await dialog.getByRole("button", { name: "Erstellen" }).click();
-  await expectDescribed(
-    dialog,
-    field,
-    "Der Bereich braucht eine Zeile mit Überschriften und Daten darunter, z. B. Tabelle1!A1:D20.",
-  );
+  await expectDescribed(dialog, field, message);
+  // Spalte E hat keine Überschrift.
+  await field.fill("Umsatz!$A$1:$E$7");
+  await dialog.getByRole("button", { name: "Erstellen" }).click();
+  await expectDescribed(dialog, field, message);
 });
 
 test("an address of a link that cannot be opened is described by its message", async ({ page }, testInfo) => {
