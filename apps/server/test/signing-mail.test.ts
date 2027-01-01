@@ -469,6 +469,31 @@ describe("the limit per account and day", () => {
     expect((await ask([CLARA, DORA])).status).toBe(201);
   });
 
+  it("holds for emails in order too, on the day they go out and not only when they are planned", async () => {
+    const ORDERED = { mail: true, ordered: true };
+    const toClara = await created([EMIL, CLARA], ORDERED);
+    const toDora = await created([EMIL, DORA], ORDERED);
+    // Vorgemerkt vor zwei Tagen, und heute ist noch Platz für eine.
+    const earlier = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    server.db.update(signatureMails).set({ at: earlier }).run();
+    pretend(MAILS_PER_DAY - 1);
+    for (const { signers } of [toClara, toDora]) {
+      const signed = await guest(`${signers[0]?.token}/sign`, { strokes: STROKES });
+      expect(signed.status).toBe(200);
+    }
+    const [first, second] = [await settled(toClara), await settled(toDora)];
+    expect(mails.received.map(({ to }) => to)).toEqual([["clara@example.org"]]);
+    expect([mailStates(first), mailStates(second)]).toEqual([
+      [null, "sent"],
+      [null, "failed"],
+    ]);
+    // Am nächsten Tag geht sie mit „Erneut senden“ hinaus.
+    expect((await resend(second, 1)).status).toBe(429);
+    server.db.update(signatureMails).set({ at: earlier }).run();
+    expect((await resend(second, 1)).status).toBe(200);
+    expect(mailStates(await settled(second))).toEqual([null, "sent"]);
+  });
+
   it("starts anew after a day, and then forgets what belongs to no request", async () => {
     await settled(await created([CLARA]));
     pretend(MAILS_PER_DAY, new Date(Date.now() - 25 * 60 * 60 * 1000));
