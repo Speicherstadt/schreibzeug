@@ -68,10 +68,11 @@ are not critical do not set this state; that the relay sends an engine away for 
 Saving, a PDF, a mail merge and the like first run here in the browser (engine, converter, PDF code) and then send
 something. The app keeps the two apart, so a message never blames the server for the editor or the other way round:
 
-- **What runs here** goes through `inEditor` (`apps/web/src/editor/in-editor.ts`). If it fails, the person reads “Something
-  went wrong in the editor.”, or a text of the step's own such as “The spreadsheet could not be read.”; the technical error
-  goes to the browser's console.
-- **What is sent or loaded** goes through `messageOf` (`apps/web/src/api/client.ts`): what the server said, else “The
+- **What runs here** goes through `failureHere` (`apps/web/src/api/client.ts`), mostly by way of `inEditor` or
+  `editorFailure` (`apps/web/src/editor/in-editor.ts`). If it fails, the person reads “Something went wrong in the
+  editor.”, or a text of the step's own such as “The spreadsheet could not be read.”; the technical error goes to the
+  browser's console.
+- **What is sent or loaded** goes through `messageOf` (same file as `failureHere`): what the server said, else “The
   server cannot be reached.” A step here that loads something on the way (fonts, pictures, the converter, the text recognition)
   keeps that message too; `UNANSWERED` there knows the browsers' words for it.
 - **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
