@@ -21,6 +21,15 @@ export const expectSheetsLocked = async (page: Page) => {
   await expect.poll(isLocked).toBe(true);
 };
 
+/** Wie oft diese Person von selbst speichert; 0: gar nicht. */
+export const saveEvery = async (page: Page, seconds: number) => {
+  const engine = await engineFrame(page);
+  await engine.evaluate((gap) => {
+    type Api = { asc_setAutoSaveGap(seconds: number): void };
+    (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_setAutoSaveGap(gap);
+  }, seconds);
+};
+
 export const openAlone = async (anna: Page, testInfo: TestInfo, file = "preise.xlsx") => {
   await openOwnFolder(anna, testInfo);
   await upload(anna, join(import.meta.dirname, "../test-files", file), file);

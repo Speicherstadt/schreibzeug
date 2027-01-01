@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { openAs } from "./app";
+import { canUndo, slowLine } from "./comments-together";
 import { goTo } from "./sheet";
-import { addingTogether, openAlone, tabs } from "./sheets-together";
+import { addingTogether, addSheet, expectSheetsLocked, openAlone, saveEvery, tabs } from "./sheets-together";
 import { test } from "./test";
 
 /**
@@ -60,4 +61,71 @@ test("when another person keeps the sheets locked, the dialog of the pivot table
   release();
   await expect(tabs(ben)).toHaveCount(count);
   await expect(pivots(ben)).toHaveCount(0);
+});
+
+/** Hält zurück, was das Relay dieser Person antwortet: nur die genannten Arten, in ihrer Reihenfolge. */
+const lateAnswers = async (page: Page) => {
+  const held: Array<() => void> = [];
+  const line = { types: [] as string[] };
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const relay = socket.connectToServer();
+    socket.onMessage((message) => relay.send(message));
+    relay.onMessage((message) => {
+      const { type = "" } = JSON.parse(message.toString()) as { type?: string };
+      if (line.types.includes(type)) held.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+  return {
+    expectHeld: (count: number) => expect.poll(() => held.length).toBe(count),
+    /** Stellt zu, was wartet, und hält ab jetzt diese Arten zurück. */
+    hold: (...types: string[]) => {
+      line.types = types;
+      for (const deliver of held.splice(0)) deliver();
+    },
+  };
+};
+
+/**
+ * Für die Tabelle fragt die Engine noch einmal, auf dem neuen Blatt (sdkjs cell/api.js _changePivotWithLockExt). Speichert
+ * sie gerade, ginge das erst danach hinaus (common/docscoapi.js askLock), und da hält Ben schon die Blätter.
+ */
+test("a pivot table is complete although another person gets the sheets while the engine is saving", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const answers = await lateAnswers(anna);
+  await openAlone(anna, testInfo, "umsatz.xlsx");
+  const { page: ben } = await openAs(browser, anna.url(), testInfo);
+  // Bens Blatt bleibt ungespeichert, und er behält die Sperre.
+  const line = await slowLine(ben, ["getLock", "isSaveLock", "unSaveLock", "unLockDocument"]);
+  await ben.reload();
+  await expect(tabs(ben)).toHaveCount(1);
+  for (const page of [anna, ben]) await canUndo(page);
+
+  await saveEvery(anna, 0);
+  await goTo(anna, "H20");
+  await anna.keyboard.type("Hallo");
+  await anna.keyboard.press("Enter");
+  await openPivot(anna);
+  answers.hold("getLock", "saveLock");
+  await create(anna).click();
+  await answers.expectHeld(1);
+  await expectSheetsLocked(ben);
+  await addSheet(ben);
+  await saveEvery(anna, 1);
+  await answers.expectHeld(2);
+  line.hold();
+  answers.hold("unSaveLock");
+  await expect(tabs(ben).filter({ hasText: "Tabelle1" })).toHaveCount(1);
+  answers.hold();
+
+  await expect(dialog(anna)).toHaveCount(0);
+  await expect(anna.getByRole("complementary", { name: "Pivot-Tabelle" })).toBeVisible();
+  line.release();
+  for (const page of [anna, ben])
+    await expect.poll(() => tabs(page).allTextContents()).toEqual(["Pivot1", "Umsatz", "Tabelle1"]);
+  await pivots(ben).click();
+  await goTo(ben, "A3");
+  await expect(ben.getByRole("complementary", { name: "Pivot-Tabelle" })).toBeVisible();
 });

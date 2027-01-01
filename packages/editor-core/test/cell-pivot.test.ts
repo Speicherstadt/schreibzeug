@@ -115,7 +115,7 @@ const fakeApi = (pivot: EnginePivotTable | null, range = "Preise!$A$1:$D$4", che
       });
     },
   } as unknown as CellEngineApi;
-  return Object.assign(api, { isLocked });
+  return Object.assign(api, { collaborativeEditing, isLocked });
 };
 
 describe("the pivot table at the active cell", () => {
@@ -193,6 +193,25 @@ describe("the pivot commands", () => {
     await expect(inserted).resolves.toBe("done");
     expect(calls).toEqual([["insert", "Preise!$A$1:$D$4", "Pivot2"]]);
     vi.useRealTimers();
+  });
+
+  // Die zweite Frage ginge ans Relay, wenn die Engine gerade speichert, erst danach. Hält dann jemand anderes ein Blatt,
+  // bliebe ein leeres, und niemand sagte es (e2e/pivot-together.spec.ts).
+  it("make the table although another person holds a sheet by the time the engine asks for the new one", async () => {
+    calls.length = 0;
+    const api = fakeApi(pivotTable());
+    const { lock } = api.collaborativeEditing;
+    const thenLocked: typeof lock = (wanted, answer) =>
+      lock(wanted, (isGranted) => {
+        api.isLocked.current = true;
+        answer?.(isGranted);
+      });
+    api.collaborativeEditing.lock = thenLocked;
+    await expect(createPivotCommands(api, Asc, () => {}, valueName).insert("Preise!$A$1:$D$4")).resolves.toBe(
+      "done",
+    );
+    expect(calls).toEqual([["insert", "Preise!$A$1:$D$4", "Pivot2"]]);
+    expect(api.collaborativeEditing.lock).toBe(thenLocked);
   });
 
   it("put fields in and out and name a new value in German", () => {

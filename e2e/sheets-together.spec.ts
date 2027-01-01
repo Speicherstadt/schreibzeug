@@ -3,7 +3,7 @@ import { openAs } from "./app";
 import { canUndo, slowLine } from "./comments-together";
 import { engineFrame } from "./engine-failure";
 import { formulaBar, goTo } from "./sheet";
-import { addingTogether, addSheet, expectSheetsLocked, openAlone, tabs } from "./sheets-together";
+import { addingTogether, addSheet, expectSheetsLocked, openAlone, saveEvery, tabs } from "./sheets-together";
 import { test } from "./test";
 
 /**
@@ -157,13 +157,7 @@ test("a deletion meets the sheet shown while the font for another person's chang
     await route.continue();
   });
   // Annas Blatt und die Schrift darin kommen in einer Änderung an.
-  const engine = await engineFrame(anna);
-  const saveEvery = (seconds: number) =>
-    engine.evaluate((gap) => {
-      type Api = { asc_setAutoSaveGap(seconds: number): void };
-      (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_setAutoSaveGap(gap);
-    }, seconds);
-  await saveEvery(0);
+  await saveEvery(anna, 0);
   await addSheet(anna);
   await expect(tabs(anna)).toHaveCount(3);
   await goTo(anna, "B2");
@@ -171,7 +165,7 @@ test("a deletion meets the sheet shown while the font for another person's chang
   await anna.keyboard.press("Enter");
   await goTo(anna, "B2");
   await expect(formulaBar(anna)).toHaveValue("漢字");
-  await saveEvery(1);
+  await saveEvery(anna, 1);
   await asked;
   await expect(tabs(ben)).toHaveCount(2);
   await deleteShown(ben);
