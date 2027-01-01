@@ -117,7 +117,7 @@ export const useDocumentSave = <S extends CoreState>(
       const wasOpen = hasUnsavedChanges(editor.store.get());
       try {
         const saved = await editor.save({ auto });
-        // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
+        // The upload tells the relay how much of the log it holds (apps/server collab/saves.ts
         // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
         await store(saved.bytes, saved.session).catch((error: unknown) => {
           if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
