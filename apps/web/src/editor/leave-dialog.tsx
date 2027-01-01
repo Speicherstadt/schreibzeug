@@ -8,7 +8,13 @@ const TEXT = { failed: m.leave_dialog_failed, slow: m.leave_dialog_slow };
  * Fragt, wer gehen will und dessen Eingabe nicht gespeichert ist: bleiben oder ohne sie gehen
  * (use-leave-after-save.ts). Gelingt das Speichern, während er offen ist, geht es ohne Antwort weiter.
  */
-export const LeaveDialog = ({ leaving, reason }: { leaving: Leaving; reason: string | null }) => {
+export const LeaveDialog = ({
+  leaving,
+  reason,
+}: {
+  leaving: Omit<Leaving, "request">;
+  reason: string | null;
+}) => {
   const { question, stay, leave } = leaving;
   return (
     <ConfirmDialog

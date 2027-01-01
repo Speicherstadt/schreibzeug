@@ -86,13 +86,31 @@ In the Linux packages the bundler moves the app's binary to `/usr/share/Schreibz
 
 Only the open editor can save a document, and no runtime lets the page's `beforeunload` ask when a window closes (CEF's
 `close_browser(1)`; wry drops the webview). So before a window closes, the app ends, another folder is shown or the main
-window goes elsewhere, the app asks the pages concerned (`src-tauri/src/ending.rs`):
+window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.rs`, `rounds.rs`, `ending.rs`):
 
-1. It evaluates `window.schreibzeugMayClose?.()` in the page, again and again until the answer is not `false`, for five
-   seconds at most. Only a window someone closes while others stay open gets 20, because an engine can be busy that long
-   in a large document. On the first question the editor saves as when
-   [leaving the document](collaboration-saving.md#leaving-the-document), but without a dialog
-   (`apps/web/src/editor/use-save-before-close.ts`). If the save fails, the window closes all the same.
+1. It evaluates `window.schreibzeugMayClose?.()` in the page, again and again. On the first question the editor saves as
+   when [leaving the document](collaboration-saving.md#leaving-the-document), with the same dialog if that fails
+   (`apps/web/src/editor/use-save-before-close.ts`). The answers (`MayClose` in `apps/web/src/desktop.ts`):
+
+   | Answer | Meaning | The app |
+   |---|---|---|
+   | `true`, or none | nothing is open, or it is saved | goes on |
+   | `false` | the editor saves | waits, with a limit |
+   | `"slow"` | after ten seconds the dialog asks whether to wait | as with `"asking"`; if the app ends, as with `false` |
+   | `"asking"` | the save failed, the dialog asks | brings the window to the front and waits for the person |
+   | `"stays"` | the person stays, or someone else changed the text file and that dialog is open | brings the window to the front, closes nothing, keeps the folder |
+
+   The limit is five seconds if the app ends, otherwise 20, because an engine can be busy that long in a large document.
+   Then it goes on without the page, also if the page no longer answers. If the computer slept meanwhile, the limit
+   starts again.
+
+   Meanwhile someone may have typed on in another window. So after a dialog, or a round of more than a second, the app
+   asks again: after a dialog every page, otherwise once more and without those that did not answer in time. If the app
+   ends, the five seconds hold for all rounds since the start or the last dialog together, but each further round gets
+   at least one.
+
+   “Close without saving” closes the document first: as long as its editor is in the session, the local server would
+   wait for its save.
 
    The local server could not do this alone: it does not know of text an engine has not sent yet, nor of text files,
    which have no session. Pages of a Schreibzeug server are asked, too; an older one does not know the question, and its
@@ -100,10 +118,17 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/ending.r
 2. Then the local server's stdin closes, if it has to stop. It asks the editors once more
    ([Stopping the server](collaboration-saving.md#stopping-the-server)), for what was typed since.
 
-When the app ends, both together take eight seconds at most (`STOP_TIMEOUT`), then it kills the server. A second later
-the app ends its own process, should the webviews still be there: CEF waits without limit for a page whose script hangs.
-It ends with the last window that is not closing already. The waiting happens on threads of its own, so the windows stay
-usable.
+When the app ends, both together take about eight seconds (`STOP_TIMEOUT`), one or two more if a further round is
+needed, counted from the last answer if a dialog was open. Then it kills the server. A second later the app ends its own
+process, should the webviews still be there: CEF waits without limit for a page whose script hangs.
+
+It ends with the last window that is not closing already. If the person stays in one of several, the app goes on with
+that window, and it can be closed again at once; the others someone closed are saved and close. “Quit” in the macOS
+menu then closes none. The waiting happens on threads of its own, so the windows stay usable.
+
+If the main window was closed while another stayed open, another folder, “On this computer” and “Connect to server…”
+open it again (`windows.rs` `navigate_main`, `close_other_windows`): the start page's commands need the window of that
+name.
 
 On macOS, “Quit” in the menu is an item of the app's own, because the predefined one ends the app at once. If macOS
 ends the app without asking (from the Dock, at logout or shutdown) or Windows shuts down, no page can be asked any more

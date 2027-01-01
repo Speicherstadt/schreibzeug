@@ -32,9 +32,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
-  last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
-  The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
+  last save was lost without a warning. If saving fails, the window asks whether you want to stay. If nothing answers,
+  the app still ends within about ten seconds.
+  The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
+  "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
   when and over which state of the PDF; only the owner sees it. It stores IP addresses only if you turn that on
   (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
