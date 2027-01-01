@@ -1000,7 +1000,7 @@ export interface CellEngineApi
   asc_renameWorksheet(name: string, id?: string): boolean;
   /** Takes the sheets' indexes; false when it cannot, e.g. all sheets there are. */
   asc_deleteWorksheet(indexes: number[]): boolean;
-  /** cell/api.js: the file does not let anyone add, rename, move or delete its sheets. */
+  /** cell/api.js: the file does not let anyone rename, move or delete its sheets. */
   asc_isProtectedWorkbook(): boolean;
   /** Moves the selection to a reference, e.g. "C7" or "Tabelle2!A1". */
   asc_findCell(reference: string): void;
