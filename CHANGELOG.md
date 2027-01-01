@@ -7,6 +7,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
+  connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
+  else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
+  newest version or has changed the file since, or if it has been opened for editing elsewhere since; then download your
+  copy.
 - **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
   open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
@@ -18,6 +23,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
+  still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
+  longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
+  protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
   last save was lost without a warning. If saving fails, the window asks whether you want to stay. If nothing answers,
@@ -26,6 +35,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
+- **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
+  when and over which state of the PDF; only the owner sees it. It stores IP addresses only if you turn that on
+  (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
+  addresses. A PDF that was digitally signed before is left as it is and gets the report as a second file. Open
+  requests go on and get theirs as a second file too.
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
   a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links
@@ -74,6 +88,15 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
   such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
   in. Before, the sign-in page opened once more.
+
+**Upgrading:**
+
+- Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
+  of signature requests (migration 0013), and never goes back.
+- The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
+  Check whether your privacy notice covers that
+  ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only
+  with `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
 
 ## 0.1.41 – 2026-12-26
 

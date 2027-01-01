@@ -81,6 +81,7 @@ describe("sign-up", () => {
         db: fresh.db,
         dataDir: fresh.dataDir,
         serverSignature: fresh.serverSignature,
+        logSigningIp: false,
         blobs: createBlobStore(fresh.dataDir),
         maxUploadBytes: 1024,
         disk: async () => null,

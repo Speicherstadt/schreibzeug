@@ -26,7 +26,8 @@ the name the others see is that of the signed-in user ([Accounts](https://schrei
    file version the session started from and the session's key ([Saving](collaboration-saving.md#saving)).
 
    The first person to open a file starts the session at the file's newest version; everyone after them gets the same
-   version.
+   version. If a late copy starts the session over ([Saving](collaboration-saving.md#saving)), everyone connected gets
+   the message again, with the new version.
 3. The page loads the bytes of this version (`GET /api/files/:id/content?version=n`), converts
    them and starts the engine in online mode. The engine then authenticates, gets all
    changes since the session started (`authChanges`) and plays them on top.
@@ -342,5 +343,5 @@ On a slow one its holder keeps it for one round trip, from the relay's yes to th
 much longer.
 
 The lock orders what the relay gets, not what an engine has not sent yet. If two people start typing in
-the same paragraph at the same moment, or add sheets to a spreadsheet, the engine applies the other's
-change after its own unsent one, and the copies can still differ until the page is reloaded.
+the same paragraph at the same moment, the engine applies the other's change after its own unsent one, and the copies
+can still differ until the page is reloaded.

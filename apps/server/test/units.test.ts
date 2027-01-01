@@ -85,6 +85,7 @@ describe("readConfig", () => {
         versionPolicy: "thin",
         trashDays: 0,
         importOrigins: [],
+        logSigningIp: false,
       },
     });
   });

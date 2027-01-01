@@ -1,5 +1,5 @@
 import type { SignatureField, SignatureRequestStatus } from "@schreibzeug/files-api";
-import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, notExists, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, notExists, or } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import {
   type NodeRow,
@@ -15,6 +15,7 @@ import {
 import { requireRole, type UserId } from "../files/access";
 import { DAY, newToken } from "../files/invites";
 import { fail, ok, type Result } from "../result";
+import { recordEvent, type Visitor } from "./events";
 
 /**
  * Der Vorgang in der Datenbank: anlegen, lesen, abbrechen, und was eine Person über ihren Link tut.
@@ -89,11 +90,15 @@ export const createRequest = (
   input: {
     fileId: string;
     version: number;
-    sha256: string;
+    /** Die Version, wie sie gespeichert ist, und die Kopie, auf der der Vorgang beginnt (report.ts). */
+    baseSha256: string;
+    currentSha256: string;
+    reportPages: number;
     days: number;
     ordered: boolean;
     signers: SignerInput[];
   },
+  visitor: Visitor,
   now: Date,
 ): RequestView => {
   const request = db
@@ -102,8 +107,9 @@ export const createRequest = (
       fileId: input.fileId,
       createdBy: owner,
       version: input.version,
-      baseSha256: input.sha256,
-      currentSha256: input.sha256,
+      baseSha256: input.baseSha256,
+      currentSha256: input.currentSha256,
+      reportPages: input.reportPages,
       createdAt: now,
       expiresAt: new Date(now.getTime() + input.days * DAY),
       ordered: input.ordered,
@@ -120,6 +126,7 @@ export const createRequest = (
       .values(signer.fields.map((field, index) => ({ signerId: row.id, position: index, ...field })))
       .run();
   });
+  recordEvent(db, { request, signerId: null, kind: "created", sha256: input.baseSha256, visitor }, now);
   return viewsOf(db, [request], now)[0] as RequestView;
 };
 
@@ -174,13 +181,25 @@ export const findOwnRequest = (db: Queryable, owner: UserId, id: string, now: Da
 };
 
 /** Bricht einen offenen Vorgang ab: Kein Link gilt mehr. Ein beendeter bleibt, wie er ist. */
-export const cancelRequest = (db: Queryable, owner: UserId, id: string, now: Date): Result<RequestView> => {
+export const cancelRequest = (
+  db: Queryable,
+  owner: UserId,
+  id: string,
+  ip: string | null,
+  now: Date,
+): Result<RequestView> => {
   const found = findOwnRequest(db, owner, id, now);
   if (!found.ok) return found;
-  db.update(signatureRequests)
+  const [cancelled] = db
+    .update(signatureRequests)
     .set({ status: "cancelled", endedAt: now })
     .where(and(eq(signatureRequests.id, id), eq(signatureRequests.status, "open")))
-    .run();
+    .returning()
+    .all();
+  if (cancelled) {
+    const event = { request: cancelled, signerId: null, kind: "cancelled" as const };
+    recordEvent(db, { ...event, sha256: cancelled.currentSha256, visitor: { ip, userId: owner } }, now);
+  }
   return findOwnRequest(db, owner, id, now);
 };
 
@@ -193,6 +212,8 @@ export type Signing = {
   fields: SignatureField[];
   /** Wie viele vor der Person noch unterschreiben müssen; ohne Reihenfolge immer 0. */
   waitingFor: number;
+  /** Wie viele außer der Person noch unterschreiben müssen; 0: Mit ihr ist der Vorgang fertig. */
+  othersPending: number;
 };
 
 /**
@@ -221,19 +242,20 @@ export const findSigning = (db: Queryable, token: string, now: Date): Result<Sig
   return ok({
     ...found,
     fields: fieldsBySigner(db, [found.signer.id]).get(found.signer.id) ?? [],
-    waitingFor: found.request.ordered ? waitingBefore(db, found.signer) : 0,
+    waitingFor: found.request.ordered ? pendingIn(db, found.signer, "before") : 0,
+    othersPending: pendingIn(db, found.signer, "others"),
   });
 };
 
-/** Wer vor der Person steht und noch nicht unterschrieben hat (abgelehnt hätte den Vorgang beendet). */
-const waitingBefore = (db: Queryable, signer: SignatureSignerRow) =>
+/** Wer außer der Person oder vor ihr noch nicht unterschrieben hat (abgelehnt hätte den Vorgang beendet). */
+const pendingIn = (db: Queryable, signer: SignatureSignerRow, which: "before" | "others") =>
   db
     .select({ waiting: count() })
     .from(signatureSigners)
     .where(
       and(
         eq(signatureSigners.requestId, signer.requestId),
-        lt(signatureSigners.position, signer.position),
+        (which === "before" ? lt : ne)(signatureSigners.position, signer.position),
         eq(signatureSigners.status, "pending"),
       ),
     )
@@ -247,7 +269,12 @@ const waitingBefore = (db: Queryable, signer: SignatureSignerRow) =>
  */
 export const recordSignature = (
   db: Queryable,
-  { signing, previous, next }: { signing: Signing; previous: string; next: string },
+  {
+    signing,
+    previous,
+    next,
+    visitor,
+  }: { signing: Signing; previous: string; next: string; visitor: Visitor },
   now: Date,
 ): Result<{ completed: boolean }> => {
   const { request, signer } = signing;
@@ -294,6 +321,7 @@ export const recordSignature = (
     .returning({ id: signatureSigners.id })
     .all();
   if (signed.length !== 1) throw new Error("Die Person war nicht mehr offen, der Vorgang schon.");
+  recordEvent(db, { request, signerId: signer.id, kind: "signed", sha256: previous, visitor }, now);
   const waiting = db
     .select({ id: signatureSigners.id })
     .from(signatureSigners)
@@ -308,15 +336,25 @@ export const recordSignature = (
 };
 
 /** Lehnt ab: Die Person und mit ihr der ganze Vorgang sind beendet, kein Link gilt mehr. */
-export const recordDecline = (db: Queryable, signing: Signing, reason: string | undefined, now: Date) => {
+export const recordDecline = (
+  db: Queryable,
+  { signer, request }: Signing,
+  { reason, visitor }: { reason: string | undefined; visitor: Visitor },
+  now: Date,
+) => {
   db.update(signatureSigners)
     .set({ status: "declined", declinedAt: now, declineReason: reason ?? null })
-    .where(eq(signatureSigners.id, signing.signer.id))
+    .where(eq(signatureSigners.id, signer.id))
     .run();
   db.update(signatureRequests)
     .set({ status: "declined", endedAt: now })
-    .where(eq(signatureRequests.id, signing.request.id))
+    .where(eq(signatureRequests.id, request.id))
     .run();
+  recordEvent(
+    db,
+    { request, signerId: signer.id, kind: "declined", sha256: request.currentSha256, visitor },
+    now,
+  );
 };
 
 /**
@@ -334,5 +372,8 @@ export const resultPlace = (db: Queryable, requestId: string) => {
   return place;
 };
 
-export const setResultFile = (db: Queryable, requestId: string, fileId: string) =>
-  db.update(signatureRequests).set({ resultFileId: fileId }).where(eq(signatureRequests.id, requestId)).run();
+export const setResultFiles = (
+  db: Queryable,
+  requestId: string,
+  files: { resultFileId: string; reportFileId: string | null },
+) => db.update(signatureRequests).set(files).where(eq(signatureRequests.id, requestId)).run();

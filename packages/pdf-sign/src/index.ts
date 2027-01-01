@@ -11,4 +11,4 @@ export {
 export { addSignaturePlaceholder, SIGNATURE_BYTES, type SignatureInfo } from "./placeholder";
 export type { RefusalCode, Signed } from "./refusal";
 export { type SignatureDetails, signPdf } from "./sign";
-export { checkSignatures, MAX_SIGNATURES, type SignatureCheck } from "./verify";
+export { checkSignatures, hasSignature, MAX_SIGNATURES, type SignatureCheck } from "./verify";

@@ -137,6 +137,23 @@ describe("joinSession", () => {
     expect(events.at(-1)).toBe("restarted");
   });
 
+  it("has the document opened anew when that happens before an engine listens, which could not join then", async () => {
+    const sockets = fakeSockets();
+    let outdated = 0;
+    const onOutdated = () => {
+      outdated += 1;
+    };
+    const joining = joinSession("ws://x", { createSocket: sockets.create, onOutdated });
+    sockets.receive(session(6));
+    const channel = await joining;
+    // Das Dokument lädt noch (use-session-file.ts), da nennt das Relay die neue Version (saves.ts `startOver`).
+    sockets.receive(session(7));
+    expect(outdated).toBe(1);
+    const { events, listener } = recorder();
+    channel.listen(listener);
+    expect(events).toEqual(["restarted"]);
+  });
+
   // During an update an editor and the relay can be of different versions (docs/internals/collaboration-protocol.md).
   it("goes on with a session when one of our own messages does not fit, and keeps it from the engine", async () => {
     const sockets = fakeSockets();

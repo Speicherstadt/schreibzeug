@@ -49,7 +49,7 @@ export const addToAnnots = (page: PDFPage, annotation: PDFRef): void => {
 };
 
 /** Die Referenz hinter dem Eintrag, falls er eine ist: das Objekt, das nach einer Änderung neu geschrieben wird. */
-const indirect = (dict: PDFDict, key: string): PDFRef[] => {
+export const indirect = (dict: PDFDict, key: string): PDFRef[] => {
   const value = dict.get(PDFName.of(key));
   return value instanceof PDFRef ? [value] : [];
 };

@@ -195,6 +195,12 @@ const checkOne = (pdf: Uint8Array, text: string, matchIndex: number, range: Byte
 };
 
 /**
+ * Ob das PDF schon eine Signatur trägt, auch eine, die sich nicht lesen lässt: Jede nennt ihre /ByteRange
+ * im Klartext, denn beim Signieren wird sie in den fertigen Bytes ausgefüllt (12.8.1).
+ */
+export const hasSignature = (pdf: Uint8Array): boolean => latin1(pdf).includes("/ByteRange");
+
+/**
  * Every signature in the PDF, in file order, each checked, at most MAX_SIGNATURES. A ByteRange
  * that is not one a signer writes counts as an unreadable signature, before any of it is decoded.
  */

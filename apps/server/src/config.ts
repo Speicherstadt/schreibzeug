@@ -121,6 +121,7 @@ const configSchema = z.object({
   SCHREIBZEUG_SIGNING_P12: z.preprocess(unsetIfEmpty, z.string().optional()),
   SCHREIBZEUG_SIGNING_PASSWORD: z.preprocess(unsetIfEmpty, z.string().optional()),
   SCHREIBZEUG_TSA_URL: tsaUrl,
+  SCHREIBZEUG_SIGNING_LOG_IP: z.preprocess(unsetIfEmpty, flag),
 });
 
 /** Signing in through another service (OpenID Connect), e.g. Kontext. */
@@ -182,6 +183,8 @@ export type Config = {
   signing: SigningConfig | undefined;
   /** Der Zeitstempeldienst (RFC 3161) für jede Signatur des Servers; ohne ihn kein Zeitstempel. */
   tsaUrl: string | undefined;
+  /** Ob das Protokoll der Vorgänge zum Unterschreiben IP-Adressen speichert und zeigt (signing/events.ts). */
+  logSigningIp: boolean;
 };
 
 type ParsedConfig = z.infer<typeof configSchema>;
@@ -252,6 +255,7 @@ export const readConfig = (env: Record<string, string | undefined>) => {
       ? { p12: value.SCHREIBZEUG_SIGNING_P12, password: value.SCHREIBZEUG_SIGNING_PASSWORD ?? "" }
       : undefined,
     tsaUrl: value.SCHREIBZEUG_TSA_URL,
+    logSigningIp: value.SCHREIBZEUG_SIGNING_LOG_IP,
   };
   return { ok: true as const, value: config };
 };
