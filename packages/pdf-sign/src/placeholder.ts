@@ -20,7 +20,7 @@ import { appendUpdate, openForUpdate } from "./update";
  * nichts.
  */
 
-/** Bytes kept for the PKCS#7 signature: room for the certificate chain of a usual certificate. */
+/** Bytes kept for the CMS signature: room for a usual certificate with its chain, and for a timestamp with its own. */
 export const SIGNATURE_BYTES = 16_384;
 
 /** What the /ByteRange holds until the file is signed; the same length as the numbers after. */
@@ -75,13 +75,14 @@ export const docMdpPermission = (catalog: PDFCatalog): number | null => {
 
 /**
  * Das PDF mit einem leeren, unsichtbaren Signaturfeld auf der ersten Seite, als inkrementelles
- * Update angehängt; `complete` füllt die Signatur ein, bevor `appendUpdate` das Ergebnis prüft. Ein zertifiziertes PDF mit DocMDP P 1 erlaubt keine Änderung, auch keine
- * Signatur; P 2 und 3 erlauben Signieren.
+ * Update angehängt; `complete` füllt die Signatur in das Wörterbuch ab `signatureAt` ein, bevor
+ * `appendUpdate` das Ergebnis prüft. Ein zertifiziertes PDF mit DocMDP P 1 erlaubt keine Änderung,
+ * auch keine Signatur; P 2 und 3 erlauben Signieren.
  */
 export const addSignaturePlaceholder = async (
   pdf: Uint8Array,
   info: SignatureInfo,
-  complete?: (prepared: Uint8Array) => Uint8Array,
+  complete?: (prepared: Uint8Array, signatureAt: number) => Promise<Uint8Array>,
 ): Promise<Uint8Array> => {
   const opened = await openForUpdate(pdf);
   const { context, catalog } = opened.doc;
@@ -96,7 +97,8 @@ export const addSignaturePlaceholder = async (
   const signature = context.obj({
     Type: "Sig",
     Filter: "Adobe.PPKLite",
-    SubFilter: "adbe.pkcs7.detached",
+    // PAdES (ETSI EN 319 142-1 V1.2.1, 6.3 l): eine CAdES-Signatur (cms.ts), die Zeit in /M (g).
+    SubFilter: "ETSI.CAdES.detached",
     ByteRange: [PDFNumber.of(0), placeholder, placeholder, placeholder],
     Contents: PDFHexString.of("0".repeat(SIGNATURE_BYTES * 2)),
     // Text strings in UTF-16BE (ISO 32000-1 7.9.2.2), as hex: any name or reason, no escaping.
@@ -149,5 +151,10 @@ export const addSignaturePlaceholder = async (
     ...indirect(catalog, "AcroForm"),
     ...indirect(form, "Fields"),
   ];
-  return appendUpdate(pdf, opened, changed, complete);
+  return appendUpdate(
+    pdf,
+    opened,
+    changed,
+    complete && ((updated, offsetOf) => complete(updated, offsetOf(signatureRef))),
+  );
 };

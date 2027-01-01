@@ -34,7 +34,7 @@ export type AppPolicyOptions = {
 };
 
 /**
- * Was die App, die Frames der Engine und ihre Worker laden und ausführen dürfen (docs/installation.md,
+ * Was die App, die Frames der Engine und ihre Worker laden und ausführen dürfen (docs/server-setup.md,
  * „Hardening“). Skripte nur von diesem Server, nie aus einem Dokument: Ein Skript, das ein Dokument in
  * die Seite schmuggelt, ein `<object>` oder ein `<base>`, das woandershin zeigt, läuft nicht.
  */
@@ -61,7 +61,7 @@ export const appPolicy = ({ embedOrigin, builderFrame = false, scriptHashes = []
     // eines Drucks.
     "img-src 'self' data: blob:",
     // blob:: Die Engine holt die Bilder eines Dokuments von den Blob-URLs, die editor-core ihr gibt
-    // (packages/editor-core/src/document.ts provideMedia). 'self' umfasst die WebSockets dieses Servers.
+    // (packages/editor-core/src/media.ts createMediaUrls). 'self' umfasst die WebSockets dieses Servers.
     "connect-src 'self' blob:",
     // blob:: das PDF im versteckten Frame, der es druckt (apps/web src/editor/pdf.ts).
     "frame-src 'self' blob:",
@@ -87,7 +87,7 @@ export const API_POLICY = "default-src 'none'; frame-ancestors 'none'";
 export const securityHeaders = () =>
   createMiddleware(async (c, next) => {
     await next();
-    // Auch nach einem WebSocket-Upgrade: hono/bun antwortet dann mit einer Platzhalter-Antwort (200),
+    // Auch nach einem WebSocket-Upgrade: @hono/bun antwortet dann mit einer Platzhalter-Antwort (200),
     // die Bun verwirft (test/security-headers.test.ts).
     if (!c.res.headers.has("content-security-policy")) c.header("content-security-policy", API_POLICY);
     c.header("x-content-type-options", "nosniff");

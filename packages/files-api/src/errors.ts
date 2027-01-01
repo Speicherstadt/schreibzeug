@@ -27,7 +27,7 @@ export const API_MESSAGES = {
   /** A save made over a version that is no longer the newest. */
   changed_since: "Die Datei wurde inzwischen gespeichert. Lade die neue Fassung oder speichere eine Kopie.",
   /** A save from a session that is gone: its copy must not become the newest version. */
-  session_gone: "Die gemeinsame Sitzung ist vorbei. Öffne das Dokument neu.",
+  session_gone: "Die gemeinsame Sitzung ist vorbei.",
   bad_if_match: "If-Match nennt keine Version (erwartet: SHA-256 in Anführungszeichen).",
   not_an_image: "Das ist kein Bild im Format PNG, JPEG, GIF oder BMP.",
   image_not_found: "Dieses Bild gibt es nicht.",
@@ -66,6 +66,8 @@ export const API_MESSAGES = {
   signing_link_invalid: "Dieser Link zum Unterschreiben gilt nicht (mehr).",
   signing_request_not_found: "Diesen Vorgang gibt es nicht.",
   signing_changed_meanwhile: "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.",
+  signing_certificate_expired:
+    "Der Server kann gerade nicht signieren: Sein Zertifikat gilt nicht (mehr). Es wurde nichts unterschrieben und nichts angefordert. Die Verwaltung des Servers muss das Zertifikat erneuern.",
   signature_too_large: "Die Unterschrift ist zu groß.",
   too_many_requests: "Zu viele Anfragen. Bitte warte kurz.",
   // Accounts and access
@@ -75,6 +77,16 @@ export const API_MESSAGES = {
   token_invalid: "Der Zugangsschlüssel gilt nicht (mehr).",
   token_read_only: "Dieser Zugangsschlüssel darf nur lesen.",
   app_only: "Das geht nur angemeldet in der App, nicht mit einem Zugangsschlüssel.",
+  account_locked: "Dieses Konto ist gesperrt. Wende dich an die Verwaltung des Servers.",
+  // Managing accounts (admins)
+  admin_only: "Das dürfen nur Admins.",
+  account_not_found: "Dieses Konto gibt es nicht.",
+  lock_self: "Dein eigenes Konto kannst du nicht sperren.",
+  last_admin: "Es muss einen Admin geben, der nicht gesperrt ist. Gib die Rolle zuerst weiter.",
+  transfer_target:
+    "An dieses Konto lassen sich die Dateien nicht übertragen. Wähle ein anderes, das nicht gesperrt ist.",
+  account_changed: "Das Konto hat inzwischen andere Dateien oder Vorgänge. Sieh sie dir noch einmal an.",
+  no_password: "Dieses Konto hat kein Passwort; es meldet sich über einen anderen Dienst an.",
   internal: "Interner Fehler.",
 } as const;
 
@@ -84,9 +96,13 @@ export type ApiErrorCode = keyof typeof API_MESSAGES;
 export const apiError = <K extends ApiErrorKind>(kind: K, code: ApiErrorCode) =>
   ({ kind, code, message: API_MESSAGES[code] }) satisfies ApiError;
 
+/** Whether a client's first choice in `Accept-Language` is English; German otherwise, as before. */
+export const prefersEnglish = (acceptLanguage: string | undefined): boolean =>
+  /^\s*en\b/i.test(acceptLanguage ?? "");
+
 /**
  * The word that marks a copy ("Bericht (Kopie).docx"), in the language a client asks for with
  * `Accept-Language`: English when its first choice is English, German otherwise, as before.
  */
 export const copyMarkOf = (acceptLanguage: string | undefined): string =>
-  /^\s*en\b/i.test(acceptLanguage ?? "") ? "Copy" : "Kopie";
+  prefersEnglish(acceptLanguage) ? "Copy" : "Kopie";

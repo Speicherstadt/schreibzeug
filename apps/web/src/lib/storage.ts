@@ -5,7 +5,7 @@ import { formatSize } from "./format";
 export type Tone = "normal" | "warn" | "full";
 type Disk = NonNullable<Storage["disk"]>;
 
-/** How full the drive is, and how that looks: yellow from 80 %, red from 95 %, as Kontext's mailbox ring. */
+/** How full the drive is, and how that looks: the warning colour from 80 %, red from 95 %, as Kontext's mailbox ring. */
 export const diskLevel = ({ free, total }: Disk): { percent: number; tone: Tone } => {
   const percent = total > 0 ? Math.min(100, ((total - free) / total) * 100) : 0;
   return { percent, tone: percent >= 95 ? "full" : percent >= 80 ? "warn" : "normal" };

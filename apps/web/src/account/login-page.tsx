@@ -1,9 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type InputHTMLAttributes, useState } from "react";
+import { useEffect, useState } from "react";
+import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
+import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { usePageTitle } from "../ui/document-title";
+import { Input, type InputProps } from "../ui/input";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 
@@ -20,16 +24,17 @@ export type LoginPageProps = {
    * with the password connects the provider to it right after.
    */
   linkProvider?: boolean | undefined;
+  /**
+   * Die Anmeldung über den Anbieter scheiterte an der Sperre des Kontos: Better Auth kommt mit
+   * `error=ACCOUNT_LOCKED` zurück (api/routes/callback.mjs, apps/server src/auth/auth.ts).
+   */
+  locked?: boolean | undefined;
 };
 
-const Field = ({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) => (
+const Field = ({ label, ...input }: { label: string } & InputProps) => (
   <label className="flex flex-col gap-1.5 text-sm">
     <span className="font-medium">{label}</span>
-    <input
-      required
-      className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)]"
-      {...input}
-    />
+    <Input required {...input} />
   </label>
 );
 
@@ -43,10 +48,12 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
     setBusy(true);
     setError(null);
     try {
-      await account.signInWithProvider({
-        callbackURL: target,
-        errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
-      });
+      await textDrafts.across(() =>
+        account.signInWithProvider({
+          callbackURL: target,
+          errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
+        }),
+      );
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setBusy(false);
@@ -54,11 +61,11 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
   };
   return (
     <div className="flex flex-col gap-2">
-      <Button disabled={busy} onClick={() => void signIn()}>
+      <Button busy={busy} onClick={() => void signIn()}>
         {m.login_page_sign_in_with({ name })}
       </Button>
       {error && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -71,6 +78,16 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
   );
 };
 
+/** Warnt vor dem Schließen des Tabs, solange ungespeicherter Text auf die Anmeldung wartet. */
+const useWarnOfUnsavedText = () =>
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (textDrafts.isWaiting()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
 /**
  * Signing in and creating an account on one page. After either, the session is read again and
  * the person lands where they wanted to go.
@@ -80,6 +97,7 @@ export const LoginPage = ({
   invite,
   mode: initialMode = "signIn",
   linkProvider = false,
+  locked = false,
 }: LoginPageProps) => {
   const account = useAccount();
   const { info } = useFiles();
@@ -87,7 +105,7 @@ export const LoginPage = ({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(locked ? m.errors_account_locked() : null);
   const [busy, setBusy] = useState(false);
   const connect = Boolean(provider && linkProvider) && mode === "signIn";
 
@@ -105,13 +123,17 @@ export const LoginPage = ({
         );
       const target = redirect?.startsWith("/") ? redirect : "/";
       if (connect) {
-        await account.linkProvider({
-          callbackURL: target,
-          errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
-        });
+        await textDrafts.across(() =>
+          account.linkProvider({
+            callbackURL: target,
+            errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
+          }),
+        );
         return;
       }
-      await queryClient.resetQueries({ queryKey: account.session.queryKey });
+      // Everything the ended session loaded or still asks for: someone else may sign in now, and its late
+      // 401 would open the sign-in again (main.tsx). Removing a query cancels it too.
+      queryClient.getQueryCache().clear();
       await navigate({ to: target });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -120,15 +142,17 @@ export const LoginPage = ({
     }
   };
 
+  useWarnOfUnsavedText();
+
   const signingUp = mode === "signUp";
+  const title = signingUp ? m.login_page_sign_up() : m.login_page_sign_in();
+  usePageTitle(title);
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Brand />
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-xl font-semibold">
-            {signingUp ? m.login_page_sign_up() : m.login_page_sign_in()}
-          </h1>
+          <h1 className="m-0 text-xl font-semibold">{title}</h1>
           <p className="m-0 text-sm text-[var(--muted-foreground)]">
             {signingUp ? m.login_page_sign_up_hint() : m.login_page_sign_in_hint()}
           </p>
@@ -154,15 +178,16 @@ export const LoginPage = ({
             label={m.login_page_password()}
             name="password"
             type="password"
-            minLength={signingUp ? 12 : undefined}
+            minLength={signingUp ? PASSWORD_MIN : undefined}
+            maxLength={signingUp ? PASSWORD_MAX : undefined}
             autoComplete={signingUp ? "new-password" : "current-password"}
           />
           {error && (
-            <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="m-0 text-sm text-[var(--danger)]">
               {error}
             </p>
           )}
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" busy={busy}>
             {signingUp ? m.login_page_sign_up() : m.login_page_sign_in()}
           </Button>
         </form>

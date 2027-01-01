@@ -4,6 +4,10 @@
  * controller/Toolbar.js onInsertPageNumberClick, onInsertPageCountClick).
  */
 
+import type { FindApi, WordEngineApi } from "./engine-types";
+
+type LogicDocument = WordEngineApi["WordControl"]["m_oLogicDocument"];
+
 /** Where a page number goes: in the header or the footer, and where on the line. */
 export type PageNumberPlace = { in: "header" | "footer"; align: "left" | "center" | "right" };
 
@@ -38,6 +42,46 @@ export type HeaderFooterCommands = {
   /** A page number in the header or footer, or at the cursor without a place. */
   insertPageNumber: (place?: PageNumberPlace) => void;
   insertPageCount: () => void;
+};
+
+type ViewedApi = Pick<HeaderFooterApi, "asc_CancelHdrFtrEditing"> & {
+  WordControl: { IsReaderMode(): boolean };
+};
+
+/**
+ * The mobile view shows no headers and footers (word/Editor/Layout/ReadView.js IsHeaders), but Undo, a search or a
+ * comment still puts the cursor there: whoever types would not see it, and Enter breaks the engine (#580).
+ * It leaves once the engine is done: replacing a search hit still needs it selected.
+ */
+export const leaveHiddenHeaderFooter = (api: ViewedApi): void => {
+  queueMicrotask(() => {
+    if (api.WordControl.IsReaderMode()) api.asc_CancelHdrFtrEditing();
+  });
+};
+
+type SearchedApi = Pick<FindApi, "asc_findText"> & {
+  WordControl: {
+    IsReaderMode(): boolean;
+    m_oLogicDocument: Pick<LogicDocument, "SelectSearchElement"> & {
+      SearchEngine: Pick<LogicDocument["SearchEngine"], "Elements" | "CurId">;
+    };
+  };
+};
+
+/**
+ * The engine searches on from the cursor (word/Editor/Document.js GetSearchElementId). After a match in a header or
+ * footer the mobile view has put it back into the text, and the search would find that same match again and again.
+ * Goes before holdInput, so that a search that waits for typed text moves the cursor only when it runs.
+ */
+export const searchOnFromHiddenHeaderFooter = (api: SearchedApi): void => {
+  const find = api.asc_findText;
+  api.asc_findText = (...args) => {
+    const { m_oLogicDocument: document } = api.WordControl;
+    const { Elements, CurId } = document.SearchEngine;
+    if (api.WordControl.IsReaderMode() && Elements[CurId]?.Parent.IsHdrFtr())
+      document.SelectSearchElement(CurId);
+    return find.apply(api, args);
+  };
 };
 
 /**

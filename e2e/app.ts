@@ -1,4 +1,11 @@
-import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  type Browser,
+  type Download,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { unzipSync } from "fflate";
 import { documentXml } from "./docx";
 
@@ -98,6 +105,15 @@ export const openOwnFolder = async (page: Page, testInfo: TestInfo): Promise<str
   return name;
 };
 
+/**
+ * Eine Rückfrage, wie ein Screenreader sie beim Öffnen vorliest (#354): Die Folgen sind die Beschreibung
+ * des Dialogs, und der Fokus steht auf „Abbrechen“.
+ */
+export const expectQuestion = async (dialog: Locator, consequences: string) => {
+  await expect(dialog).toHaveAccessibleDescription(consequences);
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+};
+
 export const createFolder = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Neuer Ordner" }).click();
   await fillNameDialog(page, "Name des Ordners", name, "Anlegen");
@@ -146,13 +162,41 @@ export const createFile = async (page: Page, kind: keyof typeof NAME_LABELS, nam
 
 export const createDocument = (page: Page, name: string) => createFile(page, "Dokument", name);
 
+/** An entry of a menu: an action, a switch, or one of a choice (ui/menu.tsx). */
+export const menuEntry = (menu: Locator, name: string, exact = false): Locator =>
+  menu
+    .getByRole("menuitem", { name, exact })
+    .or(menu.getByRole("menuitemcheckbox", { name, exact }))
+    .or(menu.getByRole("menuitemradio", { name, exact }))
+    .first();
+
 /** Waits until the editor has opened the document, and fails with the engine's errors if it did not. */
 export const expectEditorReady = async (page: Page, errors: string[]) => {
   const status = page.getByTestId("editor-status");
   await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 90_000 });
   if ((await status.getAttribute("data-status")) !== "ready") {
-    throw new Error(`The document did not open: ${await status.textContent()}\n${errors.join("\n")}`);
+    throw new Error(
+      `The document did not open: ${await page.getByTestId("save-notice").textContent()}\n${errors.join("\n")}`,
+    );
   }
+};
+
+/**
+ * A second editor: a browser context of its own, signed in and opening the same file by its
+ * address: the same account on another device (sharing.spec.ts has two accounts).
+ */
+export const openAs = async (
+  browser: Browser,
+  url: string,
+  testInfo: TestInfo,
+): Promise<{ page: Page; errors: string[] }> => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await signIn(page, credentialsFor(testInfo));
+  const errors = collectErrors(page);
+  await page.goto(url);
+  await expectEditorReady(page, errors);
+  return { page, errors };
 };
 
 export const openDocument = async (page: Page, name: string, errors: string[]) => {
@@ -160,11 +204,65 @@ export const openDocument = async (page: Page, name: string, errors: string[]) =
   await expectEditorReady(page, errors);
 };
 
+/**
+ * Ob der Fokus anderthalb Sekunden lang in jedem Bild im offenen Dialog liegt: Die Engine nimmt ihn sich am
+ * Ende des Ladens und auch kurz danach (#211, #437).
+ */
+export const focusStaysInDialog = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const end = performance.now() + 1_500;
+        const check = () => {
+          if (!document.querySelector("dialog:modal")?.contains(document.activeElement)) resolve(false);
+          else if (performance.now() > end) resolve(true);
+          else requestAnimationFrame(check);
+        };
+        check();
+      }),
+  );
+
+/**
+ * Hält Anfragen zurück, wie auf einer langsamen Leitung, bis das Ergebnis aufgerufen wird. Das prüft auch, dass
+ * eine wartete: Träfe das Muster nichts, wäre das Dokument womöglich schon zu früh fertig.
+ */
+export const hold = async (page: Page, url: string) => {
+  let arrive = () => {};
+  let isHeld = false;
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(url, async (route) => {
+    isHeld = true;
+    await arrived;
+    await route.continue();
+  });
+  return async () => {
+    await expect.poll(() => isHeld).toBe(true);
+    arrive();
+  };
+};
+
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
   const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];
   if (!id) throw new Error(`Not in the editor: ${page.url()}`);
   return id;
+};
+
+/**
+ * The text the engine shows, read from its document model (word/Editor/DocumentContentBase.js
+ * GetText; word/api.js keeps the API on `window.editor`). Only a test looks there.
+ */
+export const documentText = async (page: Page): Promise<string> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    const engine = (
+      window as unknown as { editor?: { WordControl: { m_oLogicDocument: { GetText(): string } } } }
+    ).editor;
+    return engine?.WordControl.m_oLogicDocument.GetText() ?? "";
+  });
 };
 
 /** Saves to the server and waits until the server has the new version and the editor says so. */
@@ -183,13 +281,85 @@ export const save = async (page: Page) => {
 export const storedXml = async (page: Page, fileId: string): Promise<string> =>
   documentXml(await storedDocx(page, fileId));
 
-/** Einfügen → Bild … in the menu bar, with the image given to the browser's file dialog. */
-export const insertImageFromMenu = async (page: Page, png: Uint8Array) => {
-  const chooser = page.waitForEvent("filechooser");
+export const browserOf = (page: Page) => page.context().browser()?.browserType().name();
+
+/**
+ * Gibt dem Dateidialog, den `open` öffnet, ein PNG als logo.png. In Firefox ohne Playwrights
+ * Dateidialog: Der meldet dort erst `cancel` und setzt die Dateien danach
+ * (juggler/content/TargetRegistry.js), und `pickFile` nimmt `cancel` zu Recht als Abbruch (#159).
+ * Der Test fängt deshalb nur dort den Klick auf das Datei-Feld ab und setzt die Datei direkt.
+ */
+export const chooseImage = async (page: Page, open: () => Promise<void>, png: Uint8Array) => {
+  const file = { name: "logo.png", mimeType: "image/png", buffer: Buffer.from(png) };
+  if (browserOf(page) !== "firefox") {
+    const chooser = page.waitForEvent("filechooser");
+    await open();
+    await (await chooser).setFiles(file);
+    return;
+  }
+  await page.evaluate(() => {
+    const pending = window as unknown as { fileInput?: HTMLInputElement | undefined };
+    const click = HTMLInputElement.prototype.click;
+    pending.fileInput = undefined;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      if (this.type !== "file") return click.call(this);
+      HTMLInputElement.prototype.click = click;
+      pending.fileInput = this;
+    };
+  });
+  await open();
+  const input = (
+    await page.waitForFunction(
+      () => (window as unknown as { fileInput?: HTMLInputElement | undefined }).fileInput,
+    )
+  ).asElement();
+  if (!input) throw new Error("No file input was clicked.");
+  await input.setInputFiles(file);
+};
+
+/** „Einfügen → Bild …“, das den Dateidialog des Browsers öffnet. */
+export const openImageDialog = async (page: Page) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
   await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
-  await (await chooser).setFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(png) });
+};
+
+/** Einfügen → Bild … in the menu bar, with the image given to the browser's file dialog. */
+export const insertImageFromMenu = async (page: Page, png: Uint8Array) => {
+  await chooseImage(page, () => openImageDialog(page), png);
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+};
+
+/**
+ * Der Download, den `start` auslöst, mit dem Namen, den die Seite ihm gibt. Playwrights WebKit unter
+ * Linux macht in `suggestedFilename()` aus Leerzeichen `_`, auch ohne Schreibzeug (#159); dort zählt
+ * das `download`-Attribut des angeklickten Links.
+ */
+export const downloadWithName = async (
+  page: Page,
+  start: () => Promise<void>,
+): Promise<{ file: Download; name: string }> => {
+  const webkit = browserOf(page) === "webkit";
+  if (webkit) {
+    await page.evaluate(() => {
+      const clicked = window as unknown as { downloadName?: string | undefined };
+      const click = HTMLAnchorElement.prototype.click;
+      clicked.downloadName = undefined;
+      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+        HTMLAnchorElement.prototype.click = click;
+        clicked.downloadName = this.download;
+        click.call(this);
+      };
+    });
+  }
+  const download = page.waitForEvent("download");
+  await start();
+  const file = await download;
+  const name = webkit
+    ? await page.evaluate(
+        () => (window as unknown as { downloadName?: string | undefined }).downloadName ?? "",
+      )
+    : file.suggestedFilename();
+  return { file, name };
 };
 
 /** The images in the stored Office file (word/media, xl/media, ppt/media). */
@@ -210,3 +380,27 @@ export const withoutSpellCheck = (page: Page) =>
       // The frames of the engine have no say here.
     }
   });
+
+/**
+ * The clipboard refuses to write, as it does over plain http or without the permission: the page
+ * must say so instead of failing silently. Only `writeText` is replaced, in the page that calls it.
+ */
+export const denyClipboard = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")),
+    });
+  });
+
+export const goOffline = async (page: Page) => {
+  // Braucht einen Rechner mit Netz: Ist Chromium schon vorher offline, kommt kein `offline`.
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+};
+
+export const goOnline = async (page: Page) => {
+  await page.context().setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+};

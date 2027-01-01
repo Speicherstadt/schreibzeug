@@ -1,266 +1,95 @@
+---
+title: "Edit documents together in real time"
+description: >-
+  Work on one document, spreadsheet, presentation or PDF with several people: cursors, comments,
+  saving, and what happens when the connection drops.
+---
+
 # Collaboration { #collaboration }
 
-Several people edit the same file at the same time. Each editor has its own engine; what
-one person types reaches the others as engine changes, through a relay in the Schreibzeug server.
-There is no Document Server: the relay speaks the part of its protocol that `sdkjs` needs,
-the way CryptPad runs the same engine without one.
+Several people edit the same file at the same time, in the browser or the desktop app. You need a
+Schreibzeug server, or two windows of the desktop app on one file. Text files are the exception:
+they have [no real-time editing](text.md#saving).
 
-```
-browser A: engine ──fake socket.io──▶ CollabChannel ──WebSocket /api/collab/:fileId──┐
-                                                                                      ▼
-browser B: engine ◀─fake socket.io─── CollabChannel ◀───────────────────── apps/server: hub ─▶ session
-```
+## Start working together { #joining-a-session }
 
-## Joining a session { #joining-a-session }
+1. **Share the file** with a colleague or by link ([Sharing](accounts.md#sharing)), as `edit` or `view`.
+2. **Open it.** Everyone who opens it joins the same session and sees the others' changes about a second later.
+3. **Comment** in the margin. Answers and resolving reach the others live.
 
-The relay needs a session, like the rest of the API, and checks every connection against the file;
-the name the others see is that of the signed-in user ([Accounts](accounts.md)).
+People with `view` follow along but change nothing; they can read comments and switch sheets.
 
-1. The editor page opens a WebSocket to `/api/collab/:fileId` (`joinSession` in
-   `packages/editor-core/src/collab.ts`).
-2. The server answers with a first message of its own,
-   `{"type":"schreibzeug:session","baseVersion":n,"key":"…"}`: the file version the session
-   started from and the session's key ([Saving](#saving)). The first person to open a file starts
-   the session at the file's newest version; everyone after them gets the same version.
-3. The page loads the bytes of this version (`GET /api/files/:id/content?version=n`), converts
-   them and starts the engine in online mode. The engine then authenticates, gets all
-   changes since the session started (`authChanges`) and plays them on top.
+If your right to edit is withdrawn, the file reopens view-only, and your last input may be missing. Signing out
+or changing your password closes your editors.
 
-Everyone opens the same bytes and applies the same changes in the same order, so
-all copies match. A PDF takes the same path, without the conversion: the engine opens
-the PDF itself, and saving writes the changes into it ([PDFs](pdf.md#together)).
+!!! warning "No access"
+    If you lose access altogether, what was not saved is only on your screen. Download a copy before you close it.
 
-## The engine side { #the-engine-side }
+The second person may wait a moment until the first editor's copy is ready, usually only milliseconds
+and at most 45 seconds.
 
-`sdkjs` talks to the Document Server over socket.io (`common/docscoapi.js`). It takes the
-socket.io client from `window.io` if that is a function (`common/editorscommon.js`
-`getSocketIO`), so Schreibzeug puts a stand-in there before the engine starts
-(`packages/editor-core/src/frame-socket.ts`). The stand-in passes messages as JSON text through the
-channel and fires `connect`, `disconnect` and `message`, as socket.io would. Messages from the
-relay are parsed with the frame's own `JSON`, because the engine checks values with
-`instanceof`.
+## What you see of the others { #names-over-the-cursors }
 
-To leave offline mode, the document info gets a real URL instead of
-`AscCommon.offlineMode`: a blob URL of the converted document. The engine sends it in its
-open command, and the relay returns it in `documentOpen`, so each engine opens the copy
-it converted itself.
+In a text document, each person's name stays above their cursor, in their color. Presentations show
+no name labels.
 
-When the document is displayed, the editor turns on fast co-editing, as
-the web-apps editors do (`Collaboration.jsx` `onDocumentReady`):
-`asc_SetFastCollaborative(true)`, no change marks
-(`SetCollaborativeMarksShowType(None)`) and `asc_setAutoSaveGap(1)`, which makes the engine send its
-changes about once a second. The document info carries the co-editing mode `fast`.
+In a spreadsheet, a cell belongs to whoever starts typing in it first. If someone else was faster,
+your cell closes and your text is dropped.
 
-## Messages { #messages }
+A cell you are still typing in is not saved on its own: leave it, or press **Save** (Ctrl+S).
 
-The relay (`apps/server/src/collab/session.ts`) answers the messages `sdkjs` sends,
-in the form `DocService/sources/DocsCoServer.js` uses:
+## Comments { #comments }
 
-| From the engine | The relay answers |
-|---|---|
-| (connection) | `license`: a valid license with editing rights. |
-| `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. |
-| `auth` with `sessionId` | a reconnection, see below. |
-| `isSaveLock` | `saveLock: false`: the engine may send. |
-| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` discards changes that a reconnected client sends again. |
-| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
-| `unLockDocument` | discards changes from `deleteIndex` on; with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
-| `cursor` | the cursor to the others. |
-| (the upload of a save) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
-| (disconnect) | `connectState` to the others; the person's locks are released. |
-
-`auth` passes the locks for text documents as a map and for the other editors as a list, and
-the `excelAdditionalInfo` of spreadsheets goes on to the others with their changes, as
-DocsCoServer does. What it does not do yet: shift other people's range locks when
-someone inserts or deletes rows or columns (`_recalcLockArray`); their next lock request
-puts them right.
-
-Anyone who may only view the file joins as a viewer: the hub sets `mode: "view"` in its
-`auth` and ignores whatever would change the document, including the locks a viewer announces when
-reconnecting ([Sharing](accounts.md#sharing)).
-
-Access is checked when a connection opens, and again whenever it may have
-changed: after a share was set or removed and after a file or folder was
-moved, put in the trash or restored, the file routes have the hub check
-every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who has
-lost the file, and an editor who may now only view it, is sent out, the way
-DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
-with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
-session right away, and the socket closes with 4403. The editor shows the engine's error; opened
-again, the document comes as the role now allows. The job socket of the
-[MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
-
-A connection also ends with the sign-in session it was opened with: on sign-out, a
-revoked session, a password change that signs out the other devices, or when Kontext signs the
-person out everywhere ([Accounts](accounts.md)), the engine gets `drop` with `sessionAbsolute`,
-and the socket closes with 4401.
-
-The hub (`hub.ts`) keeps one session per file in memory and delivers the answers; `routes.ts`
-does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
-4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
-(`src/collab/limits.ts` `SOCKET_CLOSE`).
-
-## The names over the cursors { #names-over-the-cursors }
-
-In a text document, each other person's name appears above their cursor, in their color
-(`packages/editor-core/src/cursor-labels.ts`, `apps/web/src/editor/cursor-labels.tsx`). The engine
-draws the foreign cursor itself, as a thin line, and asks its UI for the label:
-`asc_onShowForeignCursorLabel` brings the person's connection, the top of the cursor relative to
-the engine's view (`#id_main_view`) and the color, `asc_onHideForeignCursorLabel` takes it away
-(`common/CollaborativeEditingBase.js`). `editor-core` reads the name from the participant list the
-relay sends (`common/docscoapi.js` `getParticipantName`); if it is missing, it says “Guest”. The web app
-draws the label over the frame, the way web-apps does (`documenteditor/main`
-`controller/DocumentHolderExt.js` `onShowForeignCursorLabel`).
-
-On its own, the engine shows the label only after changes from that person have arrived, or
-while the mouse is over the cursor, and takes it away again after 1.5 seconds
-(`FOREIGN_CURSOR_LABEL_HIDETIME`). A cursor that only moves gets none
-(`word/Editor/Document.js` `Update_ForeignCursor`). On a phone there is no mouse, and it is the name
-that tells the foreign cursor from your own. So in a shared session `editor-core` has
-the engine call its own `Show_ForeignCursorLabel` after every `Update_ForeignCursorPosition` and
-sets the wait to the longest `setTimeout` accepts. The label stays until the person leaves
-(`Remove_ForeignCursorXY`).
-
-Presentations have no name labels: the presentation engine keeps no position for a
-label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), and it shows a
-foreign text cursor only while you are in a text box yourself
-(`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
-
-## Who is in the file { #who-is-in-the-file }
-
-The editor's header shows everyone else who has the file open, as a circle with their initials in
-the color of their cursor and their name as the tooltip. There are four places, two on a phone; with
-one person more, the last place says “+n”. The circles are a button: it opens the list of names,
-which is also what a screen reader reads. Someone who may only view gets an eye and “view only”.
-Two tabs or devices of one account are one person, and your own account is not listed.
-
-The list comes from the engine, which keeps the participants the relay sends with `auth` and
-`connectState` and tells its UI `asc_onAuthParticipantsChanged` (with your own connection) and
-`asc_onParticipantsChanged` (`common/apiBase.js`, `common/docscoapi.js`); web-apps counts a person
-once per account the same way (`common/mobile/lib/store/users.js` `editUsers`). `editor-core`
-turns it into `participants` in the store (`packages/editor-core/src/participants.ts`), with the
-color the engine draws the cursor in (`common/editorscommon.js` `getUserColorById` by the account's
-id); the header draws it (`apps/web/src/editor/participants.tsx`). It shows the same name as the
-label over the cursor: the name of the account, never its email address. Everyone in the session
-already gets the whole participant list from the relay, viewers included.
-
-## Losing the connection { #losing-the-connection }
-
-The channel reconnects on its own, with a growing pause of up to five seconds. While the
-connection is gone, the engine starts its `Disconnect` action and accepts no edits
-(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
-lost” until the action ends. The engine comes back with its old session ID. The relay
-restores the session if it issued that ID or the file's previous session,
-which ended with everything saved at the version the new session opens, and the client was there up to
-its last change (a session that started fresh after a server restart
-lacks the changes the engine's copy may have, so the engine has to reopen the
-document), if nobody else has changed the document in the meantime (the last change by someone
-else is the one the client saw last, `lastOtherSaveTime`) and the blocks the
-engine still holds pass the same check as with a `getLock`: a text lock that someone
-else has taken in the meantime stays theirs, and a spreadsheet or slide block that the editor's rule
-refuses ends the restore (“Restore error. Locks not checked.”,
-DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
-document has to be reopened. If the relay has started a new session at a different version,
-the channel tells the engine that the reconnection failed. A session
-that takes over the IDs of the previous one also starts its user index after their indexes,
-so whoever joins fresh never gets an index a restored engine is still using
-(sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
-
-For every session ID it issues, the relay notes the account and the user index it
-came with. Only that account may come back with the ID, and it gets that index back; the
-index the engine announces is ignored, and only a fresh `auth` advances the session's next
-index. The engine prefixes every object it creates with its index
-(`common/editorscommon.js` `CIdCounter`), so two people with one index would create objects with
-the same IDs.
+- **Two answers at the same moment** are both kept.
+- **Deleting a comment** also takes away an answer that someone writes at the same moment.
+- **Slides:** if one person deletes a slide while another moves it, the later action counts. A slide that comes back has lost its comments.
+- **A cell holds one comment.** If two people comment on the same empty cell, the second text becomes an answer.
+- **A new comment on text** waits until your paragraph is free. If it cannot be added within 10 seconds, the panel says so and keeps the text.
+- **In “Final”, “Original” or a mail merge preview,** replies, resolving and deleting wait until you leave that view. Close the document before then, and they are lost.
 
 ## Saving { #saving }
 
-The session lives only in the server's memory. It ends when the last person leaves, once a
-saved version holds its whole log; until then it stays, so that someone whose
-connection dropped before their editor saved can restore it, and whoever opens the file
-next opens the session's version, plays the log and saves it. A
-version saved from outside the session in the meantime (a restored
-version, an upload, an MCP edit) is newer than the waiting changes and wins: the
-next person opens it, as without the session. A save by the session itself that
-arrived after its editor's connection had dropped does not count as from outside. The
-file route announces a save before it stores anything (`hub.ts` `begin`), and the
-last person to leave ends the session only if a saved version holds the whole
-log and no save is running: one that arrives later is the newest version
-and can contain less. A session whose log a late save completed
-stays until the next person or a restore. A server restart loses
-whatever no saved version holds. That is why the editor saves on its own.
+The editor saves on its own, a few seconds after every change, and every save is a
+[version](files.md#versions) you can go back to.
 
-A session with nobody in it waits an hour (`IDLE_SESSION_MS` in `hub.ts`); then it
-ends, and changes no saved version holds are gone, as after a restart. A
-client that lost its connection gives up long before. The log has an upper limit too
-(`src/collab/limits.ts`): 100,000 changes or 64 MiB. A change beyond that is
-not accepted; the relay sends the engine `drop` (sdkjs `c_oCloseCode.drop`), which disconnects
-for good and stays in view mode, with download still possible. The server accepts
-WebSocket messages up to 8 MiB (`maxPayloadLength` in `main.ts`) and closes the socket on
-a larger one; the engine splits its changes into messages of about 1.5 MiB
-(`common/docscoapi.js` `websocketMaxPayloadSize`).
+**Before you leave,** the app saves what is open. If that fails or takes longer than ten seconds, it asks
+whether to stay. Closing the tab cannot wait; there the browser asks.
 
-Saving works as without collaboration: the editor converts its copy to .docx and
-saves it as a new version. All copies have the same content, so one person's save
-saves everyone's changes. The saving editor sends the header
-`x-schreibzeug-session-save: b:n:key` with the upload: its copy comes from the session that started at version `b`
-with that key, and holds the first `n` changes of its log. The file route tells the relay
-(`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
+**A version saved from outside** the running session, such as a restore or an upload, wins over changes
+that were still waiting.
 
-- The key is random for each session, so two sessions at the same version (one from before a
-  server restart or an hour idle, one after) are told apart. A session an editor can restore into,
-  at the version the previous one stored, keeps that one's key.
-- Only a save from the open session itself marks its changes as saved; a version saved without
-  the header, or from another session, is from outside.
-- A save whose copy is known to be old is rejected with 409 before it stores anything, since as
-  the newest version it would lose changes: one from a session at another version than the file's
-  currently open one, or from a session that ended with its log saved. After a server restart the
-  relay knows neither of them, and the save is stored: the editor's copy may be the only one of
-  its changes.
-- An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
-  version alone.
+## Lost the connection? { #losing-the-connection }
 
-Versions are numbered as they are saved, so the index of the
-newest is what is saved, even if it is lower than that of an earlier one (a
-slower save that began before a faster one). The relay sends
-`{"type":"schreibzeug:saved","index":n}` with it to everyone (and to everyone who joins later), so
-every editor knows whether the session is ahead of the saved file.
+The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
+long enough for a server update.
 
-Each editor counts the log from the relay's messages
-(`packages/editor-core/src/session-progress.ts`): `authChanges` carries the whole log,
-`saveChanges` and `unSaveLock` the length of the log after the newest change. The engine's own
-“modified” flag does not help here: in fast co-editing it drops
-as soon as the relay has a change. “Unsaved changes” and the warning before
-closing the tab therefore mean: the engine has changes it has not sent, or
-the log is ahead of the saved version.
+Before the server restarts, for an update for example, the open editors save at once. Then the status line says
+“Server restarting…” until you are connected again.
 
-An image someone inserts is first stored on the server (`POST /api/files/:id/media`);
-the change carries only its name. An engine that comes across a name it has no URL
-for asks the relay, the way it would ask the Document Server
-(`common/CollaborativeEditingBase.js` `SendImagesUrlsFromChanges`:
-`{"type":"rpc","data":{"type":"pathurls","data":["media/<name>"]}}`, answered in
-DocsCoServer.js `startRPC` with storage URLs). The relay answers with the file's image route,
-`/api/files/<id>/media/<name>` (`answerRpc` in `src/collab/session.ts`), so every copy, including
-one that joins later and plays the log, can show the image and write it into the file
-it saves.
+!!! warning "Download a copy before you reload"
+    If it asks you to reload, something went wrong in the editor, or a save fails: what the server has not taken is
+    only in this tab, and what you typed last may be missing. Use **Download copy** in the notice or *File → Download* ([when the editor stops](editors.md#when-the-editor-stops)).
 
-When the log is ahead, the author of the newest change saves three seconds later, everyone
-else after fifteen, in case that person has left. Every new change restarts the wait.
-A save requested while one is running follows it. Every save is
-a version, so a session leaves several versions behind.
+??? note "Why a document sometimes has to be reopened"
+    Someone else changed the document while you were away, your right to edit was withdrawn, or the
+    editor stopped after an error. The others go on as usual. What had reached the server is there again after
+    **Reload**.
 
-## Tests { #tests }
+## Limits { #limits }
 
-`apps/server/test/collab.test.ts` covers the session functions and the hub, `locks.test.ts` the
-locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
-`collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
-`collab-session-key.test.ts` the key that tells a session's saves from another's,
-`packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
-`e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
-each other's text; one loses its connection, waits until it comes back, and keeps
-editing; a change is saved without anyone pressing “Save”; two people fill
-a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
-name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
-`e2e/participants.spec.ts` opens a file for two accounts: each sees the other in the header, in
-documents, spreadsheets, presentations and PDFs; a viewer appears as one; a second tab of the same
-person adds nobody; and whoever leaves disappears.
+!!! warning "Unsaved changes are kept for one hour"
+    If everyone leaves before a version holds all changes, the server keeps them for an hour (the desktop app only
+    while it runs). Open the file within that hour and they are there and get saved. After that they are gone.
+
+- **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and have everyone close the file.
+- **Cut and paste** are dropped while the editor makes you wait, and in a paragraph someone else is changing. So are bold and other commands.
+- **Same paragraph, same moment:** if two people start typing there at once, or add sheets to a spreadsheet at once, the copies can differ until the page is reloaded.
+- **A very fast cell entry** can, in rare cases, leave two people with different values in one cell.
+- **A broken connection at the wrong moment** can, rarely, leave copies that differ, or insert a change twice. Nobody is told.
+- **Track changes:** text you type while the editor waits for someone else's paragraph can get lost. It can also be deleted with a paragraph someone removes.
+- **Just before leaving:** if the server has not answered within two seconds, your last words may end up only in an older [version](files.md#versions).
+- **Undo** only takes back your own changes.
+- **Undo in a spreadsheet:** wait until it has taken effect. Change something first, and it is dropped silently; the old change stays.
+
+How it works inside: [relay protocol](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-protocol.md),
+[editing in the engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md) and [saving and reconnecting](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md).

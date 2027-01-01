@@ -26,6 +26,14 @@ export type ApiFailure = Error & { status: number; error: ApiError };
 export const isApiFailure = (value: unknown): value is ApiFailure =>
   value instanceof Error && "error" in value && "status" in value;
 
+/**
+ * Ob niemand sagt, was aus der Anfrage wurde: Die Verbindung riss ab, oder statt des Servers antwortete ein
+ * Proxy, der ihn nicht mehr erreicht oder nicht länger wartet (502 bis 504, 524). Was der Server selbst
+ * ablehnt, trägt einen `code`.
+ */
+export const isLost = (error: Error): boolean =>
+  !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
+
 type Reply = {
   ok: boolean;
   status: number;
@@ -80,9 +88,41 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
   return new Uint8Array(await response.arrayBuffer());
 };
 
+/** Was in der App selbst scheiterte, nicht am Server, in Worten für die Person (`messageOf`). */
+type OwnFailure = Error & { own: true };
+
+/** `cause`: der technische Fehler dahinter, nicht für die Person. */
+export const ownFailure = (text: string, cause?: unknown): OwnFailure =>
+  Object.assign(new Error(text, { cause }), { own: true as const });
+
+const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
+
+/** So beginnt es in Chromium, Firefox und Safari, wenn `fetch` oder ein Modul keine Antwort bekommt. */
+const UNANSWERED = /^(Failed to fetch|NetworkError|Load failed|error loading|Importing a module)/;
+
 /**
- * The message to show for anything a request threw: the server's error in the interface's language
- * (api/errors.ts), its own words where the app has none for it.
+ * Eine Anfrage ohne Antwort, kein Programmfehler; beide sind ein TypeError. Am Namen erkannt: Lädt der Rahmen
+ * der Engine etwas nach, ist sein TypeError hier keine Instanz von `TypeError`.
  */
-export const messageOf = (error: unknown): string =>
-  isApiFailure(error) ? sayError(error.error) : m.client_unreachable();
+const isUnanswered = (error: unknown): boolean => {
+  const { name, message } = (error ?? {}) as Partial<Error>;
+  return name === "TypeError" && UNANSWERED.test(message ?? "");
+};
+
+/**
+ * Für einen Schritt in der App, der unterwegs selbst etwas lädt, etwa Schriften für ein PDF: Was der Server
+ * sagte oder nicht beantwortete, bleibt, wie es ist; alles andere heißt `text`.
+ */
+export const failureHere = (error: unknown, text: string): unknown =>
+  isApiFailure(error) || isOwnFailure(error) || isUnanswered(error) ? error : ownFailure(text);
+
+/**
+ * Die Meldung zu allem, was eine Anfrage oder ein Schritt darum herum wirft: der Fehler des Servers in der
+ * Sprache der Oberfläche (api/errors.ts), in seinen eigenen Worten, wo die App keine dafür hat, oder was die
+ * App selbst fand (`ownFailure`). Alles andere gilt als Anfrage ohne Antwort; der rohe Text eines
+ * unerwarteten Fehlers ist nichts für die Person.
+ */
+export const messageOf = (error: unknown): string => {
+  if (isApiFailure(error)) return sayError(error.error);
+  return isOwnFailure(error) ? error.message : m.client_unreachable();
+};

@@ -2,7 +2,7 @@ import { createWSMessageEvent, defineWebSocketHelper, WSContext, type WSReadySta
 
 /**
  * WebSockets to the API in the page: what the app's code sees of a browser WebSocket (editor-core
- * collab.ts `SocketLike`), and on the API's side Hono's WebSocket helper, as `hono/bun` gives it to
+ * collab.ts `SocketLike`), and on the API's side Hono's WebSocket helper, as `@hono/bun` gives it to
  * the local server (apps/local main.ts). So the collaboration route and its hub
  * (apps/server src/collab) run unchanged; only the wire between them is a function call.
  */

@@ -1,8 +1,8 @@
 import { MAX_SIGNERS } from "@schreibzeug/files-api";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { useFocusLater } from "../ui/use-focus-later";
 import { emptySigner, moveSigner, type SignerDraft, type SignerProblem } from "./signature-fields";
 
@@ -11,12 +11,9 @@ import { emptySigner, moveSigner, type SignerDraft, type SignerProblem } from ".
  * Adresse, wessen Felder ein Klick setzt, und, der Reihe nach, ihre Stelle.
  */
 
-const inputClass =
-  "h-9 w-full min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-[invalid=true]:border-red-600 sm:w-auto sm:flex-1";
-
 const PROBLEMS: Record<SignerProblem, (number: string) => string> = {
   name: (number) => m.signature_request_form_missing_name({ number }),
-  email: (number) => m.signature_request_form_missing_email({ number }),
+  email: (number) => m.signature_request_form_invalid_email({ number }),
   fields: (number) => m.signature_request_form_missing_fields({ number }),
 };
 
@@ -108,6 +105,12 @@ export const SignerRows = ({
   );
 };
 
+/**
+ * Ab `sm` nebeneinander, aber nie schmaler als „E-Mail-Adresse (freiwillig)“; reicht der Platz nicht,
+ * bricht die Zeile um.
+ */
+const FIELD_WIDTH = "w-full sm:w-auto sm:min-w-52 sm:flex-1";
+
 type SignerRowProps = {
   id: string;
   at: number;
@@ -147,27 +150,21 @@ const SignerRow = ({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex min-h-9 cursor-pointer items-center gap-2 pr-1 text-sm">
-          <input
-            type="radio"
-            name={`${id}-active`}
-            checked={active}
-            onChange={onActive}
-            className="accent-[var(--foreground)]"
-          />
+          <input type="radio" name={`${id}-active`} checked={active} onChange={onActive} />
           <span>{m.signature_request_form_fields_of({ number })}</span>
         </label>
-        <input
+        <Input
           id={`${id}-name-${at}`}
-          className={inputClass}
+          className={FIELD_WIDTH}
           value={signer.name}
           placeholder={m.signature_request_form_name()}
           aria-label={m.signature_request_form_name_of({ number })}
           {...invalid("name")}
           onChange={(event) => onChange({ name: event.target.value })}
         />
-        <input
+        <Input
           id={`${id}-email-${at}`}
-          className={inputClass}
+          className={FIELD_WIDTH}
           type="email"
           spellCheck={false}
           value={signer.email}
@@ -214,7 +211,7 @@ const SignerRow = ({
         )}
       </div>
       {problem && (
-        <p id={hint} className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p id={hint} className="m-0 text-sm text-[var(--danger)]">
           {PROBLEMS[problem](number)}
         </p>
       )}
@@ -236,7 +233,6 @@ export const OrderChoice = ({
     <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
       <input
         type="checkbox"
-        className="accent-[var(--foreground)]"
         checked={ordered}
         aria-describedby={`${id}-ordered-hint`}
         onChange={(event) => onOrdered(event.target.checked)}

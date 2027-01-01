@@ -6,10 +6,9 @@ import {
   ifMatchOf,
   nodeIdSchema,
   nodeNameSchema,
-  SESSION_SAVE_HEADER,
+  readSessionSave,
   type ServerInfo,
   type Storage,
-  sessionSaveOf,
   updateNodeSchema,
 } from "@schreibzeug/files-api";
 import { blankDocx, blankPptx, blankXlsx } from "@schreibzeug/ooxml";
@@ -213,7 +212,7 @@ export const createLocalApp = ({
         const { id } = c.req.valid("param");
         const over = ifMatchOf(c.req.header("if-match"));
         if (over === undefined) return respond(c, fail("invalid", "bad_if_match"));
-        const sessionSave = sessionSaveOf(c.req.header(SESSION_SAVE_HEADER));
+        const sessionSave = readSessionSave((name) => c.req.header(name));
         const relay = sessionSave ? collab?.hub : undefined;
         if (sessionSave && relay && !relay.begin(id, sessionSave))
           return respond(c, fail("conflict", "session_gone"));

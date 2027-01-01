@@ -8,12 +8,20 @@ type LinkSource = {
   onLinkOpen: (listener: (url: string) => void) => () => void;
 };
 
-/** Only addresses a browser opens as pages or mail; a document may carry anything else. */
-const isOpenable = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(url);
+/**
+ * Nur Adressen, die der Browser als Seite oder Mail öffnet; in einem Dokument kann alles stehen. Auf eine
+ * ungültige wie „https://“ wirft `window.open` einen Fehler, und die Engine gälte als ausgefallen.
+ */
+const isOpenable = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(url) && URL.canParse(url);
 
 /** Opens an address of a link in a new tab, without giving the page a handle on Schreibzeug. */
 export const openLink = (url: string): void => {
   if (isOpenable(url)) window.open(url, "_blank", "noopener,noreferrer");
+};
+
+/** Öffnet, worauf im Dokument geklickt wurde, auch für wen, der nur ansehen darf. */
+export const useLinkOpening = (editor: Pick<LinkSource, "onLinkOpen"> | null) => {
+  useEffect(() => editor?.onLinkOpen(openLink), [editor]);
 };
 
 /**
@@ -33,13 +41,9 @@ export const useLinks = (editor: LinkSource | null, readOnly: boolean, notify: (
   // biome-ignore lint/correctness/useExhaustiveDependencies: subscribes once per editor; request reads the latest editor
   useEffect(() => {
     if (!editor) return;
-    const stopRequests = editor.onLinkRequest(request);
-    const stopOpens = editor.onLinkOpen(openLink);
-    return () => {
-      stopRequests();
-      stopOpens();
-    };
+    return editor.onLinkRequest(request);
   }, [editor, readOnly]);
+  useLinkOpening(editor);
 
   return { draft, request, close: () => setDraft(null) };
 };

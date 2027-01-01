@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { initialEditorState, reduceEditorState } from "../src/state";
 
 describe("reduceEditorState", () => {
+  it("bleibt beendet, auch wenn die Engine ihre Aktion „Disconnect“ beendet hat", () => {
+    // Die Reihenfolge in sdkjs common/apiBase.js CoAuthoringApi.onDisconnect mit einem Code.
+    const lost = reduceEditorState(initialEditorState, { type: "connected", value: false });
+    const over = reduceEditorState(reduceEditorState(lost, { type: "connected", value: true }), {
+      type: "ended",
+    });
+    expect(lost.document.ended).toBe(false);
+    expect(over.document.ended).toBe(true);
+  });
+
   it("starts loading with nothing selected", () => {
     expect(initialEditorState.status).toBe("loading");
     expect(initialEditorState.text.bold).toBe(false);

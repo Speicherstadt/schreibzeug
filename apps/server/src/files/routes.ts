@@ -11,10 +11,9 @@ import {
   nodeIdSchema,
   nodeNameSchema,
   putShareSchema,
-  SESSION_SAVE_HEADER,
+  readSessionSave,
   type SessionSaves,
   type Storage,
-  sessionSaveOf,
   updateNodeSchema,
 } from "@schreibzeug/files-api";
 import { blankDocx, blankPptx, blankXlsx } from "@schreibzeug/ooxml";
@@ -28,7 +27,7 @@ import type { Disk } from "../disk";
 import { fail, failSchema, ok, type Result, statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
 import * as invites from "./invites";
-import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordMedia } from "./media";
+import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordImage } from "./media";
 import * as repository from "./repository";
 import { searchResults } from "./search";
 import {
@@ -43,7 +42,7 @@ import {
 import * as shares from "./shares";
 import { usageOf } from "./storage";
 import { createStoredFile } from "./store";
-import { thinVersions, type VersionPolicy } from "./thinning";
+import { thinAfterSave, type VersionPolicy } from "./thinning";
 
 export type FilesDeps = {
   db: Database;
@@ -55,6 +54,8 @@ export type FilesDeps = {
   pendingShares?: boolean;
   /** The collaboration relay, told of saves from its sessions (collab/hub.ts). */
   relay?: SessionSaves | undefined;
+  /** Die Version, an der die offene Sitzung einer Datei begann (collab/hub.ts); das Ausdünnen lässt sie stehen. */
+  baseVersion?: (fileId: string) => number | undefined;
   /**
    * Who may open what may have changed (a share, the trash, a move): the open editors' sockets are
    * checked again (app.ts).
@@ -148,14 +149,11 @@ export const filesRoutes = ({
   disk,
   pendingShares = false,
   relay,
+  baseVersion = () => undefined,
   onAccessChange = () => {},
   versionPolicy = "thin",
 }: FilesDeps) => {
-  /** After a new version: the older ones of the file thinned out, unless every one is kept. */
-  const thinned = <T extends { node: { id: string } }>(result: Result<T>): Result<T> => {
-    if (result.ok && versionPolicy === "thin") thinVersions(db, result.value.node.id, new Date());
-    return result;
-  };
+  const thinned = thinAfterSave({ db, versionPolicy, baseVersion });
 
   /** A result of a change to who may open what; once it is done, the open sockets are checked. */
   const accessChanged = <T>(result: Result<T>): Result<T> => {
@@ -270,7 +268,7 @@ export const filesRoutes = ({
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const content = await store(bytes);
         // From here to `stored` nothing waits, so no other save comes in between.
-        const sessionSave = sessionSaveOf(c.req.header(SESSION_SAVE_HEADER));
+        const sessionSave = readSessionSave((name) => c.req.header(name));
         if (sessionSave && relay && !relay.begin(id, sessionSave))
           return respond(c, fail("conflict", "session_gone"), toFileNode);
         let saved: ReturnType<typeof repository.addVersion>;
@@ -295,8 +293,8 @@ export const filesRoutes = ({
         const type = imageTypeOf(bytes);
         if (!type) return c.json({ error: apiError("invalid", "not_an_image") }, 400);
         const sha256 = await blobs.put(bytes);
-        recordMedia(db, file.value.node.id, sha256);
-        return c.json({ name: mediaNameOf(sha256, type) }, 201);
+        const recorded = recordImage(db, userOf(c), file.value.node.id, sha256);
+        return respond(c, recorded, () => ({ name: mediaNameOf(sha256, type) }), 201);
       })
       .get("/files/:id/media/:name", validate("param", mediaParam), async (c) => {
         const { id, name } = c.req.valid("param");

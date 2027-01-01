@@ -13,6 +13,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Local, startLocal } from "./harness";
 
+/** Die API des lokalen Servers über einem temporären Ordner. */
+
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 let local: Local;
@@ -192,6 +194,15 @@ describe("the local files API", () => {
     expect(moved).toMatchObject({ name: "Text.docx", parentId: folder.id });
     const inside = await listing(folder.id);
     expect(inside.path.map((node) => node.name)).toEqual(["B", "A2"]);
+  });
+
+  it("says that the target is gone, not the entry", async () => {
+    const target = await created(await local.json("/api/folders", "POST", { parentId: null, name: "Weg" }));
+    const stays = await created(await local.json("/api/folders", "POST", { parentId: null, name: "Bleibt" }));
+    expect((await local.request(`/api/nodes/${target.id}/trash`, { method: "POST" })).ok).toBe(true);
+    const moved = await local.json(`/api/nodes/${stays.id}`, "PATCH", { parentId: target.id });
+    expect(moved.status).toBe(404);
+    expect(await moved.json()).toEqual({ error: apiError("not_found", "target_not_found") });
   });
 
   it("does not move a folder into itself", async () => {

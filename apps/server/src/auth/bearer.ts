@@ -1,5 +1,6 @@
 import { and, count, eq } from "drizzle-orm";
 import { createRemoteJWKSet, type JWTPayload, jwtVerify } from "jose";
+import { makeFirstAdmin } from "../accounts/status";
 import type { Database } from "../db/database";
 import { accessTokens, account, session, user } from "../db/schema";
 import { adoptOwnerless } from "../files/repository";
@@ -166,6 +167,7 @@ const personOf = (
     // As at a sign-up (auth.ts): the first account takes over the files from before accounts, and
     // the address the provider vouches for gets what was shared with it.
     if ((tx.select({ value: count() }).from(user).get()?.value ?? 0) === 1) adoptOwnerless(tx, person.id);
+    makeFirstAdmin(tx, person.id);
     if (verified) claimPendingShares(tx, person.id, email);
     return person;
   });

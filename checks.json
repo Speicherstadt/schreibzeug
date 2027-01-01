@@ -12,5 +12,10 @@
   },
   "cycles": {
     "modules": ["packages/*", "apps/*/src/*"]
+  },
+  "let": {
+    "include": ["**/*.{ts,tsx,js,mjs}"],
+    "exclude": ["**/*.{test,spec}.*", "**/{e2e,test}/**", "**/*.d.ts", "**/vitest.*", "test-files/**"],
+    "requireList": true
   }
 }

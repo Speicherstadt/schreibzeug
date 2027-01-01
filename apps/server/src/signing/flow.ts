@@ -11,18 +11,23 @@ import {
   type RequestView,
   recordDecline,
   recordSignature,
+  resultPlace,
   type Signing,
   setResultFile,
 } from "./requests";
+import type { ServerSignature } from "./server-signature";
 
 /**
  * Was zum Vorgang Bytes und das PDF braucht: anlegen über der eingefrorenen Version, eine Unterschrift
- * als inkrementelles Update (pdf-sign `addInkSignature`), das fertige PDF als neue Datei.
+ * als inkrementelles Update (pdf-sign `addInkSignature`) und darüber die Signatur des Servers
+ * (server-signature.ts), das fertige PDF als neue Datei.
  */
 
 const PDF = "application/pdf";
 
-export type RequestDeps = StoreDeps & {
+export type SigningDeps = StoreDeps & { serverSignature: ServerSignature };
+
+export type RequestDeps = SigningDeps & {
   /**
    * Die Version, die die offene Sitzung der Datei hält (collab/hub.ts `storedVersion`); undefined
    * ohne Sitzung. Der Dialog zeigt die Seiten aus dem Editor, also gilt nur diese Version.
@@ -52,8 +57,8 @@ const PROBE = [
 
 /**
  * Legt den Vorgang über der Version an, die der Dialog zeigte. Vorher eine Probe: Nimmt das PDF in
- * allen Feldern eine Unterschrift an (Seiten, Lage, verschlüsselt, zertifiziert)? Sonst gäbe es einen
- * Vorgang, den niemand abschließen kann.
+ * allen Feldern eine Unterschrift an (Seiten, Lage, verschlüsselt, zertifiziert), und kann der Server
+ * darüber signieren? Sonst gäbe es einen Vorgang, den niemand abschließen kann.
  */
 export const startRequest = async (
   deps: RequestDeps,
@@ -77,6 +82,8 @@ export const startRequest = async (
     { strokes: PROBE, author: "", date: now },
   );
   if (!probe.ok) return failWith("invalid", { message: probe.error, code: probe.code });
+  const rehearsed = await deps.serverSignature.rehearse(probe.value, now);
+  if (!rehearsed.ok) return rehearsed;
   // Nach dem Warten noch einmal: Inzwischen kann eine neuere Version gespeichert sein.
   const still = repository.requireFile(db, owner, fileId, "owner");
   if (!still.ok) return still;
@@ -109,23 +116,31 @@ export const signedNameOf = (name: string): string => `${name.replace(/\.pdf$/i,
  * der Ordner nicht mehr bereit, in den eigenen Dateien. In der Transaktion der letzten Unterschrift:
  * Ohne die Datei ist auch die Unterschrift nicht festgehalten.
  */
-const storeResult = (
-  db: Queryable,
-  { request, node }: Signing,
-  content: { size: number; sha256: string },
-) => {
-  const input = { name: signedNameOf(node.name), ...content };
-  const beside = createNumberedFile(
-    db,
-    request.createdBy,
-    { ...input, parentId: node.parentId },
-    MAX_NAME_ATTEMPTS,
-  );
+const storeResult = (db: Queryable, { request }: Signing, content: { size: number; sha256: string }) => {
+  const { owner, name, parentId } = resultPlace(db, request.id);
+  const input = { name: signedNameOf(name), ...content };
+  const beside = createNumberedFile(db, owner, { ...input, parentId }, MAX_NAME_ATTEMPTS);
   const stored = beside.ok
     ? beside
-    : createNumberedFile(db, request.createdBy, { ...input, parentId: null }, MAX_NAME_ATTEMPTS);
+    : createNumberedFile(db, owner, { ...input, parentId: null }, MAX_NAME_ATTEMPTS);
   if (!stored.ok) throw new Error(`Das unterschriebene PDF ließ sich nicht ablegen: ${stored.error.message}`);
   setResultFile(db, request.id, stored.value.node.id);
+};
+
+/** Das PDF mit den Strichen in allen Feldern der Person, vom Server signiert. */
+const signedPdf = async (
+  { blobs, serverSignature }: SigningDeps,
+  { request, signer, fields }: Signing,
+  strokes: Sign["strokes"],
+  now: Date,
+): Promise<Result<Uint8Array>> => {
+  const inked = await addInkSignature(await blobs.get(request.currentSha256), fields, {
+    strokes,
+    author: signer.name,
+    date: now,
+  });
+  if (!inked.ok) return failWith("invalid", { message: inked.error, code: inked.code });
+  return serverSignature.sign(inked.value, { reason: `Nach der Unterschrift von ${signer.name}`, date: now });
 };
 
 /** So oft wird eine Unterschrift neu gesetzt, wenn eine andere Person gerade zugleich unterschrieb. */
@@ -133,11 +148,11 @@ const ATTEMPTS = 3;
 
 /**
  * Setzt die gezeichnete Unterschrift in alle Felder der Person, als inkrementelles Update über dem
- * Stand des Vorgangs; danach gilt ihr Link nicht mehr. Unterschreibt eine andere Person zugleich,
+ * Stand des Vorgangs, und signiert es; danach gilt ihr Link nicht mehr. Unterschreibt eine andere Person zugleich,
  * wird auf deren Stand neu gesetzt.
  */
 export const signWithLink = async (
-  deps: StoreDeps,
+  deps: SigningDeps,
   token: string,
   { strokes }: Sign,
   now: Date,
@@ -149,12 +164,8 @@ export const signWithLink = async (
     // Früh und mit eigener Meldung; verbindlich prüft es `recordSignature` in der Transaktion.
     if (signing.waitingFor > 0) return fail("conflict", "signing_not_your_turn");
     const previous = signing.request.currentSha256;
-    const signed = await addInkSignature(await deps.blobs.get(previous), signing.fields, {
-      strokes,
-      author: signing.signer.name,
-      date: now,
-    });
-    if (!signed.ok) return failWith("invalid", { message: signed.error, code: signed.code });
+    const signed = await signedPdf(deps, signing, strokes, now);
+    if (!signed.ok) return signed;
     const next = await deps.blobs.put(signed.value);
     const recorded = deps.db.transaction((tx) => {
       const result = recordSignature(tx, { signing, previous, next }, now);

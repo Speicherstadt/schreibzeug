@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
-use crate::{ensure_local, keep_folder, local, opened, LocalState};
+use crate::{ensure_local, keep_folder, local, opened, texts, texts_of, LocalState};
 
 /// A file the system asked to open that the window has not shown yet.
 #[derive(Default)]
@@ -28,9 +28,11 @@ pub fn from_arguments(app: &AppHandle) {
 /// The editor's address for a file the system opens: its folder becomes the one shown, unless the
 /// folder cannot be read (macOS Mail's attachments), which is said instead of a page that fails.
 fn opened_file_url(app: &AppHandle, path: &Path) -> Result<String, String> {
-    let target = opened::target_of(path).ok_or("Diese Datei lässt sich nicht öffnen.")?;
-    std::fs::read_dir(&target.folder)
-        .map_err(|error| opened::unreadable_folder(&target.folder, &error))?;
+    let target = opened::target_of(path).ok_or(texts_of(app).file_unopenable)?;
+    std::fs::read_dir(&target.folder).map_err(|error| {
+        let locale = app.state::<texts::Current>().get();
+        texts::unreadable_folder(locale, &target.folder, &error)
+    })?;
     keep_folder(app, &target.folder)?;
     let base = ensure_local(app)?;
     let token = &app.state::<LocalState>().token;

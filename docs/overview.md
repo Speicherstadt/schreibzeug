@@ -1,42 +1,159 @@
-# Schreibzeug { #schreibzeug }
+---
+title: "Documentation: install, use and develop"
+description: >-
+  Start here: install Schreibzeug on your server, work with documents, sheets, slides and PDFs, run
+  it day to day, or contribute.
+---
 
-Schreibzeug is a self-hosted, open-source office suite: documents, spreadsheets, presentations
-and PDFs, edited together in real time, in the browser or in a desktop app for Windows, macOS
-and Linux. It uses the Euro-Office engine (the open-source fork of ONLYOFFICE) without the Document
-Server, and it leaves your files what they are: .docx, .xlsx, .pptx, .odt, .ods, .odp and .pdf,
-plus Markdown notes and text files (.md, .txt).
+# Documentation { #schreibzeug }
 
-The [home page](index.md) offers a tour in pictures for customers and colleagues; the
-[demo](https://schreibzeug.app/demo/) runs the editors with sample files in the
-browser, without a server ([how](development.md#the-demo)).
+Schreibzeug is a self-hosted, open-source office for documents, spreadsheets, presentations and PDFs, in
+the browser or as a desktop app. Your files stay .docx, .xlsx, .pptx, .odt, .ods, .odp and .pdf, plus
+Markdown and text files.
 
-![The Schreibzeug editor with a Word document open, the toolbar above the page](screenshots/editor-light.png)
+For a tour in pictures see the [home page](index.md), or try the [demo](https://schreibzeug.app/demo/) with
+sample files, without a server.
 
-## Start here { #start-here }
+## Set up { #start-here }
 
-| | |
+<div class="grid cards" markdown>
+
+- :material-server-outline:{ .lg .middle } **[Installation](installation.md)**
+
+    ---
+
+    Docker Compose, HTTPS, first account · [Hosted or with a partner](hosted.md)
+
+- :material-database-outline:{ .lg .middle } **[Backups and updates](backups.md)**
+
+    ---
+
+    Back up, restore, move to a new version
+
+- :material-shield-check-outline:{ .lg .middle } **[Proxy and certificate](server-setup.md)**
+
+    ---
+
+    Your own reverse proxy, hardening, signing certificate
+
+- :material-login:{ .lg .middle } **[Sign-in with Kontext](kontext.md)**
+
+    ---
+
+    OpenID Connect, Schreibzeug as “Documents”
+
+- :material-monitor:{ .lg .middle } **[Desktop app](desktop.md)**
+
+    ---
+
+    Files on your computer, without a server
+
+- :material-lifebuoy:{ .lg .middle } **[Troubleshooting](troubleshooting.md)**
+
+    ---
+
+    Sign-in fails, documents do not open
+
+</div>
+
+## Use { #using-it }
+
+<div class="grid cards" markdown>
+
+- :material-file-word-outline:{ .lg .middle } **[Documents, sheets and slides](editors.md)**
+
+    ---
+
+    Formats, mail merge, charts, slide show, printing
+
+- :material-file-document-outline:{ .lg .middle } **[Files and versions](files.md)**
+
+    ---
+
+    Folders, restore, trash, templates, archive
+
+- :material-account-group-outline:{ .lg .middle } **[Working together](collaboration.md)**
+
+    ---
+
+    Several people, comments, lost connection
+
+- :material-file-certificate-outline:{ .lg .middle } **[PDFs](pdf.md)**
+
+    ---
+
+    Forms, signatures, black out, scans
+
+- :material-language-markdown-outline:{ .lg .middle } **[Markdown and text files](text.md)**
+
+    ---
+
+    Write Markdown, keep the file as it is
+
+- :material-receipt-text-outline:{ .lg .middle } **[E-invoices](e-invoice.md)**
+
+    ---
+
+    ZUGFeRD from your invoice
+
+</div>
+
+### Accounts, assistants and access { #accounts-and-help }
+
+<div class="grid cards" markdown>
+
+- :material-key-outline:{ .lg .middle } **[Accounts and sharing](accounts.md)**
+
+    ---
+
+    Share, sign-up, manage accounts
+
+- :material-robot-outline:{ .lg .middle } **[AI assistants](mcp.md)**
+
+    ---
+
+    Claude Code and other MCP clients
+
+- :material-human:{ .lg .middle } **[Accessibility](accessibility.md)**
+
+    ---
+
+    Keyboard, screen reader, high contrast
+
+</div>
+
+## Develop { #how-it-is-built }
+
+<div class="grid cards" markdown>
+
+- :material-sitemap-outline:{ .lg .middle } **[Architecture](architecture.md)**
+
+    ---
+
+    How the parts fit together · [Files API](files-api.md)
+
+- :material-code-tags:{ .lg .middle } **[Development](development.md)**
+
+    ---
+
+    Build from source, checks, releases
+
+- :material-source-pull:{ .lg .middle } **[Contributing](mitwirken.md)**
+
+    ---
+
+    Report bugs, pick up a task
+
+</div>
+
+## Browsers { #browsers }
+
+Current desktop versions of these browsers work:
+
+| Browser | Tested |
 |---|---|
-| [Installation](installation.md) | run the server with Docker: settings, reverse proxy, backups, updates, troubleshooting |
-| [Accounts and sharing](accounts.md) | sign-up, roles, sharing with accounts and by link |
-| [Signing in through Kontext](kontext.md) | OpenID Connect, Schreibzeug as “Documents” in Kontext |
-| [Desktop app](desktop.md) | files on your computer without a server, or a window to a server |
+| Chrome, Edge and other Chromium browsers | every change, all end-to-end tests |
+| Firefox | every night, the main flows in every editor, two people on one file, the file pages |
+| Safari | every night in Playwright's WebKit on Linux, the same flows |
 
-## Using it { #using-it }
-
-| | |
-|---|---|
-| [Files and versions](files.md) | folders, uploading, versions, trash, search (API and MCP) and the files API |
-| [Collaboration](collaboration.md) | several people in one file, through the server's relay |
-| [PDFs](pdf.md) | forms, notes, signatures, OCR, pages, PDF/A |
-| [Markdown and text files](text.md) | notes with live preview, kept in their own encoding and with their line endings |
-| [E-invoices](e-invoice.md) | ZUGFeRD and Factur-X: reading them and creating them from an invoice |
-| [MCP server](mcp.md) | Claude Code and other AI assistants in your files |
-| [Accessibility](accessibility.md) | WCAG 2.2 AA as the goal, the menu bar by keyboard, the engine's screen reader support (Ctrl+Alt+Z) |
-
-## How it is built { #how-it-is-built }
-
-| | |
-|---|---|
-| [Architecture](architecture.md) | the workspaces, the web app, screenshots and format fidelity |
-| [The editing engine](engine.md) | how the interface drives `sdkjs`, function by function |
-| [Development](development.md) | starting from source, checks, tests, releases |
+The desktop app uses WebView2 on Windows, WebKit on macOS and its own Chromium on Linux.

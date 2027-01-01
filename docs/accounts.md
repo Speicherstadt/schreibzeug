@@ -1,104 +1,26 @@
+---
+title: "Accounts, sharing and administration"
+description: >-
+  Sign in, share files with colleagues or by link, open or close sign-up, and lock, reset or delete
+  accounts as an administrator.
+---
+
 # Accounts { #accounts }
 
-Everyone signs in with an email address and password or, where the server offers it, through
-another service such as Kontext ([Schreibzeug in Kontext](kontext.md)). The accounts are
-[Better Auth](https://www.better-auth.com/) on the Schreibzeug server (`apps/server/src/auth`),
-stored in the app's own SQLite database through Better Auth's Drizzle adapter.
+Everyone signs in with email address and password or, if the server offers it, through another
+service such as [Kontext](kontext.md). The desktop app's local folder needs no account.
 
-## Server { #server }
+**Jump to:** [share](#sharing) · [sign-up](#sign-up) · [manage accounts](#managing-accounts) ·
+[forgotten password](#for-administrators)
 
-| Part | Where |
-|---|---|
-| Better Auth's routes: sign-up, sign-in, sign-out, session | `/api/auth/*`, mounted in `src/app.ts` |
-| Its tables `user`, `session`, `account`, `verification` | `src/db/auth-schema.ts`, as Better Auth's Drizzle schema generator writes them |
-| The session check before every other route | `src/auth/middleware.ts` (`requireUser`); without a session the answer is `401` with `kind: "unauthorized"`. A bearer token from Kontext counts as well ([Schreibzeug in Kontext](kontext.md#tokens-from-kontext)) |
-| Personal access tokens for MCP clients | `src/auth/tokens.ts`, `/api/tokens`; a request with `Authorization: Bearer sz_…` acts for the token's user, see [the MCP server](mcp.md#access-tokens) |
+## Share a file or folder { #sharing }
 
-The session is a cookie named `schreibzeug.session_token` (and so on,
-`advanced.cookiePrefix`): next to Kontext on one host, as `localhost` in development,
-Better Auth's default names would let each sign-in replace the other, because cookies know
-no ports. Better Auth checks the `Origin` of requests that carry one against its
-trusted origins; Schreibzeug trusts its own origin, under whatever hostname the
-server is reached, and those in `SCHREIBZEUG_TRUSTED_ORIGINS`. The desktop app needs
-none: its window shows the server's own pages ([Desktop app](desktop.md#how-it-fits-together)).
+1. Press **Share** in the file list. Only the owner can.
+2. Enter the email address of an account and choose `view` or `edit`.
 
-The rest of the API checks the same for requests that come with the session cookie: whatever changes something
-(every method except `GET`, `HEAD` and `OPTIONS`) and the WebSocket upgrades of the relay
-(`/api/collab`) and the editor jobs (`/api/agent`) must come from the request's own origin,
-from `SCHREIBZEUG_URL` or `SCHREIBZEUG_TRUSTED_ORIGINS`, otherwise the answer is `403`
-(`src/auth/origin.ts`). The cookie is `SameSite=Lax`, so the browser also sends it from another
-origin of the same site, such as another subdomain next to Kontext or another port
-of the host; without the check, a page there could upload as the person, move to the trash
-or join a running session. After checking configured trusted origins against `Origin`,
-the server checks `Sec-Fetch-Site` (only `same-origin` passes), then `Origin`, and finally
-`Referer`; a request with none of these three headers comes from no browser page. Personal
-access tokens and Kontext's tokens are not checked: a browser never sends them on
-its own.
+The other person finds it under **Shared with me**.
 
-Every node has an `owner_id`. Every query in `src/files/repository.ts` takes the signed-in
-user and asks `src/files/access.ts` what they may do with the node; a file they
-have no access to is “not found”, just like one that does not exist. Names at the
-top level are unique per owner.
-
-The collaboration relay needs a session too: the WebSocket upgrade carries the cookie.
-Every connection is checked against the file, even if the file's session is already open, and
-the relay replaces the user the engine announces in `auth` with the signed-in one, so
-the names on cursors and comments are genuine. The socket stays bound to the sign-in session
-it came with (`src/sockets.ts`): when that session ends (sign-out, a revoked session,
-a password change that signs out the other devices; Better Auth's `databaseHooks.session.delete`)
-or Kontext signs the person out everywhere, the relay and the job socket close the person's sockets
-(code 4401), and the engine shows that the session has ended. A change to
-shares, to the trash or a move checks every open socket against the file again
-([Collaboration](collaboration.md#messages)).
-
-## Changing the password { #changing-the-password }
-
-Everyone with a password changes it in the settings, under “Password”: the current one, then the
-new one twice. The page uses Better Auth's `POST /api/auth/change-password`; only the signed-in
-person's own password changes, with a session cookie only (neither a personal access token nor a
-token from Kontext will do), and the current password must be right. Guessing is limited like
-signing in: three tries in ten seconds per client. The new password follows the
-same rules as at sign-up (12 to 128 characters).
-
-A changed password signs out every other device, whatever the request asks: the server sets
-`revokeOtherSessions` itself (`src/auth/auth.ts`), because whoever changes it because someone else
-knows it must not leave that person signed in. Better Auth ends all the person's sessions, which
-closes the sockets of their open editors (code 4401, [Server](#server)), and gives the device that
-changed it a new session. Personal access tokens stay valid; they are listed beside it and revoked
-there ([the MCP server](mcp.md#access-tokens)).
-
-An account that signs in only through Kontext has no password here; the settings say so and that
-it is changed there.
-
-## Sharing { #sharing }
-
-The owner shares a folder or a file with the account behind an email address, as
-`edit` or `view` (table `shares`; `src/files/shares.ts`). The person needs an account, unless
-the server signs in through Kontext: then a share to an address without an account waits (table
-`pending_shares`; the share dialog says “No account yet”) and becomes a share as soon as that
-address gets an account the provider has confirmed, at its first sign-in through Kontext
-or with the first token from Kontext for it (`claimPendingShares`). A sign-up with a
-password never gets it, because anyone could sign up with someone else's address. Kontext
-uses this when a document goes into a chat, a task or an event
-([Schreibzeug in Kontext](kontext.md#files-in-kontext)).
-
-An address is not an identity until someone has confirmed it. A sign-up with a password
-stores any address unconfirmed, even that of a colleague who has no account yet; a share
-by address must therefore not silently land with whoever registered it first:
-
-- Where the server signs in through Kontext, a share only goes to an account whose address is confirmed.
-  An account with a password under that address does not get it; the share waits as above
-  (“No account yet”) until the address is confirmed by linking the account to Kontext
-  ([Sign-up](#sign-up)). A share such an account already has still changes its role
-  in place.
-- On a server with passwords only, nothing is confirmed, so a share goes as before to
-  the account with the address, but the share list marks it (`unverified` in
-  `GET /api/nodes/:id/shares`; the dialog says “address not confirmed”), so the owner
-  sees that the account is not provably the person.
-
-A share on a folder applies to everything below it; the user's role on a node is
-“owner” or the strongest share on the node or on a folder above it, found with a
-recursive query (`roleOf`).
+A share on a folder applies to everything inside it, and everything stays the property of its owner.
 
 | | view | edit | owner |
 |---|:-:|:-:|:-:|
@@ -106,144 +28,135 @@ recursive query (`roleOf`).
 | Save, restore a version, rename, create in a folder | | ✓ | ✓ |
 | Move, move to trash, share | | | ✓ |
 
-Everything stays the property of its owner: what an editor creates in a shared folder
-belongs to the folder's owner, and moving happens only within the owner's own
-folders. A weaker role than needed is answered with `403 forbidden`. Renaming
-also needs the folder the node is in (the top level counts as its
-owner's): names are unique per folder, so a collision would reveal to someone with a share
-on a single node which names lie next to it. A node shared on its own
-keeps its name for the other person; only a change of upper and lower case goes
-through. Trash and recently opened files list only the user's own nodes; “Shared
-with me” (`GET /api/shared`) lists what has been shared with them, and the path of a
-shared folder starts at the folder that was shared, each folder in it with the role
-the user has on it.
+**Renaming** also needs access to the folder it is in. Someone you share a single file or
+folder with can only change upper and lower case in its name.
 
-### Links { #links }
+!!! warning "An address is not proof of a person"
+    On a server with passwords only, nobody confirms addresses. The share list then marks the account
+    “address not confirmed”: check that it really is the person you mean.
 
-Instead of an address, the owner can create a link (`src/files/invites.ts`, table
-`invites`): a random 24-byte token, a role and an expiry after 1, 7 or 30 days. It
-applies to everyone who opens it until it expires or the owner deletes it, and ends when the
-node goes to the trash.
+With Kontext sign-in, you can share with an address that has no account yet. The share waits until that
+person signs in through Kontext for the first time. An account with a password under that
+address gets it only once it is connected to Kontext: **Sign in with Kontext**, then sign in once with the password.
 
-The link opens `/invite/<token>` in the web app, which shows who is sharing what (`GET
-/api/invites/:token` needs no session). Anyone without a session signs in or creates an
-account and comes back; “Accept invitation” adds a share with the link's role
-or keeps a stronger one the user already has. A valid link also opens a
-closed sign-up: the page sends its token in the `x-schreibzeug-invite` header, and the
-sign-up hook in `src/auth/auth.ts` lets this one account in. This account is made for the
-link: the hook accepts the link with the sign-up, so the person arrives with the share
-(“Accept invitation” changes nothing afterwards). The address it was registered with is
-not confirmed by the link, because the link names no address; it counts as above.
+### Share by link { #links }
 
-In the editor, the relay takes the role for each connection from the database. A viewer joins with
-`mode: "view"`, whatever the client says, and the relay discards whatever would change the document
-(`getLock`, `saveChanges`, `isSaveLock`, the save messages; DocsCoServer rejects the first
-three from viewers as well). The web app opens the file read-only
-(`put_Mode("view")`, `asc_setViewMode`), without toolbar and saving; with fast
-co-editing the engine is then a live viewer and shows the others' changes
-as they come.
+Create a link with a role that holds 1, 7 or 30 days. It works for **everyone** who has it, until it
+expires, you delete it or the file goes to the trash. A valid link also lets a new person create an
+account, even if sign-up is closed.
 
-## Sign-up { #sign-up }
+## Change your password { #changing-the-password }
 
-| Variable | Default | |
-|---|---|---|
-| `SCHREIBZEUG_OPEN_SIGNUP` | `false` | `true`: anyone who can reach the server may create an account. Otherwise only the first account can be created there. |
-| `SCHREIBZEUG_AUTH_SECRET` | generated | Signs the session cookies, at least 32 characters. Without it, the server generates one on first start and keeps it in `SCHREIBZEUG_DATA_DIR/auth-secret` (mode 600). |
-| `SCHREIBZEUG_TRUSTED_ORIGINS` | – | Further origins that may sign in and change things with a session, separated by commas. |
-| `SCHREIBZEUG_TRUSTED_PROXIES` | – | The reverse proxies in front of the server (addresses or CIDR ranges). Sign-in and sign-up allow a few attempts per client in ten seconds; a client is the address of the connection, behind these proxies the first forwarded address that is none of them, never an `X-Forwarded-For` a client sends itself (`src/auth/client-ip.ts`, [Installation](installation.md#behind-a-reverse-proxy)). |
+In **Settings → Password**, enter the current one and the new one twice (12 to 128 characters). This
+signs out your other devices; access tokens stay valid until you revoke them. Three tries in ten seconds are the limit.
+If the server does not answer, the new password may already be in effect.
 
-The first account takes over the files from the time before accounts (nodes without an owner), so
-an existing installation keeps its files.
+If you sign in only through Kontext, change the password there.
 
-Signing in through Kontext also opens a closed sign-up: for everyone
-Kontext knows belongs to the company (the sign-up hook lets Better Auth's callback
-`/callback/:id` in). Implicit linking by email address is disabled (`@speicherstadt/auth-baseline`,
-`disableImplicitLinking: true`): when an unlinked account already exists for that address,
-Better Auth answers `account_not_linked`, the sign-in page says so, and signing in with the
-password links Kontext right afterwards (`linkSocial`, only for the same address). When Kontext
-confirms the address (`email_verified: true` in its ID token or userinfo, nothing else counts), it counts as confirmed, and what was shared with
-it no longer waits; an address the provider does not confirm stays
-unconfirmed and gets nothing through it. An account has exactly one person at Kontext: a second
-`sub` is not linked (the account hook in `src/auth/auth.ts`), so that an address given to
-someone new does not pass on the previous person's files. From then on the
-account is found by Kontext's `sub`, so a changed address keeps it. The variables
-are in [Schreibzeug in Kontext](kontext.md#settings).
+## Who may sign up { #sign-up }
 
-## For administrators { #for-administrators }
+!!! warning "Create the first account before the server is public"
+    On a new server the first account can be created by whoever comes first. It becomes the admin and
+    takes over files from the time before accounts.
 
-Schreibzeug has no administrator: no admin UI and no account with rights over the
-others. The first account is an account like any other; it only takes over the files from the time
-before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the server:
+After that, sign-up is closed: new people come through a share link or Kontext. With
+`SCHREIBZEUG_OPEN_SIGNUP=true`, anyone who can reach the server may create an account.
+The variables are listed under [Settings](installation.md#settings).
 
-- **No “forgot password”**: the sign-in page has no password reset and the server
-  sends no email. Whoever knows their password changes it in the settings
-  ([Changing the password](#changing-the-password)); anyone who has forgotten
-  theirs needs the operator, who can set a new one in the container. The script hashes it
-  the way Better Auth does (`better-auth/crypto` `hashPassword`) and writes it into the row
-  of the `account` table for the address with the provider `credential` (`src/db/auth-schema.ts`); Better
-  Auth stores addresses in lowercase:
+## Manage accounts { #managing-accounts }
 
-  ```bash
-  read -rsp "New password: " PASSWORD && export PASSWORD
-  docker exec -w /app/apps/server -e EMAIL=anna@example.org -e PASSWORD schreibzeug bun -e '
-  import { Database } from "bun:sqlite";
-  import { hashPassword } from "better-auth/crypto";
-  const { EMAIL, PASSWORD } = process.env;
-  if (!EMAIL || !PASSWORD || PASSWORD.length < 12) throw new Error("Needs EMAIL and a PASSWORD of at least 12 characters.");
-  const db = new Database("/data/schreibzeug.db");
-  db.exec("PRAGMA busy_timeout = 5000");
-  const { changes } = db
-    .query("UPDATE account SET password = ?, updated_at = ? WHERE provider_id = ? AND user_id = (SELECT id FROM user WHERE email = lower(?))")
-    .run(await hashPassword(PASSWORD), Date.now(), "credential", EMAIL);
-  console.log(changes === 1 ? "Password changed." : "No account with a password under this address.");
-  '
-  unset PASSWORD
-  ```
+Admins find **Accounts** in the settings, with role, lock, last sign-in and space used. Per account:
 
-  `-w /app/apps/server` runs it where `better-auth` is installed; the password is read from the
-  terminal and so stays out of the shell history. Signed-in devices stay
-  signed in. An account that signs in only through Kontext has no password; the script says so
-  and changes nothing.
-- **No deleting accounts**: neither the person nor the operator can delete an account in the
-  app.
-- **Files are not deleted for good**: the trash is never emptied, so a file in the
-  trash keeps its bytes and its versions. Versions only go through
-  [thinning](files.md#versions); the newest version and the kept ones remain. A request for
-  erasure of a person's data (GDPR (DSGVO) Art. 17) therefore needs the operator, and there is
-  no tool for it yet: an account's files, their versions and images, its shares, links,
-  tokens and sessions are rows in several tables and blobs in the data folder, and a procedure
-  that removes all of it consistently has not been written yet. The same holds for people asked to
-  sign a PDF without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address,
-  status, times and reason for declining stay in `signature_signers`, their signature in the
-  request's PDF and in the signed file at the end, also after the request has ended.
+- **Lock** or **Unlock.** A locked account cannot sign in or use tokens; after unlocking, its tokens work again.
+- **While locked,** what it shared stays usable and its signature requests stay open.
+- **Make admin** or **Remove admin role.** At least one admin who is not locked always remains.
+- **Link to reset the password.** Pass it on yourself; it works once, for 24 hours, replaces earlier links and signs the account out.
+- **Delete account.**
 
-## Web app { #web-app }
+Only admins in the app can do this, never an access token. You cannot lock yourself. On a server updated from before admins, the oldest account became admin.
 
-`src/api/account.ts` wraps Better Auth's client (`better-auth/client`); TanStack Query
-keeps track of who is signed in. Every page except `/login`, `/invite/:token` (a link someone
-shared, [Links](#links)) and `/sign/:token` (a link to sign a PDF,
-[PDFs](pdf.md#signatures-from-others)) sits under a route that first reads the session and sends
-everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
-on a later request does the same. The editor opens documents as the signed-in user;
-the navigation shows the name and the way out.
+### Delete an account { #deleting-an-account }
 
-## Tests { #tests }
+!!! warning "Deleting cannot be undone"
+    Only a [backup](backups.md) brings an account back. To merely keep someone out, **lock** it instead,
+    or end their access at Kontext: a deleted person who signs in through Kontext gets a new, empty account.
 
-`apps/server/test/accounts.test.ts`: no session, no API; each person sees only their files;
-closed sign-up and the takeover of old files; the secret file. `apps/server/test/password.test.ts`
-changes a password and tries to get around it: without or with a wrong current password, for
-someone else, without a session or with a token, from another origin, by guessing; and that the
-other devices are signed out and their editors closed. The server tests keep Better Auth's origin
-check on, as in production (it is off under `NODE_ENV=test` otherwise). The server tests
-register an account in their harness. In the E2E run (`SCHREIBZEUG_OPEN_SIGNUP=true`)
-each test registers its own account through the API (`e2e/app.ts`); `e2e/accounts.spec.ts` goes through the
-form, signs out and back in, checks that someone else's folder is not
-found, and changes the password in the settings while a second device is signed out. `apps/server/test/shares.test.ts` covers the roles, shares on folders, the
-revoking of a share, the trash and the marking of an unconfirmed address;
-`apps/server/test/edge.test.ts` the size limits for bodies, the address the sign-in rate limit
-counts, and the origin check for cookie requests and WebSocket upgrades;
-`e2e/sharing.spec.ts` shares a folder between two accounts: read-only with live changes
-and for editing; and someone without an account follows a link, signs up and accepts it.
-`apps/server/test/invites.test.ts` covers links: reading one without a session, accepting, roles that
-never get weaker, deleting, expiry, the trash and a closed sign-up that only
-a valid link opens and that accepts that link.
+The dialog first counts the files and signature requests and asks what to do with them:
+
+- **Transfer to another account** (offered first): the files arrive in a folder named after the person; shares and links stay.
+- **Delete for good:** at once, without the trash. This includes what **others** created in the account's folders, and open signature requests are cancelled.
+
+Deleting for good ends editing sessions on these files at once, and unsaved changes are lost. Completed
+signature requests and their signed PDFs go too.
+
+Either way, the account's sessions, password, tokens and the shares with it are gone.
+
+!!! warning "Reusing an address from Kontext"
+    An account belongs to one person at Kontext. Before a new person gets the same address, delete the old account
+    (transfer its files). Otherwise they cannot sign in to it.
+
+If the server does not answer a deletion, the account may be gone anyway: check the list.
+
+## Forgotten password or no admin left { #for-administrators }
+
+There is no “forgot password” link, and the server sends no email. An admin creates a
+[reset link](#managing-accounts). If the **only admin** is locked out, whoever runs the server uses
+these commands.
+
+??? note "Set a new password in the container"
+    The password is read from the terminal, so it stays out of the shell history. With Compose, run this in
+    `/opt/schreibzeug`:
+
+    ```bash
+    read -rsp "New password: " PASSWORD && export PASSWORD
+    docker compose -f deploy/compose.yaml exec -w /app/apps/server -e EMAIL=anna@example.org -e PASSWORD schreibzeug bun -e '
+    import { Database } from "bun:sqlite";
+    import { hashPassword } from "better-auth/crypto";
+    const { EMAIL, PASSWORD } = process.env;
+    if (!EMAIL || !PASSWORD || PASSWORD.length < 12) throw new Error("Needs EMAIL and a PASSWORD of at least 12 characters.");
+    const db = new Database("/data/schreibzeug.db");
+    db.exec("PRAGMA busy_timeout = 5000");
+    const { changes } = db
+      .query("UPDATE account SET password = ?, updated_at = ? WHERE provider_id = ? AND user_id = (SELECT id FROM user WHERE email = lower(?))")
+      .run(await hashPassword(PASSWORD), Date.now(), "credential", EMAIL);
+    console.log(changes === 1 ? "Password changed." : "No account with a password under this address.");
+    '
+    unset PASSWORD
+    ```
+
+    Without Compose, the first words of the `docker` line are `docker exec` instead of
+    `docker compose -f deploy/compose.yaml exec`.
+
+    Signed-in devices stay signed in. An account that signs in only through Kontext has no password; the
+    script says so and changes nothing.
+
+??? note "Make another account admin in the container"
+    This also unlocks the account. With Compose, run this in `/opt/schreibzeug`:
+
+    ```bash
+    docker compose -f deploy/compose.yaml exec -w /app/apps/server -e EMAIL=anna@example.org schreibzeug bun -e '
+    import { Database } from "bun:sqlite";
+    const db = new Database("/data/schreibzeug.db");
+    db.exec("PRAGMA busy_timeout = 5000");
+    const { changes } = db
+      .query("INSERT INTO account_status (user_id, role) SELECT id, ? FROM user WHERE email = lower(?) ON CONFLICT (user_id) DO UPDATE SET role = excluded.role, locked_at = NULL")
+      .run("admin", process.env.EMAIL);
+    console.log(changes === 1 ? "Admin now." : "No account under this address.");
+    '
+    ```
+
+    Without Compose, start the command with `docker exec` instead of `docker compose -f deploy/compose.yaml exec`.
+
+## Erase a person's data { #erasing-data }
+
+For GDPR (DSGVO) Art. 17, an admin [deletes the account](#deleting-an-account) with its files, and
+everyone deletes their own files for good [from the trash](files.md#trash). Transferring erases less.
+
+Left to the operator:
+
+- **Backups** made before, and what the person wrote into other people's documents.
+- **Shares** still waiting for their address.
+- **Signature data.** Name, address, status, times, reason for declining and the signature in the PDF stay until the file is deleted for good. This includes people without an account whom others asked to sign. The signed file at the end stays.
+- **An account's random id**, without name or address, can remain in an editing session for a while.
+
+How it works inside: [accounts](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md).

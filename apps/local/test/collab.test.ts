@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SESSION_SAVE_HEADER } from "@schreibzeug/files-api";
+import { SESSION_SAVE_HEADER, sessionSaveHeaders } from "@schreibzeug/files-api";
 import { createBlobStore } from "@schreibzeug/server/blobs";
 import { createHub } from "@schreibzeug/server/collab/hub";
 import { ok } from "@schreibzeug/server/result";
@@ -88,6 +88,30 @@ describe("the local relay", () => {
     expect(second.find((m) => m.type === "authChanges")?.changes).toHaveLength(3);
     expect(await content(1)).toEqual(original);
     expect((await content()).bytes).toEqual(new Uint8Array([1, 2, 3, 4]));
+  });
+
+  it("does not count a save made before an undo that lands after it", async () => {
+    const { app, hub, headers } = await start();
+    const created = await app.request("/api/files/blank", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ parentId: null, name: "Bericht", format: "docx" }),
+    });
+    const { id } = (await created.json()) as { id: string };
+    const heard: Record<string, unknown>[] = [];
+    const a = (await hub.open(id, { id: "local", name: "T" }, (m) => heard.push(m))) as string;
+    hub.message(a, { type: "auth", user: { id: "local" } });
+    const send = { type: "saveChanges", startSaveChanges: true, endSaveChanges: true };
+    hub.message(a, { ...send, changes: ["c1", "c2"] });
+    const copy = { baseVersion: 1, index: 2, key: heard[0]?.key as string, cuts: 0 };
+    hub.message(a, { ...send, changes: ["n1", "n2"], deleteIndex: 0 });
+    const put = await app.request(`/api/files/${id}/content`, {
+      method: "PUT",
+      headers: { ...headers, ...sessionSaveHeaders(copy) },
+      body: new Uint8Array([1, 2, 3, 4]),
+    });
+    expect(put.status).toBe(200);
+    expect(heard.at(-1)).toEqual({ type: "schreibzeug:saved", index: -1, length: 2, cuts: 1 });
   });
 
   it("has no older version without a session that started at it", async () => {

@@ -7,6 +7,7 @@
 import { type ChartKind, readSelectedChart } from "./cell-chart";
 import { type PivotState, readPivot } from "./cell-pivot";
 import type { CellEngineApi, CellWindow, EngineAutoFilterObject, EngineCellInfo } from "./engine-types";
+import { afterLeavingCell } from "./open-cell";
 
 /** The filter of the range around the active cell, and what the toolbar may do with it. */
 export type FilterState = {
@@ -107,17 +108,18 @@ export const createDataCommands = (
   const sortOrder = (order: SortOrder) =>
     order === "ascending" ? Asc.c_oAscSortOptions.Ascending : Asc.c_oAscSortOptions.Descending;
   return {
-    sort: (order) => {
-      const expand = api.asc_sortCellsRangeExpand();
-      const { expandAndNotShowMessage, showExpandMessage } = Asc.c_oAscSelectionSortExpand;
-      api.asc_sortColFilter(
-        sortOrder(order),
-        "",
-        undefined,
-        undefined,
-        expand === expandAndNotShowMessage || expand === showExpandMessage,
-      );
-    },
+    sort: (order) =>
+      afterLeavingCell(api, () => {
+        const expand = api.asc_sortCellsRangeExpand();
+        const { expandAndNotShowMessage, showExpandMessage } = Asc.c_oAscSelectionSortExpand;
+        api.asc_sortColFilter(
+          sortOrder(order),
+          "",
+          undefined,
+          undefined,
+          expand === expandAndNotShowMessage || expand === showExpandMessage,
+        );
+      }),
     toggleFilter: () => {
       const info = api.asc_getCellInfo();
       const on = readFilterState(info).on;

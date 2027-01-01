@@ -9,9 +9,10 @@
  *   (document.ts), which `asc_runMacros` and `asc_runAutostartMacroses` check
  *   (common/apiBase.js).
  * - Custom functions of a spreadsheet: cell/model/Serialize.js `PostLoadPrepare` keeps those of
- *   the file, and `_openDocumentEndCallback` (cell/api.js) evaluates them through
- *   `registerCustomFunctionsLibrary` (cell/api_plugins.js) on open, without asking the macro flag;
- *   a co-editor's change can set new ones (`SetCustomFunctions`). See `withoutCustomFunctions`.
+ *   the file, a co-editor's change can set new ones (`SetDocumentCustomFunctions`, cell/api.js).
+ *   `registerCustomFunctionsLibrary` (cell/api_plugins.js) evaluates them once the user allowed
+ *   macros, and the library in the browser's storage on every open, without asking the macro
+ *   flag. See `withoutCustomFunctions`.
  * - JavaScript actions of a PDF (field formats, calculations, link actions): `CActionRunScript`
  *   runs them on focus, keystroke or click, with no switch at all. See `silencePdfScripts`.
  */

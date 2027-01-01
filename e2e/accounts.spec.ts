@@ -1,5 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { credentialsFor, signIn, signUp } from "./app";
+import { test } from "./test";
+
+/** Anmeldeformular, ab- und wieder anmelden, fremde Ordner, Passwort ändern. */
 
 test("signs up through the form, signs out and back in", async ({ page }, testInfo) => {
   const { email, password } = credentialsFor(testInfo);
@@ -182,4 +185,53 @@ test("leaves the focus on the button and no field marked when the server says to
   // Am aktuellen Passwort liegt es nicht: kein Sprung dorthin, keine Markierung.
   await expect(change).toBeFocused();
   await expect(current).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test.describe("on a phone", () => {
+  // The width of the issue's acceptance criterion (#147).
+  test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  const signedOut = async (page: Page) => {
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
+  };
+
+  test("signs out by tapping, with the account in the navigation", async ({ page }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await page.getByRole("button", { name: "Konto" }).tap();
+    await expect(page.getByText("Anna Berger").filter({ visible: true })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Abmelden" }).tap();
+    await signedOut(page);
+  });
+
+  test("signs out with the keyboard", async ({ page }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await page.getByRole("button", { name: "Konto" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: "Abmelden" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await signedOut(page);
+  });
+
+  test("keeps the row of areas within the screen, also for a long name", async ({ page }, testInfo) => {
+    const anna = { ...credentialsFor(testInfo), name: "Annabelle Wilhelmina von Hohenzollern-Sigmaringen" };
+    await signUp(page, anna);
+    await page.goto("/");
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(360);
+    await page.getByRole("button", { name: "Konto" }).tap();
+    await expect(page.getByRole("menuitem", { name: "Abmelden" })).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test("keeps the side menu's sign-out on a desktop and leaves the phone's account button hidden", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Abmelden" })).toBeVisible();
+  await expect(page.locator('button[aria-label$="Konto"]')).toBeHidden();
 });

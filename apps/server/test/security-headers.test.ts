@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createBunWebSocket } from "@hono/bun";
 import { Hono } from "hono";
-import { createBunWebSocket } from "hono/bun";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_POLICY, appPolicy, ENGINE_INLINE_SCRIPTS, securityHeaders } from "../src/security-headers";
 import { webRoutes } from "../src/web";
@@ -159,7 +159,7 @@ describe("the API's headers", () => {
     expect(answer.headers.get("referrer-policy")).toBe("same-origin");
   });
 
-  // Wie main.ts: hono/bun übernimmt die Verbindung in server.upgrade und gibt eine Platzhalter-
+  // Wie main.ts: @hono/bun übernimmt die Verbindung in server.upgrade und gibt eine Platzhalter-
   // Antwort zurück, die Bun verwirft; die Header darauf stören den Socket nicht.
   it("lets a WebSocket through, as Bun upgrades it", async () => {
     const { upgradeWebSocket, websocket } = createBunWebSocket();

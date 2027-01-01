@@ -14,7 +14,7 @@ Together in real time, in the browser or as a desktop app. No document server an
 [![CI](https://github.com/Speicherstadt/schreibzeug/actions/workflows/ci.yml/badge.svg)](https://github.com/Speicherstadt/schreibzeug/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Speicherstadt/schreibzeug?logo=github&label=release)](https://github.com/Speicherstadt/schreibzeug/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
-[![Docs](https://img.shields.io/badge/Docs-schreibzeug.app-4f46e5?logo=zensical&logoColor=white)](https://schreibzeug.app/)
+[![Docs](https://img.shields.io/badge/Docs-schreibzeug.app-4f46e5?logo=astro&logoColor=white)](https://schreibzeug.app/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/schreibzeug?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/schreibzeug)
 
 [Why?](#why-schreibzeug) •
@@ -66,20 +66,21 @@ Briefly per area; the details are on the linked page of the [documentation](http
 
 | Area | What Schreibzeug can do |
 |---|---|
-| 📝 [Documents](https://schreibzeug.app/engine.html#mail-merge) (.docx) | **Comments and track changes**, headers and footers and a table of contents, spell check in German and English, templates, **mail merge**, **e-invoices** (ZUGFeRD), PDF and PDF/A |
-| 📊 [Spreadsheets](https://schreibzeug.app/engine.html#spreadsheets) (.xlsx) | Formulas, number formats, sorting and filters, frozen rows, **charts**, **pivot tables**, drop-down lists, conditional formatting, CSV |
-| 📽️ [Presentations](https://schreibzeug.app/engine.html#presentations) (.pptx) | Slide layouts, shapes, themes, transitions, speaker notes and a **slide show** |
-| 📄 [PDFs](https://schreibzeug.app/pdf.html) | **Fill in and sign forms**, by hand or **digitally** with your certificate, also one person after another (not qualified), **request signatures** from people without an account through links of their own or **on your own device**, notes and highlighting, **redaction**, insert and remove pages, **text recognition (OCR)** for scans |
+| 📝 [Documents](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-documents.md#mail-merge) (.docx) | **Comments and track changes**, headers and footers and a table of contents, spell check in German and English, templates, **mail merge**, **e-invoices** (ZUGFeRD), PDF and PDF/A |
+| 📊 [Spreadsheets](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-sheets.md#spreadsheets) (.xlsx) | Formulas, number formats, sorting and filters, frozen rows, **charts**, **pivot tables**, drop-down lists, conditional formatting, CSV |
+| 📽️ [Presentations](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine-sheets.md#presentations) (.pptx) | Slide layouts, shapes, themes, transitions, speaker notes and a **slide show** |
+| 📄 [PDFs](https://schreibzeug.app/pdf.html) | **Fill in and sign forms**, by hand or **digitally** with your certificate, also one person after another (not qualified), **request signatures** from people without an account through links of their own or **on your own device**, signed by the server so that a later change shows, notes and highlighting, **redaction**, insert and remove pages, **text recognition (OCR)** for scans |
 | 🧾 [E-invoices](https://schreibzeug.app/e-invoice.html) | **ZUGFeRD invoices** straight from an invoice document; e-invoices in PDFs are read and displayed |
 | 🗒️ [Markdown & text](https://schreibzeug.app/text.html) (.md, .txt) | A **live view** in which the text stays Markdown, or source and preview side by side; character encoding and line endings stay byte for byte |
-| 📁 [Files & teamwork](https://schreibzeug.app/files.html) | Folders, uploads, sorting, copying and downloading from the list, **search by name**, recently opened files and trash, **versions** to restore, **sharing** with accounts or by link, **together in real time** with cursors, opening a copy of a file that **another app** hands over by link, **saving to an archive** as PDF/A |
+| 📁 [Files & teamwork](https://schreibzeug.app/files.html) | Folders, uploads, sorting, copying and downloading from the list, **search by name**, recently opened files and a trash to empty, **versions** to restore, **sharing** with accounts or by link, **together in real time** with cursors, opening a copy of a file that **another app** hands over by link, **saving to an archive** as PDF/A |
 | 🤖 [AI & Kontext](https://schreibzeug.app/mcp.html) | **MCP server** for Claude Code and other MCP clients, with your permissions and asking first before it changes an open document; **sign-in through [Kontext](https://github.com/Speicherstadt/kontext)** and Schreibzeug as its documents module |
 | 🖥️ [Desktop app](https://schreibzeug.app/desktop.html) | **Windows, macOS and Linux** (Tauri): the files in your Documents folder with no server at all, opened by double-clicking an Office file, or a window onto a Schreibzeug server (not signed yet) |
 
 Also: the interface in [German or English](https://schreibzeug.app/architecture.html#interface-texts),
 as the browser asks or as chosen in the settings;
 [changing your password](https://schreibzeug.app/accounts.html#changing-the-password) in the settings, which signs out
-your other devices;
+your other devices; [managing accounts](https://schreibzeug.app/accounts.html#managing-accounts) for admins: lock,
+pass on the admin role, a link to reset a password, delete an account and transfer its files;
 [accessibility](https://schreibzeug.app/accessibility.html): menus and toolbars by keyboard,
 screen reader support in documents, spreadsheets and presentations (only when switched on, Ctrl+Alt+Z),
 automatically checked against WCAG 2.2 AA.
@@ -146,7 +147,7 @@ In Chrome, Edge or Safari, people can install it from there as an app with a win
 <summary><b>Does it need an ONLYOFFICE Document Server or Nextcloud?</b></summary>
 
 No. The Euro-Office engine runs in the browser, the Schreibzeug server stores the files and
-passes the changes on; there is nothing else to install. How that works is described under [Engine](https://schreibzeug.app/engine.html).
+passes the changes on; there is nothing else to install. How that works is described under [Engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/engine.md).
 </details>
 
 <details>
@@ -176,7 +177,7 @@ XRechnung is read and displayed, but not created yet. See [E-invoices](https://s
 
 Check for yourself, the code is open: have your agent run Cloudflare's [Security Audit Skill](https://github.com/cloudflare/security-audit-skill) or
 Claude Code's `/security-review` over this repository.
-Report security vulnerabilities confidentially, as described in [SECURITY.md](SECURITY.md).
+Report or fix security vulnerabilities as described in [SECURITY.md](SECURITY.md).
 </details>
 
 ## Documentation
@@ -233,7 +234,7 @@ attach a file that shows it (or a small one that reproduces it), and say which
 program created it. Schreibzeug is a German project: issues and pull requests are in German; issues in English are welcome too. Before a pull request, please
 run `bun run lint && bun run typecheck && bun run test`; the checks, conventions and how
 contributions are licensed are in [CONTRIBUTING.md](CONTRIBUTING.md).
-Please report security vulnerabilities confidentially ([SECURITY.md](SECURITY.md)).
+Please never report security vulnerabilities as an issue ([SECURITY.md](SECURITY.md)).
 
 ---
 

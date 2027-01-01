@@ -3,6 +3,7 @@ import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Textarea } from "../ui/input";
 
 type DropdownDialogProps = {
   /** The list on the selection when the dialog opened; null without one. */
@@ -31,13 +32,7 @@ export const DropdownDialog = ({ values, rules, onClose }: DropdownDialogProps) 
       >
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">{m.dropdown_dialog_values()}</span>
-          <textarea
-            autoFocus
-            rows={6}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            className="rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--foreground)]"
-          />
+          <Textarea autoFocus rows={6} value={text} onChange={(event) => setText(event.target.value)} />
         </label>
         <div className="flex justify-between gap-2">
           <Button

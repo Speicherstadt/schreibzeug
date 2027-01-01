@@ -9,7 +9,7 @@
 # Die Lint-Regel FromPlatformFlagConstDisallowed (oben abgeschaltet) verlangt $BUILDPLATFORM; damit
 # liefe allfontsgen auf einem ARM-Rechner nicht. Mit der festen Plattform läuft die Stufe dort unter
 # Emulation.
-FROM --platform=linux/amd64 docker.io/oven/bun:1.4 AS build
+FROM --platform=linux/amd64 docker.io/oven/bun:1.5 AS build
 # engine/scripts/prepare.ts unpacks the Document Server package with ar and tar (xz) and the x2t
 # WebAssembly build with unzip; the bun image has none of them.
 RUN apt-get update \
@@ -32,9 +32,9 @@ RUN bun install --frozen-lockfile && bun run build
 # system packages and few known vulnerabilities. Wolfi is rolling; the digest keeps the build
 # reproducible and Renovate raises it (group "Wolfi"). Nothing but Bun runs here, and Bun needs only
 # glibc (its NEEDED entries: libc, ld-linux, libpthread, libdl, libm), which wolfi-base has.
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5
 # The same Bun as in the build stage (glibc build); Renovate raises oven/bun at both places.
-COPY --from=docker.io/oven/bun:1.4-slim /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=docker.io/oven/bun:1.5-slim /usr/local/bin/bun /usr/local/bin/bun
 # The user "bun" with UID 1000 as in oven/bun's image, so existing volumes stay readable.
 RUN addgroup -g 1000 bun && adduser -D -u 1000 -G bun -h /home/bun -s /bin/sh bun
 WORKDIR /app
@@ -53,7 +53,7 @@ RUN bun install --frozen-lockfile --production --ignore-scripts --omit=peer
 COPY --from=build /app/apps/web/dist ./web
 # The server runs as the image's unprivileged user `bun` (uid 1000), which may write only /data.
 # The folder is made and handed to it before VOLUME, so a new volume starts out owned by it; an
-# older volume made by root needs a chown once (docs/installation.md).
+# older volume made by root needs a chown once (docs/backups.md).
 RUN mkdir -p /data && chown bun:bun /data
 USER bun
 VOLUME /data

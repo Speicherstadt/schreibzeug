@@ -15,6 +15,7 @@ import { m } from "../paraglide/messages";
 import { tableActions } from "../toolbar/table-menu";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
+import { choiceOf } from "../ui/menu-choice";
 import { clipboardItems, searchItems, zoomGroups } from "./common-menus";
 import { headerFooterGroups } from "./header-footer-menus";
 import { insertGroups } from "./insert-menus";
@@ -137,7 +138,12 @@ export const wordMenus = (context: WordMenuContext): Menu[] => {
           off,
           context.onNotice,
         ),
-        ...headerFooterGroups(context.headerFooter, state.paragraph.inHeaderFooter, off),
+        ...headerFooterGroups(
+          context.headerFooter,
+          state.paragraph.inHeaderFooter,
+          off,
+          context.mobileView.on,
+        ),
       ],
     },
     layoutMenu(state.page, context.layout, off),
@@ -187,7 +193,7 @@ export const wordMenus = (context: WordMenuContext): Menu[] => {
             onSelect: run((c) => c.toggleBaseline("subscript")),
           },
         ],
-        [
+        choiceOf(m.common_menus_alignment(), [
           {
             label: m.word_menus_align_left(),
             shortcut: keys("Ctrl+L"),
@@ -216,8 +222,8 @@ export const wordMenus = (context: WordMenuContext): Menu[] => {
             disabled: off,
             onSelect: run((c) => c.setAlign("justify")),
           },
-        ],
-        [
+        ]),
+        choiceOf(m.common_menus_list(), [
           {
             label: m.word_menus_bullets(),
             checked: state.paragraph.list === "bullet",
@@ -230,7 +236,7 @@ export const wordMenus = (context: WordMenuContext): Menu[] => {
             disabled: off,
             onSelect: run((c) => void c.toggleList("number")),
           },
-        ],
+        ]),
         ...paragraphSpacingGroups(state.paragraph.lineSpacing, context.layout, off),
         [
           {

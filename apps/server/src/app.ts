@@ -1,11 +1,12 @@
 import { apiError, type ServerInfo } from "@schreibzeug/files-api";
 import { Hono } from "hono";
 import type { UpgradeWebSocket } from "hono/ws";
+import { type AccountDeps, accountRoutes } from "./accounts/routes";
 import { type AgentHub, createAgentHub } from "./agent/hub";
 import { agentRoutes, agentSocketRoutes } from "./agent/routes";
 import type { Auth } from "./auth/auth";
 import type { Bearer } from "./auth/bearer";
-import { bearerToken, requireSession, requireUser } from "./auth/middleware";
+import { bearerToken, requireUser } from "./auth/middleware";
 import { requireTrustedOrigin } from "./auth/origin";
 import { tokenRoutes } from "./auth/token-routes";
 import type { Hub } from "./collab/hub";
@@ -14,15 +15,19 @@ import type { ArchiveConfig } from "./config";
 import { archiveRoutes } from "./files/archive-routes";
 import { importRoutes } from "./files/import-routes";
 import { type FilesDeps, filesRoutes, invitationRoutes } from "./files/routes";
+import { trashRoutes } from "./files/trash-routes";
 import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
-import type { AuthEnv } from "./session/context";
+import { type AuthEnv, requireSession } from "./session/context";
 import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
-import { bindSignInSession, openSockets } from "./sockets";
+import type { ServerSignature } from "./signing/server-signature";
+import { bindSignInSession, type OpenSockets, openSockets } from "./sockets";
 
 export type AppDeps = FilesDeps & {
   auth: Auth;
   dataDir: string;
+  /** Signiert ein PDF nach jeder Unterschrift einer Person (signing/server-signature.ts). */
+  serverSignature: ServerSignature;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;
   /** Requests from Kontext on someone's behalf (auth/bearer.ts); absent: sessions only. */
@@ -47,6 +52,19 @@ export type AppDeps = FilesDeps & {
 /** Whether there is an archive, and its name; its address and its token stay on the server. */
 export const withArchive = (info: ServerInfo, archive: ArchiveConfig | undefined): ServerInfo =>
   archive && info.mode === "server" ? { ...info, archive: archive.name ? { name: archive.name } : {} } : info;
+
+/** Was die Kontenverwaltung von Better Auth und den offenen Sockets braucht. */
+const accountDeps = (db: FilesDeps["db"], auth: Auth, sockets: OpenSockets): AccountDeps => ({
+  db,
+  storeVerification: async (entry) => (await auth.$context).internalAdapter.createVerificationValue(entry),
+  // Better Auth löscht jede Sitzung einzeln und ruft dabei den Hook, der ihre Sockets schließt
+  // (auth.ts); die übrigen Sockets der Person schließt userSignedOut.
+  signOutEverywhere: async (userId) => {
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
+    sockets.userSignedOut(userId);
+  },
+  accountDeleted: sockets.accountDeleted,
+});
 
 /**
  * The whole HTTP surface under /api. Built from its dependencies, so the tests run it against a
@@ -99,7 +117,17 @@ export const createApp = ({
     .use(requireUser(auth, deps.db, bearer))
     .use(requireTrustedOrigin(trustedOrigins))
     .route("/", tokenRoutes(deps))
-    .route("/", filesRoutes({ ...deps, relay: collab?.hub, onAccessChange: sockets.accessChanged }))
+    .route("/", accountRoutes(accountDeps(deps.db, auth, sockets)))
+    .route(
+      "/",
+      filesRoutes({
+        ...deps,
+        relay: collab?.hub,
+        baseVersion: (fileId) => collab?.hub.session(fileId)?.baseVersion,
+        onAccessChange: sockets.accessChanged,
+      }),
+    )
+    .route("/", trashRoutes({ db: deps.db, onAccessChange: sockets.accessChanged }))
     .route(
       "/",
       importRoutes({ ...deps, importOrigins, ...(importTimeoutMs === undefined ? {} : { importTimeoutMs }) }),

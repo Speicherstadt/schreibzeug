@@ -1,3 +1,4 @@
+import { forgetCopiedImages } from "@schreibzeug/editor-core";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -13,6 +14,7 @@ import { z } from "zod";
 import { UserProvider } from "./account/context";
 import { InvitePage } from "./account/invite-page";
 import { LoginPage } from "./account/login-page";
+import { ResetPage } from "./account/reset-page";
 import type { Account } from "./api/account";
 import { EditPage } from "./editor/edit-page";
 import { EmbedBridge } from "./embed/bridge";
@@ -25,10 +27,12 @@ import { SearchPage } from "./files/search-page";
 import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
 import { versionParamOf } from "./files/version-view";
+import { textDrafts } from "./lib/text-drafts";
 import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
 import { Shell } from "./shell";
 import { SignPage } from "./signing/sign-page";
+import { usePageTitle } from "./ui/document-title";
 
 /**
  * Routes in code rather than generated from files: a handful of pages, and no generated route
@@ -52,15 +56,29 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
   // Back without the parameter: coming back with it would allow another try (embed/embed.ts).
   const back = withoutEmbedParam(target);
   try {
-    await account.signInWithProvider({
-      callbackURL: back,
-      errorCallbackURL: `/login?redirect=${encodeURIComponent(back)}`,
-      silent: true,
-    });
+    // Von der Anmeldung zurück zur Datei kommt man auch hierher: Der Text wartet dann schon (text-drafts.ts).
+    await textDrafts.across(() =>
+      account.signInWithProvider({
+        callbackURL: back,
+        errorCallbackURL: `/login?redirect=${encodeURIComponent(back)}`,
+        silent: true,
+      }),
+    );
   } catch {
     return;
   }
   await new Promise<never>(() => {});
+};
+
+/** Eine Adresse, zu der es keine Seite gibt. */
+const NotFound = () => {
+  usePageTitle(m.router_not_found_title());
+  return (
+    <div className="flex flex-col items-start gap-3 p-8 text-sm">
+      <p className="m-0">{m.router_not_found()}</p>
+      <Link to="/">{m.router_to_my_files()}</Link>
+    </div>
+  );
 };
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
@@ -70,12 +88,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
       <Outlet />
     </>
   ),
-  notFoundComponent: () => (
-    <div className="flex flex-col items-start gap-3 p-8 text-sm">
-      <p className="m-0">{m.router_not_found()}</p>
-      <Link to="/">{m.router_to_my_files()}</Link>
-    </div>
-  ),
+  notFoundComponent: NotFound,
 });
 
 /**
@@ -92,6 +105,7 @@ const signedInRoute = createRoute({
       throw redirect({ to: "/login", search: { redirect: location.href } });
     }
     context.embed.signedIn();
+    textDrafts.keepOnlyFor(user.id);
     return { user };
   },
   component: () => {
@@ -116,6 +130,9 @@ const loginRoute = createRoute({
   }),
   beforeLoad: async ({ context }) => {
     if (await context.queryClient.ensureQueryData(context.account.session)) throw redirect({ to: "/" });
+    // Hierher führt jedes Ende einer Sitzung, auch ohne Abmelden; die Seite lädt dabei nicht neu.
+    forgetCopiedImages();
+    textDrafts.pickUp();
   },
   component: () => {
     const { redirect, invite, mode, error } = loginRoute.useSearch();
@@ -125,6 +142,7 @@ const loginRoute = createRoute({
         invite={invite}
         mode={mode}
         linkProvider={error === "account_not_linked"}
+        locked={error === "ACCOUNT_LOCKED"}
       />
     );
   },
@@ -135,6 +153,13 @@ const inviteRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invite/$token",
   component: () => <InvitePage token={inviteRoute.useParams().token} />,
+});
+
+/** Ein Link zum Zurücksetzen des Passworts, den ein Admin weitergab: ohne Anmeldung (account/reset-page.tsx). */
+const resetRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/reset/$token",
+  component: () => <ResetPage token={resetRoute.useParams().token} />,
 });
 
 /** A link to sign a PDF: for someone without an account, never behind the sign-in (signing/sign-page.tsx). */
@@ -205,6 +230,7 @@ const openRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   inviteRoute,
+  resetRoute,
   signRoute,
   signedInRoute.addChildren([
     shellRoute.addChildren([

@@ -51,8 +51,8 @@ describe("stateEvents", () => {
     expect(events.asc_onZoomChange?.(87.4, 1)).toEqual({ type: "zoom", value: 87 });
   });
 
-  it("ignores a font size that is not a number (mixed selection)", () => {
-    expect(events.asc_onFontSize?.(Number.NaN)).toBeNull();
+  it.each([undefined, ""])("tells no font size when several are selected (%j)", (told) => {
+    expect(events.asc_onFontSize?.(told)).toEqual({ type: "fontSize", value: null });
   });
 
   it("reads the font name from the engine's font family object", () => {
@@ -73,6 +73,17 @@ describe("stateEvents", () => {
     expect(events.asc_onStartAction?.(0, DISCONNECT)).toEqual({ type: "connected", value: false });
     expect(events.asc_onEndAction?.(0, DISCONNECT)).toEqual({ type: "connected", value: true });
     expect(events.asc_onStartAction?.(1, 3)).toBeNull();
+  });
+
+  it("tells when the engine disconnected for good and stays in view mode", () => {
+    expect(events.asc_onCoAuthoringDisconnect?.(true)).toEqual({ type: "ended" });
+  });
+
+  // common/errorCodes.js: EditingError -25; -18 (CoAuthoringDisconnect) und 3 melden etwas anderes.
+  it("tells an error the engine did not catch from its other errors", () => {
+    expect(events.asc_onError?.(-25, 0)).toEqual({ type: "failed" });
+    expect(events.asc_onError?.(-18, 0)).toBeNull();
+    expect(events.asc_onError?.(3, 0)).toBeNull();
   });
 });
 

@@ -24,6 +24,11 @@ describe("authorLabel", () => {
     expect(authorLabel({ token: true })).toBe("Jemand ohne Zugriff über Zugangsschlüssel");
   });
 
+  it("says that the account is gone, not that it lost access", () => {
+    expect(authorLabel({ deleted: true, token: false })).toBe("Gelöschtes Konto");
+    expect(authorLabel({ deleted: true, token: true })).toBe("Gelöschtes Konto über Zugangsschlüssel");
+  });
+
   it("has nothing for versions from before authors were recorded", () => {
     expect(authorLabel(undefined)).toBeNull();
   });

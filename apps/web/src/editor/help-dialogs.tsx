@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -33,6 +34,7 @@ export const SHEET_SHORTCUTS: Shortcut[] = [
   { keys: keys("Ctrl+Z"), label: m.common_undo() },
   { keys: keys("Ctrl+Y"), label: m.common_redo() },
   { keys: keys("Ctrl+X / C / V"), label: m.help_dialogs_cut_copy_paste() },
+  { keys: keys("Ctrl+A"), label: m.common_select_all() },
   { keys: keys("Ctrl+B"), label: m.common_bold() },
   { keys: keys("Ctrl+I"), label: m.common_italic() },
   { keys: keys("Ctrl+U"), label: m.common_underline() },
@@ -41,7 +43,8 @@ export const SHEET_SHORTCUTS: Shortcut[] = [
   { keys: keys("Ctrl+F"), label: m.common_find() },
   { keys: keys("Ctrl+P"), label: m.common_print() },
   { keys: keys("Ctrl+S"), label: m.common_save() },
-  { keys: keys("F6 / Shift+F6"), label: m.help_dialogs_cycle_focus() },
+  { keys: keys("F6 / Shift+F6"), label: m.help_dialogs_cycle_focus_sheets() },
+  { keys: keys("← / → / Enter"), label: m.help_dialogs_switch_sheet() },
   { keys: keys("Ctrl+Alt+Z"), label: m.help_dialogs_screen_reader() },
 ];
 
@@ -66,7 +69,9 @@ export const PDF_SHORTCUTS: Shortcut[] = [
   { keys: keys("Ctrl+Z"), label: m.common_undo() },
   { keys: keys("Ctrl+Y"), label: m.common_redo() },
   { keys: keys("Ctrl+C"), label: m.common_copy() },
+  { keys: keys("Ctrl+A"), label: m.common_select_all() },
   { keys: keys("Del"), label: m.help_dialogs_delete_annotation() },
+  { keys: keys("Ctrl+F"), label: m.common_find() },
   { keys: keys("Ctrl+P"), label: m.common_print() },
   { keys: keys("Ctrl+S"), label: m.common_save() },
   { keys: keys("F6 / Shift+F6"), label: m.help_dialogs_cycle_focus() },
@@ -107,7 +112,19 @@ export const AboutDialog = ({ open, onClose }: { open: boolean; onClose: () => v
     <p className="m-0 text-sm">
       {m.help_dialogs_source_code()}{" "}
       <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="text-[var(--foreground)] underline">
-        {SOURCE_URL.replace("https://", "")}
+        {/* Umbruch vor den Schrägstrichen, erst danach mitten im Wort. */}
+        {SOURCE_URL.replace("https://", "")
+          .split("/")
+          .map((part, index) => (
+            <Fragment key={part}>
+              {index > 0 && (
+                <>
+                  <wbr />/
+                </>
+              )}
+              {part}
+            </Fragment>
+          ))}
       </a>
     </p>
     <div className="flex justify-end">

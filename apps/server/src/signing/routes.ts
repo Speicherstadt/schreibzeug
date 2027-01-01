@@ -16,14 +16,21 @@ import { fromTrustedOrigin } from "../auth/origin";
 import { findNode } from "../files/repository";
 import { respond, validate } from "../files/routes";
 import { contentDisposition } from "../files/serialize";
-import type { StoreDeps } from "../files/store";
 import { statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
-import { declineWithLink, type RequestDeps, signingContent, signWithLink, startRequest } from "./flow";
+import {
+  declineWithLink,
+  type RequestDeps,
+  type SigningDeps,
+  signingContent,
+  signWithLink,
+  startRequest,
+} from "./flow";
 import {
   cancelRequest,
   findOwnRequest,
   findSigning,
+  listOwnRequests,
   listRequests,
   type RequestView,
   type Signing,
@@ -75,8 +82,10 @@ const pdfHeaders = (name: string) => ({
 });
 
 /**
- * Nur für den Eigentümer der Datei. Die Liste enthält die Links, also nicht für einen Schlüssel, der
- * nur lesen darf (wie `GET /nodes/:id/invites`).
+ * Nur für den Eigentümer der Datei. Was die Links enthält, ist nichts für einen Schlüssel, der nur lesen
+ * darf (wie `GET /nodes/:id/invites`): Mit einem Link unterschreibt man. Eine Sitzung, ein Schlüssel zum
+ * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links
+ * dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
  */
 export const signatureRequestRoutes = (deps: RequestDeps) =>
   new Hono<AuthEnv>()
@@ -95,6 +104,16 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     .get("/files/:id/signature-requests", refuseReadToken, validate("param", idParam), (c) =>
       respond(c, listRequests(deps.db, c.var.user.id, c.req.valid("param").id, new Date()), (requests) =>
         requests.map(toSignatureRequest),
+      ),
+    )
+    .get("/signature-requests", refuseReadToken, (c) =>
+      c.json(listOwnRequests(deps.db, c.var.user.id, new Date()).map(toSignatureRequest)),
+    )
+    .get("/signature-requests/:id", refuseReadToken, validate("param", idParam), (c) =>
+      respond(
+        c,
+        findOwnRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()),
+        toSignatureRequest,
       ),
     )
     .get("/signature-requests/:id/content", validate("param", idParam), async (c) => {
@@ -146,7 +165,7 @@ const tooMany = (retryAfter: number) => ({
   headers: { "retry-after": String(retryAfter) },
 });
 
-export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly string[] }) => {
+export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly string[] }) => {
   const perLink = createThrottle({ limit: SIGN_ATTEMPTS_PER_LINK, windowMs: MINUTE });
   const perAddress = createThrottle({ limit: REQUESTS_PER_ADDRESS, windowMs: MINUTE });
   const limit = bodyLimit({

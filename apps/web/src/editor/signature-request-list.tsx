@@ -2,10 +2,11 @@ import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@sc
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, TabletSmartphone } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
+import { CopyButton } from "../ui/copy-button";
+import { Input } from "../ui/input";
 import { useFocusLater } from "../ui/use-focus-later";
 import { turnOf } from "./signature-fields";
 
@@ -32,8 +33,6 @@ export type RequestListProps = {
   downloading: string | null;
   onCancel: (request: SignatureRequest) => void;
   onDownload: (request: SignatureRequest) => void;
-  /** Ein Link wurde kopiert (oder nicht): für die Live-Region des Dialogs. */
-  onCopied: (name: string, copied: boolean) => void;
 };
 
 /**
@@ -51,7 +50,7 @@ const canSignNow = (request: SignatureRequest, at: number): boolean => {
  * Die Vorgänge der Datei, neueste zuerst: wie weit jeder ist, je Person ihr Stand und, solange sie
  * unterschreiben kann, ihr Link zum Kopieren und Weitergeben (Schreibzeug verschickt keine Mails).
  * Kann jemand an diesem Gerät unterschreiben, sagt ein Hinweis davor, was das Weitergeben bedeutet:
- * Der Editor bleibt im Tab dahinter offen (docs/pdf.md, „Signing on this device“).
+ * Der Editor bleibt im Tab dahinter offen (docs/internals/pdf-signatures.md, „Signing on this device“).
  */
 export const RequestList = ({ requests, ...actions }: RequestListProps) => {
   const here = requests.some((request) => request.signers.some((_, at) => canSignNow(request, at)));
@@ -74,14 +73,7 @@ export const RequestList = ({ requests, ...actions }: RequestListProps) => {
 type RequestItemProps = Omit<RequestListProps, "requests"> & { request: SignatureRequest };
 
 /** Ein Vorgang; Abbrechen fragt erst nach, denn danach gilt keiner seiner Links mehr. */
-const RequestItem = ({
-  request,
-  cancelling,
-  downloading,
-  onCancel,
-  onDownload,
-  onCopied,
-}: RequestItemProps) => {
+const RequestItem = ({ request, cancelling, downloading, onCancel, onDownload }: RequestItemProps) => {
   const open = request.status === "open";
   const turn = turnOf(request);
   const busy = downloading === request.id;
@@ -97,14 +89,7 @@ const RequestItem = ({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <RequestState request={request} />
         <span className="flex-1" />
-        {/* Nicht `disabled` beim Laden: sonst fiele der Fokus auf die Seite. */}
-        <Button
-          variant="ghost"
-          aria-disabled={busy || undefined}
-          onClick={() => {
-            if (!busy) onDownload(request);
-          }}
-        >
+        <Button variant="ghost" busy={busy} onClick={() => onDownload(request)}>
           {busy ? m.signature_request_list_downloading() : m.signature_request_list_download()}
         </Button>
         {open && !confirming && (
@@ -141,7 +126,6 @@ const RequestItem = ({
             turn={turn === null ? null : at === turn}
             open={open}
             here={canSignNow(request, at)}
-            onCopied={onCopied}
           />
         ))}
       </People>
@@ -220,14 +204,7 @@ const ConfirmCancel = ({
       <Button ref={no} variant="ghost" onClick={onNo}>
         {m.signature_request_list_confirm_no()}
       </Button>
-      <Button
-        variant="outline"
-        className="text-red-700 dark:text-red-400"
-        aria-disabled={pending || undefined}
-        onClick={() => {
-          if (!pending) onYes();
-        }}
-      >
+      <Button variant="outline" className="text-[var(--danger)]" busy={pending} onClick={onYes}>
         {m.signature_request_list_confirm_yes()}
       </Button>
     </div>
@@ -243,7 +220,7 @@ const People = ({ ordered, children }: { ordered: boolean; children: ReactNode }
 
 /**
  * Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben
- * und „An diesem Gerät unterschreiben“ (docs/pdf.md, „Signing on this device“).
+ * und „Hier unterschreiben lassen“ (docs/internals/pdf-signatures.md, „Signing on this device“).
  */
 const SignerItem = ({
   signer,
@@ -251,7 +228,6 @@ const SignerItem = ({
   turn,
   open,
   here,
-  onCopied,
 }: {
   signer: SignatureRequest["signers"][number];
   /** Der Reihe nach: die Stelle der Person; sonst null. */
@@ -261,7 +237,6 @@ const SignerItem = ({
   open: boolean;
   /** Ob sie jetzt an diesem Gerät unterschreiben kann (`canSignNow`). */
   here: boolean;
-  onCopied: RequestListProps["onCopied"];
 }) => {
   const pending = open && signer.status === "pending";
   return (
@@ -269,7 +244,8 @@ const SignerItem = ({
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span className="min-w-0 truncate">
           {number !== null && `${number}. `}
-          {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
+          {signer.name}
+          {signer.email && <span className="text-[var(--muted-foreground)]"> {signer.email}</span>}
         </span>
         {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
         {(open || signer.status !== "pending") && (
@@ -286,19 +262,20 @@ const SignerItem = ({
           Zeile um, rückt die ganze Gruppe nach unten, nicht nur ein Teil (Tablet-Breite). */}
       {pending && (
         <span className="flex min-w-0 flex-col gap-1 sm:ml-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-          <span className="flex min-w-0 items-center gap-1">
-            <input
+          <span className="flex min-w-0 flex-wrap items-center gap-1">
+            <Input
               readOnly
               value={signUrl(signer.token)}
               aria-label={m.signature_request_list_link({ name: signer.name })}
               data-sign-link={signer.token}
-              className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs sm:w-56 sm:flex-none"
+              height="sm"
+              className="flex-1 sm:w-56 sm:flex-none"
               onFocus={(event) => event.currentTarget.select()}
             />
             <CopyButton
-              url={signUrl(signer.token)}
+              text={signUrl(signer.token)}
               label={m.signature_request_list_copy({ name: signer.name })}
-              onCopied={(copied) => onCopied(signer.name, copied)}
+              copiedText={m.signature_request_list_copied({ name: signer.name })}
             />
           </span>
           {here && <SignHere signer={signer} />}
