@@ -264,7 +264,58 @@ describe("ein Rest, der nachträglich ankam", () => {
   });
 });
 
+describe("nimmt jemand etwas zurück, nachdem die neueste Version alles hielt", () => {
+  const both = async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.message(anna.id, change(["a1"]));
+    const save: Save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+    store(file, 6, save);
+    return { file, anna, ben, save };
+  };
+  const undo = { ...change([]), deleteIndex: 1 };
+
+  it("bleibt eine Kopie draußen, die es noch hält: Sein Editor war beim Zurücknehmen getrennt", async () => {
+    const { file, anna, ben, save } = await both();
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.close(anna.id);
+    s.hub.message(ben.id, undo);
+    s.hub.close(ben.id);
+    expect(s.hub.begin(file, { ...save, index: 2 }, 6)).toBe(false);
+  });
+
+  it("ebenso, wenn sein Editor dabei noch verbunden war", async () => {
+    const { file, anna, ben, save } = await both();
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.message(ben.id, undo);
+    s.hub.close(ben.id);
+    s.hub.close(anna.id);
+    expect(s.hub.begin(file, { ...save, index: 2 }, 6)).toBe(false);
+  });
+
+  it("kommt der Rest an, wenn er es nie bekommen hat", async () => {
+    const { file, anna, ben, save } = await both();
+    s.hub.close(anna.id);
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.message(ben.id, undo);
+    s.hub.close(ben.id);
+    expect(s.hub.begin(file, save, 6)).toBe(true);
+  });
+});
+
 describe("die Regeln im Einzelnen", () => {
+  it("eine Kopie, die weniger hält als die eigene neueste Version, bleibt draußen", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    s.hub.message(anna.id, change(["a2"]));
+    const save: Save = { baseVersion: 5, index: 2, key: anna.key, cuts: 0, member: anna.id };
+    store(file, 6, save);
+    s.hub.close(anna.id);
+    expect(s.hub.begin(file, { ...save, index: 1 }, 6)).toBe(false);
+  });
+
   it("verfiel Gesendetes nach einer Stunde, zählt die Kopie, die es noch hält, auch von jemand anderem", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
