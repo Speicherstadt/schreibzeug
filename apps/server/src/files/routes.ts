@@ -39,6 +39,7 @@ import {
   toInvite,
   toSharedNode,
 } from "./serialize";
+import { storeThroughRelay } from "./session-save";
 import * as shares from "./shares";
 import { usageOf } from "./storage";
 import { createStoredFile } from "./store";
@@ -117,12 +118,6 @@ const uploadForm = z.object({
 });
 
 const mediaParam = z.object({ id: nodeIdSchema, name: z.string().max(100) });
-
-/** The newest version now: another one may have been stored since the request came in. */
-const newestOf = (db: Database, userId: string, id: string): number | undefined => {
-  const file = repository.requireFile(db, userId, id, "edit");
-  return file.ok ? (file.value.node.version ?? undefined) : undefined;
-};
 
 /** A new note or text file is empty: UTF-8 without a byte order mark (text-editor codec.ts). */
 const empty = () => new Uint8Array();
@@ -273,20 +268,10 @@ export const filesRoutes = ({
         if (over === undefined) return respond(c, fail("invalid", "bad_if_match"), toFileNode);
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const content = await store(bytes);
-        // From here to `stored` nothing waits, so no other save comes in between.
-        const sessionSave = readSessionSave((name) => c.req.header(name), userOf(c));
-        if (sessionSave && relay && !relay.begin(id, sessionSave, newestOf(db, userOf(c), id)))
-          return respond(c, fail("conflict", "session_gone"), toFileNode);
-        let saved: ReturnType<typeof repository.addVersion>;
-        try {
-          saved = repository.addVersion(db, userOf(c), id, content, { over, ...savedVia(c) });
-        } catch (error) {
-          if (sessionSave) relay?.abandon(id); // a begun save always ends (saves.ts `begin`)
-          throw error;
-        }
-        const version = saved.ok ? saved.value.node.version : null;
-        if (sessionSave && version !== null) relay?.stored(id, version, sessionSave);
-        else if (sessionSave) relay?.abandon(id);
+        const save = readSessionSave((name) => c.req.header(name), userOf(c));
+        const saved = storeThroughRelay({ db, relay, userId: userOf(c), id, save }, () =>
+          repository.addVersion(db, userOf(c), id, content, { over, ...savedVia(c) }),
+        );
         return respond(c, thinned(saved), toFileNode);
       })
       // An image added while editing (media.ts): whoever may change the file may add one, whoever
@@ -329,7 +314,9 @@ export const filesRoutes = ({
         validate("param", z.object({ id: nodeIdSchema, number: z.coerce.number().int().positive() })),
         async (c) => {
           const { id, number } = c.req.valid("param");
-          const restored = repository.restoreVersion(db, userOf(c), id, number, savedVia(c));
+          const restored = storeThroughRelay({ db, relay, userId: userOf(c), id, save: null }, () =>
+            repository.restoreVersion(db, userOf(c), id, number, savedVia(c)),
+          );
           return respond(c, thinned(restored), toFileNode);
         },
       )

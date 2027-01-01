@@ -37,6 +37,7 @@ const MESSAGES: Record<ApiErrorCode | RefusalCode, (said: Said) => string> = {
   request_too_large: () => m.errors_request_too_large(),
   changed_since: () => m.errors_changed_since(),
   session_gone: () => m.errors_session_gone(),
+  not_all_saved: () => m.errors_not_all_saved(),
   bad_if_match: () => m.errors_bad_if_match(),
   not_an_image: () => m.errors_not_an_image(),
   image_not_found: () => m.errors_image_not_found(),

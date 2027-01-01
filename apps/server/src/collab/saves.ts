@@ -3,11 +3,11 @@ import type { SessionSave, SessionSaves } from "@schreibzeug/files-api";
 import type { Ended } from "./journal";
 import { isAlone, isBehind, isSaver, type LastSavers, type Member } from "./last-saver";
 import { isFrom, isOld } from "./restart";
-import { markSaved, type Session, type Step, sessionMessage } from "./session";
+import { asHeld, hasUnsavedChanges, markSaved, type Session, type Step, sessionMessage } from "./session";
 
 type Hub = {
   sessions: Map<string, Session>;
-  ended: ReadonlyMap<string, Ended>;
+  ended: Map<string, Ended>;
   awaiting: ReadonlySet<string>;
   storedAt: Map<string, number>;
   /** Wie viele Speichern jeder Datei laufen, von `begin` bis `stored` oder `abandon`. */
@@ -17,11 +17,17 @@ type Hub = {
     fileId: string,
   ) => Array<[id: string, connection: Member & { send: (message: Record<string, unknown>) => void }]>;
   startSession: (fileId: string, version: number) => Session;
+  /** Beendet die Sitzung (hub.ts `end`). */
+  end: (fileId: string, last: Ended) => void;
   apply: (fileId: string, from: string, step: (session: Session) => Step | null) => void;
 };
 
+/** Ob die Kopie alles hält, was im Protokoll steht, und nichts, was nicht mehr darin steht. */
+const holdsAll = (open: Session, save: SessionSave): boolean =>
+  asHeld(open, save).index === open.changes.length && (save.cuts ?? open.cuts) === open.cuts;
+
 export const savesOf = (hub: Hub): SessionSaves => {
-  const { sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, apply } = hub;
+  const { sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, end, apply } = hub;
   /** Die Dateien, deren Speichern gerade von jemandem kommt, dessen Sitzung zu Ende ist (last-saver.ts). */
   const resumed = new Set<string>();
 
@@ -38,17 +44,24 @@ export const savesOf = (hub: Hub): SessionSaves => {
     for (const [, { send }] of membersOf(fileId)) send(sessionMessage(session));
   };
 
+  /** Was für eine Kopie gilt: Ihre Sitzung nimmt sie an, sie folgt auf die eigene Version, oder sie ist alt. */
+  const standingOf = (fileId: string, save: SessionSave, newest?: number): "current" | "resumed" | "old" => {
+    const open = sessions.get(fileId);
+    const saver = open?.baseVersion === save.baseVersion ? undefined : savers.of(fileId, newest);
+    if (saver && isSaver(saver, save) && isAlone(open, membersOf(fileId), saver)) return "resumed";
+    if (saver && !open && isBehind(saver, save)) return "old";
+    return isOld(open, ended.get(fileId), awaiting.has(fileId), save) ? "old" : "current";
+  };
+
   return {
     /**
      * A save from a shared session starts: false when its copy is known to be old. Until it is stored
      * or abandoned, the file's session does not end. `newest` is the file's newest version.
      */
     begin: (fileId, save, newest) => {
-      const open = sessions.get(fileId);
-      const saver = open?.baseVersion === save.baseVersion ? undefined : savers.of(fileId, newest);
-      if (saver && isSaver(saver, save) && isAlone(open, membersOf(fileId), saver)) resumed.add(fileId);
-      else if (saver && !open && isBehind(saver, save)) return false;
-      else if (isOld(open, ended.get(fileId), awaiting.has(fileId), save)) return false;
+      const standing = standingOf(fileId, save, newest);
+      if (standing === "old") return false;
+      if (standing === "resumed") resumed.add(fileId);
       saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
       return true;
     },
@@ -61,7 +74,7 @@ export const savesOf = (hub: Hub): SessionSaves => {
      */
     stored: (fileId, version, save: SessionSave) => {
       countDown(fileId);
-      savers.stored(fileId, version, save);
+      savers.stored(fileId, version, save, !isFrom(sessions.get(fileId), save));
       if (resumed.delete(fileId) && sessions.has(fileId)) return startOver(fileId, version);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
@@ -72,6 +85,37 @@ export const savesOf = (hub: Hub): SessionSaves => {
     abandon: (fileId) => {
       resumed.delete(fileId);
       countDown(fileId);
+    },
+
+    /**
+     * Ohne `from` reicht es, wenn niemand mehr da ist, der das Ungespeicherte speichern könnte: Dann geht die Version
+     * von außen vor, wie beim Öffnen (hub.ts `open`).
+     */
+    mayReplace: (fileId, from, newest) => {
+      const open = sessions.get(fileId);
+      if (!from) return !open || !hasUnsavedChanges(open) || open.participants.every(({ view }) => view);
+      if (open)
+        return standingOf(fileId, from, newest) !== "old" && (!isFrom(open, from) || holdsAll(open, from));
+      // Seit ihre Sitzung begann, hat niemand gespeichert, und sie hält nichts von anderen, auch nichts Zurückgenommenes.
+      const isUntouched = newest === from.baseVersion && from.index === 0;
+      return (
+        (isUntouched && from.cuts === ended.get(fileId)?.cuts) || standingOf(fileId, from, newest) !== "old"
+      );
+    },
+
+    replaced: (fileId, version, from) => {
+      // Zuerst, was gespeichert ist: Sonst hielten die anderen Editoren ihre Änderungen für verloren.
+      if (from && isFrom(sessions.get(fileId), from))
+        apply(fileId, "", (session) => markSaved(session, from));
+      savers.outside(fileId, version);
+      const session = sessions.get(fileId);
+      if (!session) return;
+      if (membersOf(fileId).length > 0) return startOver(fileId, version);
+      // Im Journal bleibt, dass sie zu Ende ist: So kommt auch nach einem Neustart keine Kopie aus ihr zurück.
+      const { baseVersion, key, cuts } = session;
+      const last = { ids: [], version, baseVersion, key, cuts };
+      ended.set(fileId, last);
+      end(fileId, last);
     },
   };
 };

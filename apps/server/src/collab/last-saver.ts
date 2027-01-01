@@ -14,10 +14,15 @@ export type LastSaver = {
   key: string | undefined;
   /** Wie viele Änderungen der Sitzung sie hält (SessionSave `index`). */
   index: number;
+  /** Wie oft das Protokoll da schon gekürzt war (SessionSave `cuts`). */
+  cuts: number | undefined;
   /** Sein Konto und die Kennungen, unter denen er in der Sitzung war (session.ts `issued`). */
   account: string | undefined;
   ids: readonly string[];
-  /** Ob die Sitzung endete, als diese Version ihr ganzes Protokoll hielt. */
+  /**
+   * Ob nur noch er auf sie folgen darf: Die Sitzung endete, als diese Version ihr ganzes Protokoll hielt, oder sie
+   * kam erst danach und kann halten, was nie gesendet wurde.
+   */
   isWhole: boolean;
 };
 
@@ -35,12 +40,19 @@ export const isSaver = (saver: LastSaver, save: SessionSave): boolean =>
   saver.ids.includes(save.member) &&
   (!saver.isWhole || save.index === saver.index);
 
+/** Ob die Kopie weniger vom Protokoll hält als die Version; nach einer Kürzung sagt die Länge darüber nichts. */
+const holdsLess = (save: SessionSave, { index, cuts }: LastSaver): boolean =>
+  save.cuts === undefined || cuts === undefined || save.cuts === cuts ? save.index < index : save.cuts < cuts;
+
 /**
  * Ob die Kopie älter ist als die neueste Version, wenn die Datei gerade niemand offen hat: Die kam aus einer
- * anderen Sitzung und nach der Version, an der ihre begann, oder jemand anderes hielt damit das ganze Protokoll.
+ * anderen Sitzung oder von außen und nach der Version, an der ihre begann, oder aus derselben, und die Kopie hält
+ * weniger davon oder kommt nicht von dem, der allein noch folgen darf (`isWhole`).
  */
-export const isBehind = (saver: LastSaver, save: SessionSave): boolean =>
-  isFromSessionOf(saver, save) ? saver.isWhole && !isSaver(saver, save) : saver.version > save.baseVersion;
+export const isBehind = (saver: LastSaver, save: SessionSave): boolean => {
+  if (!isFromSessionOf(saver, save)) return saver.version > save.baseVersion;
+  return saver.isWhole ? !isSaver(saver, save) : holdsLess(save, saver);
+};
 
 /** Eine Verbindung zur Datei (hub.ts). */
 export type Member = { viewer: boolean; user: { id: string } };
@@ -68,13 +80,25 @@ export const createLastSavers = () => {
       const saver = savers.get(fileId);
       return saver?.version === newest ? saver : undefined;
     },
-    stored: (fileId: string, version: number, save: SessionSave): void => {
-      const { baseVersion, key, index, member, account } = save;
+    /** `isOver`: Seine Sitzung war da schon zu Ende. */
+    stored: (fileId: string, version: number, save: SessionSave, isOver: boolean): void => {
+      const { baseVersion, key, index, cuts, member, account } = save;
       const before = savers.get(fileId);
-      if (before && isSaver(before, save)) return void savers.set(fileId, { ...before, version, index });
-      const ids = member === undefined ? [] : [member];
-      savers.set(fileId, { version, baseVersion, key, index, account, ids, isWhole: false });
+      const ids = before && isSaver(before, save) ? before.ids : member === undefined ? [] : [member];
+      savers.set(fileId, { version, baseVersion, key, index, cuts, account, ids, isWhole: isOver });
     },
+    /** `version` kam nicht aus einer Sitzung: Keine Kopie aus einer, die davor begann, folgt auf sie. */
+    outside: (fileId: string, version: number): void =>
+      void savers.set(fileId, {
+        version,
+        baseVersion: version,
+        key: undefined,
+        index: 0,
+        cuts: undefined,
+        account: undefined,
+        ids: [],
+        isWhole: true,
+      }),
     /** Die Sitzung endet: Seine übrigen Kennungen (nach einem Abriss bekommt er eine neue) gelten auch. */
     ended: (fileId: string, session: Session | undefined, isWhole: boolean): void => {
       const saver = savers.get(fileId);

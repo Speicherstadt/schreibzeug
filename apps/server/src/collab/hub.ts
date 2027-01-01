@@ -348,7 +348,7 @@ export const createHub = ({
     /** All of a user's sessions ended (Kontext's lockout, bearer.ts): their connections are sent away. */
     closeUser: (userId: string) => signOut(({ user }) => user.id === userId),
 
-    ...savesOf({ sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, apply }),
+    ...savesOf({ sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, end, apply }),
 
     /**
      * The newest version the file's open session knows holds its document (`storedAt`, kept only
