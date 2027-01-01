@@ -56,6 +56,20 @@ describe("wer in der Sitzung als „nur ansehen“ steht", () => {
     expect(hub.session(FILE)?.changes).toEqual([]);
   });
 
+  it.each([{ type: "getLock", block: ["p1"] }, { type: "isSaveLock" }, { type: "unSaveLock" }])(
+    "bekommt auch auf $type keine Antwort",
+    async (message) => {
+      const { hub, join } = setup();
+      const anna = await join("anna");
+      const ben = await join("ben", { mode: "view" });
+      const before = { session: hub.session(FILE), anna: anna.messages.length, ben: ben.messages.length };
+      hub.message(ben.id, message);
+      expect({ session: hub.session(FILE), anna: anna.messages.length, ben: ben.messages.length }).toEqual(
+        before,
+      );
+    },
+  );
+
   it("nimmt dem, der als Bearbeiter kommt, nichts", async () => {
     const { hub, join } = setup();
     const anna = await join("anna");
