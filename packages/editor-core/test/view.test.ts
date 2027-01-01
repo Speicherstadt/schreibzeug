@@ -4,6 +4,7 @@ import {
   clipboardOf,
   createListeners,
   createViewCommands,
+  onContextMenuKey,
   toContextMenuRequest,
 } from "../src/view";
 import { createFakeEngine } from "./fake-engine";
@@ -70,6 +71,103 @@ describe("view commands", () => {
     },
   );
 
+  describe("pasting when the browser refuses", () => {
+    const COPIED = [
+      { type: 1, data: "älter" },
+      { type: 4, data: "docData" },
+    ];
+    /** `Button_Paste`, so weit es hier zählt: Es fügt die eigene letzte Kopie ein und antwortet mit false. */
+    const refusing = (
+      LastCopyBinary: { type: number; data: unknown }[] | null,
+      canTakeText?: () => boolean,
+    ) => {
+      const g_clipboardBase = { canUseNewCopy: false, LastCopyBinary };
+      const pasted: unknown[] = [];
+      const paste = () => {
+        if (g_clipboardBase.LastCopyBinary) pasted.push(g_clipboardBase.LastCopyBinary);
+        return false;
+      };
+      const clipboard = clipboardOf(
+        { focus: () => {}, navigator: {}, AscCommon: { g_clipboardBase } },
+        { copy: paste, cut: paste, paste },
+        { asc_SelectionCut: () => {} },
+        canTakeText,
+      );
+      return { clipboard, pasted, g_clipboardBase };
+    };
+
+    it("hides the engine's own last copy, and keeps it", () => {
+      const { clipboard, pasted, g_clipboardBase } = refusing(COPIED);
+      expect(clipboard("paste")).toBe(false);
+      expect(pasted).toEqual([]);
+      expect(g_clipboardBase.LastCopyBinary).toBe(COPIED);
+    });
+
+    it("pastes that copy when asked to, which counts as accepted", () => {
+      const { clipboard, pasted } = refusing(COPIED);
+      expect(clipboard("paste", { ownCopy: true })).toBe(true);
+      expect(pasted).toEqual([COPIED]);
+    });
+
+    it.each([
+      { copy: [{ type: 1, data: "Anna" }], what: "text from a form field or an open cell" },
+      {
+        copy: [
+          { type: 1, data: null },
+          { type: 2, data: "<img>" },
+          { type: 4, data: "docData" },
+        ],
+        what: "a picture",
+      },
+    ])("counts $what as pasted", ({ copy }) => {
+      expect(refusing(copy).clipboard("paste", { ownCopy: true })).toBe(true);
+    });
+
+    it.each([
+      { copy: [{ type: 1, data: "Anna" }], from: "a page or a form field" },
+      {
+        copy: [
+          { type: 1, data: "Anna" },
+          { type: 2, data: "<p>" },
+          { type: 4, data: "pdfData" },
+        ],
+        from: "a text box",
+      },
+    ])("says that the browser refused when text from $from of a PDF has no place to go", ({ copy }) => {
+      expect(refusing(copy, () => false).clipboard("paste", { ownCopy: true })).toBe(false);
+    });
+
+    it.each([
+      { copy: null, when: "nothing was copied yet" },
+      { copy: [1, 2, 4].map((type) => ({ type, data: null })), when: "nothing was marked in a text" },
+      {
+        copy: [
+          { type: 1, data: "" },
+          { type: 2, data: "<div></div>" },
+        ],
+        when: "nothing was marked in a PDF",
+      },
+      {
+        copy: [
+          { type: 1, data: "" },
+          { type: 2, data: "" },
+          { type: 4, data: "pptData" },
+        ],
+        when: "nothing was marked on a slide",
+      },
+      { copy: [{ type: 32, data: new Uint8Array([137]) }], when: "nothing was marked in a shape on a sheet" },
+      {
+        copy: [
+          { type: 2, data: "<img>" },
+          { type: 4, data: "pdfData" },
+        ],
+        when: "a page of a PDF was copied, which goes nowhere",
+      },
+    ])("still says that the browser refused when $when", ({ copy }) => {
+      expect(refusing(copy).clipboard("paste", { ownCopy: true })).toBe(false);
+    });
+  });
+
   it("zooms within the range the menus offer", () => {
     const { commands, calls } = setup();
     commands.setZoom(1000);
@@ -91,6 +189,53 @@ describe("toContextMenuRequest", () => {
   it("tells a click in a header or footer apart", () => {
     expect(toContextMenuRequest(data(1), null, { headerFooter: 1 }).area).toBe("headerFooter");
     expect(toContextMenuRequest(data(1), null, { thumbnails: 1 }).area).toBe("thumbnails");
+  });
+});
+
+describe("onContextMenuKey", () => {
+  /** Drückt die Taste und sagt, ob das Menü aufging und ob die Engine sie noch bekam. */
+  const press = (init: Partial<KeyboardEvent>, isWaiting = false) => {
+    const done: string[] = [];
+    const win = {
+      addEventListener: (_type: string, listener: (event: KeyboardEvent) => void) =>
+        listener({
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+          preventDefault: () => done.push("not the browser"),
+          stopPropagation: () => done.push("not the engine"),
+          ...init,
+        } as KeyboardEvent),
+    };
+    onContextMenuKey(
+      win as never,
+      () => done.push("open"),
+      ["name-box"],
+      () => isWaiting,
+    );
+    return done;
+  };
+
+  it("opens the menu with Umschalt+F10 and the menu key, instead of the engine and the browser", () => {
+    const opened = ["not the browser", "not the engine", "open"];
+    expect(press({ key: "F10", shiftKey: true })).toEqual(opened);
+    expect(press({ key: "ContextMenu" })).toEqual(opened);
+  });
+
+  it("leaves other keys alone, and the text fields that are not the document", () => {
+    for (const init of [
+      { key: "F10" },
+      { key: "ContextMenu", shiftKey: true },
+      { key: "F10", shiftKey: true, ctrlKey: true },
+      { key: "a" },
+      { key: "F10", shiftKey: true, target: { id: "name-box" } as unknown as EventTarget },
+    ])
+      expect(press(init)).toEqual([]);
+  });
+
+  it("leaves the key to what holds input back while typed text still waits", () => {
+    expect(press({ key: "F10", shiftKey: true }, true)).toEqual([]);
   });
 });
 

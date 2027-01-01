@@ -13,7 +13,7 @@ import { emptySigner, moveSigner, type SignerDraft, type SignerProblem } from ".
 
 const PROBLEMS: Record<SignerProblem, (number: string) => string> = {
   name: (number) => m.signature_request_form_missing_name({ number }),
-  email: (number) => m.signature_request_form_missing_email({ number }),
+  email: (number) => m.signature_request_form_invalid_email({ number }),
   fields: (number) => m.signature_request_form_missing_fields({ number }),
 };
 
@@ -105,6 +105,12 @@ export const SignerRows = ({
   );
 };
 
+/**
+ * Ab `sm` nebeneinander, aber nie schmaler als „E-Mail-Adresse (freiwillig)“; reicht der Platz nicht,
+ * bricht die Zeile um.
+ */
+const FIELD_WIDTH = "w-full sm:w-auto sm:min-w-52 sm:flex-1";
+
 type SignerRowProps = {
   id: string;
   at: number;
@@ -149,7 +155,7 @@ const SignerRow = ({
         </label>
         <Input
           id={`${id}-name-${at}`}
-          className="w-full sm:w-auto sm:flex-1"
+          className={FIELD_WIDTH}
           value={signer.name}
           placeholder={m.signature_request_form_name()}
           aria-label={m.signature_request_form_name_of({ number })}
@@ -158,7 +164,7 @@ const SignerRow = ({
         />
         <Input
           id={`${id}-email-${at}`}
-          className="w-full sm:w-auto sm:flex-1"
+          className={FIELD_WIDTH}
           type="email"
           spellCheck={false}
           value={signer.email}

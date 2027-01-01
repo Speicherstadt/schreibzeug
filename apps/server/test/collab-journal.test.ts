@@ -13,6 +13,8 @@ import {
   startJournaled,
 } from "./journal-harness";
 
+/** Das Protokoll der Sitzung über einen Neustart: Wiederherstellen, zwei Tabs, Aufräumen, Obergrenze. */
+
 let s: Journaled;
 beforeEach(async () => {
   s = await startJournaled();

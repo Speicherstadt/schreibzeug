@@ -7,6 +7,8 @@ import { isVisible } from "../src/folder";
 import { createIds, uuidV5 } from "../src/ids";
 import { createTrash, trashCommand } from "../src/trash";
 
+/** Einstellungen und IDs des lokalen Servers. */
+
 describe("ids", () => {
   it("are UUID v5, the same for the same path", () => {
     // RFC 9562 appendix A.4: the DNS namespace and "www.example.com".

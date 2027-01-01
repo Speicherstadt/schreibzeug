@@ -5,6 +5,7 @@ const open = (media: Record<string, Uint8Array>) => {
   const paths: Record<string, string> = {};
   const urls = {
     getUrls: () => paths,
+    getLocal: () => undefined,
     addUrls: (added: Record<string, string>) => void Object.assign(paths, added),
   };
   const mediaUrls = createMediaUrls(urls);

@@ -4,9 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { FOCUS_RING_INSIDE } from "../ui/focus-ring";
 import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
-import { useClickFocus } from "../ui/return-focus";
+import { moveFocus } from "../ui/menu-keys";
+import { isHostPageFocused, useClickFocus } from "../ui/return-focus";
 
 export type SheetTabsProps = {
   sheets: SheetTab[];
@@ -16,7 +18,12 @@ export type SheetTabsProps = {
   readOnly: boolean;
 };
 
-/** Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy. */
+/**
+ * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy, und solange der
+ * Fokus in der Leiste ist, der mit dem Fokus. Für Tab ein einziger Halt, auf dem gezeigten Blatt: Pfeiltasten, Pos1
+ * und Ende gehen durch die Reiter, erst Enter oder die Leertaste wechselt das Blatt
+ * (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/, „manual activation“).
+ */
 const TabList = ({
   sheets,
   active,
@@ -25,24 +32,30 @@ const TabList = ({
 }: Pick<SheetTabsProps, "sheets" | "active" | "commands"> & { onRename: () => void }) => {
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
   const bar = useRef<HTMLDivElement>(null);
-  const selected = useRef<HTMLButtonElement>(null);
+  const shown = useRef<HTMLButtonElement>(null);
+  /** Die `id` des Blatts, nicht seine Stelle: Löscht jemand anderes ein Blatt davor, bleibt der Fokus auf seinem Blatt. */
+  const [focused, setFocused] = useState<string | null>(null);
+  const stop = visible.some(({ id }) => id === focused) ? focused : sheets[active]?.id;
   // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt oder andere Reiter und Namen
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderer Reiter oder andere Namen
   useEffect(() => {
-    const [list, tab] = [bar.current, selected.current];
+    const [list, tab] = [bar.current, shown.current];
     if (!list || !tab) return;
+    // Ein Reiter mit Fokus kann verschwinden, ohne ein `blur` zu melden: Jemand anderes löscht das Blatt.
+    const isLost = focused !== null && focused !== stop && document.activeElement === document.body;
+    if (isLost && !isHostPageFocused()) tab.focus({ focusVisible: true });
     // Meldet sich gleich einmal und danach, wenn sich die Breite ändert, etwa beim Drehen des Handys.
     const width = new ResizeObserver(() => {
-      const [view, shown] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+      const [view, box] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
       // Ein Reiter, der breiter ist als die Leiste, zeigt seinen Anfang.
       list.scrollLeft += Math.min(
-        Math.floor(shown.left - view.left),
-        Math.max(0, Math.ceil(shown.right - view.right)),
+        Math.floor(box.left - view.left),
+        Math.max(0, Math.ceil(box.right - view.right)),
       );
     });
     width.observe(list);
     return () => width.disconnect();
-  }, [active, visible.map(({ name }) => name).join("\n")]);
+  }, [stop, visible.map(({ name }) => name).join("\n")]);
 
   // Nur die Reiter scrollen: Eine scrollende Leiste schnitte das Menü daneben ab.
   return (
@@ -51,18 +64,30 @@ const TabList = ({
       role="tablist"
       aria-label={m.sheet_tabs_tabs()}
       className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
+      // Verliert nur das Fenster den Fokus, bekommt der Reiter ihn bei der Rückkehr wieder.
+      onBlur={({ target }) => document.activeElement !== target && setFocused(null)}
+      onKeyDown={(event) => {
+        // Mit Alt gehört der Pfeil dem Browser („Zurück“).
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const tabs = [...event.currentTarget.querySelectorAll("button")];
+        if (moveFocus(event.key, tabs, "horizontal")) event.preventDefault();
+      }}
     >
-      {visible.map(({ name, index }) => (
+      {visible.map(({ id, name, index }) => (
         <button
-          key={`${index}-${name}`}
-          ref={index === active ? selected : undefined}
+          key={id}
+          ref={id === stop ? shown : undefined}
           type="button"
           role="tab"
           aria-selected={index === active}
+          tabIndex={id === stop ? 0 : -1}
+          // Auch bei der Maus: Sonst rückte die Leiste ihr den Reiter zwischen Drücken und Loslassen weg, zurück zum
+          // gezeigten Blatt.
+          onFocus={() => setFocused(id)}
           disabled={!commands}
           onClick={() => commands?.show(index)}
           onDoubleClick={() => index === active && onRename()}
-          className="h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)]"
+          className={`h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)] ${FOCUS_RING_INSIDE}`}
         >
           {name}
         </button>
@@ -81,6 +106,7 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
   return (
     <nav
       {...clickFocus}
+      data-region="sheets"
       aria-label={m.sheet_tabs_label()}
       className="flex h-10 shrink-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--background)] px-2"
     >

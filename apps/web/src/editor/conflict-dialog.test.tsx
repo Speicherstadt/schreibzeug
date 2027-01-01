@@ -1,6 +1,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { m } from "../paraglide/messages";
 import { ConflictDialog } from "./conflict-dialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,4 +55,26 @@ it("shows a copy that failed after closing the next time, and only once", async 
   await close();
   await act(async () => reopen());
   expect(message()).toBeUndefined();
+});
+
+it("keeps a failure that arrives between the click beside the dialog and its close event", async () => {
+  await saveCopy();
+  // Der Klick daneben schließt; der Browser meldet das Schließen erst danach.
+  await act(async () => dialog()?.click());
+  await act(async () => failCopy("Gestört."));
+  await act(async () => dialog()?.dispatchEvent(new Event("close")));
+
+  await act(async () => reopen());
+  expect(message()).toBe("Gestört.");
+});
+
+it("says that the copy is being made for as long as its buttons do nothing", async () => {
+  const label = () => dialog()?.querySelector("button")?.textContent;
+  expect(label()).toBe(m.conflict_dialog_save_copy());
+  await saveCopy();
+  await close();
+  await act(async () => reopen());
+  expect(label()).toMatch(/^(Wird erstellt …|Creating…)$/);
+  await act(async () => failCopy("Gestört."));
+  expect(label()).toBe(m.conflict_dialog_save_copy());
 });

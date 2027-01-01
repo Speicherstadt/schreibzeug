@@ -19,6 +19,7 @@ export {
   type DraftParty,
   type DraftSeller,
   draftProblems,
+  hasAllNumbers,
   type InvoiceDraft,
   isIban,
   SMALL_BUSINESS_NOTE,
@@ -28,9 +29,11 @@ export {
   taxCategory,
   totalsOf,
   UNITS,
+  type UncheckedDraft,
+  type UncheckedLine,
   type UnitCode,
 } from "./draft";
-export { amount, facturXml, quantity } from "./factur-x";
+export { amount, exact, facturXml } from "./factur-x";
 export { type DocumentPrefill, type DocumentText, draftFromDocument, type TextBlock } from "./from-document";
-export { addDays, parseDate, parseMoney, parseQuantity, parseRate } from "./german";
+export { addDays, parseDate, parseExact, parseMoney, parseRate } from "./german";
 export { FACTURX_FILENAME, zugferdPdf, zugferdXmp } from "./zugferd-pdf";

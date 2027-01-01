@@ -1,23 +1,27 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import { closingOf } from "./closing";
+import { deliver } from "./deliver";
 import { CHANGING, withUser } from "./incoming";
+import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { createLastSavers, isAlone, isBehind, isSaver } from "./last-saver";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
-import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
+import { accepts, endedOf, isFrom, isOld, restoreLoaded, startAfter } from "./restart";
 import {
+  admitWaiting,
   disconnect,
   giveUpSave,
   hasUnsavedChanges,
   type Incoming,
   licenseMessage,
   markSaved,
-  type Outgoing,
   receive,
   type Session,
+  type Step,
   sessionMessage,
+  stopWaiting,
 } from "./session";
-import { telling } from "./telling";
-import { createWaits } from "./waits";
+import { createWaits, unrefTimer } from "./waits";
 
 /** Sends one message to one connection. */
 export type Send = (message: Record<string, unknown>) => void;
@@ -51,29 +55,15 @@ export type HubDeps = {
 /**
  * How long a session nobody is in keeps changes no stored version holds, for a client to restore
  * them or the next person to save them; after a restart also one with everything stored, for its
- * editors to go on in it. A client that lost its connection gives up after a few minutes
+ * editors to go on in it. A client that lost its connection gives up after some 90 seconds
  * (editor-core collab.ts); after that the changes would only hold memory.
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
-
-/** A timer that does not keep the process alive. */
-const unrefTimer = (run: () => void, ms: number) => {
-  const timer = setTimeout(run, ms) as unknown as { unref?: () => void };
-  timer.unref?.();
-  return () => clearTimeout(timer as unknown as number);
-};
 
 /** Closes one connection's socket. */
 export type Close = (code: number, reason: string) => void;
 
 type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; close: Close };
-
-/**
- * Whether a save comes from this session: by its version and its key, or by its version alone from
- * an editor loaded before sessions had a key (files-api SessionSave).
- */
-const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
-  session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
 
 /** Zählt um eins herunter; bei null fällt der Eintrag weg. */
 const countDown = (counts: Map<string, number>, key: string) => {
@@ -133,31 +123,26 @@ export const createHub = ({
   const membersOf = (fileId: string) =>
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
-  const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    const tell = telling(sessions.get(fileId), from);
-    for (const next of out) for (const [id, { send }] of membersOf(fileId)) tell(next, id, send);
-  };
-
-  const apply = (
-    fileId: string,
-    from: string,
-    step: (session: Session) => { session: Session; out: Outgoing[] },
-  ) => {
+  const apply = (fileId: string, from: string, step: (session: Session) => Step | null) => {
     const session = sessions.get(fileId);
-    if (!session) return;
-    const result = step(session);
+    const result = session && step(session);
+    if (!session || !result) return;
     if (!accepts(journal, session, result.session, storedAt.get(fileId) ?? session.baseVersion)) {
       connections.get(from)?.send(dropMessage(ENGINE_CLOSE.drop, NOT_RECORDED));
       return void sessions.set(fileId, giveUpSave(session, from));
     }
     sessions.set(fileId, result.session);
+    // Auch ein `unLockDocument` ändert es, wenn die Engine beim Umstellen etwas zurücknimmt.
+    if (result.session.changes !== session.changes) leftSinceChange.set(fileId, []);
     if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);
-    deliver(fileId, from, result.out);
+    deliver(result.session, from, result.out, membersOf(fileId));
+    joinWaits.follow(fileId, result.session.waitingFor);
+    // Ein eigener Schritt: Was eben an die anderen ging, haben die Neuen mit dem Protokoll.
+    apply(fileId, "", (current) => admitWaiting(current, now()));
   };
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
   const saving = new Map<string, number>();
-  const saveDone = (fileId: string) => countDown(saving, fileId);
 
   /** Of each session nobody is in, its wait (`waitIdle`). */
   const idle = createWaits(setTimer, idleMs);
@@ -218,8 +203,13 @@ export const createHub = ({
     awaiting.delete(fileId);
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
-    leftSinceChange.set(fileId, []);
-    return startAfter(journal, fileId, version, last);
+    const session = startAfter(journal, fileId, version, last);
+    // Die geerbten Kennungen haben die Version, an der sie beginnt.
+    leftSinceChange.set(
+      fileId,
+      session.issued.map(({ sessionId }) => sessionId),
+    );
+    return session;
   };
 
   /** Die Dateien, deren Speichern gerade von jemandem kommt, dessen Sitzung zu Ende ist (last-saver.ts). */
@@ -244,23 +234,26 @@ export const createHub = ({
   };
 
   /**
-   * Sends a connection away for good: its engine gets `drop` and stops reconnecting (limits.ts
-   * dropMessage), it leaves the session at once, so nothing more reaches it or comes from it, and
-   * its socket closes.
+   * Sends connections away for good, those who wait first (joining.ts `waitingFirst`): their engine gets
+   * `drop` and stops reconnecting (limits.ts dropMessage), they leave the session at once, so nothing more
+   * reaches them or comes from them, and their sockets close.
    */
-  const eject = (connectionId: string, engineCode: number, socketCode: number, reason: string) => {
-    const connection = connections.get(connectionId);
-    if (!connection) return;
-    connection.send(dropMessage(engineCode, reason));
-    leave(connectionId);
-    connection.close(socketCode, reason);
+  const eject = (leaving: Leaving[], engineCode: number, socketCode: number) => {
+    for (const { id, reason } of waitingFirst(leaving, [...sessions.values()])) {
+      const connection = connections.get(id);
+      if (!connection) continue;
+      connection.send(dropMessage(engineCode, reason));
+      leave(id);
+      connection.close(socketCode, reason);
+    }
   };
+
+  const joinWaits = createJoinWaits(setTimer, (fileId) => apply(fileId, "", stopWaiting));
 
   /** Sends away the connections whose sign-in ended (sdkjs shows "session expired"). */
   const signOut = (which: (connection: Connection) => boolean) => {
-    for (const [id, connection] of [...connections]) {
-      if (which(connection)) eject(id, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut, "Signed out");
-    }
+    const leaving = [...connections].flatMap(([id, one]) => (which(one) ? { id, reason: "Signed out" } : []));
+    eject(leaving, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut);
   };
 
   // Nach einem Neustart warten alle auf ihre Editoren, auch eine ganz gespeicherte: Endete sie gleich,
@@ -307,11 +300,13 @@ export const createHub = ({
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
       );
-      if (data.type === "saveChanges") leftSinceChange.set(connection.fileId, []);
+      if (data.type === "saveChanges") joinWaits.extend(connection.fileId, connectionId);
     },
 
     /** The connection's socket closed. */
     close: leave,
+
+    ...closingOf({ connections, sessions, saving }),
 
     /**
      * Checks every open connection against the files again, after something may have changed who
@@ -320,14 +315,15 @@ export const createHub = ({
      * connection whose rights changed). Someone who may now edit stays a viewer until they reopen.
      */
     revalidate: async (): Promise<void> => {
-      const checks = [...connections.entries()].map(async ([id, { fileId, user }]) => {
+      const leaving: Leaving[] = [];
+      const checks = [...connections].map(async ([id, { fileId, user, viewer }]) => {
         const allowed = await access(fileId, user.id);
-        const connection = connections.get(id);
-        if (!connection) return;
-        if (allowed === null) eject(id, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked, "Access revoked");
-        else if (allowed.role === "view" && !connection.viewer)
-          eject(id, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked, "Access changed to view");
+        if (allowed === null) leaving.push({ id, reason: "Access revoked" });
+        else if (allowed.role === "view" && !viewer) leaving.push({ id, reason: "Access changed to view" });
       });
+      // Erst alle prüfen, dann wegschicken: Die Reihenfolge zählt (`waitingFirst`).
+      await Promise.allSettled(checks);
+      eject(leaving, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked);
       await Promise.all(checks);
     },
 
@@ -369,7 +365,7 @@ export const createHub = ({
      * nobody is in waits for the next person or close.
      */
     stored: (fileId: string, version: number, save: SessionSave) => {
-      saveDone(fileId);
+      countDown(saving, fileId);
       savers.stored(fileId, version, sessions.get(fileId), save);
       if (resumed.delete(fileId) && sessions.has(fileId)) return startOver(fileId, version);
       if (!isFrom(sessions.get(fileId), save)) return;
@@ -380,7 +376,7 @@ export const createHub = ({
     /** A save begun stored nothing (it failed). */
     abandon: (fileId: string) => {
       resumed.delete(fileId);
-      saveDone(fileId);
+      countDown(saving, fileId);
     },
 
     /**
@@ -389,7 +385,7 @@ export const createHub = ({
      */
     storedVersion: (fileId: string): number | undefined => storedAt.get(fileId),
 
-    /** For tests and diagnostics: the session of a file, if one is open. */
+    /** The session of a file, if one is open: for thinning (app.ts `baseVersion`), tests and diagnostics. */
     session: (fileId: string): Session | undefined => sessions.get(fileId),
 
     /** Which of the file's sessions in this process is open, if one is: 1 for the first. */

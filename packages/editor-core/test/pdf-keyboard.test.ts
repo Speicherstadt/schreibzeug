@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "../src/pdf-keyboard";
+import {
+  finishWordBeforeSave,
+  finishWordOnTouch,
+  keepComposedWord,
+  openKeyboardInFields,
+  takeInputOutOfCanvas,
+} from "../src/pdf-keyboard";
 
 type Point = [x: number, y: number];
 
@@ -108,6 +114,114 @@ describe("finishWordOnTouch", () => {
     finishWordOnTouch(win as never);
     touch("touchstart", [[100, 100]], [[100, 100]]);
     expect(calls).toEqual(["apiCompositeEnd"]);
+  });
+});
+
+describe("finishWordBeforeSave", () => {
+  it("takes over an unconfirmed word before the engine leaves the field and saves", () => {
+    const { calls, win } = phone(true);
+    const changes = new Uint8Array([1]);
+    const renderer = {
+      Save() {
+        calls.push(this === renderer ? "Save" : "Save without its renderer");
+        return changes;
+      },
+    };
+    finishWordBeforeSave(win as never, renderer);
+    expect(renderer.Save()).toBe(changes);
+    expect(calls).toEqual(["apiCompositeEnd", "Save"]);
+  });
+});
+
+describe("keepComposedWord", () => {
+  /** Beendet ein Wort, wie die Engine zu zweit: Ohne Hilfe schreibt sie es nicht noch einmal. */
+  const endWord = ({
+    isOpen = true,
+    isWaiting = false,
+    isComposing = true,
+    word = "Anna",
+    isAlone = false,
+    isInDocumentHistory = false,
+    steps = 1,
+  } = {}) => {
+    const calls: string[] = [];
+    const activeForm = {
+      IsInForm: () => isOpen,
+      SetNeedCommit: (isNeeded: boolean) => calls.push(`SetNeedCommit ${isNeeded}`),
+    };
+    const LocalHistory = { Index: steps - 1 };
+    const api = {
+      compositeInput: isComposing
+        ? { startPoint: 0, canSquashChanges: () => isAlone, getMaxPos: () => word.length }
+        : null,
+      Begin_CompositeInput() {},
+      End_CompositeInput() {
+        calls.push(this.compositeInput?.canSquashChanges() ? "end with EnterText" : "end");
+      },
+      getPDFDoc: () => ({
+        activeForm,
+        LocalHistory,
+        GetHistory: () => (isInDocumentHistory ? { Index: 5 } : LocalHistory),
+        CollaborativeEditing: { Get_GlobalLock: () => isWaiting },
+      }),
+    };
+    keepComposedWord(api as never);
+    api.End_CompositeInput();
+    return calls;
+  };
+
+  /** Beginnt ein Wort; was davor geschieht. */
+  const beginWord = ({ isOpen = true, canWrite = true, isAlone = false, hasForm = true } = {}) => {
+    const calls: string[] = [];
+    const doc = {
+      activeForm: hasForm ? { IsInForm: () => isOpen, canBeginCompositeInput: () => canWrite } : null,
+      CollaborativeEditing: { Is_SingleUser: () => isAlone },
+      SetLocalHistory: () => calls.push("history of the field"),
+    };
+    const api = {
+      Begin_CompositeInput: () => calls.push("begin"),
+      End_CompositeInput: () => {},
+      getPDFDoc: () => doc,
+    };
+    keepComposedWord(api as never);
+    api.Begin_CompositeInput();
+    return calls;
+  };
+
+  it("begins a word in the history of the open field when others are there", () => {
+    expect(beginWord()).toEqual(["history of the field", "begin"]);
+  });
+
+  it("leaves the history alone when alone, outside a field and in a check box or list", () => {
+    for (const situation of [{ isAlone: true }, { isOpen: false }, { canWrite: false }, { hasForm: false }])
+      expect(beginWord(situation)).toEqual(["begin"]);
+  });
+
+  it("has the engine enter the word in an open form field like typed text", () => {
+    expect(endWord()).toEqual(["end with EnterText"]);
+  });
+
+  it("keeps the word as it stands while the engine waits for the relay", () => {
+    expect(endWord({ isWaiting: true })).toEqual(["end", "SetNeedCommit true"]);
+  });
+
+  it("goes back in the history of the document only when alone", () => {
+    const isInDocumentHistory = true;
+    expect(endWord({ isInDocumentHistory, isAlone: true, steps: 0 })).toEqual(["end with EnterText"]);
+    expect(endWord({ isInDocumentHistory })).toEqual(["end", "SetNeedCommit true"]);
+  });
+
+  it("has nothing to keep from a cancelled word", () => {
+    expect(endWord({ isWaiting: true, word: "" })).toEqual(["end"]);
+  });
+
+  it("keeps the word as it stands once its steps are gone", () => {
+    expect(endWord({ steps: 0 })).toEqual(["end", "SetNeedCommit true"]);
+  });
+
+  it("only ends the input outside a form field or without a word", () => {
+    expect(endWord({ isOpen: false })).toEqual(["end"]);
+    expect(endWord({ isComposing: false })).toEqual(["end"]);
   });
 });
 

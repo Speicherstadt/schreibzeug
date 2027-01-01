@@ -1,23 +1,26 @@
-import type { BlankFormat } from "@schreibzeug/files-api";
-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import type { BlankFormat, FileNode } from "@schreibzeug/files-api";
+import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FilePlus2, FolderPlus, Upload } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
 import { FileBadge } from "./file-badge";
+import { knownFolderName } from "./known-name";
 import { NameDialog } from "./name-dialog";
 import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader, PageMessage } from "./page";
 import { useListStatus } from "./page-status";
-import type { TableContext } from "./table-notice";
+import { shortName, type TableContext } from "./table-notice";
 import { TemplateDialog } from "./template-dialog";
+import { fileNameFor } from "./templates";
 import { useUpload } from "./use-upload";
 
 type Creating = "folder" | "template" | BlankFormat | null;
@@ -116,10 +119,7 @@ const useCreate = (folderId: string | null) => {
       (format: BlankFormat, name: string) => commands.createBlank(folderId, name, format),
       atOnce,
     ),
-    uploadFile: useFileMutation(
-      async (load: () => Promise<File>) => commands.upload(folderId, await load()),
-      atOnce,
-    ),
+    uploadFile: useFileMutation((file: File) => commands.upload(folderId, file), atOnce),
   };
 };
 
@@ -142,16 +142,20 @@ const CreateDialogs = ({
   const { createFolder, createFile, uploadFile } = useCreate(folderId);
   const edit = (fileId: string) => navigate({ to: "/edit/$fileId", params: { fileId } });
   /** Gelingt es, gilt eine Meldung nicht mehr, die beim Absenden schon dastand. */
-  const settling = async <T,>(making: Promise<T>): Promise<T> => {
+  const settling = async (making: Promise<FileNode>, isOpen: () => boolean): Promise<FileNode> => {
     const table = messages.current;
     const made = await making;
-    table?.succeeded();
+    // Ist der Dialog zu, zeigt nur noch die neue Zeile, dass es geklappt hat.
+    if (isOpen()) table?.succeeded();
+    else table?.announce({ look: "shown", text: m.node_actions_copied({ name: shortName(made.name) }) });
     return made;
   };
   const reportLate = (failure: unknown, name: string) =>
     messages.current?.announce({
       look: "error",
-      text: m.folder_page_create_failed({ name, reason: messageOf(failure) }),
+      text: wasLost(failure)
+        ? m.folder_page_create_unsure({ name: shortName(name) })
+        : m.folder_page_create_failed({ name: shortName(name), reason: messageOf(failure) }),
     });
   return (
     <>
@@ -161,7 +165,7 @@ const CreateDialogs = ({
         label={m.folder_page_folder_name()}
         initialName={m.folder_page_new_folder()}
         confirm={m.folder_page_create()}
-        onSubmit={(name) => settling(createFolder.mutateAsync([name]))}
+        onSubmit={(name, isOpen) => settling(createFolder.mutateAsync([name]), isOpen)}
         onLateFailure={reportLate}
         onClose={onClose}
       />
@@ -174,16 +178,23 @@ const CreateDialogs = ({
           initialName={NEW_FILES[format].name}
           confirm={m.folder_page_create_open()}
           onSubmit={async (name, isOpen) => {
-            const created = await settling(createFile.mutateAsync([format, name]));
+            const created = await settling(createFile.mutateAsync([format, name]), isOpen);
             if (isOpen()) await edit(created.id);
           }}
-          onLateFailure={reportLate}
+          // Wie die Datei hieße: Der Server hängt die Endung an.
+          onLateFailure={(failure, name) => reportLate(failure, fileNameFor(name, format))}
           onClose={onClose}
         />
       ))}
       <TemplateDialog
         open={creating === "template"}
-        create={(load) => settling(uploadFile.mutateAsync([load]))}
+        // Erst laden: Was dabei scheitert, ging nicht hinaus und hat sicher nichts angelegt (api/lost.ts).
+        create={(load, isOpen) =>
+          settling(
+            load().then((file) => uploadFile.mutateAsync([file])),
+            isOpen,
+          )
+        }
         onCreated={async (fileId, isOpen) => {
           if (isOpen) await edit(fileId);
         }}
@@ -192,6 +203,17 @@ const CreateDialogs = ({
       />
     </>
   );
+};
+
+/**
+ * Der Name des Ordners aus der neuesten Liste, die ihn zeigt, auch wenn er noch lädt oder nicht aufgeht: Seine
+ * eigene Antwort im Cache kann älter sein als ein Umbenennen. Kennt ihn keine, „Ordner“, nicht die eigenen Dateien.
+ */
+const useFolderTitle = (folderId: string | null): string => {
+  const { info } = useFiles();
+  const client = useQueryClient();
+  if (folderId === null) return rootLabel(info);
+  return knownFolderName(client, folderId) ?? m.file_badge_folder();
 };
 
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
@@ -205,7 +227,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
 
   const uploading = useFolderStatus(listing, state.running);
 
-  const title = listing.data?.folder?.name ?? rootLabel(info);
+  const title = useFolderTitle(folderId);
   const role = listing.data?.folder?.role ?? "owner";
   // Someone who may only look adds nothing; the buttons wait for the listing to know.
   const canAdd = listing.data !== undefined && role !== "view";
@@ -270,7 +292,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
       {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
       {listing.isPending && <PageMessage>{m.folder_page_loading()}</PageMessage>}
-      {listing.isError && <PageMessage tone="error">{messageOf(listing.error)}</PageMessage>}
+      <ListFailure query={listing} />
       {listing.data && (
         <NodeTable
           // A folder of its own: a failure from the last one does not follow into it.

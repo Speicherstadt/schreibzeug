@@ -14,8 +14,12 @@ let done: string[];
 let replies: unknown[];
 /** Womit der laufende Auftrag endet; ohne Eintrag endet er sofort. */
 let running: Promise<void> | undefined;
+/** So lange rechnet das Skript des nächsten Auftrags am Stück. */
+let computing: number;
 
 const execute = async (command: AgentCommand) => {
+  vi.advanceTimersByTime(computing);
+  computing = 0;
   if (command.type === "replaceText") done.push(command.replace);
   await running;
   return { ok: true, text: "fertig" };
@@ -66,6 +70,7 @@ beforeEach(async () => {
   done = [];
   replies = [];
   running = undefined;
+  computing = 0;
   vi.stubGlobal(
     "WebSocket",
     class {
@@ -149,6 +154,7 @@ it("keeps a consent when an allowed job is taken back before its turn", async ()
   await receive({ type: "withdraw", id: "Eins" });
   await act(async () => resolve());
   await send("Zwei");
+  await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
   expect(isAsking()).toBe(false);
   expect(done).toEqual(["Zwei"]);
 });
@@ -163,4 +169,32 @@ it("answers a PDF that takes 90 seconds with its result, not as still open", asy
   expect(replies).toEqual([]);
   await act(async () => resolve());
   expect(replies).toMatchObject([{ id: "PDF", ok: true, text: "fertig" }]);
+});
+
+// Der Client gibt 60 s nach seiner Anfrage auf, auch wenn das Skript davon 35 s am Stück rechnet (#424).
+it("says after 50 seconds that a job is still open, the time its script computed included", async () => {
+  await send("Eins", { type: "outline" });
+  replies = [];
+  running = new Promise(() => {});
+  computing = 35_000;
+  await send("Zwei", { type: "outline" });
+  await act(async () => void (await vi.advanceTimersByTimeAsync(14_000)));
+  expect(replies).toEqual([]);
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+  expect(replies).toMatchObject([{ id: "Zwei", ok: false }]);
+});
+
+// Solange ein Skript rechnet, liest der Tab nichts; die Rücknahme liest er erst nach dessen Ende.
+it("does not begin a job whose withdrawal came while the one before it computed", async () => {
+  await send("Null");
+  await allow();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  running = promise;
+  computing = 500;
+  await send("Gliederung", { type: "outline" });
+  await send("Eins");
+  await act(async () => resolve());
+  await receive({ type: "withdraw", id: "Eins" });
+  await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+  expect(done).toEqual(["Null"]);
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { padPoint } from "./signature-dialog";
 
+/** Die Punkte eines verkleinert gezeigten Unterschriftenfelds. */
+
 describe("a point on the signature pad", () => {
   it("is where the pointer is, in the pad's own 440 × 160 pixels", () => {
     expect(padPoint({ x: 120, y: 90 }, { left: 20, top: 50, width: 440, height: 160 })).toEqual({

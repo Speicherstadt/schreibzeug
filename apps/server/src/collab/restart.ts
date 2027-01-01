@@ -5,9 +5,9 @@
  */
 import type { SessionSave } from "@schreibzeug/files-api";
 import type { Ended, Journal, Loaded } from "./journal";
-import { asHeld, createSession, hasUnsavedChanges, type Session } from "./session";
+import { asHeld, createSession, hasUnsavedChanges, type Issued, type Session } from "./session";
 
-/** How many session ids of an ended session stay valid for a restore: the latest connections. */
+/** How many session ids of an ended session stay valid for a restore: the latest ones (`firstAndLast`). */
 const ENDED_IDS_KEPT = 50;
 
 /**
@@ -19,17 +19,31 @@ export const accepts = (journal: Journal, before: Session, after: Session, store
   journal.record(before, after, storedVersion) || after.changes === before.changes;
 
 /**
+ * Von jeder Engine die erste und die letzte Kennung: Mit der ersten kommt sie nach jedem Abriss zurück (sdkjs
+ * common/docscoapi.js `_onAuth` setzt `_id` nur einmal), die letzte nennt ihr Editor beim Speichern.
+ */
+const firstAndLast = (ids: readonly Issued[]): Issued[] =>
+  ids.filter(({ indexUser }, at) => {
+    const isSame = (other: Issued) => other.indexUser === indexUser;
+    return ids.findIndex(isSame) === at || ids.findLastIndex(isSame) === at;
+  });
+
+/**
  * Wie eine Sitzung mit ganz gespeichertem Protokoll endet: mit den Kennungen, deren Kopie die
- * gespeicherte `version` ist. Ohne Änderung ist das jede, mit einer nur, wer bis zum Ende da war
- * (`left`: wer nach der letzten Änderung ging).
+ * gespeicherte `version` ist: Das hat nur, wer nach der letzten Änderung am Protokoll ging (`left`), mit jeder
+ * Kennung, die er bis dahin hatte. Ist es leer, kann es gekürzt sein, und wer vorher ging, hält das
+ * Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`).
  */
 export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
-  const whole =
-    session.changes.length === 0
-      ? session.issued
-      : session.issued.filter(({ sessionId }) => left.includes(sessionId));
+  const { refused } = session.saveLock;
+  const stayed = new Set(
+    session.issued.filter(({ sessionId }) => left.includes(sessionId)).map(({ indexUser }) => indexUser),
+  );
+  const whole = session.issued.filter(
+    ({ account, indexUser }) => !(`${account}${indexUser}` in refused) && stayed.has(indexUser),
+  );
   const { baseVersion, key, cuts } = session;
-  return { ids: whole.slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
+  return { ids: firstAndLast(whole).slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
 };
 
 /** Was der Hub über seine Sitzungen weiß und ein Neustart aus dem Journal füllt (`restoreLoaded`). */
@@ -46,7 +60,7 @@ export type HubState = {
  * Nach einem Neustart: Was offen war, kommt zurück, als wären alle gerade gegangen; gibt die Dateien
  * der offenen Sitzungen zurück, die nun auf ihre Editoren warten (hub.ts `settle`). Nur eine ganz
  * gespeicherte, deren Basisversion ausgedünnt ist, wartet nicht: Wer die Datei öffnet, lädt diese
- * Version (docs/collaboration.md) und bekäme so lange 404.
+ * Version (docs/internals/collaboration-saving.md) und bekäme so lange 404.
  */
 export const restoreLoaded = (
   loaded: Loaded,
@@ -92,6 +106,13 @@ export const startAfter = (
 };
 
 /**
+ * Whether a save comes from this session: by its version and its key, or by its version alone from
+ * an editor loaded before sessions had a key (files-api SessionSave).
+ */
+export const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
+  session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
+
+/**
  * Der Index, den die Sitzung mit einer Kennung ausgab: Wer nach einer Unterbrechung zurückkommt, behält
  * ihn unter neuer Kennung (session.ts `restore`). Ein Speichern nennt noch die alte, wenn die
  * Verbindung während des Umwandelns und Hochladens kurz weg war.
@@ -104,12 +125,14 @@ const indexOf = ({ issued }: Session, member: string): number | undefined =>
  * anderen seither geschrieben haben, verdrängte sie, und er selbst holt es nicht mehr nach. Ist niemand
  * mehr da, der bearbeiten darf, zählt nur, was schon eine Version hält: Mit dem Rest wartet die Sitzung,
  * und kommt niemand, ist die Kopie die einzige, die bleibt. Der Index aus einer Sitzung mit einem
- * anderen Schlüssel sagt über dieses Protokoll nichts.
+ * anderen Schlüssel sagt über dieses Protokoll nichts. Kennt die Sitzung mit demselben Schlüssel die Kennung
+ * nicht, setzt sie eine fort, an deren Ende die Kopie nicht mehr passte (`endedOf`): Sie hält Zurückgenommenes.
  */
 const isLeftBehind = (session: Session, { member, index, key, cuts }: SessionSave): boolean => {
   const { participants, changes, savedIndex } = session;
   if (member === undefined || (key !== undefined && key !== session.key)) return false;
   const indexUser = indexOf(session, member);
+  if (indexUser === undefined && key !== undefined) return true;
   if (participants.some((participant) => participant.indexUser === indexUser)) return false;
   const needed = participants.some(({ view }) => !view) ? changes.length : savedIndex;
   // Seit der Kopie ist das Protokoll gekürzt (saved-log.ts `cuts`): Ihre Länge sagt nicht, was ihr fehlt.
@@ -126,9 +149,9 @@ const joinedSince = (session: Session, member: string | undefined): boolean => {
 
 /**
  * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder
- * die, aus der sie kommt, endete mit gespeichertem Protokoll (`last`). Ohne beides (die Sitzung
- * endete vor mehr als einer Stunde und der Server startete neu, oder die lokale App ohne Journal
- * startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
+ * die letzte (`last`) endete mit gespeichertem Protokoll, an derselben Version oder an einer neueren.
+ * Ohne beides (die Sitzung endete vor mehr als einer Stunde und der Server startete neu, oder die lokale
+ * App ohne Journal startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
  *
  * Alt ist sie auch, wenn die Sitzung beim Neustart ganz gespeichert war und ihr Editor seither nicht
  * wieder beigetreten ist (`joinedSince`): Sie kann Text halten, der nie gesendet wurde und den das
@@ -150,7 +173,7 @@ export const isOld = (
   awaiting: boolean,
   save: SessionSave,
 ): boolean => {
-  if (!open) return last?.baseVersion === save.baseVersion;
+  if (!open) return last !== undefined && last.baseVersion >= save.baseVersion;
   if (open.baseVersion !== save.baseVersion) return true;
   const held = asHeld(open, save);
   if (!joinedSince(open, save.member) || isLeftBehind(open, held)) return true;

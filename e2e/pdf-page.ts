@@ -64,12 +64,8 @@ export const fieldState = async (page: Page, name: string) => {
 };
 
 /**
- * Tippt Taste für Taste in das Formularfeld mit dem Fokus. Gemeinsam bearbeitet holt jede Taste die
- * Sperre des Felds vom Relay, und die Engine verwirft jede Taste, die vor der Antwort kommt
- * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, das pdf/src/CollaborativeEditing.js erbt;
- * docs/pdf.md „Together“); deshalb wartet die nächste Taste, bis die letzte im Feld steht und die
- * Antwort da ist. Es fragt oft nach statt zunehmend seltener, damit die Tasten so schnell folgen,
- * wie das Relay es zulässt. `before` steht schon im Feld, vor dem Cursor.
+ * Tippt Taste für Taste in das Formularfeld mit dem Fokus; die nächste wartet, bis die letzte im Feld
+ * steht. Es fragt oft nach statt zunehmend seltener, damit die Tasten schnell folgen. `before` steht schon im Feld, vor dem Cursor.
  */
 export const typeIntoField = async (page: Page, name: string, text: string, before = "") => {
   for (const [index, key] of [...text].entries()) {
@@ -84,6 +80,19 @@ type PdfPoint = readonly [x: number, y: number];
 
 /** Ein Formularfeld: sein Name und ein Punkt darin, in PDF-Punkten. */
 export type Field = { name: string; at: PdfPoint };
+
+/** Was im Feld steht, offen oder nicht, auch bevor es übernommen ist (pdf/src/forms/text.js GetValue). */
+export const textIn = async (page: Page, { name }: Field) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate((fieldName) => {
+    type Widget = { GetFullName(): string; GetValue(): string | undefined };
+    const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): { widgets: Widget[] } } } }).Asc;
+    return editor
+      .getPDFDoc()
+      .widgets.find((widget) => widget.GetFullName() === fieldName)
+      ?.GetValue();
+  }, name);
+};
 
 /** Solange die Engine noch zeichnet, geht ein Klick verloren; das gilt für die ganze Seite, nicht für ein Feld. */
 export const click = async (page: Page, [x, y]: PdfPoint) => {

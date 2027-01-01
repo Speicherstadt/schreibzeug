@@ -68,7 +68,7 @@ export const sendPending = async (
 /**
  * Sendet vor einem Speichern, was offen ist; allein, ohne `channel`, gibt es nichts zu senden. Fällt die
  * Engine dabei aus, fehlt ihrer Kopie, was die anderen seither schreiben: Als neueste Version nähme sie
- * es ihnen weg (docs/collaboration.md, „When an engine fails“).
+ * es ihnen weg (docs/internals/collaboration-saving.md, „When an engine fails“).
  */
 export const sendBeforeSave = async <Api extends SendingApi>(
   api: Api,
@@ -76,15 +76,16 @@ export const sendBeforeSave = async <Api extends SendingApi>(
   {
     store,
     dispatch,
-    readyToSend,
+    isTyping,
   }: {
     store: { get: () => Pick<CoreState, "document"> };
     dispatch: (event: CoreEvent) => void;
-    readyToSend: ((api: Api) => boolean) | undefined;
+    /** Ob gerade in eine Zelle getippt wird: Senden schlösse sie (cell/api.js _prepareSave). */
+    isTyping: (() => boolean) | undefined;
   },
 ): Promise<void> => {
   const { connected, ended, failed } = store.get().document;
-  const isReady = () => readyToSend?.(api) !== false;
+  const isReady = () => !isTyping?.();
   if (!channel || !connected || ended || failed || !isReady()) return;
   if (!(await sendPending(api, channel, isReady))) dispatch({ type: "silent" });
   if (store.get().document.failed) throw new Error("The engine failed.");

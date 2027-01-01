@@ -1,4 +1,5 @@
 import type { InputContext } from "./engine-types";
+import type { PdfEngineApi } from "./pdf-types";
 
 /**
  * Wie weit ein Finger wandern darf und noch tippt statt zu scrollen, in CSS-Pixeln je Richtung; so
@@ -44,6 +45,70 @@ export const takeInputOutOfCanvas = (input: HTMLElement): void => {
  */
 export const finishWordOnTouch = (win: KeyboardWindow): void =>
   win.addEventListener("touchstart", () => win.AscCommon.g_inputContext?.apiCompositeEnd());
+
+/**
+ * Übernimmt ein unbestätigtes Wort auch vor dem Speichern (#339), hier in `Save` selbst, damit es für
+ * Strg+S, Strg+P und PDF/A gilt. Die Engine verlässt darin zuerst das Feld (pdf/src/viewer.js Save →
+ * pdf/src/document.js BlurActiveObject) und übernähme das Wort erst mit dem Ende der Eingabe: Dann steht
+ * es im Feld, fehlt aber in der Datei.
+ */
+export const finishWordBeforeSave = (
+  win: Pick<KeyboardWindow, "AscCommon">,
+  renderer: { Save(): Uint8Array | null },
+): void => {
+  const save = renderer.Save;
+  renderer.Save = () => {
+    win.AscCommon.g_inputContext?.apiCompositeEnd();
+    return save.call(renderer);
+  };
+};
+
+/**
+ * Zu zweit gilt für ein mit einer Eingabemethode geschriebenes Wort im Formularfeld dasselbe wie allein
+ * (#339). Allein nimmt die Engine es am Ende zurück und schreibt es mit `EnterText` neu; das achtet auf
+ * die Höchstlänge und merkt vor, dass der Wert beim Verlassen des Felds zu übernehmen ist
+ * (pdf/src/forms/text.js, combobox.js). Zu zweit lässt sie das aus (pdf/src/document.js
+ * CPDFCompositeInput.end, canSquashChanges): Das Wort stünde nur im offenen Feld und fehlte in der Datei
+ * und bei den anderen. Ein offenes Feld hat aber seinen eigenen Verlauf (`LocalHistory`), der nicht zu den
+ * anderen geht; darin darf sie auch zu zweit zurückgehen.
+ *
+ * Nach dem „Rückgängig“ zu einer Notiz schreibt sie bei offenem Feld in den Verlauf des Dokuments
+ * (pdf-history.ts). Zu zweit beginnt ein Wort darum im Verlauf des Felds, wie nach dem Klick hinein.
+ */
+export const keepComposedWord = (
+  api: Pick<PdfEngineApi, "Begin_CompositeInput" | "End_CompositeInput" | "compositeInput" | "getPDFDoc">,
+): void => {
+  const begin = api.Begin_CompositeInput;
+  const end = api.End_CompositeInput;
+  api.Begin_CompositeInput = () => {
+    const doc = api.getPDFDoc();
+    const isWriting = doc.activeForm?.IsInForm() && doc.activeForm.canBeginCompositeInput();
+    if (isWriting && !doc.CollaborativeEditing.Is_SingleUser()) doc.SetLocalHistory();
+    begin.call(api);
+  };
+  api.End_CompositeInput = () => {
+    const { compositeInput: input } = api;
+    const doc = api.getPDFDoc();
+    const { activeForm, CollaborativeEditing, LocalHistory } = doc;
+    if (!input || !activeForm?.IsInForm()) return end.call(api);
+    // Bis das Relay antwortet, verwürfe die Engine das neue `EnterText` (document.js IsSelectionLocked).
+    // Im Verlauf des Dokuments geht sie nur allein zurück; kommt jemand mitten im Wort dazu, nicht mehr.
+    // Dann bleibt das Wort, wie es dasteht, und ist nur vorzumerken. Abgebrochen gibt es keins.
+    const isInFieldHistory = doc.GetHistory() === LocalHistory && LocalHistory.Index >= input.startPoint;
+    const entersAgain =
+      !CollaborativeEditing.Get_GlobalLock() && (input.canSquashChanges() || isInFieldHistory);
+    const hasWord = input.getMaxPos() > 0;
+    input.canSquashChanges = () => entersAgain;
+    end.call(api);
+    if (!entersAgain && hasWord) activeForm.SetNeedCommit(true);
+  };
+};
+
+/** Kein Wort einer Eingabemethode geht im PDF verloren, weder beim Speichern noch zu zweit. */
+export const keepWords = (win: Pick<KeyboardWindow, "AscCommon">, api: PdfEngineApi): void => {
+  finishWordBeforeSave(win, api.getDocumentRenderer());
+  keepComposedWord(api);
+};
 
 /**
  * Am Handy: Wer mit dem Finger ein Formular- oder Textfeld eines PDFs öffnet, kann hineinschreiben.

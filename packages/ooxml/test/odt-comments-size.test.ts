@@ -1,11 +1,11 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { repairOdtComments } from "../src";
+import { growth } from "./growth";
 
 /*
- * Die Reparatur läuft bei jedem Speichern im Hauptthread der Seite, auch für Dateien von Fremden. Die Zeiten
- * stehen im Verhältnis zur kleinen Eingabe: Das Achtfache dauert linear achtmal so lang, quadratisch 64-mal.
- * Gemessen wird Rechenzeit, sonst zählte mit, was nebenher läuft.
+ * Die Reparatur läuft bei jedem Speichern im Hauptthread der Seite, auch für Dateien von Fremden. Sie muss mit
+ * der Eingabe linear wachsen.
  */
 const pack = (styles: string) =>
   zipSync({
@@ -21,21 +21,6 @@ const end = (id: number) => `<office:annotation-end office:name="comment_${id}"/
 const WORD = "<text:span>E</text:span>";
 const each = (n: number, make: (id: number) => string) =>
   Array.from({ length: n }, (_, id) => make(id)).join("");
-
-const fastest = (odt: Uint8Array): number =>
-  Math.min(
-    ...Array.from({ length: 3 }, () => {
-      const before = process.cpuUsage().user;
-      repairOdtComments(odt);
-      return (process.cpuUsage().user - before) / 1000;
-    }),
-  );
-/** Wievielmal so lang die achtfache Eingabe dauert. */
-const growth = (make: (n: number) => string, n: number): number => {
-  const [small, large] = [pack(make(n)), pack(make(8 * n))];
-  fastest(small);
-  return fastest(large) / Math.max(fastest(small), 1);
-};
 
 describe("repairOdtComments with many or damaged comments", () => {
   it.each<[string, (n: number) => string]>([
@@ -56,7 +41,7 @@ describe("repairOdtComments with many or damaged comments", () => {
         ),
     ],
   ])("takes linear time for %s", { timeout: 120_000 }, (_, make) => {
-    expect(growth(make, 100)).toBeLessThan(30);
+    expect(growth(repairOdtComments, (n) => pack(make(n)), 1_600)).toBeLessThan(30);
   });
 
   // x2t schreibt einen Kommentar ohne Daten so: leer, oder um den Rest des Absatzes herum.

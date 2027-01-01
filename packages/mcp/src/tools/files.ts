@@ -28,7 +28,7 @@ const presentShare = ({ name, email, role, pending, unverified }: z.infer<typeof
   email,
   role,
   ...(pending ? { pending } : {}),
-  // Whoever signed up with the address has not confirmed it (docs/accounts.md, Sharing).
+  // Whoever signed up with the address has not confirmed it (docs/internals/accounts-internals.md, Sharing).
   ...(unverified ? { unverified } : {}),
 });
 

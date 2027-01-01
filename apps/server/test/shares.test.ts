@@ -1,3 +1,8 @@
+/**
+ * Rollen, Freigaben auf Ordnern, Widerruf, Papierkorb, die Markierung unbestätigter Adressen und die
+ * Suche (was wer findet, mit Pfad).
+ */
+
 import {
   folderListingSchema,
   nodeSchema,

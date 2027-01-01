@@ -44,6 +44,16 @@
   padding: 1.5rem 1.75rem 4rem;
 }
 
+/* Nur zum Lesen hat der Text keine Schreibmarke; dann zeigt ein Ring, wo man ist, um den sichtbaren Ausschnitt. */
+.text-editor .cm-scroller:has(> .cm-content[contenteditable="false"]) .cm-cursorLayer {
+  visibility: hidden;
+}
+
+.text-editor .cm-scroller:has(> .cm-content[contenteditable="false"]:focus-visible) {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
 .text-editor-split {
   background: var(--muted);
   border-right: 1px solid var(--border);
