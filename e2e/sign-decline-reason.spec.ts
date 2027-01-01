@@ -41,3 +41,38 @@ test("a short reason is no stop for the keyboard, and keeps its edge in forced c
   await expect(area).toHaveCSS("outline-style", "solid");
   await expect(area).toHaveCSS("outline-width", "1px");
 });
+
+/** So viele Zeilen, wie die Zahl sagt. */
+const lines = (count: number) => Array.from({ length: count }, (_, index) => `Zeile ${index + 1}`).join("\n");
+
+test("a reason is a stop for the keyboard only where there is something to scroll", async ({
+  page,
+}, testInfo) => {
+  const reason = await openReason(page, testInfo, lines(11));
+  await expect(reason).toHaveAttribute("tabindex", "0");
+  const hidden = await reason.evaluate((element) => element.scrollHeight - element.clientHeight);
+  expect(hidden).toBeGreaterThan(0);
+});
+
+test("each line of a reason starts on the side its own language starts on", async ({ page }, testInfo) => {
+  const reason = await openReason(page, testInfo, "השם שגוי\nPlease fix (a).");
+  const gaps = await reason.evaluate((element) => {
+    const text = element.firstChild as Text;
+    const area = element.getBoundingClientRect();
+    const end = text.data.indexOf("\n");
+    return [
+      [0, end],
+      [end + 1, text.data.length],
+    ].map(([from, to]) => {
+      const range = document.createRange();
+      range.setStart(text, from as number);
+      range.setEnd(text, to as number);
+      const line = range.getBoundingClientRect();
+      return { left: Math.round(line.left - area.left), right: Math.round(area.right - line.right) };
+    });
+  });
+  expect(gaps[0]?.right).toBe(0);
+  expect(gaps[0]?.left).toBeGreaterThan(100);
+  expect(gaps[1]?.left).toBe(0);
+  expect(gaps[1]?.right).toBeGreaterThan(100);
+});

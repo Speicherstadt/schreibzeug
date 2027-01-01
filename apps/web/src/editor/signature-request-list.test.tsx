@@ -78,3 +78,13 @@ it("shows why a person declined, as text, and nothing where no reason was given 
   expect(host.querySelector("[data-testid=decline-reason]")).toBeNull();
   expect(host.textContent).not.toContain("Grund");
 });
+
+it.each([
+  [10, null],
+  [11, "0"],
+])("a reason of %i lines has tabindex %s (#730)", (count, tabindex) => {
+  const [anna] = request.signers as [SignatureRequest["signers"][number]];
+  const reason = Array.from({ length: count }, (_, index) => `Zeile ${index + 1}`).join("\n");
+  show({ ...request, status: "declined", signers: [{ ...anna, status: "declined", declineReason: reason }] });
+  expect(host.querySelector("[data-testid=decline-reason]")?.getAttribute("tabindex")).toBe(tabindex);
+});
