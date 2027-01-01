@@ -165,8 +165,8 @@ it("says who can see it, how long it stays, and what stays longer", async () => 
   expect(text).toContain(
     "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );
-  // Den Grund einer Ablehnung zeigt Schreibzeug niemandem; in der Datenbank steht er trotzdem.
-  expect(text).toContain("Deinen Grund sieht nur, wer den Server betreibt.");
+  // Das gilt auch für den Grund einer Ablehnung (#730).
+  expect(text).not.toContain("Deinen Grund sieht nur");
   expect(text).toContain("Alles bleibt gespeichert, bis die ursprüngliche Datei endgültig gelöscht ist");
   expect(text).toContain("Diese Dateien können länger bleiben");
 });

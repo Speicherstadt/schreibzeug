@@ -1271,7 +1271,7 @@
   "sign_page_stored_ip": "your IP address",
   "sign_page_stored_opened": "when you first opened the link",
   "sign_page_stored_answer": "whether and when you sign or decline, and your reason if you give one",
-  "sign_page_stored_readers": "The owner of the file and whoever runs this server can see this. Only whoever runs the server sees your reason. All of it stays stored until the original file is deleted for good.",
+  "sign_page_stored_readers": "The owner of the file and whoever runs this server can see this. All of it stays stored until the original file is deleted for good.",
   "sign_page_stored_result": "Your name and the times are also in the signed PDF or in its audit report. Those files can stay longer, and everyone who gets them sees these details.",
   "sign_page_pad_intro": "Draw your signature with a mouse, pen or finger. It goes into all of your fields; after that the PDF is done for you.",
   "sign_page_sign_and_finish": "Sign and finish",

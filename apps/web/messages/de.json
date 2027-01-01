@@ -1271,7 +1271,7 @@
   "sign_page_stored_ip": "deine IP-Adresse",
   "sign_page_stored_opened": "wann du den Link zum ersten Mal geöffnet hast",
   "sign_page_stored_answer": "ob und wann du unterschreibst oder ablehnst, und deinen Grund, wenn du einen nennst",
-  "sign_page_stored_readers": "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt. Deinen Grund sieht nur, wer den Server betreibt. Alles bleibt gespeichert, bis die ursprüngliche Datei endgültig gelöscht ist.",
+  "sign_page_stored_readers": "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt. Alles bleibt gespeichert, bis die ursprüngliche Datei endgültig gelöscht ist.",
   "sign_page_stored_result": "Name und Zeiten stehen auch im unterschriebenen PDF oder im Prüfbericht dazu. Diese Dateien können länger bleiben, und alle, die sie bekommen, sehen die Angaben.",
   "sign_page_pad_intro": "Zeichne deine Unterschrift mit Maus, Stift oder Finger. Sie kommt in alle deine Felder; danach ist das PDF für dich abgeschlossen.",
   "sign_page_sign_and_finish": "Unterschreiben und abschließen",
