@@ -158,7 +158,7 @@ export const createdAccessTokenSchema = accessTokenSchema.extend({ token: z.stri
  * A save that only goes through over the version it was made from: `If-Match` names that
  * version's content as its SHA-256 (`"<hex>"`), which the editor computes from the bytes it opened
  * and saved. Without the header a save always goes through, as before. Used by the text editor,
- * which has no shared session to merge changes in.
+ * which has no shared session to merge changes in, and to sign a signed PDF again.
  */
 export const ifMatchHeader = (sha256: string): string => `"${sha256}"`;
 

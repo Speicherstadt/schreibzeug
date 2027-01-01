@@ -47,6 +47,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
   you have not changed is downloaded and saved unchanged, so its signature stays valid.
+- **PDFs, a signed one open for several people**: when someone else changes it, the notice above the pages says so for
+  everyone right away. "Digital signieren" no longer signs it without their change; the message says how to sign the
+  new state.
 - **PDFs, requesting signatures**: a person's email address is now optional, for example for a customer who signs
   on your device. An address you do enter still has to be a valid one.
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,

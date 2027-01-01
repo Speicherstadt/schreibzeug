@@ -565,7 +565,7 @@
   "convert_page_converting": "Converting…",
   "convert_page_open_as": "Open as .{to}",
   "use_digital_signing_unavailable": "The PDF cannot be signed here.",
-  "use_digital_signing_signed_changed": "The signed PDF has been changed since it was opened; only the unchanged state can be signed. Open the signed version again.",
+  "use_digital_signing_signed_changed": "The signed PDF has been changed, by you or someone else. To sign it as it is now, close it and open it again once it is saved and nobody else has it open.",
   "use_digital_signing_save_failed": "The signed PDF could not be saved: {error}",
   "pdf_view_not_pdf": "“{name}” is not a PDF file.",
   "pdf_view_append_waits": "“{name}” will be appended as soon as possible. Keep the file open until then.",
