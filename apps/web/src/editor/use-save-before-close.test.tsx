@@ -37,7 +37,8 @@ const typedDocument = () => {
     return isStored;
   });
   const source = engineLeaving({ store, leave: vi.fn(), stay: vi.fn() }, { finished: false, save });
-  return { source, save, stored };
+  const type = () => store.set((state) => ({ ...state, document: { ...state.document, modified: true } }));
+  return { source, save, stored, type };
 };
 
 /** Die Desktop-App schließt Fenster ohne `beforeunload`: Vorher fragt sie die Seite (#728). */
@@ -76,6 +77,25 @@ describe("Schließen in der Desktop-App", () => {
     expect(await mayClose()).toBe(false);
     expect(await mayClose()).toBe(true);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("speichert wieder, wenn das Speichern erst nach der letzten Frage ankam und das Fenster offen blieb", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "Date", "setTimeout", "clearTimeout"] });
+    try {
+      const { source, save, stored, type } = typedDocument();
+      await show(source);
+      // Die Frist der App läuft ab, sie fragt nicht mehr; die Person bleibt auf die Rückfrage des Browsers hin.
+      expect(await mayClose()).toBe(false);
+      stored.resolve(true);
+      await act(async () => {});
+      vi.advanceTimersByTime(60_000);
+      type();
+      expect(await mayClose()).toBe(false);
+      expect(await mayClose()).toBe(true);
+      expect(save).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("speichert auch eine Textdatei, von der der Server nichts weiß", async () => {
