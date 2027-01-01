@@ -1,0 +1,107 @@
+import { type CoreState, createStore, initialCoreState } from "@schreibzeug/editor-core";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { engineLeaving, type LeaveSource, textLeaving } from "./leave-source";
+import { useSaveBeforeClose } from "./use-save-before-close";
+import type { SaveOutcome } from "./use-text-save";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const desktop = window as { schreibzeugDesktop?: unknown; schreibzeugMayClose?: () => boolean };
+
+let root: Root;
+const Editor = ({ source, saving }: { source: LeaveSource | null; saving: boolean }) => {
+  useSaveBeforeClose(source, saving);
+  return null;
+};
+const show = (source: LeaveSource | null, saving = false) =>
+  act(async () => root.render(<Editor source={source} saving={saving} />));
+
+/** Die Frage der Desktop-App (ending.rs), auch nachdem ein Speichern angekommen ist. */
+const mayClose = async () => {
+  await act(async () => {});
+  return desktop.schreibzeugMayClose?.();
+};
+
+/** Ein Dokument mit Ungespeichertem; `stored` beantwortet das Speichern. */
+const typedDocument = () => {
+  const stored = Promise.withResolvers<boolean>();
+  const store = createStore<CoreState>({
+    ...initialCoreState,
+    document: { ...initialCoreState.document, modified: true },
+  });
+  const save = vi.fn(async () => {
+    const isStored = await stored.promise;
+    if (isStored) store.set((state) => ({ ...state, document: { ...state.document, modified: false } }));
+    return isStored;
+  });
+  const source = engineLeaving({ store, leave: vi.fn(), stay: vi.fn() }, { finished: false, save });
+  return { source, save, stored };
+};
+
+/** Die Desktop-App schließt Fenster ohne `beforeunload`: Vorher fragt sie die Seite (#728). */
+describe("Schließen in der Desktop-App", () => {
+  beforeEach(() => {
+    desktop.schreibzeugDesktop = true;
+    root = createRoot(document.createElement("div"));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    delete desktop.schreibzeugDesktop;
+  });
+
+  it("speichert auf die erste Frage und gibt das Fenster danach frei", async () => {
+    const { source, save, stored } = typedDocument();
+    await show(source);
+    expect(save).not.toHaveBeenCalled();
+    expect(await mayClose()).toBe(false);
+    expect(await mayClose()).toBe(false);
+    stored.resolve(true);
+    expect(await mayClose()).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("speichert auch eine Textdatei, von der der Server nichts weiß", async () => {
+    const text = { modified: true };
+    const save = vi.fn(async (): Promise<SaveOutcome> => {
+      text.modified = false;
+      return "stored";
+    });
+    const editor = { state: () => text } as Parameters<typeof textLeaving>[0];
+    await show(textLeaving(editor, { save, bases: () => ["a"], conflict: false }));
+    expect(await mayClose()).toBe(false);
+    expect(await mayClose()).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("gibt das Fenster sofort frei, wenn nichts offen ist oder die Person nur zusieht", async () => {
+    await show(null);
+    expect(await mayClose()).toBe(true);
+  });
+
+  it("wartet auf ein Speichern, das schon läuft", async () => {
+    await show(null, true);
+    expect(await mayClose()).toBe(false);
+    await show(null, false);
+    expect(await mayClose()).toBe(true);
+  });
+
+  it("hält das Fenster nicht auf, wenn das Speichern scheitert", async () => {
+    const { source, save, stored } = typedDocument();
+    await show(source);
+    expect(await mayClose()).toBe(false);
+    stored.resolve(false);
+    expect(await mayClose()).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("beantwortet die Frage nur, solange der Editor offen ist, und nicht im Browser", async () => {
+    await show(null);
+    await act(async () => root.render(null));
+    expect(desktop.schreibzeugMayClose).toBeUndefined();
+    delete desktop.schreibzeugDesktop;
+    await show(null);
+    expect(desktop.schreibzeugMayClose).toBeUndefined();
+  });
+});
