@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { answerMayClose, inDesktopApp } from "../desktop";
+import { textDrafts } from "../lib/text-drafts";
+import { m } from "../paraglide/messages";
+import { ConfirmDialog } from "../ui/confirm-dialog";
+
+/** So lange gilt „Bleiben“ für alle, die gerade fragen: das Fenster und das Ende der App (use-save-before-close.ts). */
+const STAYS_MS = 1_000;
+
+/**
+ * Hält das Fenster, solange ungespeicherter Text auf die Anmeldung wartet (lib/text-drafts.ts): auf der
+ * Anmeldeseite, auf jeder anderen Seite ohne Sitzung und danach, bis die Datei offen ist und ihn übernimmt.
+ * Im Browser fragt der Browser, in der Desktop-App ein Dialog: Sie schließt Fenster, ohne `beforeunload` zu
+ * fragen, und fragt dafür vorher die Seite.
+ */
+export const WaitingText = () => {
+  const isWaiting = useSyncExternalStore(textDrafts.subscribe, textDrafts.isWaiting);
+  const name = useSyncExternalStore(textDrafts.subscribe, textDrafts.fileName);
+  const [isAsking, setIsAsking] = useState(false);
+  const stayedAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isWaiting) return;
+    // Im Augenblick gefragt: Der Weg über einen anderen Dienst nimmt den Text mit und verlässt die Seite sofort.
+    const warn = (event: BeforeUnloadEvent) => {
+      if (textDrafts.isWaiting()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    const stopAnswering = inDesktopApp()
+      ? answerMayClose(() => {
+          if (!textDrafts.isWaiting()) return true;
+          if (stayedAt.current !== null && performance.now() - stayedAt.current <= STAYS_MS) return "stays";
+          setIsAsking(true);
+          return "asking";
+        })
+      : undefined;
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      stopAnswering?.();
+      setIsAsking(false);
+    };
+  }, [isWaiting]);
+
+  const stay = () => {
+    stayedAt.current = performance.now();
+    setIsAsking(false);
+  };
+  return (
+    <ConfirmDialog
+      asked={
+        isAsking
+          ? {
+              title: m.leave_dialog_title(),
+              text: name ? m.waiting_text_named({ name }) : m.waiting_text_unnamed(),
+              confirm: m.leave_dialog_leave(),
+              cancel: m.leave_dialog_stay(),
+              primary: "cancel",
+            }
+          : null
+      }
+      // Dass er zu ist, meldet der Browser auch nach einem Knopf: Das ist keine zweite Antwort.
+      onCancel={() => isAsking && stay()}
+      onConfirm={textDrafts.forget}
+    />
+  );
+};

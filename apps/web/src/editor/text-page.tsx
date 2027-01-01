@@ -41,7 +41,13 @@ export const TextPage = ({
   const user = useUser();
   // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
   const readOnly = node.role === "view" || version !== undefined;
-  const opened = useTextFile(fileId, generation, version, () => (readOnly ? null : textDrafts.take(fileId)));
+  const takeUnsaved = () => {
+    if (version !== undefined) return null;
+    const unsaved = textDrafts.take(fileId);
+    // Wer die Datei nur noch lesen darf, kann ihn nicht mehr speichern: Er wartete sonst bis zum Schluss.
+    return readOnly ? null : unsaved;
+  };
+  const opened = useTextFile(fileId, generation, version, takeUnsaved);
   const toCurrent = () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true });
   const page = useEditorPage({
     name: node.name,
@@ -92,7 +98,7 @@ export const TextPage = ({
         // Ohne auf ein laufendes Speichern zu warten (use-leave-after-save.ts): Die Kopie hat alles, und was
         // bis dahin noch getippt würde, fehlte ihr.
         onOpenCopy={(id) => navigate({ to: "/edit/$fileId", params: { fileId: id }, ignoreBlocker: true })}
-        onSignedOut={(unsaved) => textDrafts.keep({ ...unsaved, userId: user.id, fileId })}
+        onSignedOut={(unsaved) => textDrafts.keep({ ...unsaved, userId: user.id, fileId, name: node.name })}
       />
     );
   };

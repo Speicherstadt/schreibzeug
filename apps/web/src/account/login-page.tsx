@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { textDrafts } from "../lib/text-drafts";
@@ -78,16 +78,6 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
   );
 };
 
-/** Warnt vor dem Schließen des Tabs, solange ungespeicherter Text auf die Anmeldung wartet. */
-const useWarnOfUnsavedText = () =>
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => {
-      if (textDrafts.isWaiting()) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
-
 /**
  * Signing in and creating an account on one page. After either, the session is read again and
  * the person lands where they wanted to go.
@@ -142,8 +132,6 @@ export const LoginPage = ({
       setBusy(false);
     }
   };
-
-  useWarnOfUnsavedText();
 
   const signingUp = mode === "signUp";
   const title = signingUp ? m.login_page_sign_up() : m.login_page_sign_in();

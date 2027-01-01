@@ -12,6 +12,7 @@ const draft = {
   bases: ["alt"],
   userId: "anna",
   fileId: "notiz",
+  name: "Notiz.txt",
 } as const;
 
 describe("Anmeldung ohne Nachfrage im Frame von Kontext", () => {

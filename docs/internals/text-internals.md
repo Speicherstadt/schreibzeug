@@ -91,13 +91,16 @@ of that tab (`apps/web/src/lib/text-drafts.ts`).
 
 Once the same person has signed in again there and the file opens, the text is back and saves on its own, over the
 version it came from: if someone saved the file in the meantime, the question above comes. If the person may only read
-the file by then, it opens without the text.
+the file by then, it opens without the text, which is dropped.
 
 The text is dropped when someone else signs in or the person signs out in that tab. It reaches the browser's storage
 only for the way through another sign-in service (Kontext), which reloads the page: `sessionStorage` of the tab holds
 it until the app is back, and deletes it then.
 
-Whoever closes the tab or reloads the sign-in page before signing in loses the text; the browser asks first.
+Whoever closes the tab or reloads the page before the file is open again loses the text; the browser asks first. The
+desktop app shows a dialog instead, on every page where text still waits: the sign-in, a link that needs no session, or
+the file if it does not load (`apps/web/src/account/waiting-text.tsx`). On the page of another sign-in service nobody
+asks: it is not Schreibzeug's.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a

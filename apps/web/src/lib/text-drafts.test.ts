@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createTextDrafts, type UnsavedText } from "./text-drafts";
 
-const draft: UnsavedText & { userId: string; fileId: string } = {
+const draft: UnsavedText & { userId: string; fileId: string; name: string } = {
   text: "nur hier",
   form: { encoding: "utf-8", bom: false, lineEnding: "lf" },
   bases: ["alt", "verloren"],
   userId: "anna",
   fileId: "notiz",
+  name: "Notiz.txt",
 };
 
 /** Der `sessionStorage` eines Tabs; `full` nimmt nichts an. */
@@ -76,5 +77,25 @@ describe("createTextDrafts", () => {
     drafts.keep(draft);
     await drafts.across(async () => {});
     expect(drafts.isWaiting()).toBe(true);
+  });
+
+  it("nennt die Datei, solange es nur eine ist, und meldet jede Änderung", () => {
+    const drafts = createTextDrafts(tabStorage().storage);
+    const seen: (string | null)[] = [];
+    const stop = drafts.subscribe(() => seen.push(drafts.fileName()));
+    drafts.keep(draft);
+    drafts.keep({ ...draft, fileId: "plan", name: "Plan.md" });
+    drafts.take("notiz");
+    drafts.forget();
+    expect(seen.filter((name, index) => name !== seen[index - 1])).toEqual([
+      "Notiz.txt",
+      null,
+      "Plan.md",
+      null,
+    ]);
+    stop();
+    seen.length = 0;
+    drafts.keep(draft);
+    expect(seen).toEqual([]);
   });
 });

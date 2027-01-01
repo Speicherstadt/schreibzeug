@@ -94,7 +94,7 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.r
 
    | Answer | Meaning | The app |
    |---|---|---|
-   | `true`, or none | nothing is open, or it is saved | goes on |
+   | `true`, or none | nothing is open, or it is saved, and no text waits for the sign-in ([Saving](text-internals.md#saving)) | goes on |
    | `false` | the editor saves | waits, with a limit |
    | `"slow"` | after ten seconds the dialog asks whether to wait | as with `"asking"`; if the app ends, as with `false` |
    | `"asking"` | the save failed, the dialog asks | brings the window to the front and waits for the person |

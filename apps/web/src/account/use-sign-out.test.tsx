@@ -48,6 +48,7 @@ it("lässt nach dem Abmelden keinen ungespeicherten Text für die nächste Perso
     bases: ["alt"],
     userId: "anna",
     fileId: "notiz",
+    name: "Notiz.txt",
   });
   await act(async () => signOut.run());
   expect(router.state.location.pathname).toBe("/login");
