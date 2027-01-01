@@ -22,18 +22,32 @@ const WAIT_LIMIT_MS = 10_000;
 
 type Answer = (isGranted: boolean) => void;
 
-/** Sagt ohne das Relay zu. */
-const grant = (_wanted: object[], answer?: Answer): boolean => {
-  answer?.(true);
-  return true;
-};
-
 /** cell/model/CollaborativeEditing.js, so weit es diese Datei braucht. */
 export type SheetLocks = {
   /** Antwortet sofort, wenn niemand sonst da ist oder die Engine die Sperre schon kennt; sonst antwortet das Relay. */
   lock(wanted: object[], answer?: Answer): boolean;
   getLockIntersection(wanted: object, holder: number, onlySheet: boolean): object | false;
+  Set_GlobalLock(isLocked: boolean): void;
+  onStartCheckLock(): void;
+  addCheckLock(wanted: object): void;
+  /** Was die Engine mit der Antwort des Relays tut: nach einem Ja die Sperre als eigene eintragen, dann antworten. */
+  onCallbackAskLock(result: { lock: true }, answer?: Answer): void;
 };
+
+/**
+ * Sagt zu, ohne das Relay zu fragen, und lässt die Engine dasselbe tun wie nach dessen Ja (`lock`, `onEndCheckLock`).
+ * Ohne die Sperre einzutragen, fragte sie für das erste Feld der Tabelle das Relay, und sein Name käme zu früh
+ * (cell-pivot.ts `nameValues`).
+ */
+const grantIn =
+  (editing: SheetLocks): SheetLocks["lock"] =>
+  (wanted, answer) => {
+    editing.onStartCheckLock();
+    for (const each of wanted) editing.addCheckLock(each);
+    editing.Set_GlobalLock(true);
+    editing.onCallbackAskLock({ lock: true }, answer);
+    return true;
+  };
 
 /**
  * Was aus einem Befehl an den Blättern wurde. `locked`: Es war zu lange gesperrt, oder er wurde abgebrochen;
@@ -59,7 +73,7 @@ const watchLock = (editing: SheetLocks, run: () => void, isCurrent: () => boolea
       // Eine neue Pivot-Tabelle fragt jetzt noch einmal, auf ihrem neuen Blatt (cell/api.js _changePivotWithLockExt).
       // Das kennt noch niemand sonst. Ginge die Frage ans Relay, bliebe nach einer Absage ein leeres Blatt: Speichert
       // die Engine gerade, ginge sie erst danach hinaus, und dann kann jemand anderes ein Blatt gesperrt haben.
-      editing.lock = grant;
+      editing.lock = grantIn(editing);
       try {
         answer?.(isAccepted);
       } finally {
