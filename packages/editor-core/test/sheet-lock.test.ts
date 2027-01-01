@@ -257,6 +257,16 @@ describe("the commands for sheets", () => {
     expect(pending).toHaveLength(1);
   });
 
+  // Sonst sagte sich die Engine ab da jede Sperre selbst zu.
+  it("leaves the engine's lock as it was after a late answer", async () => {
+    const { commands, editing, lock, pending, state } = together();
+    state.isSlow = true;
+    const added = commands.add();
+    pending[0]?.(true);
+    await expect(added).resolves.toBe("done");
+    expect(editing.lock).toBe(lock);
+  });
+
   it("stops trying once the person gives up", async () => {
     const { changes, commands, state } = together();
     state.locked = true;

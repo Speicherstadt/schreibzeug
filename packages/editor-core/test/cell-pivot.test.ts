@@ -93,6 +93,10 @@ const fakeApi = (pivot: EnginePivotTable | null, range = "Preise!$A$1:$D$4", che
       return true;
     },
     getLockIntersection: () => false,
+    Set_GlobalLock: () => {},
+    onStartCheckLock: () => {},
+    addCheckLock: () => {},
+    onCallbackAskLock: (_result: object, answer?: (isGranted: boolean) => void) => answer?.(true),
   };
   const api = {
     collaborativeEditing,

@@ -129,3 +129,19 @@ test("a pivot table is complete although another person gets the sheets while th
   await goTo(ben, "A3");
   await expect(ben.getByRole("complementary", { name: "Pivot-Tabelle" })).toBeVisible();
 });
+
+test("the first value of a new pivot table has its name in German while another person is there", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  await openAlone(anna, testInfo, "umsatz.xlsx");
+  await openAs(browser, anna.url(), testInfo);
+  await canUndo(anna);
+  // Bis zum Speichern hält die Engine die Sperre für das neue Blatt selbst und nimmt das Feld sofort auf.
+  await saveEvery(anna, 0);
+  await openPivot(anna);
+  await create(anna).click();
+  const panel = anna.getByRole("complementary", { name: "Pivot-Tabelle" });
+  await panel.getByRole("region", { name: "Felder" }).getByRole("checkbox", { name: "Betrag" }).click();
+  await expect(panel.getByRole("region", { name: "Werte" })).toContainText("Summe von Betrag");
+});
