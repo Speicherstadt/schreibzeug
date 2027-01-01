@@ -328,6 +328,13 @@ describe("docx text", () => {
     expect(read('<w:t xml:space="preserve"></w:t>', "alt")).toEqual(["alt"]);
   });
 
+  it("reads a file whose tags never close in time that grows with its length, not with its square", () => {
+    const start = performance.now();
+    expect(blocksOf("<w:p ".repeat(50_000))).toEqual([]);
+    expect(blocksOf("<w:txbxContent ".repeat(50_000))).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it("reads a package with its headers and footers", () => {
     const part = (body: string) => `<w:hdr ${W}>${body}</w:hdr>`;
     const bytes = zipSync({
