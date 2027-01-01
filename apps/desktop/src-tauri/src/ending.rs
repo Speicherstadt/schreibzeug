@@ -10,7 +10,7 @@ use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, CloseRequestApi, Manager, WebviewWindow};
 
-use crate::asking::{save_in, save_page, Haste, Outcome, SAVE_TIMEOUT};
+use crate::asking::{in_rounds, save_in, save_page, Haste, Outcome, SAVE_TIMEOUT};
 use crate::{local, LocalState};
 
 const POLL: Duration = Duration::from_millis(20);
@@ -84,41 +84,27 @@ enum Closing {
 }
 
 /// Lässt die Editoren in allen Fenstern speichern, gleichzeitig. Scheitert, wenn die Person in einem
-/// bleibt, mit dessen Namen: Es schließt dann auch nicht mehr. Hat eine Seite gefragt, folgt noch eine
-/// Runde: In den anderen Fenstern kann inzwischen jemand weitergetippt haben.
+/// bleibt, mit dessen Namen: Es schließt dann auch nicht mehr.
 pub fn save_all(app: &AppHandle, haste: Haste) -> Result<(), Vec<String>> {
-    loop {
+    in_rounds(haste, |patience, gave_up| {
         let windows = app.webview_windows();
         let save = |label: &String, window: &WebviewWindow| {
-            let outcome = save_in(window, haste);
+            let outcome = save_in(window, haste, patience);
             // Gleich, nicht erst nach den anderen: Die Person kann es inzwischen wieder schließen wollen.
             if outcome == Outcome::Stays {
                 app.state::<Ending>().stays_open(label);
             }
             (label.clone(), outcome)
         };
-        let outcomes: Vec<(String, Outcome)> = std::thread::scope(|scope| {
+        std::thread::scope(|scope| {
             let pages: Vec<_> = windows
                 .iter()
+                .filter(|(label, _)| !gave_up.contains(*label))
                 .map(|(label, window)| scope.spawn(move || save(label, window)))
                 .collect();
             pages.into_iter().flat_map(|page| page.join()).collect()
-        });
-        let has_asked = outcomes
-            .iter()
-            .any(|(_, outcome)| *outcome == Outcome::FreeAfterQuestion);
-        let staying: Vec<String> = outcomes
-            .into_iter()
-            .filter(|(_, outcome)| *outcome == Outcome::Stays)
-            .map(|(label, _)| label)
-            .collect();
-        if !staying.is_empty() {
-            return Err(staying);
-        }
-        if !has_asked {
-            return Ok(());
-        }
-    }
+        })
+    })
 }
 
 /// Wartet, falls das Fenster gerade zugeht, bis es zu ist oder die Person darin bleibt.

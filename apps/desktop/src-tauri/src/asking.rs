@@ -6,6 +6,7 @@
 //! Scheitert das Speichern, fragt die Seite die Person, ob sie bleibt oder ohne Speichern geht, und darauf
 //! wartet die App ohne Frist; auf alles andere mit. Nie auf dem Hauptthread: Dort käme keine Antwort an.
 
+use std::collections::HashSet;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tauri::WebviewWindow;
@@ -21,6 +22,8 @@ const CALM_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(20);
 /// Mehr Verspätung hat kein Warten, nur ein Rechner, der geschlafen hat.
 const LAG: Duration = Duration::from_secs(1);
+/// Dauert eine Runde länger, folgt noch eine.
+const BRIEF: Duration = Duration::from_secs(1);
 
 /// Ein Wort statt eines Wahrheitswerts, den ein Webview auch als 0 übergeben könnte.
 const ASK: &str = "String(window.schreibzeugMayClose?.())";
@@ -61,6 +64,38 @@ pub enum Outcome {
 pub enum Haste {
     Ends,
     Calm,
+}
+
+impl Haste {
+    fn patience(self) -> Duration {
+        match self {
+            Haste::Ends => SAVE_TIMEOUT,
+            Haste::Calm => CALM_TIMEOUT,
+        }
+    }
+}
+
+/// Fragt mit `ask` alle Seiten zugleich, so lange geduldig und ohne die genannten. Scheitert mit den Namen der
+/// Fenster, in denen die Person bleibt. Hat eine Seite gefragt, folgt noch eine Runde: In den anderen
+/// Fenstern kann inzwischen jemand weitergetippt haben.
+pub fn in_rounds(
+    haste: Haste,
+    ask: impl Fn(Duration, &HashSet<String>) -> Vec<(String, Outcome)>,
+) -> Result<(), Vec<String>> {
+    loop {
+        let outcomes = ask(haste.patience(), &HashSet::new());
+        let labels_of = |wanted: Outcome| -> Vec<String> {
+            let with = outcomes.iter().filter(|(_, outcome)| *outcome == wanted);
+            with.map(|(label, _)| label.clone()).collect()
+        };
+        let staying = labels_of(Outcome::Stays);
+        if !staying.is_empty() {
+            return Err(staying);
+        }
+        if labels_of(Outcome::FreeAfterQuestion).is_empty() {
+            return Ok(());
+        }
+    }
 }
 
 /// Ob der Rechner geschlafen hat, seit `since`, obwohl nur `planned` vergehen sollte: Auf manchen Systemen
@@ -125,8 +160,8 @@ fn wait_for_page(
     }
 }
 
-/// Lässt den Editor in diesem Fenster speichern.
-pub fn save_in(window: &WebviewWindow, haste: Haste) -> Outcome {
+/// Lässt den Editor in diesem Fenster speichern, `patience` lang.
+pub fn save_in(window: &WebviewWindow, haste: Haste, patience: Duration) -> Outcome {
     let ask = |answer: mpsc::Sender<String>| {
         let _ = window.eval_with_callback(ASK, move |text| {
             let _ = answer.send(text);
@@ -137,16 +172,12 @@ pub fn save_in(window: &WebviewWindow, haste: Haste) -> Outcome {
         let _ = window.unminimize();
         let _ = window.set_focus();
     };
-    let patience = match haste {
-        Haste::Ends => SAVE_TIMEOUT,
-        Haste::Calm => CALM_TIMEOUT,
-    };
     wait_for_page(ask, alert, patience, haste)
 }
 
 /// Lässt den Editor in diesem Fenster speichern; falsch, wenn die Person bleibt.
 pub fn save_page(window: &WebviewWindow) -> bool {
-    save_in(window, Haste::Calm) != Outcome::Stays
+    save_in(window, Haste::Calm, CALM_TIMEOUT) != Outcome::Stays
 }
 
 #[cfg(test)]
@@ -262,6 +293,35 @@ mod tests {
         };
         assert!(slow(Haste::Calm) >= SOON * 2);
         assert!(slow(Haste::Ends) < SOON * 2);
+    }
+
+    /// Ordner gewechselt: Ein großes Dokument speichert noch, da tippt jemand in der Notiz daneben weiter.
+    #[test]
+    fn asks_again_after_waiting_long_for_one_of_the_pages() {
+        let rounds = Cell::new(0);
+        let ask = |_patience: Duration, _gave_up: &HashSet<String>| {
+            rounds.set(rounds.get() + 1);
+            if rounds.get() == 1 {
+                std::thread::sleep(BRIEF);
+            }
+            vec![
+                ("document".to_owned(), Outcome::Free),
+                ("note".to_owned(), Outcome::Free),
+            ]
+        };
+        assert_eq!(in_rounds(Haste::Calm, ask), Ok(()));
+        assert_eq!(rounds.get(), 2);
+    }
+
+    #[test]
+    fn asks_once_if_every_page_is_free_soon() {
+        let rounds = Cell::new(0);
+        let ask = |_patience: Duration, _gave_up: &HashSet<String>| {
+            rounds.set(rounds.get() + 1);
+            vec![("main".to_owned(), Outcome::Free)]
+        };
+        assert_eq!(in_rounds(Haste::Calm, ask), Ok(()));
+        assert_eq!(rounds.get(), 1);
     }
 
     #[test]
