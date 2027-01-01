@@ -135,7 +135,7 @@ export const NodeTableHead = ({ sort, onSort, select }: HeadProps & { select: He
         onSort={onSort}
         className={select ? "[&>button]:-ml-1" : "pl-1"}
       />
-      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 @xl:table-cell" />
+      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-36 @xl:table-cell" />
       <SortHeader
         column="size"
         sort={sort}
