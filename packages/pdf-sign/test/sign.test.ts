@@ -205,6 +205,24 @@ describe("signPdf and checkSignatures", () => {
     expect(checks.every((check) => !check.intact && check.reason === null)).toBe(true);
   });
 
+  it("reads dictionaries with many strings without an end in linear time, and none of them counts", () => {
+    const gap = "<00>";
+    const reasons = `${"/Reason(".repeat(40_000)}>>`;
+    const ranges = (gapStart: number, size: number) =>
+      `/ByteRange [0 ${gapStart} ${gapStart + gap.length} ${size - gapStart - gap.length}]`.padEnd(60);
+    const head = "%PDF-1.7\n<<";
+    const gapStart = head.length + MAX_SIGNATURES * 60;
+    const size = gapStart + gap.length + reasons.length;
+    const pdf = new TextEncoder().encode(
+      head + ranges(gapStart, size).repeat(MAX_SIGNATURES) + gap + reasons,
+    );
+    const started = performance.now();
+    const checks = checkSignatures(pdf);
+    // Linear sind es Millisekunden, quadratisch Minuten.
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(checks.map(({ reason }) => reason)).toEqual(Array(MAX_SIGNATURES).fill(null));
+  });
+
   it("refuses a ByteRange that reaches beyond the file", async () => {
     const pdf = await signed();
     // The last length as nines of the same width: the range now ends past the end of the file.
