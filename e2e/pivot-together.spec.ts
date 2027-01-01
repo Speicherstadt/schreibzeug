@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
-import { openAs } from "./app";
+import { openAs, save } from "./app";
 import { canUndo, slowLine } from "./comments-together";
-import { goTo } from "./sheet";
+import { formulaBar, goTo } from "./sheet";
 import { addingTogether, addSheet, expectSheetsLocked, openAlone, saveEvery, tabs } from "./sheets-together";
 import { test } from "./test";
 
@@ -144,4 +144,32 @@ test("the first value of a new pivot table has its name in German while another 
   const panel = anna.getByRole("complementary", { name: "Pivot-Tabelle" });
   await panel.getByRole("region", { name: "Felder" }).getByRole("checkbox", { name: "Betrag" }).click();
   await expect(panel.getByRole("region", { name: "Werte" })).toContainText("Summe von Betrag");
+});
+
+/** Allein behält die Engine ihre Sperren über das Speichern hinaus (sdkjs cell/model/CollaborativeEditing.js sendChanges). */
+test("two people cannot write in the same cell next to a pivot table that one of them made alone", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  await openAlone(anna, testInfo, "umsatz.xlsx");
+  await openPivot(anna);
+  await create(anna).click();
+  await expect(dialog(anna)).toHaveCount(0);
+  await save(anna);
+  await goTo(anna, "H20");
+  await anna.keyboard.type("Anna");
+  const { page: ben } = await openAs(browser, anna.url(), testInfo);
+  await pivots(ben).click();
+  await goTo(ben, "H20");
+  await ben.keyboard.type("Ben");
+  await ben.keyboard.press("Enter");
+  await anna.bringToFront();
+  await anna.keyboard.press("Enter");
+  for (const page of [anna, ben]) {
+    await expect(async () => {
+      await goTo(page, "H19");
+      await goTo(page, "H20");
+      await expect(formulaBar(page)).toHaveValue("Anna", { timeout: 1_000 });
+    }).toPass();
+  }
 });

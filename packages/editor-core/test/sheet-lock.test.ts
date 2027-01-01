@@ -31,6 +31,7 @@ const together = (names = ["Preise", "Archiv"], hidden: string[] = []) => {
       return !state.locked;
     },
     getLockIntersection: () => (state.unapplied ? {} : false),
+    getCollaborativeEditing: () => true,
   };
   const { lock } = editing;
   const asking =
