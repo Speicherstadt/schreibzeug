@@ -29,7 +29,9 @@ describe("EngineFailedNotice", () => {
     await show(onDownload);
     expect(alerts()).toHaveLength(1);
     await click("Kopie herunterladen");
-    expect(alerts()[1]).toBe("Die Kopie ließ sich nicht erstellen: Kein Speicher");
+    expect(alerts()[1]).toBe(
+      "Die Kopie ließ sich nicht erstellen: Im Editor ist ein Fehler aufgetreten. Versuche es noch einmal.",
+    );
     await click("Kopie herunterladen");
     expect(alerts()).toHaveLength(1);
   });

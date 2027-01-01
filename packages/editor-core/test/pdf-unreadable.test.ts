@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  keepSignatureFields,
   MOST_REREAD,
   readDespiteUnreadable,
   readStampsWithoutDrawing,
@@ -134,6 +135,17 @@ describe("saveDespiteUnreadable", () => {
     expect(open).toThrow("document");
     failing.file = true;
     expect(() => renderer.Save()).toThrow("file");
+  });
+});
+
+describe("keepSignatureFields", () => {
+  it("lets the engine write a signature field without anything coming out", () => {
+    const prototype: { WriteToBinary?: (memory: object) => void } = {};
+    keepSignatureFields({ AscPDF: { CSignatureField: { prototype } } } as never);
+    const written: unknown[] = [];
+    expect(prototype.WriteToBinary).toBeTypeOf("function");
+    prototype.WriteToBinary?.({ WriteByte: (byte: number) => written.push(byte) });
+    expect(written).toEqual([]);
   });
 });
 

@@ -117,7 +117,7 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     await act(async () => {
       await saving.save();
     });
-    expect(saving.failure).toBe("Nicht gespeichert: a is undefined");
+    expect(saving.failure).toBe("Nicht gespeichert: Im Editor ist ein Fehler aufgetreten.");
   });
 
   it("vergisst den Fehler, wenn jemand selbst speichert: So wird derselbe Grund neu angesagt", async () => {

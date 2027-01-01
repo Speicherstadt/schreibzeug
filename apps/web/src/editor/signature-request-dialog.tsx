@@ -1,10 +1,12 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
 import type { SignatureRequest } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { NotLoaded } from "../ui/not-loaded";
 import { shownPageImage } from "./signature-page-image";
 import { RequestForm, type RequestInput } from "./signature-request-form";
 import { RequestList } from "./signature-request-list";
@@ -17,8 +19,8 @@ export type Prepared = { version: number; pages: ShownPage[] };
 
 export type RequestDialogProps = {
   open: boolean;
-  /** Die Vorgänge der Datei; null, solange sie laden. */
-  requests: SignatureRequest[] | null;
+  /** Die Abfrage der Vorgänge der Datei. */
+  requests: UseQueryResult<SignatureRequest[]>;
   /** Gesetzt, sobald ein neuer Vorgang vorbereitet ist: dann zeigt der Dialog das Formular. */
   prepared: Prepared | null;
   preparing: boolean;
@@ -110,7 +112,7 @@ const NewRequest = ({
 };
 
 const Requests = ({
-  requests,
+  requests: query,
   preparing,
   failure,
   cancelling,
@@ -121,6 +123,7 @@ const Requests = ({
   onClose,
   focusNew,
 }: RequestDialogProps & { focusNew: boolean }) => {
+  const requests = query.data;
   const start = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Zurückkommen aus dem Formular.
   useEffect(() => {
@@ -130,8 +133,10 @@ const Requests = ({
     // Der Abstand hält, was den Fokus bekommt, über der festgehaltenen Zeile, auch mit einer langen Meldung.
     <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-64">
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
-      {requests === null ? (
-        <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
+      {requests === undefined ? (
+        <NotLoaded query={query} about={m.signature_request_dialog_not_loaded}>
+          <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
+        </NotLoaded>
       ) : requests.length === 0 ? (
         <p className="m-0 text-sm">{m.signature_request_dialog_none()}</p>
       ) : (

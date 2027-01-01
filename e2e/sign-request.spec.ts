@@ -119,12 +119,28 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
   await page.getByRole("button", { name: "Schließen" }).click();
   await openRequests(page);
   await expect(request.getByTestId("signature-request-status")).toHaveText("Fertig");
+  // Das Protokoll: wer was tat, ohne IP-Adresse (die speichert der Server nur auf Wunsch); die Gäste öffneten
+  // ihre Links ohne Konto.
+  const log = dialog.getByTestId("signature-request-log");
+  await expect(log).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Protokoll" }).click();
+  await expect(log.getByRole("listitem")).toContainText([
+    "Vorgang angelegt",
+    "Link geöffnet: Clara Diehl",
+    "Unterschrieben: Clara Diehl",
+    "Link geöffnet: Dora Engel",
+    "Unterschrieben: Dora Engel",
+  ]);
+  await expect(log.getByText(/^Prüfsumme/)).toHaveCount(5);
+  await expect(log).not.toContainText("IP-Adresse");
+  await expect(log.getByText("anfordernden Person")).toHaveCount(0);
   await dialog.getByRole("link", { name: "Unterschriebenes PDF öffnen" }).click();
   await expect(page).toHaveURL(/\/edit\//);
   const resultId = openFileId(page);
   expect(resultId).not.toBe(fileId);
   const signed = new Uint8Array(await (await page.request.get(`/api/files/${resultId}/content`)).body());
-  expect(await inksPerPage(signed)).toEqual([1, 1]);
+  // Hinten die Seite des Prüfberichts, ohne Unterschrift.
+  expect(await inksPerPage(signed)).toEqual([1, 1, 0]);
   // Nach jeder Unterschrift hat der Server signiert; die Ansicht prüft es beim Öffnen.
   const notice = page.getByTestId("signature-notice");
   await expect(notice).toContainText("Grund: Nach der Unterschrift von Clara Diehl", { timeout: 60_000 });
@@ -196,6 +212,12 @@ for (const scheme of ["light", "dark"] as const) {
     // Auf dem Handy: dieselbe Prüfung, mit Zielgröße der Knöpfe (2.5.8).
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await violations(page, "dialog"), "form on a phone").toEqual([]);
+    await page.getByLabel("Name von Person 1").fill("Clara Diehl");
+    await page.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+    await page.getByRole("button", { name: "Unterschriften anfordern" }).click();
+    await page.getByRole("button", { name: "Protokoll" }).click();
+    await expect(page.getByTestId("signature-request-log")).toContainText("Vorgang angelegt");
+    expect(await violations(page, "dialog"), "list with the log on a phone").toEqual([]);
   });
 }
 

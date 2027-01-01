@@ -83,8 +83,8 @@ export const themePictures = ({
   );
 };
 
-/** Throws what an answer that is not ok says: The app knows the server's errors and their words. */
-export type ExpectReply = (reply: Response) => Promise<void>;
+/** Throws why there is no answer, or what one that is not ok says: The app has the words for both. */
+export type ExpectReply = (reply: Promise<Response>) => Promise<void>;
 
 /**
  * Runs a conversion with the document's images. If it fails although every image loaded, `again` gets a try;
@@ -97,8 +97,12 @@ export type WithMedia = <T>(
 
 /** Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
 const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
-  const reply = await win.fetch(url);
-  await expectReply?.(reply);
+  const asked = win.fetch(url).catch((cause: unknown) => {
+    // A blob is in this browser, so the server has no part in it.
+    throw url.startsWith("blob:") ? new Error("The image is no longer in the browser.", { cause }) : cause;
+  });
+  await expectReply?.(asked);
+  const reply = await asked;
   if (!reply.ok) throw new Error(`HTTP ${reply.status}: ${url}`);
   return new Uint8Array(await reply.arrayBuffer());
 };

@@ -31,6 +31,25 @@ label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), 
 foreign text cursor only while you are in a text box yourself
 (`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
 
+## Who is in the file
+
+The header shows everyone else who has the file open (`apps/web/src/editor/participants.tsx`), from `participants` in
+the store (`packages/editor-core/src/participants.ts`). The engine keeps the participants of `auth` and `connectState`
+and passes them on with `asc_onAuthParticipantsChanged` and `asc_onParticipantsChanged` (`common/apiBase.js`,
+`common/docscoapi.js`), for every editor.
+
+- There is one entry per account (`asc_getIdOriginal`), without one's own. It is a viewer if none of its connections
+  may edit.
+- The color is the one the engine draws the cursor in: `getUserColorById` (`common/editorscommon.js`) with the
+  account's ID, dark.
+- The name is the account's, as over the cursor. The relay sends this list to everyone in the session, viewers
+  included. It has no field for the email address.
+- An editor that is late hears nothing about who comes or goes until it answers
+  ([Waiting for the first editor](collaboration-protocol.md#waiting-for-the-first-editor)).
+- Once the connection is lost, the session has ended or the engine has failed, the engine keeps its last list and
+  does not learn who leaves. So the header shows nobody (`documentStatusOf` in `apps/web/src/editor/save-status.tsx`)
+  until the next `auth` brings a new list.
+
 ## Comments
 
 The engine sends a comment whole, answers included, as it was before a change and after it, and puts the new state in.
@@ -63,6 +82,11 @@ relay becomes an answer to the earlier one, also on a text box. Whoever undoes o
 having seen the later one takes only their own away: the later one moves up, with the answers after it.
 
 An undo never takes the later one.
+
+The first comment on a note with an empty text, or on a shape that has answers but no text, goes the same way, but
+there the later one does not move up: when the earlier one is undone, it stays as an answer below the empty text.
+Deleting the note takes both. When someone deletes the answers of such a shape while the first comment is written, the
+comment stays, and undoing it then leaves no empty card.
 
 Adding and deleting a comment on a slide needs the same care. The presentation engine sends only the place in the
 slide's list, and the others remove whatever stands there now (`common/Drawings/DrawingsChanges.js`
@@ -147,6 +171,35 @@ For a new one the engine asks for one on its own new ID, which nobody else can h
 lost, and with a late one a second try made a second comment.
 
 A deletion that waited came too late when the comment had become an answer meanwhile.
+
+### Sheets together
+
+Adding, renaming and deleting a sheet asks for a lock on the sheet. While someone else holds any such lock, the engine
+gets none, not even for another sheet, so that two people cannot delete all sheets between them
+(`cell/model/CollaborativeEditing.js` `getLockIntersection`; the relay keeps the same rule). A rename or deletion is
+also refused while someone else is changing cells on that sheet.
+
+After a refusal the engine does nothing and does not tell the caller; only a rename reports `LockedWorksheetRename`
+through `asc_onError`. The lock lasts until the other person's change is saved and applied here. Someone who was alone
+keeps it even after saving and gives it back only once a second person has joined (`cell/api.js` `_onSaveChanges`).
+
+So `src/sheet-lock.ts` watches the engine's own question (`lock`) and runs the command again every 100 ms until it is
+granted. It checks the name and the sheet anew each time, because the other person's change may have arrived
+meanwhile. A granted lock counts only once none of the locks named above is left here, or the command would act on
+sheets that are out of date.
+
+Nor does it count if the sheets have changed since the question. The engine settles on the sheet's place and name when
+it asks, but while it is saving, the question goes out only afterwards (`common/docscoapi.js` `askLock`), and in between
+it applies the others' changes. A rename then hit their new sheet, or two sheets got the same name.
+
+It also waits while a font for someone else's change loads: the engine has changed its sheets by then, but reports them
+only once the font is there (`cell/model/Workbook.js` `DeserializeHistory`), and an index would hit another sheet. And
+it waits while a cell is open, or a new sheet would appear in the middle of typing. Only a rename goes past a cell the
+engine refuses to close, such as one with a wrong formula. Adding or deleting changes the sheet shown, and the engine
+would fail once that cell closes.
+
+After 10 seconds at most it gives up. The interface says so, and the name stays in the dialog. An answer that arrives
+after that, or after “Cancel”, changes nothing.
 
 ## Typing while the engine is busy
 
@@ -255,8 +308,8 @@ deleted with it.
 Text typed while a picture or a whole text box is selected is left out after the 10 seconds.
 
 In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
-sheets, a new sheet, the search, undo and redo, sorting, the key for the context menu, and inserting or deleting rows
-and columns wait the same way (`afterHeldInput`); other commands, such as “Bold”, do not.
+sheets, adding, renaming or deleting one, the search, undo and redo, sorting, the key for the context menu, and
+inserting or deleting rows and columns wait the same way (`afterHeldInput`); other commands, such as “Bold”, do not.
 
 A click into the name box works at once, and one into the formula bar unless something still waits for the cell.
 Before a click into the sheet that waited, the sheet is scrolled back to where the person clicked (`held-view.ts`).

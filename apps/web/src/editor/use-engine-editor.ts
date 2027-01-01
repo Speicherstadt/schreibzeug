@@ -92,7 +92,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           screenReader: readScreenReader(),
           texts: engineTexts(kind),
           phone: isPhone(),
-          expectReply: (reply) => expectOk(Promise.resolve(reply)),
+          expectReply: expectOk,
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
         });

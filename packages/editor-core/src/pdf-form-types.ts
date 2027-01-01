@@ -85,10 +85,12 @@ export interface PdfFieldContent {
   GetElement(at: 0): { GetLinesCount(): number };
 }
 
-/** Die Felder, in die man tippt; das Kombifeld hat eigene Kopien vieler Methoden des Textfelds. */
+/** Felder, deren Klassen Schreibzeug ändert; das Kombifeld hat eigene Kopien vieler Methoden des Textfelds. */
 export interface PdfFieldClasses {
   CTextField: { prototype: PdfTextField };
   CComboBoxField: { prototype: PdfTypedField };
+  /** Das Signaturfeld; ihm fehlt, womit die anderen Felder sich beim Speichern schreiben (pdf/src/forms/signature.js). */
+  CSignatureField: { prototype: { WriteToBinary?(memory: object): void } };
 }
 
 /** Das Formularfeld, in das geklickt wurde oder in das man mit Tab kam. */

@@ -84,12 +84,16 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 2. Pick your certificate file (.p12 or .pfx, with an RSA key) and enter its password.
 3. The signed PDF is saved as a new version.
 
-The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Editing a signed PDF
-breaks its signatures; Schreibzeug says so before you save.
+The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you change a signed
+PDF and save it, its signatures no longer cover the whole file; after applying redactions they are invalid.
+Schreibzeug warns you when you change it, and once it is saved, none shows as valid above the pages. If someone else
+changes it while you have it open, you see that right away too. Signature fields still waiting to be signed stay in
+the file.
 
 ??? note "Which PDFs cannot be signed"
     Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
-    files. A signed PDF that was changed since you opened it is not signed again.
+    files. A signed PDF that you or someone else changed is not signed again until the change is saved, everyone has
+    closed it and you open it anew.
 
 When you open a signed PDF, Schreibzeug shows above the pages who signed and when. Each signature is shown as
 valid, invalid, or not covering what was added later (at most 32 are checked).
@@ -111,7 +115,8 @@ of their own; the file itself can go on being edited.
 4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
 5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
 
-Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”.
+Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”, with an
+[audit report](#audit-report) at its end.
 If someone declines, the request ends for everyone. You can cancel an open request. A link stops working
 once the person has signed or declined, the request has ended or run out, or the file is in the trash.
 
@@ -134,6 +139,22 @@ a minute.
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
+### Who did what: log and audit report { #audit-report }
+
+**Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with checksums
+(SHA-256), and with IP addresses if whoever runs the server [turned that on](server-setup.md#signing-log-ip). In the app only the owner of the file sees it; whoever runs the server can read
+it in the database.
+
+The **audit report** at the end of the signed PDF lists the same in German and English, without IP or email
+addresses, because everyone who gets the PDF can read it; an account without a name shows its address there.
+Signers see its pages from the start, with a note that the report follows.
+
+- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign lists what is stored, who can see it, for how long, and what ends up in the PDF.
+- **“In the browser of the requester at the time”** means the browser was signed in to the account that then owned the request, as when someone signs on your device.
+- **The PDF was digitally signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
+- **Letters the report cannot show**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.
+- **The PDF editor** lists the report among the comments too, so screen readers can read it.
+
 ### Sign on your own device { #signing-on-this-device }
 
 !!! warning "Your session stays open"
@@ -151,7 +172,7 @@ takes a qualified electronic signature ([§ 126a BGB](https://www.gesetze-im-int
 - **Later changes show.** After every signature the server signs the PDF, so changed bytes make it invalid.
 - **Additions** leave it valid, but readers report that it no longer covers the whole file.
 - **It is not proof of identity.** The name is the one you typed, and you hold every link.
-- **The time** is in the PDF's data, not on the page. It is the server's clock unless a [timestamp service](installation.md#settings-server) is set up.
+- **The time** is in the audit report, by the server's clock, and in the signature's data, where a [timestamp service](installation.md#settings-server) can confirm it.
 - **The certificate is the server's.** A self-signed one shows as an unknown identity ([Certificate](server-setup.md#signing-certificate)).
 
 ## Search { #search }
@@ -174,7 +195,7 @@ A digitally signed PDF is not changed, because that would break the signature.
 ## Download for archiving { #pdfa }
 
 **File → Download as PDF/A** gives you a PDF/A-2 with your changes; the saved file stays as it is. The copy is
-drawn anew, so a digital signature may not be valid in it.
+drawn anew and holds no digital signature any more.
 
 If the original leaves out a standard font such as Helvetica, Times or Courier, that text looks the
 same but can no longer be searched or copied.

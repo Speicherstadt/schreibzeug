@@ -1,6 +1,6 @@
 /** Ob im PDF gerade jemand schreibt oder nach einem Tipp schreiben kann. */
 
-import { type EngineTexts, textsOf } from "./engine-texts";
+import { type EngineTexts, errorForPerson, textsOf } from "./engine-texts";
 import type { PdfTool } from "./pdf-state";
 import { openTextBox } from "./pdf-typed-text-box";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
@@ -128,7 +128,7 @@ export const textArrived = async (
   const end = Date.now() + FONT_LIMIT_MS;
   while (!win.closed && isTextComing(win, api)) {
     if (isLeavingOverdue(leavingSince())) return;
-    if (Date.now() >= end) throw new Error(textsOf(options).fontStillLoading);
+    if (Date.now() >= end) throw errorForPerson(textsOf(options).fontStillLoading);
     await new Promise((resolve) => setTimeout(resolve, FONT_POLL_MS));
   }
 };

@@ -8,8 +8,9 @@ import {
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isLost, messageOf } from "../api/client";
+import { isLost, messageOf, ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
+import { inEditor } from "./in-editor";
 import { useServerClosing } from "./use-server-closing";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
@@ -21,12 +22,12 @@ const BUSY_RETRY_MS = 1_000;
  */
 export const replaceUnlessFailed = (
   editor: { store: { get: () => CoreState } } | null,
-  onReplace: ((bytes: Uint8Array) => Promise<void>) | undefined,
+  onReplace: ((bytes: Uint8Array, over?: string) => Promise<void>) | undefined,
 ) =>
   onReplace &&
-  (async (bytes: Uint8Array): Promise<void> => {
-    if (editor?.store.get().document.failed) throw new Error(m.use_document_save_engine_failed());
-    await onReplace(bytes);
+  (async (bytes: Uint8Array, over?: string): Promise<void> => {
+    if (editor?.store.get().document.failed) throw ownFailure(m.use_document_save_engine_failed());
+    await onReplace(bytes, over);
   });
 
 /** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */
@@ -116,12 +117,12 @@ export const useDocumentSave = <S extends CoreState>(
       if (!editor || editor.store.get().document.failed) return false;
       const wasOpen = hasUnsavedChanges(editor.store.get());
       try {
-        const saved = await editor.save({ auto });
-        // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
+        const saved = await inEditor(() => editor.save({ auto }), m.use_document_save_editor_failed());
+        // The upload tells the relay how much of the log it holds (apps/server collab/saves.ts
         // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
         await store(saved.bytes, saved.session).catch((error: unknown) => {
           if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
-          throw new Error(messageOf(error), { cause: error });
+          throw error;
         });
         editor.markSaved(saved);
         // Erst jetzt: Bis dahin gilt der Fehler vom letzten Mal, sonst sagt ihn ein Screenreader bei jedem
@@ -132,7 +133,7 @@ export const useDocumentSave = <S extends CoreState>(
         // Ist inzwischen nichts mehr offen (siehe unten `open`), sagt auch dieser Fehler nichts mehr. War es
         // das schon vorher nicht, hat jemand von Hand gespeichert und wartet auf die Antwort.
         if (wasOpen && !hasUnsavedChanges(editor.store.get())) return false;
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = messageOf(error);
         // Endgültig getrennt: Was das Relay nicht mehr annahm, steht nur in diesem Tab und wäre neu geladen weg.
         const { ended } = editor.store.get().document;
         setFailure(ended ? m.use_document_save_ended({ reason }) : m.use_document_save_not_saved({ reason }));

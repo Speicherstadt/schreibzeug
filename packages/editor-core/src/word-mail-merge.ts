@@ -1,5 +1,5 @@
 import type { Convert } from "./converter";
-import type { EngineTexts } from "./engine-texts";
+import { type EngineTexts, errorForPerson } from "./engine-texts";
 import type { WordEngineApi, WordWindow } from "./engine-types";
 import { type ExpectReply, withMediaOf } from "./media";
 
@@ -50,9 +50,9 @@ export const createMailMergeCommands = (
     preview: (index) => api.asc_PreviewMailMergeResult(index),
     endPreview: () => api.asc_EndPreviewMailMergeResult(),
     mergedDocx: async () => {
-      if (api.asc_GetReceptionsCount() === 0) throw new Error(texts.mailMergeNoRecipients);
+      if (api.asc_GetReceptionsCount() === 0) throw errorForPerson(texts.mailMergeNoRecipients);
       const merged = logic().Get_MailMergedDocument();
-      if (!merged) throw new Error(texts.mailMergeFailed);
+      if (!merged) throw errorForPerson(texts.mailMergeFailed);
       const binary = new TextEncoder().encode(new win.AscCommonWord.BinaryFileWriter(merged).Write());
       // The letters hold the template's images; they go along as for any save.
       const withMedia = withMediaOf(win.AscCommon.g_oDocumentUrls, win, expectReply);

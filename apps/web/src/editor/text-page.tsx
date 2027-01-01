@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { useUser } from "../account/context";
-import { isApiFailure } from "../api/client";
+import { isApiFailure, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { kindOf } from "../lib/format";
@@ -70,7 +70,7 @@ export const TextPage = ({
         });
       if (created) return created;
     }
-    throw new Error(m.text_page_no_copy_name());
+    throw ownFailure(m.text_page_no_copy_name());
   };
 
   const content = () => {

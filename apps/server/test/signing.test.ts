@@ -121,6 +121,12 @@ const inksOf = async (pdf: Uint8Array) => {
   );
 };
 
+/** Die eingefrorene Kopie, wie sie beim Anlegen entstand: das PDF unverändert, dahinter nur die Seite des Berichts. */
+const expectUntouched = async (copy: Uint8Array) => {
+  expect(copy.subarray(0, formular.length)).toEqual(formular);
+  expect((await inksOf(copy)).map((page) => page.length)).toEqual([0, 0, 0]);
+};
+
 const guestContent = async (token: string) =>
   new Uint8Array(await (await call(`/api/sign/${token}/content`)).arrayBuffer());
 const requestContent = async (request: SignatureRequest) =>
@@ -146,7 +152,7 @@ describe("requesting signatures on a PDF", () => {
     expect(tokenOf(request, 0)).not.toBe(tokenOf(request, 1));
     expect(Date.parse(request.expiresAt) - Date.parse(request.createdAt)).toBe(7 * 24 * 60 * 60 * 1000);
     expect(await listOf(file)).toEqual([request]);
-    expect(await requestContent(request)).toEqual(formular);
+    await expectUntouched(await requestContent(request));
   });
 
   it("needs no address of a person, for example of one who signs on the spot (#106)", async () => {
@@ -164,9 +170,10 @@ describe("requesting signatures on a PDF", () => {
     expect(await listOf(file)).toEqual([request]);
 
     const token = tokenOf(request, 0);
-    expect(signingSchema.parse(await (await call(`/api/sign/${token}`)).json()).signerName).toBe(
-      "Anna Berger",
-    );
+    expect(signingSchema.parse(await (await call(`/api/sign/${token}`)).json())).toMatchObject({
+      signerName: "Anna Berger",
+      hasEmail: false,
+    });
     expect((await sign(token)).status).toBe(200);
     expect(await (await sign(tokenOf(request, 1))).json()).toEqual({ completed: true });
   });
@@ -291,13 +298,15 @@ describe("signing with a link, without an account", () => {
       expiresAt: request.expiresAt,
       fields: SIGNERS[1]?.fields,
       waitingFor: 0,
+      hasEmail: true,
+      logsIp: false,
     });
     expect(JSON.stringify(body)).not.toMatch(/anna|example\.org|token/i);
     const content = await call(`/api/sign/${tokenOf(request, 1)}/content`);
     expect(content.headers.get("content-type")).toBe("application/pdf");
     expect(content.headers.get("x-content-type-options")).toBe("nosniff");
     expect(content.headers.get("cache-control")).toBe("no-store");
-    expect(new Uint8Array(await content.arrayBuffer())).toEqual(formular);
+    await expectUntouched(new Uint8Array(await content.arrayBuffer()));
   });
 
   it("puts the signature only into the person's fields, and the link holds no longer", async () => {
@@ -357,7 +366,7 @@ describe("signing with a link, without an account", () => {
       await (await call(`/api/files/${result.id}/content`, asUser(owner))).arrayBuffer(),
     );
     expect(bytes).toEqual(await requestContent(request));
-    expect((await inksOf(bytes)).map((page) => page.length)).toEqual([1, 2]);
+    expect((await inksOf(bytes)).map((page) => page.length)).toEqual([1, 2, 0]);
     // Das Original bleibt, wie es war.
     expect(
       new Uint8Array(await (await call(`/api/files/${file.id}/content`, asUser(owner))).arrayBuffer()),
@@ -367,21 +376,23 @@ describe("signing with a link, without an account", () => {
   it("works on its own copy: a change to the file after the request does not reach it", async () => {
     const { file, request } = await newRequest("Eingefroren.pdf");
     const changed = await PDFDocument.load(formular);
+    // Zwei Seiten: Mit einer hätte sie so viele wie die eingefrorene Kopie mit der Seite des Berichts.
+    changed.addPage();
     changed.addPage();
     await call(`/api/files/${file.id}/content`, asUser(owner), {
       method: "PUT",
       body: (await changed.save()) as Uint8Array<ArrayBuffer>,
     });
-    expect(await guestContent(tokenOf(request, 0))).toEqual(formular);
+    await expectUntouched(await guestContent(tokenOf(request, 0)));
     await sign(tokenOf(request, 0));
-    expect((await PDFDocument.load(await requestContent(request))).getPageCount()).toBe(2);
+    expect((await PDFDocument.load(await requestContent(request))).getPageCount()).toBe(3);
   });
 
   it("takes two people signing at the same time, one after the other", async () => {
     const { request } = await newRequest("Zugleich.pdf");
     const answers = await Promise.all([sign(tokenOf(request, 0)), sign(tokenOf(request, 1))]);
     expect(answers.map((answer) => answer.status)).toEqual([200, 200]);
-    expect((await inksOf(await requestContent(request))).map((page) => page.length)).toEqual([1, 2]);
+    expect((await inksOf(await requestContent(request))).map((page) => page.length)).toEqual([1, 2, 0]);
   });
 
   it("refuses a request from a page that is not this server's, and changes nothing", async () => {
@@ -395,7 +406,7 @@ describe("signing with a link, without an account", () => {
       (await call(`/api/sign/${token}/decline`, { origin: "https://evil.example" }, json("POST", {}))).status,
     ).toBe(403);
     expect((await call(`/api/sign/${token}`)).status).toBe(200);
-    expect(await requestContent(request)).toEqual(formular);
+    await expectUntouched(await requestContent(request));
   });
 
   it("refuses an empty drawing and one too large", async () => {

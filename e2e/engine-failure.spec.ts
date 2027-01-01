@@ -267,7 +267,9 @@ test("on a phone F6 leads to the notice, which keeps the focus and is readable w
     };
   });
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert").filter({ hasText: "Kein Speicher" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Die Kopie ließ sich nicht erstellen" })).toHaveText(
+    "Die Kopie ließ sich nicht erstellen: Im Editor ist ein Fehler aufgetreten. Versuche es noch einmal.",
+  );
   expect(await violations(page, "header")).toEqual([]);
 });
 

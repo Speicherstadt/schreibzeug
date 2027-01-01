@@ -23,7 +23,7 @@ const auth = (user: string, extra: Record<string, unknown> = {}) => ({
 
 const viewer = (user: string) => auth(user, { mode: "view" });
 
-/** A save that stored the first `index` changes, as its upload tells the hub (hub.ts `stored`). */
+/** A save that stored the first `index` changes, as its upload tells the hub (saves.ts `stored`). */
 const STORED = "test:stored";
 const stored = (index: number): [string, Record<string, unknown>] => ["", { type: STORED, index }];
 

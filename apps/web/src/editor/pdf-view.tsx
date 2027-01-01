@@ -7,7 +7,8 @@ import {
   type SignatureCommands,
 } from "@schreibzeug/editor-core";
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { isLost } from "../api/client";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { PdfToolbar } from "../toolbar/pdf-toolbar";
@@ -54,6 +55,43 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
     };
   }, [bytes]);
   return checks;
+};
+
+/**
+ * Die Signaturen des geöffneten PDFs, `store`, das es speichert, und `changed`, ob es seither geändert ist:
+ * Im Protokoll der Sitzung steht etwas (`seen`, von allen), auch wenn es noch keine Version hält, oder die
+ * gespeicherte Fassung ist nicht mehr die geöffnete; hält sie nur noch Zurückgenommenes von jemand anderem,
+ * meldet das Relay `saved` -1 (editor-core session-progress.ts). Ohne Änderung gibt `savePdf` dieselben Bytes
+ * zurück (pdf-saving.ts dort), und nur dann gilt eine Signatur noch für die ganze Datei (#726).
+ */
+const useStoredSignatures = (
+  opened: Uint8Array,
+  onSave: EditorViewProps["onSave"],
+  { seen, saved }: PdfState["session"],
+) => {
+  const checks = useSignatureChecks(opened);
+  // Was hier zuletzt gespeichert wurde: Das weiß dieser Tab auch, wenn das Relay nichts mehr meldet.
+  const [stored, setStored] = useState<Uint8Array>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: eine neue Version beginnt ungespeichert
+  useEffect(() => setStored(undefined), [opened]);
+  const store = useCallback<EditorViewProps["onSave"]>(
+    async (bytes, session) => {
+      // Kam nur die Antwort nicht an, kann die Änderung gespeichert sein: Gültig heißt die Signatur dann nicht mehr.
+      const answer = await onSave(bytes, session).catch((error: unknown) => {
+        if (bytes !== opened && error instanceof Error && isLost(error)) setStored(bytes);
+        throw error;
+      });
+      setStored(bytes);
+      return answer;
+    },
+    [onSave, opened],
+  );
+  const changed = seen > 0 || (stored ? stored !== opened : saved < 0);
+  return {
+    store,
+    changed,
+    checks: changed ? checks.map((check) => ({ ...check, coversWholeFile: false })) : checks,
+  };
 };
 
 /** „Unterschreiben“: der Dialog zum Zeichnen; er geht zu, wenn das PDF nur noch zum Ansehen da ist. */
@@ -134,7 +172,8 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, { readOnly, busy: editor?.typing, file });
+  const { store, changed, checks } = useStoredSignatures(file.bytes, onSave, state.session);
+  const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
     name,
@@ -147,12 +186,11 @@ export const PdfView = ({
   useLinkOpening(editor);
   const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
-  const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
-    modified: state.document.modified,
+    modified: state.document.modified || changed,
     readOnly,
     onReplace: replace,
   });

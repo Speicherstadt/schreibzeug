@@ -1,6 +1,9 @@
 import type { Block } from "tesseract.js";
-import { describe, expect, it } from "vitest";
-import { linesOf, makeSearchable } from "./ocr";
+import { describe, expect, it, vi } from "vitest";
+import { messageOf } from "../api/client";
+import { createRecognizer, linesOf, makeSearchable } from "./ocr";
+
+vi.mock("tesseract.js", () => ({ OEM: {}, createWorker: async () => ({ setParameters: async () => {} }) }));
 
 /** Der Durchlauf der Texterkennung über die Seiten. */
 
@@ -25,6 +28,15 @@ describe("linesOf", () => {
     ]);
     expect(linesOf(null)).toEqual([]);
   });
+});
+
+it("says that a page could not be read as an image, not that the server cannot be reached", async () => {
+  // So antwortet der Browser, wenn das Bild zu groß ist (HTML-Standard, `toBlob`).
+  const tooLarge = { toBlob: (done: BlobCallback) => done(null) } as HTMLCanvasElement;
+  const { recognize } = await createRecognizer(() => {});
+  expect(await recognize(tooLarge).then(() => "", messageOf)).toBe(
+    "Die Seite ließ sich nicht als Bild lesen.",
+  );
 });
 
 describe("makeSearchable", () => {

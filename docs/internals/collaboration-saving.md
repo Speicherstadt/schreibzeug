@@ -63,16 +63,18 @@ in the next session: only those who left after the last change to the log, an un
 one goes on from (`restart.ts` `endedOf`).
 
 If the relay has started a new session at a different version, or the channel has given up, the channel closes and
-tells the engine that the reconnection failed, also an engine that was still loading. In all these cases, and whenever
-the relay sends an engine away with `drop`, the engine stays in view mode for good (`common/apiBase.js`
-`setViewModeDisconnect`).
+tells the engine that the reconnection failed. If the engine is still loading, the app opens the new version by itself
+(`use-session-file.ts`), as nothing is lost yet; after giving up, the engine is told once it listens.
+
+Otherwise, and whenever the relay sends an engine away with `drop`, the engine stays in view mode for good
+(`common/apiBase.js` `setViewModeDisconnect`).
 
 Its editor saves what is left once, right away. If that fails, the person can save by hand; once it is stored, nothing
 more is saved.
 
-The relay refuses the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at
-a different version, otherwise mostly because it lacks a change of the others or still holds one that was undone
-before the previous session ended.
+The relay refuses the save with 409 if it knows the copy to be old ([Saving](#saving)): mostly because someone else
+stored the newest version or has gone on in a new session, or because it lacks a change of the others or still holds
+one that was undone before the previous session ended.
 
 Once nothing is left to save, the status line says that the page has to be reloaded, and the line under the header
 that editing (for a viewer: the connection) has ended; until then the status line shows the unsaved changes.
@@ -139,7 +141,7 @@ A version saved from outside the session in the meantime (a restored version, an
 the waiting changes and wins: the next person opens it, as without the session. A save by the session itself that
 arrived after its editor's connection had dropped does not count as from outside.
 
-The file route announces a save before it stores anything (`hub.ts` `begin`), and the last person to leave ends the
+The file route announces a save before it stores anything (`saves.ts` `begin`), and the last person to leave ends the
 session only if a saved version holds the whole log and no save is running: one that arrives later is the newest
 version and can contain less.
 
@@ -170,7 +172,7 @@ The saving editor sends the header `x-schreibzeug-session-save: b:n:key` with th
 session that started at version `b` with that key, and holds the first `n` changes of its log. A second header,
 `x-schreibzeug-session-cuts`, says how often the log had been cut ([Undo after a save](#undo-after-a-save)).
 
-The file route tells the relay (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
+The file route tells the relay (`saves.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
 - Beside it, `x-schreibzeug-session-member` names the ID the relay gave the editor when it last joined (`auth`).
 
@@ -186,7 +188,8 @@ The file route tells the relay (`hub.ts` `stored`), even if the editor's connect
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
   the newest version it would lose changes:
     - one from a session at another version than the file's currently open one, or from a session that
-      ended with its log saved;
+      ended with its log saved, or, if the relay knows who stored the newest version, one whose session
+      started before another session stored that version;
     - one from a session with its log saved that still waits for its editors
       [after a restart](#restarting-the-server); if its log was saved at the restart already, also
       later, from any editor that has not joined since;
@@ -197,6 +200,20 @@ The file route tells the relay (`hub.ts` `stored`), even if the editor's connect
   After a server restart the relay knows the open and the ended sessions from the database (an ended
   one if it ended at most an hour before). Otherwise a save from a session it no longer knows is
   stored: the editor's copy may be the only one of its changes.
+- One copy counts although its session has ended: that of the editor that stored the newest version,
+  under any ID it had in that session and with the same account; another tab of the same person does not count
+  (`src/collab/last-saver.ts`). If the connection breaks before the engine has sent the last keys, the session ends
+  with its log saved, and only the copy in the tab holds the rest. As it follows that editor's own version, it takes
+  nothing away from anyone.
+
+  It is still refused while someone else who may edit has the file open or is just opening it, while the person has
+  it open in another tab (one still loading opens the new version instead), or while a later session holds unsaved
+  changes: the next save there would replace it. So is a copy that still holds a change undone since. After a server
+  restart the relay no longer knows who stored the newest version and refuses it too; the desktop app's own relay
+  never knows.
+
+  The next session starts at the version stored this way. Whoever is only viewing the version before has to open the
+  file again.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
@@ -287,7 +304,8 @@ they save it.
 
   If a slow save arrives while the dialog is open, the person leaves without answering.
 - The way to the sign-in page is always free: without a session nothing could be saved.
-- Closing the tab cannot wait for a save; there the browser asks (`save-status.tsx`).
+- Closing the tab cannot wait for a save; there the browser asks (`save-status.tsx`). The desktop app can: it has the
+  editor save first ([The desktop app, inside](desktop-internals.md#closing-windows)).
 - If the relay has not answered within the two seconds a save waits for it (above), the version holds text the relay
   does not have.
 
@@ -401,8 +419,8 @@ nothing.
 An editor from before this message skips it, saves at its usual pace and says “Reconnecting…”.
 
 The desktop app's local server ends the same way on a signal and when its stdin closes, but has no log in a database.
-When the app quits normally or shows another folder, it kills that server at once
-(`apps/desktop/src-tauri/src/local.rs`).
+So before the app stops it, it has every open editor save
+([The desktop app, inside](desktop-internals.md#closing-windows)).
 
 ## Restarting the server
 

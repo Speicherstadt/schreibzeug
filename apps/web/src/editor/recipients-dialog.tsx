@@ -1,15 +1,17 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Folder, Upload } from "lucide-react";
-import { useRef, useState } from "react";
-import { messageOf } from "../api/client";
-import { rootLabel, useFiles } from "../api/context";
+import { useId, useRef, useState } from "react";
+import { failureHere, messageOf } from "../api/client";
+import { useFiles } from "../api/context";
 import { FileBadge } from "../files/file-badge";
+import { useFolderWalk } from "../files/folder-walk";
 import { kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { FOCUS_RING } from "../ui/focus-ring";
 import { newConverter } from "./engine";
+import { readPicked } from "./in-editor";
 import { isRecipientTable, type Recipients, recipientsOf, tableOf } from "./mail-merge";
 
 type RecipientsDialogProps = {
@@ -35,13 +37,13 @@ const readTable = async (name: string, bytes: Uint8Array) => {
   try {
     return recipientsOf(name, await tableOf(name, bytes, converter.convert));
   } catch (error) {
-    return { ok: false as const, error: error instanceof Error ? error.message : String(error) };
+    throw failureHere(error, m.recipients_dialog_unreadable());
   } finally {
     converter.terminate();
   }
 };
 
-/** Kommt die Tabelle nicht an, ist das auch ein Ergebnis: Sonst bliebe der Dialog ohne ein Wort gesperrt. */
+/** Kommt die Tabelle nicht an oder lässt sie sich nicht lesen, ist das auch ein Ergebnis: Sonst bliebe der Dialog ohne ein Wort gesperrt. */
 const loadTable = async (name: string, load: () => Promise<Uint8Array>) => {
   try {
     return await readTable(name, await load());
@@ -78,14 +80,57 @@ const Entry = ({ node, busy, onChoose }: { node: FileNode; busy: boolean; onChoo
   </li>
 );
 
+/** Was übernommen wird: wie viele Empfänger, welche Felder und die ersten Zeilen. */
+const Preview = ({ recipients: { source, rows } }: { recipients: Recipients }) => {
+  const [header = [], ...recipients] = rows;
+  return (
+    <div className="flex flex-col gap-1 text-sm" data-testid="recipients-preview">
+      <p className="m-0">
+        {(recipients.length === 1 ? m.recipients_dialog_summary_one : m.recipients_dialog_summary_other)({
+          source,
+          count: recipients.length,
+          fields: header.join(", "),
+        })}
+      </p>
+      <div className="overflow-x-auto rounded-md border border-[var(--border)]">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr>
+              {header.map((name) => (
+                <th key={name} className="border-b border-[var(--border)] px-2 py-1 text-left font-medium">
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {recipients.slice(0, 3).map((row, index) => (
+              // Rows have no key of their own; the first three are shown in order.
+              // biome-ignore lint/suspicious/noArrayIndexKey: see above
+              <tr key={index}>
+                {row.map((value, column) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: columns by position
+                  <td key={column} className="px-2 py-1">
+                    {value}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
 const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogProps, "open">) => {
-  const { queries, commands, info } = useFiles();
-  const [folderId, setFolderId] = useState(start);
+  const { commands } = useFiles();
+  const { folderId, listing, here, list, unloaded, up, into } = useFolderWalk(start, { keepReason: true });
   const [chosen, setChosen] = useState<Recipients | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const listing = useQuery(queries.folder(folderId));
+  const placeId = useId();
   const entries = (listing.data?.children ?? []).filter(
     (child) => child.kind === "folder" || isRecipientTable(child.name),
   );
@@ -97,12 +142,16 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
     const result = await loadTable(name, load);
     setBusy(false);
     if (result.ok) setChosen(result.recipients);
-    else setFailure(m.recipients_dialog_failure({ name, error: result.error }));
+    else setFailure(m.in_editor_picked_failed({ name, error: result.error }));
+  };
+  /** Die Meldung gehört zum Ordner davor; im neuen läse sie sich wie dessen Inhalt. */
+  const walk = (step: () => void) => {
+    setFailure(null);
+    step();
   };
   const fromFiles = (node: FileNode) =>
     void take(node.name, async () => new Uint8Array(await commands.content(node.id)));
 
-  const [header = [], ...recipients] = chosen?.rows ?? [];
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.recipients_dialog_hint()}</p>
@@ -111,15 +160,25 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
           <Button
             variant="ghost"
             aria-label={m.recipients_dialog_up()}
-            onClick={() => setFolderId(listing.data?.folder?.parentId ?? null)}
+            className="aria-disabled:opacity-40"
+            aria-disabled={!up || undefined}
+            onClick={up && (() => walk(up))}
           >
             <ChevronLeft size={16} />
           </Button>
         )}
-        <span className="truncate font-medium">{listing.data?.folder?.name ?? rootLabel(info)}</span>
+        <span id={placeId} className="truncate font-medium">
+          {here ?? m.move_dialog_unknown_folder()}
+        </span>
       </div>
-      <ul className="m-0 flex max-h-56 min-h-24 list-none flex-col overflow-y-auto rounded-md border border-[var(--border)] p-1">
-        {listing.isPending && (
+      <ul
+        ref={list}
+        tabIndex={-1}
+        aria-labelledby={placeId}
+        className={`m-0 flex max-h-56 min-h-24 list-none flex-col overflow-y-auto rounded-md border border-[var(--border)] p-1 ${FOCUS_RING}`}
+      >
+        {unloaded}
+        {listing.isPending && !unloaded && (
           <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.recipients_dialog_loading()}</li>
         )}
         {listing.data && entries.length === 0 && (
@@ -130,7 +189,7 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
             key={node.id}
             node={node}
             busy={busy}
-            onChoose={() => (node.kind === "folder" ? setFolderId(node.id) : fromFiles(node))}
+            onChoose={() => (node.kind === "folder" ? walk(() => into(node)) : fromFiles(node))}
           />
         ))}
       </ul>
@@ -148,7 +207,7 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
           onChange={(event) => {
             const picked = event.target.files?.[0];
             event.target.value = "";
-            if (picked) void take(picked.name, async () => new Uint8Array(await picked.arrayBuffer()));
+            if (picked) void take(picked.name, () => readPicked(picked));
           }}
         />
       </div>
@@ -162,47 +221,7 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
           {failure}
         </p>
       )}
-      {chosen && (
-        <div className="flex flex-col gap-1 text-sm" data-testid="recipients-preview">
-          <p className="m-0">
-            {(recipients.length === 1 ? m.recipients_dialog_summary_one : m.recipients_dialog_summary_other)({
-              source: chosen.source,
-              count: recipients.length,
-              fields: header.join(", "),
-            })}
-          </p>
-          <div className="overflow-x-auto rounded-md border border-[var(--border)]">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr>
-                  {header.map((name) => (
-                    <th
-                      key={name}
-                      className="border-b border-[var(--border)] px-2 py-1 text-left font-medium"
-                    >
-                      {name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {recipients.slice(0, 3).map((row, index) => (
-                  // Rows have no key of their own; the first three are shown in order.
-                  // biome-ignore lint/suspicious/noArrayIndexKey: see above
-                  <tr key={index}>
-                    {row.map((value, column) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: columns by position
-                      <td key={column} className="px-2 py-1">
-                        {value}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {chosen && <Preview recipients={chosen} />}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
           {m.common_cancel()}

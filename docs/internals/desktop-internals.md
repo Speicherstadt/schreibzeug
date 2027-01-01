@@ -33,10 +33,12 @@ For developers. For using it, see [Desktop app](https://schreibzeug.app/desktop.
   `https://desktop.schreibzeug.invalid/<command>`, which the window intercepts before it loads (`windows.rs`
   `desktop_action`), so neither the local pages nor a server's pages need native calls for it
   (`apps/web/src/desktop.ts`).
-- **The local server** (`local.rs`): started on first use with a random key, stopped with the app; it also ends when
-  its stdin closes, so a crashed app leaves nothing running.
+- **The local server** (`local.rs`): started on first use with a random key, stopped with the app. It ends when its
+  stdin closes, so a crashed app leaves nothing running; the app stops it the same way, on every system, and kills it
+  only if it has not ended in time.
 
-  A new folder restarts it and closes the windows that showed the old one.
+  A new folder restarts it and closes the windows that showed the old one, after their editors
+  [have saved](#closing-windows).
 
   The folder is stored in `settings.json` in the app's config folder (`settings.rs`); without an entry it is the
   system's Documents folder (the Windows Known Folder, `~/Documents` on macOS, the XDG one on Linux), called
@@ -79,6 +81,34 @@ net log of the app (`--log-net-log`) then shows only requests to the app's own p
 
 In the Linux packages the bundler moves the app's binary to `/usr/share/Schreibzeug/` and leaves the local server in
 `/usr/bin/`; the app looks in both places (`local.rs`).
+
+### Closing windows
+
+Only the open editor can save a document, and no runtime lets the page's `beforeunload` ask when a window closes (CEF's
+`close_browser(1)`; wry drops the webview). So before a window closes, the app ends, another folder is shown or the main
+window goes elsewhere, the app asks the pages concerned (`src-tauri/src/ending.rs`):
+
+1. It evaluates `window.schreibzeugMayClose?.()` in the page, again and again until the answer is not `false`, for five
+   seconds at most. Only a window someone closes while others stay open gets 20, because an engine can be busy that long
+   in a large document. On the first question the editor saves as when
+   [leaving the document](collaboration-saving.md#leaving-the-document), but without a dialog
+   (`apps/web/src/editor/use-save-before-close.ts`). If the save fails, the window closes all the same.
+
+   The local server could not do this alone: it does not know of text an engine has not sent yet, nor of text files,
+   which have no session. Pages of a Schreibzeug server are asked, too; an older one does not know the question, and its
+   window closes at once.
+2. Then the local server's stdin closes, if it has to stop. It asks the editors once more
+   ([Stopping the server](collaboration-saving.md#stopping-the-server)), for what was typed since.
+
+When the app ends, both together take eight seconds at most (`STOP_TIMEOUT`), then it kills the server. A second later
+the app ends its own process, should the webviews still be there: CEF waits without limit for a page whose script hangs.
+It ends with the last window that is not closing already. The waiting happens on threads of its own, so the windows stay
+usable.
+
+On macOS, “Quit” in the menu is an item of the app's own, because the predefined one ends the app at once. If macOS
+ends the app without asking (from the Dock, at logout or shutdown) or Windows shuts down, no page can be asked any more
+and only step 2 is left. On Linux, a signal such as SIGTERM ends the app at once, and its windows with it: what was
+typed since the last save is lost.
 
 ## Files on this computer
 

@@ -12,7 +12,7 @@ import { ColumnFilter, useColumnFilter } from "../sheets/column-filter";
 import { DropdownDialog } from "../sheets/dropdown-dialog";
 import { PivotDialog } from "../sheets/pivot-dialog";
 import { PivotPanel } from "../sheets/pivot-panel";
-import { SheetTabs } from "../sheets/sheet-tabs";
+import { SheetTabs, useSheetChanges } from "../sheets/sheet-tabs";
 import { SheetToolbar } from "../toolbar/sheet-toolbar";
 import { ContextMenu } from "../ui/context-menu";
 import { clipboardHint } from "./common-menus";
@@ -91,6 +91,7 @@ export const SheetView = ({
     activeComments: state.activeComments,
   };
   const comments = useCommentsPanel(editor, sheetComments, file.readOnly, locked, "cell");
+  const sheetChanges = useSheetChanges(editor?.sheets ?? null, chrome.notify);
   const filter = useColumnFilter(editor, container, readOnly);
   // The dropdown dialog with the selection's list when it opened; undefined while closed.
   const [dropdown, setDropdown] = useState<string[] | null | undefined>(undefined);
@@ -120,7 +121,7 @@ export const SheetView = ({
   const context: SheetMenuContext = {
     state,
     commands: editor?.commands ?? null,
-    sheets: editor?.sheets ?? null,
+    addSheet: sheetChanges.add,
     data: editor?.data ?? null,
     charts: editor?.charts ?? null,
     rules: editor?.rules ?? null,
@@ -180,12 +181,7 @@ export const SheetView = ({
         )}
         {comments.panel}
       </div>
-      <SheetTabs
-        sheets={state.sheets}
-        active={state.activeSheet}
-        commands={context.sheets}
-        readOnly={readOnly}
-      />
+      <SheetTabs state={state} changes={sheetChanges} readOnly={readOnly} />
       {dropdown !== undefined && editor && !readOnly && (
         <DropdownDialog values={dropdown} rules={editor.rules} onClose={() => setDropdown(undefined)} />
       )}

@@ -203,6 +203,7 @@ describe("mergePdfCommentChanges", () => {
     return {
       Data: data,
       GetReplies: () => replies,
+      IsComment: () => false,
       GetAscCommentData: () => data,
     };
   };

@@ -1,3 +1,4 @@
+import type { EngineCommentData } from "./engine-types";
 import type { PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 import type { PdfPlaced } from "./pdf-place-types";
 
@@ -22,6 +23,7 @@ export interface PdfClickedAnnotation extends PdfPlaced {
   IsLink(): boolean;
   IsInTextBox?(): boolean;
   GetContents(): string | undefined;
+  GetAscCommentData(): EngineCommentData | undefined;
   GetId(): string;
   /** Ob ihr Text der Kommentar ist (PdfAnswered). */
   IsUseContentAsComment(): boolean;

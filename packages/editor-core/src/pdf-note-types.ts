@@ -78,6 +78,8 @@ export interface PdfAnswered extends Pick<PdfNote, "SetModDate" | "GetModDate"> 
   GetReplies(): PdfAnswer[];
   /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort, ihr Text steht auf der Seite. */
   IsUseContentAsComment(): boolean;
+  /** Ob sie eine Notiz ist (pdf/src/annotations/text.js). */
+  IsComment(): boolean;
   /** Legt aus den Kommentardaten eine Antwort an, an dieser Stelle unter den Antworten im Kommentar. */
   AddReplyByCommentData(data: PdfCommentData, index?: number): void;
   /** Setzt den ganzen Kommentar ein und hält das im Verlauf fest; ohne Daten entfernt es ihn. */

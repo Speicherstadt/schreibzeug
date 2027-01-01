@@ -17,7 +17,8 @@ it with blob URLs (`createMediaUrls`) after the converter has answered, and when
 
 The map also keeps images that were removed again, and only x2t knows which ones the document still needs. So a PNG,
 JPG, GIF or BMP that does not load goes to x2t empty: if the document needs it, x2t aborts, nothing is saved and the
-message says what the server answered (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`).
+message says what the server answered, or that it cannot be reached (`expectReply`); if not, saving works
+(`e2e/image-save.spec.ts`).
 
 Leaving it out would lose it silently, because x2t skips a missing image. `media/` also holds the file's embedded
 objects, videos and sounds, which x2t writes empty without an error. If one of those, or a picture in another format

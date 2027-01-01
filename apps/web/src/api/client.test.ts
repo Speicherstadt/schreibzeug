@@ -170,11 +170,42 @@ describe("failureHere", () => {
       "error loading dynamically imported module: https://example.org/a.js",
       "Importing a module script failed.",
     ];
-    for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text))])
+    // Aus einem Worker kommt nur der Text, als Zeichenkette oder in einem neuen `Error`.
+    const fromWorkers = [
+      "TypeError: Failed to fetch",
+      new Error("Failed to fetch"),
+      new Error(
+        "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '/x2t.js' failed to load.",
+      ),
+      "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script failed to load.",
+      new Error(
+        "WorkerGlobalScope.importScripts: Failed to load worker script at /x2t.js (nsresult = 0x804b000d)",
+      ),
+      new Error("x2t.wasm could not be loaded from /x2t/x2t.wasm (503 text/plain)"),
+      // Reißt die Verbindung mitten in den 35 MB ab (gemessen in Chromium).
+      new Error("WebAssembly compilation aborted: Network error: Response body loading was aborted"),
+      "Error: Network error while fetching /ocr/deu.traineddata.gz. Response code: 503",
+    ];
+    for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text)), ...fromWorkers])
       expect(said(unanswered)).toBe("Der Server ist nicht erreichbar.");
     // Ein Programmfehler ist auch ein TypeError, hat aber mit dem Server nichts zu tun.
     const bug = new TypeError("Cannot read properties of null (reading 'load')");
     expect(said(bug)).toBe("Das PDF ließ sich nicht erstellen.");
+  });
+
+  it("does not say that a server cannot be reached that answered the worker with an error", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const answers = [
+      [new Error("x2t.wasm could not be loaded from https://example.org/x2t/x2t.wasm (500 text/plain)"), 500],
+      // So sieht es aus, wenn statt der Datei die Startseite kommt; was x2t noch schrieb, hängt dahinter.
+      [new Error("x2t.wasm could not be loaded from /x2t/x2t.wasm (200 text/html): warning (404 x)"), 200],
+      ["Error: Network error while fetching /ocr/deu.traineddata.gz. Response code: 404", 404],
+    ] as const;
+    for (const [error, status] of answers) {
+      expect(said(error)).toBe(`Der Server antwortet nicht wie erwartet (HTTP ${status}).`);
+      expect(logged).toHaveBeenLastCalledWith(error);
+    }
+    logged.mockRestore();
   });
 });
 

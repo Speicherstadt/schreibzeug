@@ -1,8 +1,9 @@
 import { useCallback, useRef } from "react";
-import { reasonOf } from "../lib/reason";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import type { MenuItem } from "../ui/menu";
 import { useNotice } from "../ui/use-notice";
+import { editorFailure } from "./in-editor";
 
 /**
  * Lädt herunter und sagt für einige Sekunden, warum es nicht ging: Die Engine oder der Konverter können
@@ -24,7 +25,7 @@ export const useDownload = (onDownload: () => unknown, items: MenuItem[]) => {
       } catch (error) {
         // Wer noch einmal geklickt hat, erfährt, wie dieser Versuch ausging, nicht der überholte.
         if (latest.current.get(format) !== attempt) return;
-        setFailure({ message: m.use_download_failed({ reason: reasonOf(error) }), attempt });
+        setFailure({ message: m.use_download_failed({ reason: messageOf(editorFailure(error)) }), attempt });
       }
     },
     [setFailure],

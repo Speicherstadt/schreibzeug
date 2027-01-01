@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type CoreState, initialCoreState } from "../src/core-state";
 import { type EditorBinding, type OpenOptions, openDocument } from "../src/document";
 import type { CommonEventArgs, EngineApiBase, EngineWindow } from "../src/engine-types";
-import { savePdf } from "../src/pdf";
 import { savePdfA } from "../src/pdf-a";
+import { savePdf } from "../src/pdf-saving";
 import type { PdfEngineApi } from "../src/pdf-types";
 import { createFakeEngine } from "./fake-engine";
 
@@ -56,7 +56,8 @@ const openWithImage = async (image: () => Response, needsImages = false) => {
     convert: async () => ({ bytes: original, media: {} }),
     applyPdfChanges: async (_bytes, _changes, media) => answer(media),
     writePdfA: async (_bytes, _changes, _fonts, media) => answer(media),
-    expectReply: async (reply) => {
+    expectReply: async (asked) => {
+      const reply = await asked;
       if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
     },
   } satisfies OpenOptions;

@@ -18,7 +18,7 @@ import { NameDialog } from "./name-dialog";
 import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { ListFailure, PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader } from "./page";
 import { useListStatus } from "./page-status";
 import { shortName, type TableContext } from "./table-notice";
 import { TemplateDialog } from "./template-dialog";
@@ -122,8 +122,8 @@ const useFolderStatus = (
     {
       isPending: listing.isPending,
       isFetching: listing.isFetching,
-      isPaused: listing.isPaused,
-      isError: listing.isError,
+      fetchStatus: listing.fetchStatus,
+      error: listing.error,
       data: listing.data?.children,
     },
     { loading: m.folder_page_loading(), empty: m.folder_page_empty(), busy: uploading },
@@ -314,8 +314,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
         {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
-        {listing.isPending && <PageMessage>{m.folder_page_loading()}</PageMessage>}
-        <ListFailure query={listing} />
+        <ListFailure query={listing} loading={m.folder_page_loading()} />
         {listing.data && (
           <NodeTable
             // A folder of its own: a failure from the last one does not follow into it.

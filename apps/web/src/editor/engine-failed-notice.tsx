@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { editorFailure } from "./in-editor";
 
 export type EngineFailedNoticeProps = {
   /** Wer die Datei nur ansieht, verliert nichts und liest das auch so. */
@@ -26,8 +28,7 @@ export const EngineFailedNotice = ({ readOnly, onDownload, onReopen }: EngineFai
     try {
       await onDownload();
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      setFailure(m.engine_failed_notice_copy_failed({ reason }));
+      setFailure(m.engine_failed_notice_copy_failed({ reason: messageOf(editorFailure(error)) }));
     }
     setBusy(false);
   };

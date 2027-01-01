@@ -9,7 +9,7 @@ use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{downloads, on_menu, CHOOSE_FOLDER, CHOOSE_SERVER, MAIN_WINDOW, WORK_LOCALLY};
+use crate::{downloads, ending, on_menu, CHOOSE_FOLDER, CHOOSE_SERVER, MAIN_WINDOW, WORK_LOCALLY};
 
 /// Where the web app sends the window for a command of the app ("Choose folder…"): never a real
 /// page (.invalid is reserved), caught before it loads. A plain navigation needs no native calls,
@@ -140,6 +140,16 @@ pub fn open_window(app: &AppHandle, label: &str, url: WebviewUrl) -> tauri::Resu
             }
         })
         .build()
+}
+
+/// Leads the main window elsewhere once its editor has saved (ending.rs, so never on the main
+/// thread): not every webview asks the page before it goes (wry has nothing for it on macOS).
+pub fn navigate_main(app: &AppHandle, url: &str) {
+    if let (Some(window), Ok(url)) = (app.get_webview_window(MAIN_WINDOW), Url::parse(url)) {
+        ending::save_page(&window);
+        let _ = window.navigate(url);
+        let _ = window.set_focus();
+    }
 }
 
 /// The start page's address, once the main window has loaded it.

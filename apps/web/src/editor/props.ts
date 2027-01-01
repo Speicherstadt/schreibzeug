@@ -25,9 +25,10 @@ export type EditorViewProps = {
   onCreateFile?: ((name: string, bytes: Uint8Array, type: string) => Promise<string>) | undefined;
   /**
    * Stores the bytes as the newest version and opens that version in place of what the editor
-   * shows, e.g. a PDF once it is digitally signed.
+   * shows, e.g. a PDF once it is digitally signed. With `over`, a SHA-256, only while the newest
+   * version is still the one with that content; otherwise it fails with `changed_since`.
    */
-  onReplace?: ((bytes: Uint8Array) => Promise<void>) | undefined;
+  onReplace?: ((bytes: Uint8Array, over?: string) => Promise<void>) | undefined;
   /** The folder the file is in, where pickers start; null for the top of the user's files. */
   folderId?: string | null | undefined;
 };

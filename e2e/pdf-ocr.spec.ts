@@ -87,3 +87,27 @@ test("recognises the text of a scanned PDF and stores it searchable", async ({ p
   await expect(dialog.getByRole("alert")).toHaveText("Jede Seite des PDFs enthält schon Text.");
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
+
+for (const [what, files] of [
+  ["worker", "**/ocr/worker.min.js"],
+  ["core", "**/ocr/tesseract-core*"],
+  ["languages", "**/ocr/*.traineddata*"],
+] as const)
+  test(`says that the server cannot be reached when the recognition's ${what} cannot load (#462)`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    const scan = testInfo.outputPath("scan.pdf");
+    writeFileSync(scan, await scannedLetter(page));
+    await upload(page, scan, "scan.pdf");
+    await openDocument(page, "scan.pdf", errors);
+    await page.getByTestId("scan-notice").getByRole("button", { name: "Text erkennen" }).click();
+    const dialog = page.getByRole("dialog", { name: "Text erkennen" });
+    await page.context().route(files, (route) => route.abort());
+    await dialog.getByRole("button", { name: "Text erkennen" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Der Text konnte nicht erkannt werden: Der Server ist nicht erreichbar.",
+      { timeout: 30_000 },
+    );
+  });

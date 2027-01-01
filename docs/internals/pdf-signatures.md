@@ -90,10 +90,16 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 
 3. The PDF view saves the signed PDF as the newest version and opens it.
 
-   An unsigned PDF is signed as the engine saves it; a signed one as it was opened, because the engine would write it
-   anew and break its signatures.
+   An unsigned PDF is signed as the engine saves it; a signed one as it was opened, because the engine would add
+   its changes, and the signatures would not cover those.
 
-   If a signed PDF was changed since it was opened, it is not signed again.
+   If a signed PDF differs from the opened bytes, whoever changed it, it is not signed again: those bytes lack the
+   change. The view checks this before signing and again before saving. What it cannot know, without a connection or
+   during the upload, the server checks: the save names the opened bytes (`If-Match`,
+   [Files API](https://schreibzeug.app/files-api.html)) and is refused if the newest version has others.
+
+   Reopening helps only once the session has ended, because until then everyone who joins opens the same bytes
+   ([Saving](collaboration-saving.md#saving)).
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed message digest, the
 RSA signature over the signed attributes with the certificate the signature names (if a signed attribute holds a
@@ -109,7 +115,15 @@ the gap; the signing time comes from the signed attributes, else from /M.
 
 The view shows the result above the pages, with who signed, when and why; a self-signed certificate is called that,
 and the chain of trust of other certificates is not checked. As soon as a signed PDF is changed, the view warns that
-saving breaks the signature: the engine rewrites the file.
+saving makes the signature invalid. What the save does to it: x2t appends the changes to the file, so the signature is
+intact but no longer covers the whole file (“The PDF was extended after signing”); after a redaction, or in a PDF made
+of selected pages, x2t writes everything anew, and the signature no longer matches (“Signature invalid”). A PDF/A is
+drawn anew, without signatures. After a save that changed the file, and as soon as the session's log holds a change,
+whoever made it, or while the newest version still holds one that was undone, the open view says “extended” without
+checking again; only opening the file after the session has ended tells an invalid signature. If someone alone undoes
+everything, the log is empty again, and the next save writes the opened bytes: the signature is valid again. With
+several people an undo adds the reverse to the log and to the file, so it stays “extended”.
+`e2e/pdf-signed-save.spec.ts` checks it.
 
 A PDF can be signed several times, one person after another; every earlier signature stays valid, and Poppler's
 `pdfsig` agrees (“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not cover
@@ -123,8 +137,9 @@ signs or opens a PDF with a signature, not with the app.
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
 an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). After each
-signature the server [signs the PDF itself](#the-servers-signature). [Kontext](kontext-internals.md#signature-requests)
-can read requests over the API to send the links, once it supports that. Not yet: a record of who opened and signed when.
+signature the server [signs the PDF itself](#the-servers-signature), and it keeps [a log](#audit-report) that ends up in
+the PDF as an audit report. [Kontext](kontext-internals.md#signature-requests) can read requests over the API to send
+the links, once it supports that.
 
 “Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file only
 (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests
@@ -157,8 +172,8 @@ its size.
 
 After “Request signatures” the request is listed with a link per person to copy and pass on (Schreibzeug sends no
 email) or to open on this device ([below](#signing-on-this-device)), its state and each person's (in order: numbered,
-whose turn it is and who waits), the PDF as signed so far to download, “Cancel request” (it asks first), and once it
-is done a link to the signed PDF.
+whose turn it is and who waits), the PDF as signed so far to download, “Cancel request” (it asks first), its
+[log](#audit-report), and once it is done a link to the signed PDF and to an audit report beside it.
 
 With a keyboard the focus stays in the dialog at every step (the first name when the form opens, “New request” when it
 closes, “No” when cancelling asks, the person moved with the arrows), and a live region above list and form says what
@@ -212,13 +227,14 @@ A copy button says by itself that the link was copied, or that copying failed an
   them, without names, and lets them decline at any time (`apps/server/test/signing-order.test.ts`).
 - **The end:** once everyone has signed, the signed PDF becomes a new file beside the original, “\<Name>
   (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the last signature, and the
-  request is completed.
+  request is completed. The [audit report](#audit-report) is in it, or in a second new file.
 
   The owner can cancel an open request; a request past its deadline shows as expired. The level is a simple electronic
   signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)).
 
   What it proves is limited by who holds the links: the owner gets every link to pass on and could sign with any of
-  them, so the record of who signed when (step 3 in the issue's order) has to say how a link was handed on.
+  them. The [audit report](#audit-report) says that the requester passed on the links and that nobody verified who
+  used them.
 
 The link opens `/sign/<token>` in the web app (`apps/web/src/signing/`), outside the sign-in; the server sends the
 page, as every page, with `Referrer-Policy: same-origin` (`apps/server/src/security-headers.ts`), so the link reaches
@@ -333,6 +349,81 @@ It does not prove who the person was, and the certificate is the server's, not t
 - **Requests that were open before the server signed** go on: the next signature covers everything
   in the PDF so far. PDFs completed before stay as they are.
 
+<a id="audit-report"></a>
+
+### The log and the audit report
+
+The table `signature_events` (`apps/server/src/signing/events.ts`) records per request: created, a link opened, signed,
+declined, cancelled; each with the time and the SHA-256 of the PDF as it was then, for a
+signature the state it was put onto (if someone else signed at the same moment, one with their signature, and the time
+is taken anew). That a request ran out follows from its deadline and is no row.
+
+- **IP addresses** only with `SCHREIBZEUG_SIGNING_LOG_IP` (off by default; `loggedIp` in `routes.ts`,
+  `apps/server/test/signing-ip.test.ts`): the client's address as for the [rate limit](accounts-internals.md#sign-up),
+  behind a proxy missing from `SCHREIBZEUG_TRUSTED_PROXIES` the proxy's.
+
+  Off again, the API gives `null` for stored ones too (`logOf`). They stay in the database, since the person was told how
+  long, and since a setting lost by mistake would otherwise destroy evidence; the server says on start how many there
+  are (`hiddenIpsNote`). [How to delete them](https://schreibzeug.app/server-setup.html#signing-log-ip).
+
+- **Opened** is recorded for the first `GET /sign/:token` or `/content` per person, and separately for the first one in the
+  requester's browser: an owner who tries a link does not hide when the person opened it.
+- **A page of another site** cannot load a link in the background (`Sec-Fetch-Site`, else `Origin` or `Referer`; `403`):
+  an image there would log an opening by someone who never saw the link. Sending the browser to the page itself still
+  opens it, visibly. Nor can an image in a document on this server, such as a shared note (`Sec-Fetch-Dest`).
+
+  Requests without these headers count: programs such as mail scanners, and, over plain HTTP or in older browsers, a page
+  that suppresses the `Referer` and an image in a document here.
+- **In the requester's browser** (`by_requester`): the request came with a session of the account that asked. Without a
+  session nothing is said, which proves nothing: the owner can open a link in another browser. After a transfer the
+  report names the new account, so it says “the requester at the time”.
+- **Who sees it:** the owner of the file (`GET /signature-requests/:id/events`, “Log” in the dialog), not a read-only
+  token, because it can hold IP addresses. A link shows its person nothing of it; the page says what is stored
+  (the email address only if there is one, `hasEmail`; the IP address only with the setting or if one is still stored
+  for that person from before, `logsIp`) and, in details that fold out, who can see it, how long it stays, and what ends
+  up in the PDF or the report and can stay there longer (`apps/web/src/signing/stored-notice.tsx`).
+
+  The first opening is stored by the request that loads the page, so before anyone can read this.
+- **How long:** as long as the request, so until the file is deleted for good. In the trash it stays, and with a
+  transferred file it moves on.
+- **Requests from before the log** got what the tables knew (migration 0013): created, signed, declined, cancelled,
+  without addresses.
+
+The **audit report** (`apps/server/src/signing/report.ts`) goes into the PDF before the last signature of the server:
+document, requester and the log up to the last signature, in German and English, without IP and email addresses, which
+everyone who gets the PDF could read. The PDF contains every earlier state as its beginning (incremental updates), so
+each SHA-256 can be checked against it: it is that of the bytes up to and including one of its `%%EOF` lines.
+
+- **Its pages come first, its text last.** When a request is created, `addTextPages` (`packages/pdf-sign/src/report.ts`)
+  appends A4 pages with a heading and a note that the report follows to the frozen copy; before the last signature `stampTextPages` puts the text on
+  them as a stamp annotation (12.5.6.12) flagged Print, ReadOnly, Locked and LockedContents (Table 165). Schreibzeug's own editor
+  ignores the last three: there the report can be moved or deleted, with the notice that saving breaks the signatures.
+
+  The reason is what readers accept after a signature. ISO 32000-1 rules only certified PDFs (12.8.2.2); for others
+  Adobe says “At most, form field values, additional signatures, and annotations can be changed or added”
+  ([Digital Signatures Workflow Guide](https://www.adobe.com/devnet-docs/acrobatetk/tools/DigSigDC/Acrobat_DigSig_WorkflowGuide.pdf),
+  3.1.1.2), and the [EU's DSS](https://github.com/esig/dss) fails a PDF whose number of pages changed (`PdfPageDifference`
+  in its default policy). Neither was tried with such a PDF; `pdfsig` and `checkSignatures` look at the signed bytes only.
+
+  pyHanko's default policy accepts no annotation after a signature, so it calls the earlier signatures of these PDFs
+  invalid, as it already did for the drawn signatures.
+- **How many pages** has to be known before anyone signs: the server lays the report out with every event that can
+  still come and the longest file and requester names, and reckons with the worst place for page breaks, since the order in which people sign
+  is not known. A page left over says that it was not needed.
+- **A PDF that was signed before** (any `/ByteRange` in it) gets no pages, since readers may then call that signature invalid.
+  The report is then a PDF of its own, signed by the server, with the SHA-256 of the signed PDF in it. The same goes for
+  requests that were open before the report existed. With a timestamp service, that is a second stamp.
+- **The font** is Liberation Sans (OFL 1.1, `packages/pdf-sign/fonts/`), embedded with only the glyphs used
+  (`src/truetype.ts`), since pdf-lib embeds a font only with a further package. A PDF/A-2u with an
+  output intent stays one (veraPDF).
+
+  Characters it lacks, control and formatting characters (such as the reversal of the writing direction) and Hebrew,
+  which would run the wrong way, are written as their code point: `[U+738B]`.
+- **Names cannot pose as an event:** runs of spaces become one, names are indented, and in /Contents they start no
+  line; more than 500 characters are cut.
+- **The same text is in /Contents**, for screen readers; the editor and other readers therefore list the report among
+  the comments. The report as a file of its own also has a title and a language (German).
+
 ### Signing on this device
 
 Someone who signs on the spot, say a customer signing a delivery note on the owner's tablet, needs no link passed on
@@ -358,11 +449,12 @@ at the right end of the person's row. Everything else works as for any request.
 What the result shows and what it does not:
 
 - The PDF holds the date and time of the signature in /M of the ink annotation (ISO 32000-1,
-  12.5.2), not as text on the page.
+  12.5.2) and as text in the audit report.
 - The server keeps the SHA-256 of the frozen PDF and of the signed one, and when each person signed.
 
-  No view shows the checksums yet; the API gives the SHA-256 of each version of a file (`GET /files/:id/versions`),
-  the signed file's among them. A reader learns nothing of them.
+  [The log](#audit-report) shows the SHA-256 of the frozen PDF and of the state before each signature, not that of the
+  finished one; the API gives that one (`GET /files/:id/versions`). The log and the audit report also say when the
+  browser was signed in as the requester, as it is here.
 - A reader recognizes a later change by the [server's signature](#the-servers-signature): changed bytes
   make it invalid, and something appended is shown as not covered.
 - The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells the owner's hand

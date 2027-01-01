@@ -146,7 +146,15 @@ export const createConverter = (
       }
       if (running.damaged && pending.size === 0) stop(running, new Error("The converter stopped."));
     };
-    worker.onerror = (event) => stop(running, new Error(`The converter stopped: ${event.message}`));
+    // Without a message the worker's script did not run (HTML, "run a worker"): it did not load, the same as a fetch
+    // without an answer, or it is broken, which a build would not ship.
+    worker.onerror = ({ message }) =>
+      stop(
+        running,
+        message
+          ? new Error(`The converter stopped: ${message}`)
+          : new TypeError("Failed to fetch the converter."),
+      );
     alive.add(running);
     return running;
   };

@@ -12,6 +12,7 @@ import { m } from "../paraglide/messages";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
+import { requestsKey } from "./signature-request-log";
 import { pagesOf } from "./signed-pages";
 
 export type SignatureRequestsHandle = {
@@ -24,8 +25,6 @@ export type SignatureRequestsHandle = {
 type Creation = { input: RequestInput; prepared: Prepared };
 
 const CREATE_KEY = ["files", "signature-requests", "create"];
-
-const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
 
 /**
  * Unterschriften für das offene PDF anfordern (docs/internals/pdf-signatures.md, „Signatures from others“): nur auf einem
@@ -94,7 +93,9 @@ export const useSignatureRequests = ({
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
   // Der Fehler der Liste gehört nicht ins Formular und pausiert, solange ein Schritt läuft: Scheitert auch
   // der, wird die Meldung neu eingehängt und angesagt, obwohl ihr Text derselbe ist.
-  const listError = prepared || steps.some((step) => step.isPending) ? null : requests.error;
+  // Nur neben einer Liste von vorhin; fehlt sie ganz, steht der Grund an ihrer Stelle.
+  const showsListError = !prepared && requests.data && !steps.some((step) => step.isPending);
+  const listError = showsListError ? requests.error : null;
   // Im Formular steht nur, was es selbst betrifft; der Rest steht in der Liste, sobald man zurück ist.
   const failure = prepared
     ? create.failure
@@ -116,7 +117,7 @@ export const useSignatureRequests = ({
     dialog: (
       <RequestDialog
         open={opened}
-        requests={requests.data ?? null}
+        requests={requests}
         prepared={prepared}
         preparing={prepare.isPending}
         creating={create.sending}

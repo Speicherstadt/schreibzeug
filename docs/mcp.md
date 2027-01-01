@@ -28,7 +28,7 @@ claude mcp add --transport http schreibzeug https://<server>/mcp --header "Autho
 | **Read and write** | Whatever you may do. |
 
 A token lasts 30, 90 or 365 days, or without end. You can revoke it in the settings. A **Read only** token also cannot
-see share links or signature links.
+see share links, signature links or the log of a signature request.
 
 !!! warning "Documents can carry instructions"
     A document someone shared with you can contain text asking the assistant to share your files. Over

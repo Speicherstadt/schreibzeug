@@ -688,10 +688,13 @@ describe("openWordDocument", () => {
     expect(freed).toEqual([pictureOf(first.engine), pictureOf(aborted)]);
   });
 
-  /** An open document whose images the server refuses from now on, and a converter that cannot do without them. */
+  const MEDIA = "https://office.example.org/api/files/1/";
+
+  /** An open document whose images the server (or the browser, which holds those of the file) refuses from now on, and a converter that cannot do without them. */
   const openRefused = async (
     needsImages: boolean,
     image = async () => new Response("{}", { status: 404 }),
+    inBrowser = false,
   ) => {
     const engine = createFakeEngine();
     const converter = fakeConverter();
@@ -706,7 +709,8 @@ describe("openWordDocument", () => {
         to === "bin" ? converter.convert(bytes, from, to, media) : answer(media, { bytes, media: {} }),
       {
         renderPdf: async (_document, _commands, _fonts, media) => answer(media, new Uint8Array([37, 80])),
-        expectReply: async (reply) => {
+        expectReply: async (asked) => {
+          const reply = await asked;
           if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
         },
       },
@@ -716,8 +720,12 @@ describe("openWordDocument", () => {
     await flush();
     engine.api().emit("asc_onDocumentContentReady");
     const editor = await opening;
+    const urls = engine.window.AscCommon.g_oDocumentUrls;
+    for (const [path, url] of Object.entries(urls.getUrls()))
+      if (url.startsWith("blob:") && !inBrowser) urls.addUrls({ [path]: `${MEDIA}${path}` });
     Object.assign(engine.window, {
-      fetch: async (url: string) => (url.startsWith("blob:") ? image() : new Response(new Uint8Array(40))),
+      fetch: async (url: string) =>
+        url.startsWith(inBrowser ? "blob:" : MEDIA) ? image() : new Response(new Uint8Array(40)),
     });
     return { engine, editor, given };
   };
@@ -749,6 +757,11 @@ describe("openWordDocument", () => {
   it.each(ways)("says for a %s that the server did not answer for an image", async (_way, run) => {
     const { editor } = await openRefused(true, noAnswer);
     await expect(run(editor)).rejects.toThrow("Failed to fetch");
+  });
+
+  it("does not blame the server for an image that is gone from the browser", async () => {
+    const { editor } = await openRefused(true, noAnswer, true);
+    await expect(editor.save()).rejects.toThrow("The image is no longer in the browser.");
   });
 
   it("says for a mail merge in the words of the app why an image did not load", async () => {
@@ -859,6 +872,23 @@ describe("openWordDocument", () => {
     editor.markSaved({ bytes: savedDocx, seen: 0 });
     expect(engine.api().calls).toContainEqual(["SetUnchangedDocument"]);
     expect(editor.store.get().document.modified).toBe(false);
+  });
+
+  it("sagt, wer sonst im Dokument ist, in der Farbe des Cursors", async () => {
+    const { engine, editor } = await openReady();
+    const user = (idOriginal: string, name: string, view: boolean) => ({
+      asc_getIdOriginal: () => idOriginal,
+      asc_getUserName: () => name,
+      asc_getView: () => view,
+    });
+    // „u1“ ist das eigene Konto (optionsWith).
+    const self = user("u1", "Tristan", false);
+    engine.api().emit("asc_onAuthParticipantsChanged", { u11: self, ben2: user("ben", "Ben Krämer", true) });
+    expect(editor.store.get().participants).toEqual([
+      { id: "ben", name: "Ben Krämer", color: "#00303f", viewer: true },
+    ]);
+    engine.api().emit("asc_onParticipantsChanged", { u11: self });
+    expect(editor.store.get().participants).toEqual([]);
   });
 
   it("reads the list at the cursor when the selection moves", async () => {

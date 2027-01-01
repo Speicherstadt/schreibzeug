@@ -7,9 +7,13 @@ import { createMailMergeCommands } from "../src/word-mail-merge";
 const MERGEFIELD = 1;
 
 /** The parts of the engine a mail merge touches, recording what is asked of them. */
-const fakes = (recipients = 2, image = new Response(new Uint8Array([7])), aborts?: string) => {
+const fakes = (
+  recipients = 2,
+  image = new Response(new Uint8Array([7])),
+  aborts?: string,
+  merged: object | null = { merged: true },
+) => {
   const calls: unknown[][] = [];
-  const merged = { merged: true };
   const fields = ["Name", "Ort", "Name", undefined].map((name) => ({ Get_Argument: () => name }));
   const api = {
     asc_StartMailMergeByList: (rows: string[][]) => calls.push(["start", rows]),
@@ -94,7 +98,17 @@ describe("mail merge", () => {
     expect(conversions).toEqual([["DOCY;v5;3;abc", "bin", "docx", { "image1.png": new Uint8Array(0) }]]);
   });
 
-  it("refuses to merge without recipients", async () => {
-    await expect(fakes(0).commands.mergedDocx()).rejects.toThrow(ENGLISH_TEXTS.mailMergeNoRecipients);
+  it("refuses to merge without recipients, with a text marked as for the person", async () => {
+    await expect(fakes(0).commands.mergedDocx()).rejects.toMatchObject({
+      own: true,
+      message: ENGLISH_TEXTS.mailMergeNoRecipients,
+    });
+  });
+
+  it("says in a text for the person that the engine put no letters together", async () => {
+    await expect(fakes(2, undefined, undefined, null).commands.mergedDocx()).rejects.toMatchObject({
+      own: true,
+      message: ENGLISH_TEXTS.mailMergeFailed,
+    });
   });
 });

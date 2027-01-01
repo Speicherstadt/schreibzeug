@@ -34,7 +34,13 @@ A PDF opens like any other file: from the file list to `/edit/:id`, where the ed
 file's own bytes; there is no conversion.
 
 On save it asks the editor for its changes since opening and has x2t write them into this file (`savePdf`); so every
-save is a whole PDF and a new version on the server, as with Office files. A PDF without changes is saved as it is.
+save is a whole PDF and a new version on the server, as with Office files. The engine writes
+something even without changes, such as fields without an appearance; a signed PDF without changes is therefore saved
+and downloaded as it is, byte for byte, so that its signature stays valid (`src/pdf-saving.ts`).
+
+The engine writes every form field without an appearance anew, but it cannot do that for a signature field
+(`pdf/src/forms/signature.js` has no `WriteToBinary`), and the save would fail. `keepSignatureFields` in
+`src/pdf-unreadable.ts` leaves these fields out of the changes, so they stay in the file as they are, signed or empty.
 
 Saving leaves the form field or text box being typed into (`CHtmlPage.Save` → `BlurActiveObject`), so while a form's
 text field or combo box or a text box annotation is active for typing (`isTyping`), this person's editor does not save

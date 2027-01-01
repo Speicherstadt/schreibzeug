@@ -1,6 +1,8 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
 import { useEffect, useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
+import { inEditor } from "./in-editor";
 import { createRecognizer, loadPdfOcr, makeSearchable, OCR_DPI, type OcrStep } from "./ocr";
 import { OcrDialog } from "./ocr-dialog";
 
@@ -46,18 +48,19 @@ export const useOcr = ({ editor, bytes, readOnly, onReplace, signed }: UseOcr) =
     if (!editor || !onReplace) return m.use_ocr_unavailable();
     if (signed) return m.use_ocr_signed();
     try {
-      const saved = await editor.save();
-      const result = await makeSearchable({
-        pdf: saved.bytes,
-        render: (page) => editor.pages.render(page, OCR_DPI),
-        recognizer: createRecognizer,
-        onStep,
-      });
+      const result = await inEditor(async () =>
+        makeSearchable({
+          pdf: (await editor.save()).bytes,
+          render: (page) => editor.pages.render(page, OCR_DPI),
+          recognizer: createRecognizer,
+          onStep,
+        }),
+      );
       if (!result.ok) return result.error;
       await onReplace(result.pdf);
       return null;
     } catch (error) {
-      return m.use_ocr_failed({ error: error instanceof Error ? error.message : String(error) });
+      return m.use_ocr_failed({ error: messageOf(error) });
     }
   };
 

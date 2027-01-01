@@ -141,8 +141,11 @@ const OpenedPage = ({ fileId, file, node, noAccess, onRestored, onOnlyViewing }:
         onRename={page.onRename}
         onCreateFile={createFile}
         folderId={file.owned ? file.parentId : null}
-        onReplace={async (bytes) => {
-          await store(bytes);
+        onReplace={async (bytes, over) => {
+          if (over) {
+            await commands.saveOver(fileId, bytes, over);
+            void refreshFiles(queryClient);
+          } else await store(bytes);
           onRestored();
         }}
       />

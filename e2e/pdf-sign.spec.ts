@@ -78,6 +78,6 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
     .click();
   await expect(notice).toContainText("Beim Speichern wird die Signatur ungültig.");
   await signWith(page, second, "geheim", "Nachtrag");
-  await expect(dialog.getByRole("alert")).toContainText("seit dem Öffnen geändert");
+  await expect(dialog.getByRole("alert")).toContainText("Das signierte PDF wurde geändert");
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });

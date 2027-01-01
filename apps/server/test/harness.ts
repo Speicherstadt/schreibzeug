@@ -46,6 +46,7 @@ export const startServer = async ({
   archiveTimeoutMs,
   serverSignature,
   wrapBlobs = (blobs) => blobs,
+  logSigningIp = false,
   log = () => {},
 }: {
   /** Gets what closes a person's sockets when it signs them out everywhere, as main.ts wires it. */
@@ -67,6 +68,8 @@ export const startServer = async ({
   serverSignature?: ServerSignature;
   /** Stellt sich vor den Blob-Speicher, für Tests, in denen beim Speichern etwas dazwischenkommt. */
   wrapBlobs?: (blobs: BlobStore) => BlobStore;
+  /** Ob das Protokoll der Vorgänge IP-Adressen speichert und zeigt (SCHREIBZEUG_SIGNING_LOG_IP). */
+  logSigningIp?: boolean;
   /** What the server logs; absent: nothing. */
   log?: AppDeps["log"];
 } = {}) => {
@@ -92,6 +95,7 @@ export const startServer = async ({
     dataDir,
     blobs: wrapBlobs(createBlobStore(join(dataDir, "blobs"))),
     serverSignature: signature,
+    logSigningIp,
     maxUploadBytes: MAX_UPLOAD_BYTES,
     disk: diskSpace(dataDir),
     pendingShares,

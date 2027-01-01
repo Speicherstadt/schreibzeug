@@ -25,6 +25,7 @@ import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
 import { LeaveDialog } from "./leave-dialog";
 import type { LeaveSource } from "./leave-source";
+import { Participants } from "./participants";
 import { PastingNotice } from "./pasting-notice";
 import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
@@ -32,6 +33,7 @@ import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
 import { useReopenToView } from "./use-reopen-to-view";
+import { useSaveBeforeClose } from "./use-save-before-close";
 
 export type EditorHeaderProps = {
   name: string;
@@ -178,7 +180,9 @@ export const EditorHeader = ({
   const { noAccess = false, onOnlyViewing } = file;
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
-  const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
+  const source = readOnly ? null : unsaved;
+  const leaving = useLeaveAfterSave(source, saving);
+  useSaveBeforeClose(source, saving);
   useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
@@ -220,6 +224,7 @@ export const EditorHeader = ({
           <div className="hidden sm:block">{menuBar}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <Participants people={document.participants ?? []} />
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
             <FileButtons ready={ready} file={file} onDownload={downloading.download} />

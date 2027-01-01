@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { messageOf } from "../api/client";
 import { isRecipientTable, mergedNameFor, missingFields, recipientsOf, tableOf } from "./mail-merge";
 
 describe("mail merge recipients", () => {
@@ -50,7 +51,8 @@ describe("mail merge recipients", () => {
     await expect(tableOf("Kunden.ods", new Uint8Array(), neverConvert)).rejects.toThrow(
       "no conversion expected",
     );
-    await expect(tableOf("Kunden.pdf", new Uint8Array(), neverConvert)).rejects.toThrow("aus einer Tabelle");
+    const refused = await tableOf("Kunden.pdf", new Uint8Array(), neverConvert).then(() => "", messageOf);
+    expect(refused).toContain("aus einer Tabelle");
   });
 
   it("names the fields the recipients lack, the table files and the letters' file", () => {

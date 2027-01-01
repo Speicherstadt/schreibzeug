@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { isLost, messageOf } from "../api/client";
+import { isLost } from "../api/client";
 import { usePageTitle } from "../ui/document-title";
+import { useNotLoaded } from "../ui/not-loaded";
 import { type Listed, staleText } from "../ui/stale-list";
 import { usePageStatus } from "./page-status";
 
@@ -19,14 +20,23 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
 };
 
 /**
- * Warum eine Liste nicht lädt. Steht sie von vorhin noch da und ist nur der Server weg, ist es ein Hinweis: Was jemand
- * hier auslöste und nicht ging, meldet sich selbst. Angesagt wird er in der Zeile des Rahmens (page-status.tsx).
+ * Warum eine Liste nicht lädt, und bis dahin `loading`. Steht sie von vorhin noch da und ist nur der Server weg, ist es
+ * ein Hinweis: Was jemand hier auslöste und nicht ging, meldet sich selbst. Angesagt wird er in der Zeile des Rahmens
+ * (page-status.tsx). `of` wie in `useNotLoaded`.
  */
-export const ListFailure = ({ query }: { query: Listed }) => {
+export const ListFailure = ({ query, loading, of }: { query: Listed; loading?: string; of?: string }) => {
   const stale = !query.error || isLost(query.error) ? staleText(query) : null;
+  const reason = useNotLoaded(query, undefined, of);
   usePageStatus(stale ?? "");
   if (stale) return <p className="m-0 text-sm text-[var(--muted-foreground)]">{stale}</p>;
-  return query.error && <PageMessage tone="error">{messageOf(query.error)}</PageMessage>;
+  // Mit `key` eine neue Zeile, wie in ui/not-loaded.tsx.
+  if (reason)
+    return (
+      <PageMessage key="reason" tone="error">
+        {reason}
+      </PageMessage>
+    );
+  return loading && query.data === undefined ? <PageMessage>{loading}</PageMessage> : null;
 };
 
 /**
