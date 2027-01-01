@@ -100,8 +100,8 @@ const useFolderStatus = (
     {
       isPending: listing.isPending,
       isFetching: listing.isFetching,
-      isPaused: listing.isPaused,
-      isError: listing.isError,
+      fetchStatus: listing.fetchStatus,
+      error: listing.error,
       data: listing.data?.children,
     },
     { loading: m.folder_page_loading(), empty: m.folder_page_empty(), busy: uploading },
@@ -291,8 +291,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
       {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
       {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
-      {/* Je Ordner neu, wie die Tabelle darunter: Der Grund des letzten geht nicht mit. */}
-      <ListFailure key={`why-${folderId ?? ""}`} query={listing} loading={m.folder_page_loading()} />
+      <ListFailure query={listing} loading={m.folder_page_loading()} />
       {listing.data && (
         <NodeTable
           // A folder of its own: a failure from the last one does not follow into it.

@@ -20,12 +20,13 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
 };
 
 /**
- * Warum eine Liste nicht lädt, und bis dahin `loading`. Steht sie von vorhin noch da und ist nur der Server weg, ist es ein Hinweis: Was jemand
- * hier auslöste und nicht ging, meldet sich selbst. Angesagt wird er in der Zeile des Rahmens (page-status.tsx).
+ * Warum eine Liste nicht lädt, und bis dahin `loading`. Steht sie von vorhin noch da und ist nur der Server weg, ist es
+ * ein Hinweis: Was jemand hier auslöste und nicht ging, meldet sich selbst. Angesagt wird er in der Zeile des Rahmens
+ * (page-status.tsx). `of` wie in `useNotLoaded`.
  */
-export const ListFailure = ({ query, loading }: { query: Listed; loading?: string }) => {
+export const ListFailure = ({ query, loading, of }: { query: Listed; loading?: string; of?: string }) => {
   const stale = !query.error || isLost(query.error) ? staleText(query) : null;
-  const reason = useNotLoaded(query);
+  const reason = useNotLoaded(query, undefined, of);
   usePageStatus(stale ?? "");
   if (stale) return <p className="m-0 text-sm text-[var(--muted-foreground)]">{stale}</p>;
   // Mit `key` eine neue Zeile, wie in ui/not-loaded.tsx.

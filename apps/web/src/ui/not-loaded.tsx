@@ -19,12 +19,13 @@ export const reasonFor = (
 /**
  * `reasonFor` für etwas, das stehen bleibt: Fragt die Abfrage neu, ist ihr Fehler weg, die Daten fehlen aber noch. Der
  * Grund bleibt so lange: Bei wackeligem Netz käme er sonst immer wieder als neue Zeile, und ein Screenreader läse ihn
- * jedes Mal vor.
+ * jedes Mal vor. `of` sagt, wonach gefragt ist, wo das wechselt (der Suchbegriff): Der Grund geht nicht mit.
  */
-export const useNotLoaded = (query: Asked, say?: (error: unknown) => string): string | null => {
-  const [last, setLast] = useState<string | null>(null);
-  const reason = reasonFor(query, say) ?? (query.data === undefined ? last : null);
-  if (reason !== last) setLast(reason);
+export const useNotLoaded = (query: Asked, say?: (error: unknown) => string, of = ""): string | null => {
+  const [last, setLast] = useState<{ of: string; reason: string | null }>({ of, reason: null });
+  const kept = query.data === undefined && last.of === of ? last.reason : null;
+  const reason = reasonFor(query, say) ?? kept;
+  if (reason !== last.reason || of !== last.of) setLast({ of, reason });
   return reason;
 };
 

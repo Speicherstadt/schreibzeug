@@ -1336,6 +1336,7 @@
   "signature_request_dialog_title": "Unterschriften anfordern",
   "signature_request_dialog_intro": "Die Links gibst du selbst weiter, etwa per E-Mail; Schreibzeug verschickt keine Mails. Ist alles unterschrieben, liegt das PDF als neue Datei neben diesem.",
   "signature_request_dialog_loading": "Lädt …",
+  "signature_request_dialog_not_loaded": "Vorgänge nicht geladen: {reason}",
   "signature_request_dialog_none": "Für dieses PDF wurden noch keine Unterschriften angefordert.",
   "signature_request_dialog_preparing": "Wird vorbereitet …",
   "signature_request_dialog_new": "Neuer Vorgang …",

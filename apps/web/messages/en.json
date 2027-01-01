@@ -1336,6 +1336,7 @@
   "signature_request_dialog_title": "Request signatures",
   "signature_request_dialog_intro": "You pass the links on yourself, by email for instance; Schreibzeug sends no email. Once everyone has signed, the PDF is a new file beside this one.",
   "signature_request_dialog_loading": "Loading…",
+  "signature_request_dialog_not_loaded": "Requests not loaded: {reason}",
   "signature_request_dialog_none": "No signatures have been requested for this PDF yet.",
   "signature_request_dialog_preparing": "Preparing…",
   "signature_request_dialog_new": "New request…",

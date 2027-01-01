@@ -26,7 +26,7 @@ export const SearchPage = ({ term }: { term: string }) => {
   const results = useQuery({ ...queries.search(trimmed), enabled: searchable });
   // Treffer zum Begriff davor sind nicht die gesuchten: Ohne Netz kämen die neuen nie.
   const asked = { ...results, data: results.isPlaceholderData ? undefined : results.data };
-  const missing = useNotLoaded(asked) !== null && asked.data === undefined;
+  const missing = useNotLoaded(asked, undefined, trimmed) !== null && asked.data === undefined;
   // While the next search loads, the earlier hits stay, marked as stale (api/files.ts keepPreviousData).
   const loading = searchable && !missing && (results.isPending || results.isPlaceholderData);
   const labels = { own: rootLabel(info), shared: m.shell_shared() };
@@ -48,7 +48,7 @@ export const SearchPage = ({ term }: { term: string }) => {
           ? ""
           : searchStatus({ searchable, loading, count: found?.length })}
       </p>
-      {searchable && <ListFailure query={asked} />}
+      {searchable && <ListFailure query={asked} of={trimmed} />}
       {/* Auch ohne Treffer: Ging der letzte gerade weg, sind Fokus und Bestätigung in der Tabelle. */}
       {hits && (
         <div
