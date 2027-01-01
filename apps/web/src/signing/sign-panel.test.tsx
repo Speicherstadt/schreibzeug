@@ -28,6 +28,8 @@ const signing: Signing = {
   signerName: "Anna Berger",
   fields: [],
   waitingFor: 0,
+  hasEmail: false,
+  logsIp: false,
   expiresAt: "2027-01-24T10:00:00Z",
 };
 
@@ -58,13 +60,13 @@ const openDialog = () => act(async () => openButton()?.click());
 const refusal = (code: string) =>
   Object.assign(new Error(), { status: 500, error: { kind: "internal", code, message: "" } });
 
-const showPanel = () =>
+const showPanel = (shown = signing) =>
   act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <SignPanel
           token="t"
-          signing={signing}
+          signing={shown}
           editor={{} as PdfEditor}
           onSigned={() => {}}
           onDeclined={() => {}}
@@ -137,4 +139,51 @@ it("says in the dialog that a lost answer leaves it open, and then what the serv
       "Unterschreiben geht gerade nicht. Das liegt nicht an dir. Bitte sag der Person Bescheid, die dich darum gebeten hat. Deine Zeichnung bleibt, solange dieses Fenster offen ist; dein Link gilt weiter.",
     ),
   );
+});
+
+const notice = () => host.querySelector("[data-testid=signing-stored]");
+const details = () => notice()?.querySelector("details");
+
+it("says at a glance what is stored: the email address only where there is one, the IP address only where it is logged", async () => {
+  const atAGlance = async (shown: Partial<Signing>) => {
+    await showPanel({ ...signing, ...shown });
+    expect(details()?.open).toBe(false);
+    return notice()?.querySelector(":scope > p")?.textContent;
+  };
+  const saying = (who: string) =>
+    `Als Nachweis speichert der Server ${who}, deine Unterschrift, wann du den Link zum ersten Mal geöffnet hast und ob und wann du unterschreibst oder ablehnst.`;
+  expect(await atAGlance({})).toBe(saying("deinen Namen"));
+  expect(await atAGlance({ hasEmail: true })).toBe(saying("deinen Namen, deine E-Mail-Adresse"));
+  expect(await atAGlance({ logsIp: true })).toBe(saying("deinen Namen, deine IP-Adresse"));
+  expect(await atAGlance({ hasEmail: true, logsIp: true })).toBe(
+    saying("deinen Namen, deine E-Mail-Adresse, deine IP-Adresse"),
+  );
+});
+
+it("says in the details what else is stored, who can see it, how long it stays, and what stays longer", async () => {
+  await showPanel();
+  expect(details()?.querySelector("summary")?.textContent).toBe(
+    "Was noch gespeichert wird, wer es sieht und wie lange",
+  );
+  const text = details()?.textContent;
+  // Ohne Namen: Nach einer Übertragung nennt die Seite das neue Konto, gespeichert ist die Angabe zum alten.
+  expect(text).toContain("ob das im Browser der Person geschah, die dich damals gebeten hat");
+  expect(text).toContain("Das erste Öffnen dort zählt getrennt");
+  expect(text).not.toContain(signing.requesterName);
+  expect(text).toContain("Nennst du beim Ablehnen einen Grund, wird auch er gespeichert.");
+  expect(text).toContain(
+    "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt.",
+  );
+  // Den Grund einer Ablehnung zeigt Schreibzeug niemandem; in der Datenbank steht er trotzdem.
+  expect(text).toContain("Deinen Grund sieht nur, wer den Server betreibt.");
+  expect(text).toContain("Alles bleibt gespeichert, bis die ursprüngliche Datei endgültig gelöscht ist");
+  expect(text).toContain("In Sicherungen des Servers kann es länger bleiben");
+  // Wer ablehnt, steht in keinem PDF; wer unterschreibt, auch in dem, das die Nächsten öffnen. Die übrigen Zeiten
+  // stehen erst im Bericht, und den gibt es nur, wenn alle unterschreiben (apps/server/src/signing/flow.ts).
+  expect(text).toContain(
+    "Unterschreibst du, stehen dein Name, deine Unterschrift und ihre Zeit im PDF, auch für alle, die danach ihren Link öffnen.",
+  );
+  expect(text).toContain("Haben alle unterschrieben, kommt ein Prüfbericht dazu");
+  expect(text).toContain("diese Dateien können länger bleiben");
+  expect(host.textContent).not.toContain("IP-Adresse");
 });

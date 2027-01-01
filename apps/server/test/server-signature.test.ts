@@ -219,7 +219,7 @@ describe("the server's signature", () => {
     const sha256 = await createBlobStore(join(server.dataDir, "blobs")).put(inked.value);
     server.db
       .update(signatureRequests)
-      .set({ currentSha256: sha256 })
+      .set({ currentSha256: sha256, reportPages: 0 })
       .where(eq(signatureRequests.id, request.id))
       .run();
     server.db
@@ -238,7 +238,8 @@ describe("the server's signature", () => {
 /** Nichts ist festgehalten: Die Person kann es mit demselben Link noch einmal tun. */
 const expectNothingRecorded = async (request: SignatureRequest, index: number) => {
   expect(stateOf(request)).toMatchObject({ status: "open", resultFileId: null });
-  expect(stateOf(request)?.currentSha256).toBe(stateOf(request)?.baseSha256);
+  expect(checkSignatures(await pdfOf(request))).toEqual([]);
+  expect(new TextDecoder("latin1").decode(await pdfOf(request))).not.toContain("/Subtype /Ink");
   expect(signerOf(request, index)).toMatchObject({ status: "pending", signedAt: null });
   expect((await server.app.request(`/api/sign/${request.signers[index]?.token}`)).status).toBe(200);
 };

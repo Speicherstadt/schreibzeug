@@ -57,7 +57,8 @@ with it. It fails if the old folder is in the trash itself or the name is taken 
 
 !!! warning "Deleting for good cannot be undone"
     **Delete for good** and **Empty trash** remove the files with all versions, shares and signature
-    requests. Only a [backup](backups.md) still holds them. A signed PDF is a file of its own and stays.
+    requests. Only a [backup](backups.md) still holds them. A signed PDF, and an
+    audit report beside it, are files of their own and stay.
 
 By default nothing is deleted on its own. With `SCHREIBZEUG_TRASH_DAYS` the server deletes what has been
 in the trash that long, for every account, without announcing it: **tell your users.**

@@ -11,6 +11,7 @@ import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
 import { reasonForSigner, sayToSigner } from "./guest-failure";
 import { useLostAnswer } from "./lost-answer";
+import { StoredNotice } from "./stored-notice";
 
 type SignPanelProps = {
   token: string;
@@ -196,6 +197,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
           failures={dialog ? [] : [sign.error && messageFor(sign.error, reasonForSigner), declineFailure]}
         />
       </div>
+      <StoredNotice signing={signing} />
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
       <SignatureDialog
         open={dialog === "sign"}

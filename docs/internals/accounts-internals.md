@@ -237,7 +237,8 @@ requests, and asks what should happen to the files:
   The files arrive in a folder of their own, “Dateien von Anna Berger” (“Files of …” when the admin uses the app in
   English), so no name collides; what was in the trash is in the new owner's trash.
 
-  Versions, images, shares and links stay as they are, and signature requests go on under the new owner. A share the
+  Versions, images, shares and links stay as they are, and signature requests go on under the new owner, whom the
+  [audit report](pdf-signatures.md#audit-report) names as the requester when the last person signs later. A share the
   new owner had on one of the files ends, because the file is theirs now.
 
   Editors others have open on the files stay open.

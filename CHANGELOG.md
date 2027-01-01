@@ -32,6 +32,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
   The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
+  when and over which state of the PDF; only the owner sees it. It stores IP addresses only if you turn that on
+  (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
+  addresses. A PDF that was digitally signed before is left as it is and gets the report as a second file. Open
+  requests go on and get theirs as a second file too.
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
   a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links
@@ -80,6 +85,15 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
   such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
   in. Before, the sign-in page opened once more.
+
+**Upgrading:**
+
+- Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
+  of signature requests (migration 0013), and never goes back.
+- The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
+  Check whether your privacy notice covers that
+  ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only
+  with `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
 
 ## 0.1.41 – 2026-12-26
 

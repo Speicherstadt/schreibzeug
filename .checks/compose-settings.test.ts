@@ -16,6 +16,7 @@ const PASSED_ON = [
   "SCHREIBZEUG_SIGNING_P12",
   "SCHREIBZEUG_SIGNING_PASSWORD",
   "SCHREIBZEUG_TSA_URL",
+  "SCHREIBZEUG_SIGNING_LOG_IP",
 ];
 
 it.each(PASSED_ON)("compose.yaml passes %s on, empty when it is not set", (name) => {

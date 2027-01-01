@@ -52,6 +52,18 @@ export const formatDay = (iso: string, now: Date = new Date()): string => day(ne
 export const formatDayTime = (iso: string, now: Date = new Date()): string =>
   `${day(new Date(iso), now)}, ${time(new Date(iso))}`;
 
+/** „30. Dez. 2025, 23:58:09 MEZ“: für Nachweise, die auch anderswo in einer anderen Zeitzone stehen. */
+export const formatEventTime = (iso: string): string =>
+  new Intl.DateTimeFormat(intlLocale(), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(iso));
+
 /** What a file is, by its extension: the formats Schreibzeug opens, a folder, or anything else. */
 export type FileKind =
   | "docx"

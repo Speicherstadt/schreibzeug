@@ -28,7 +28,7 @@ interleaved with other requests, and a transaction must not wait (`src/db/databa
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts-internals.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
 | `pending_shares` | Shares with an address that has no account yet, taken over at its first sign-in; see [Accounts](https://schreibzeug.app/accounts.html). |
-| `signature_requests`, `signature_signers`, `signature_fields` | [Signatures from others](pdf-signatures.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, and their fields as shares of the page |
+| `signature_requests`, `signature_signers`, `signature_fields`, `signature_events` | [Signatures from others](pdf-signatures.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, their fields as shares of the page, and [the log](pdf-signatures.md#audit-report) with IP addresses |
 | `access_tokens` | Personal access tokens for MCP clients: only their SHA-256, name, scope, expiry, last use; see [the MCP server](mcp-internals.md#access-tokens). |
 
 The bytes live in the blob store (`src/blobs.ts`), under `data/blobs/ab/abcdef…` by their SHA-256: the same bytes are
@@ -144,7 +144,8 @@ before stays in the trash. A restore fails if the old folder is itself in the tr
 
 From the trash, the owner deletes an entry for good (`src/files/trash.ts`), or everything in it with *Empty trash*;
 the app asks first, and there is no way back. The rows go at once, with everything below the node: versions, images,
-shares, links and signature requests (a signed PDF is a file of its own and stays).
+shares, links and signature requests with their log (a signed PDF is a file of its own and stays, and so does an audit
+report beside it).
 
 The bytes go with the next [collection](#versions). What was in the trash on its own before its folder stays there and
 takes the deleted folder's place. A backup made before still holds the files.
@@ -252,7 +253,7 @@ not go through TanStack Query (`use-upload.ts`).
 
 A list of shares, links, tokens, accounts or versions that cannot be loaded again stays and says that it was not
 updated. If it could not load yet, it gives the reason, as do a section of the settings, the number of files before
-deleting an account and the signature requests
+deleting an account, the signature requests and their log
 (`apps/web/src/ui/not-loaded.tsx`); “Accounts” is missing until the app knows that the person is an admin.
 
 On this computer and in the demo the list needs no network.
