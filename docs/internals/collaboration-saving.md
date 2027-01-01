@@ -207,7 +207,8 @@ The file route tells the relay (`hub.ts` `stored`), even if the editor's connect
 
   It is still refused while someone else who may edit has the file open or is just opening it, while the person edits
   it in another tab, or while a later session holds unsaved changes: the next save there would replace it. After a
-  server restart the relay no longer knows who stored the newest version and refuses it too.
+  server restart the relay no longer knows who stored the newest version and refuses it too, and in the desktop app it
+  never knows.
 
   The next session starts at the version stored this way. Whoever is only viewing the version before has to open the
   file again.

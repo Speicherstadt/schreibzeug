@@ -200,9 +200,13 @@ test("Annas nachgereichter Rest bleibt, wenn danach Bens Kopie der Version davor
   await page.goto("/");
   await page.waitForTimeout(1_000);
 
+  // Er verbindet noch neu (bis zu 90 s), sein Editor zeigt das statt des abgelehnten Speicherns.
   await ben.bringToFront();
+  const answer = ben.waitForResponse(
+    (response) => response.request().method() === "PUT" && response.url().endsWith("/content"),
+  );
   await ben.getByRole("button", { name: "Speichern", exact: true }).click();
-  await expect(ben.getByTestId("editor-status")).toContainText("Nicht gespeichert", { timeout: 20_000 });
+  expect((await answer).status()).toBe(409);
   expect(await stored()).toContain("ANNAREST");
 });
 
