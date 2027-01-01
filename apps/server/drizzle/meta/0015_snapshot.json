@@ -1431,6 +1431,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "at": {
           "name": "at",
           "type": "integer",
@@ -1443,8 +1450,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "'sending'"
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -1484,7 +1490,7 @@
       "checkConstraints": {
         "signature_mails_status": {
           "name": "signature_mails_status",
-          "value": "\"signature_mails\".\"status\" in ('sending', 'sent', 'failed')"
+          "value": "\"signature_mails\".\"status\" in ('planned', 'sending', 'sent', 'failed')"
         }
       }
     },

@@ -8,7 +8,8 @@ import { createNumberedFile, MAX_NAME_ATTEMPTS, type StoreDeps } from "../files/
 import { fail, failWith, ok, type Result } from "../result";
 import type { SigningMail, WithMails } from "./delivery";
 import { eventsOf, recordEvent, type Visitor } from "./events";
-import { mailedEvents, planMails, roomForMails, sendsLinks } from "./mails";
+import type { Language } from "./letter";
+import { mailedEvents, nextMail, planMails, roomForMails, sendsLinks } from "./mails";
 import { enterReport, type Report, separateReport, withReportPages } from "./report";
 import {
   createRequest,
@@ -71,7 +72,7 @@ export const startRequest = async (
   deps: RequestDeps,
   owner: UserId,
   fileId: string,
-  input: CreateSignatureRequest,
+  input: CreateSignatureRequest & { language: Language },
   visitor: Visitor,
   now: Date,
 ): Promise<Result<WithMails>> => {
@@ -128,8 +129,11 @@ export const startRequest = async (
       visitor,
       now,
     );
-    const recipients = request.signers.filter(isMailed).map(({ id }) => id);
-    const mails = planMails(tx, owner, recipients, now);
+    // Der Reihe nach bekommt nur die erste Person gleich ihre E-Mail: Die anderen könnten noch nichts damit tun.
+    const recipients = request.signers.flatMap((signer, at) =>
+      isMailed(signer) ? [{ signerId: signer.id, due: !input.ordered || at === 0 }] : [],
+    );
+    const mails = planMails(tx, owner, recipients, input.language, now);
     // Noch einmal gelesen: Jetzt steht an jeder Person, ob ihr Link verschickt wird.
     const planned = findOwnRequest(tx, owner, request.id, now);
     return planned.ok ? ok({ request: planned.value, mails }) : planned;
@@ -236,7 +240,7 @@ const ATTEMPTS = 3;
 /**
  * Setzt die gezeichnete Unterschrift in alle Felder der Person, als inkrementelles Update über dem
  * Stand des Vorgangs, und signiert es; danach gilt ihr Link nicht mehr. Unterschreibt eine andere Person zugleich,
- * wird auf deren Stand neu gesetzt.
+ * wird auf deren Stand neu gesetzt. `mails`: die E-Mail an die Person, die danach an der Reihe ist.
  */
 export const signWithLink = async (
   deps: SigningDeps,
@@ -244,7 +248,7 @@ export const signWithLink = async (
   { strokes }: Sign,
   visitor: Visitor,
   clock: () => Date,
-): Promise<Result<{ completed: boolean }>> => {
+): Promise<Result<{ completed: boolean; mails: number[] }>> => {
   for (let attempt = 1; ; attempt += 1) {
     // Je Versuch die Zeit von jetzt: Sonst stünde eine neu gesetzte Unterschrift vor der, auf die sie kam.
     const now = clock();
@@ -260,8 +264,9 @@ export const signWithLink = async (
     const report = made.value.report && (await stored(deps, made.value.report));
     const recorded = deps.db.transaction((tx) => {
       const result = recordSignature(tx, { signing, previous, next: signed.sha256, visitor }, now);
-      if (result.ok && result.value.completed) storeResult(tx, signing, signed, report);
-      return result;
+      if (!result.ok) return result;
+      if (result.value.completed) storeResult(tx, signing, signed, report);
+      return ok({ ...result.value, mails: nextMail(tx, signing.request.id, now) });
     });
     if (recorded.ok || attempt >= ATTEMPTS) return recorded;
   }

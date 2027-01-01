@@ -283,7 +283,7 @@ describe("an email that does not go out", () => {
     const open = () => connect(join(dir, "schreibzeug.db"));
     const before = open();
     migrateDatabase(before.db);
-    before.db.insert(signatureMails).values({ at: new Date() }).run();
+    before.db.insert(signatureMails).values({ language: "de", at: new Date(), status: "sending" }).run();
     before.close();
     const child = Bun.spawn(["bun", join(import.meta.dirname, "../src/main.ts")], {
       env: { ...process.env, NODE_ENV: "test", PORT: "39873", SCHREIBZEUG_DATA_DIR: dir },
@@ -344,6 +344,60 @@ describe("an email that does not go out", () => {
     first.resolve({ ok: true });
     expect(mailStates(await settled(request))).toEqual(["sent", "failed"]);
     expect(sent).toEqual(["clara@example.org"]);
+  });
+});
+
+describe("in order", () => {
+  const ORDERED = { mail: true, ordered: true };
+  const signAs = (email: string, headers: Record<string, string> = {}) =>
+    call(`/api/sign/${linkTo(email).token}/sign`, {
+      method: "POST",
+      body: JSON.stringify({ strokes: STROKES }),
+      headers: { cookie: "", ...headers },
+    });
+
+  it("sends each email only when it is the person's turn, in the language of who asked", async () => {
+    const request = await settled(await created([CLARA, DORA], ORDERED, { "accept-language": "en" }));
+    expect(mailStates(request)).toEqual(["sent", "planned"]);
+    // Auch ein Link, der noch nicht verschickt ist, bleibt verborgen, und vorziehen lässt er sich nicht.
+    expect(request.signers.map(({ token }) => token)).toEqual([null, null]);
+    expect((await resend(request, 1)).status).toBe(409);
+    expect(mails.received).toHaveLength(1);
+    expect((await signAs("clara@example.org", { "accept-language": "de" })).status).toBe(200);
+    expect(mailStates(await settled(request))).toEqual(["sent", "sent"]);
+    expect(mails.received.map(({ to }) => to)).toEqual([["clara@example.org"], ["dora@example.org"]]);
+    expect(readMail(mails.received[1]?.raw ?? "").header("subject")).toBe("Signature requested");
+    expect((await signAs("dora@example.org")).status).toBe(200);
+    expect(mails.received).toHaveLength(2);
+    expect((await read(request)).status).toBe("completed");
+  });
+
+  it("waits for someone without an address too", async () => {
+    const request = await settled(await created([EMIL, DORA], ORDERED));
+    expect(mailStates(request)).toEqual([null, "planned"]);
+    expect(mails.received).toEqual([]);
+    const signed = await guest(`${request.signers[0]?.token}/sign`, { strokes: STROKES });
+    expect(await signed.json()).toEqual({ completed: false });
+    expect(mailStates(await settled(request))).toEqual([null, "sent"]);
+  });
+
+  it("keeps the signature when the next email fails, and that one can then be sent again", async () => {
+    refused.add(DORA.email);
+    const request = await settled(await created([CLARA, DORA], ORDERED));
+    expect((await signAs("clara@example.org")).status).toBe(200);
+    const failed = await settled(request);
+    expect(failed.signers.map(({ status }) => status)).toEqual(["signed", "pending"]);
+    expect(mailStates(failed)).toEqual(["sent", "failed"]);
+    refused.clear();
+    expect((await resend(request, 1)).status).toBe(200);
+    expect(mailStates(await settled(request))).toEqual(["sent", "sent"]);
+  });
+
+  it("sends nothing more once someone declined", async () => {
+    const request = await settled(await created([CLARA, DORA], ORDERED));
+    expect((await guest(`${linkTo("clara@example.org").token}/decline`, {})).status).toBe(200);
+    expect(mailStates(await read(request))).toEqual(["sent", "planned"]);
+    expect(mails.received).toHaveLength(1);
   });
 });
 

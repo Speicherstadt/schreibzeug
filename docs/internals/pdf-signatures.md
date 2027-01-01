@@ -160,8 +160,8 @@ click was, about 6 cm wide on A4; a field can be dragged, or moved with the arro
 
 With two people or more, “Sign in order, person 1 first” makes each wait for everyone before them; the arrows beside a
 person move them up or down, the focus moves along and a screen reader hears where they went. Schreibzeug tells no one
-when it is their turn: the owner passes on the links and tells the next person, or sends them [the email](#links-by-email)
-again.
+when it is their turn: the owner passes on the links and tells the next person, unless the server sends
+[the emails](#links-by-email).
 
 The page is the engine's picture of it (`PageCommands.render`), which the engine draws unturned (pdf/src/file.js
 `CFile.getPage`; its view turns it, viewer.js `blitPageToCtx`): the dialog turns it by /Rotate and measures the fields
@@ -369,12 +369,15 @@ server sends the links ([issue #751](https://github.com/Speicherstadt/schreibzeu
 `@speicherstadt/mail`, the sending from nodemailer (`mailer.ts`).
 
 - **Each email is a row** in `signature_mails` (`apps/server/src/signing/mails.ts`): who sent it, to whom, when, and
-  `sending`, `sent` or `failed`. From the rows follow the state in the list, the log, the limit, and that a link is a
+  in which language, and `planned`, `sending`, `sent` or `failed`. From the rows follow the state in the list, the log, the limit, and that a link is a
   secret: a person with a row has `token: null` in every answer to the owner, also if sending failed, because the
   email can have arrived although the answer was lost.
 - **Creating does not wait.** The rows are written with the request, in one transaction; sending starts after the answer,
   one email after the other, each for 60 seconds at most (`delivery.ts`). The dialog asks again every two seconds while
   one is on its way. What was on its way when the server stopped is `failed` after the start.
+- **In order** only the first person's email goes out at once; the others are `planned`. The transaction that records a
+  signature makes the next person's one due (`nextMail`), and it is sent after the answer to the signer, so a failure
+  cannot undo the signature. The language is that of the person who asked, kept in the row.
 - **The limit** of 50 per account in 24 hours counts rows, also of files deleted since: their rows lose the person and go
   once they are older than a day. There is none per recipient or for the whole server.
 - **The address in the link** is `SCHREIBZEUG_URL`, never the `Host` of a request.

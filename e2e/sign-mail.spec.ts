@@ -4,7 +4,7 @@ import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 import { violations } from "./axe";
 import { E2E_EMBEDDED_URL } from "./kontext";
 import { E2E_MAIL_REFUSES, lettersTo } from "./mail";
-import { drawAndFinish, openRequests } from "./signing";
+import { drawAndFinish, openForm, openRequests } from "./signing";
 import { test } from "./test";
 
 /**
@@ -77,4 +77,35 @@ test("each person with an address gets their link by email, and the requester ne
     "E-Mail mit dem Link vom Mailserver angenommen: Clara Diehl",
   );
   await expect(dialog.getByTestId("signature-request-log")).not.toContainText("angenommen: Dora");
+});
+
+test("in order, the next person gets their email once the one before has signed", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const [clara, dora] = ["clara", "dora"].map((name) => `${name}-reihe-${Date.now()}@example.org`) as [
+    string,
+    string,
+  ];
+  const { dialog, submit } = await openForm(page, testInfo);
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill(clara);
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
+  await dialog.getByLabel("E-Mail-Adresse von Person 2").fill(dora);
+  await dialog.getByLabel("Felder für Person 2").check();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByLabel("Der Reihe nach unterschreiben, Person 1 zuerst").check();
+  await submit.click();
+  const mails = dialog.getByTestId("signer-mail");
+  await expect(mails).toHaveText(["E-Mail verschickt", "bekommt die E-Mail später"]);
+  await expect(dialog.getByRole("button", { name: /^Erneut senden/ })).toHaveCount(1);
+  expect(await lettersTo(dora)).toEqual([]);
+
+  const guest = await (await browser.newContext({ locale: "de-DE" })).newPage();
+  await guest.goto(/http\S+\/sign\/\S+/.exec((await lettersTo(clara))[0]?.text ?? "")?.[0] ?? "");
+  await drawAndFinish(guest);
+  await expect.poll(async () => (await lettersTo(dora)).length).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(mails).toHaveText(["E-Mail verschickt"]);
+  await expect(dialog.getByRole("button", { name: "Erneut senden (E-Mail an Dora Engel)" })).toBeVisible();
 });

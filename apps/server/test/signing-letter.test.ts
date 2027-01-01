@@ -27,6 +27,10 @@ describe("the email with a link to sign", () => {
     for (const { text } of [german, english]) expect(linksIn(text)).toEqual([ASKED.link]);
   });
 
+  it("addresses no one as du or Sie, for it often goes to strangers", () => {
+    expect(signingLetter(ASKED, "de").text).not.toMatch(/\b(du|dir|dich|dein\w*|Sie|Ihnen|Ihr\w*)\b/);
+  });
+
   it("puts nothing anyone entered into the subject", () => {
     const { subject } = signingLetter(
       { ...ASKED, requester: "Gewinn!", document: "Jetzt abholen.pdf" },

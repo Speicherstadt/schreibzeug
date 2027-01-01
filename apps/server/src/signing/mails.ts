@@ -3,6 +3,7 @@ import type { Queryable } from "../db/database";
 import { type SignatureMailRow, signatureMails, signatureSigners } from "../db/schema";
 import type { UserId } from "../files/access";
 import { fail, ok, type Result } from "../result";
+import type { Language } from "./letter";
 
 /**
  * Die E-Mails mit den Links (#751). Jede ist eine Zeile in `signature_mails`; daraus folgt dreierlei: ob der Link
@@ -30,20 +31,49 @@ export const roomForMails = (db: Queryable, sender: UserId, mails: number, now: 
     : ok(null);
 };
 
-/** Merkt je Person eine E-Mail vor (`roomForMails` vorher); verschickt wird sie danach (delivery.ts). */
-export const planMails = (db: Queryable, sender: UserId, signerIds: string[], now: Date): number[] => {
+/** Wer eine E-Mail bekommt: `due` sofort, sonst erst, wenn sie an der Reihe ist (`nextMail`). */
+export type Recipient = { signerId: string; due: boolean };
+
+/**
+ * Merkt je Person eine E-Mail vor (`roomForMails` vorher) und nennt die, die gleich zu verschicken sind
+ * (delivery.ts).
+ */
+export const planMails = (
+  db: Queryable,
+  sender: UserId,
+  recipients: Recipient[],
+  language: Language,
+  now: Date,
+): number[] => {
   // Was zu keinem Vorgang mehr gehört, zählte nur noch für die Grenze je Tag.
   db.delete(signatureMails)
     .where(and(isNull(signatureMails.signerId), lte(signatureMails.at, dayBefore(now))))
     .run();
-  return signerIds.map(
-    (signerId) =>
-      db
-        .insert(signatureMails)
-        .values({ signerId, sentBy: sender, at: now })
-        .returning({ id: signatureMails.id })
-        .get().id,
-  );
+  return recipients.flatMap(({ signerId, due }) => {
+    const status = due ? "sending" : "planned";
+    const values = { signerId, sentBy: sender, language, at: now, status } as const;
+    const { id } = db.insert(signatureMails).values(values).returning({ id: signatureMails.id }).get();
+    return due ? [id] : [];
+  });
+};
+
+/** Nach einer Unterschrift der Reihe nach: die vorgemerkte E-Mail der Person, die jetzt dran ist, wenn es eine gibt. */
+export const nextMail = (db: Queryable, requestId: string, now: Date): number[] => {
+  const next = db
+    .select({ id: signatureSigners.id })
+    .from(signatureSigners)
+    .where(and(eq(signatureSigners.requestId, requestId), eq(signatureSigners.status, "pending")))
+    .orderBy(asc(signatureSigners.position))
+    .limit(1)
+    .get();
+  if (!next) return [];
+  return db
+    .update(signatureMails)
+    .set({ status: "sending", at: now })
+    .where(and(eq(signatureMails.signerId, next.id), eq(signatureMails.status, "planned")))
+    .returning({ id: signatureMails.id })
+    .all()
+    .map(({ id }) => id);
 };
 
 /** Je Person ihre letzte E-Mail; wer keine bekommt, fehlt. */

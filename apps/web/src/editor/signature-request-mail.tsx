@@ -3,6 +3,7 @@ import { m } from "../paraglide/messages";
 import { Button, WRAPPING } from "../ui/button";
 
 const MAIL_STATUS: Record<SignerMail, () => string> = {
+  planned: m.signature_request_list_mail_planned,
   sending: m.signature_request_list_mail_sending,
   sent: m.signature_request_list_mail_sent,
   failed: m.signature_request_list_mail_failed,
@@ -27,7 +28,7 @@ export const MailStatus = ({
     <span data-testid="signer-mail" className={mail === "failed" ? "text-[var(--danger)]" : ""}>
       {MAIL_STATUS[mail]()}
     </span>
-    {onAgain && (
+    {onAgain && mail !== "planned" && (
       <Button variant="outline" className={WRAPPING} busy={mailing || mail === "sending"} onClick={onAgain}>
         {m.signature_request_list_mail_again()}{" "}
         <span className="sr-only">{m.signature_request_list_mail_again_detail({ name })}</span>

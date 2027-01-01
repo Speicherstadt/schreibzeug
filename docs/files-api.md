@@ -221,8 +221,8 @@ completed `resultFileId` and, if the audit report is a [file of its own](pdf.md#
 `signers` it has each person with `name`, `email`, `status`, `signedAt`, `declineReason`, `fields`, `token` and `mail`.
 The link to pass on is `<SCHREIBZEUG_URL>/sign/<token>`.
 
-`mail` is `null` unless the server [sends this person's link](server-setup.md#email). Then it is `sending`, `sent` (the
-mail server accepted it) or `failed`, and `token` is `null`: no route gives that link out. Sending goes on after the
+`mail` is `null` unless the server [sends this person's link](server-setup.md#email). Then it is `planned` (in a request in
+order, until it is their turn), `sending`, `sent` (the mail server accepted it) or `failed`, and `token` is `null`: no route gives that link out. Sending goes on after the
 answer, so read the request again for the outcome.
 
 `declineReason` is the text the person wrote when declining, up to 500 characters with line breaks; `null` without one.

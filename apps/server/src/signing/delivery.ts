@@ -16,51 +16,68 @@ export type SigningMail = {
   publicUrl: string;
 };
 
-type DeliveryDeps = { db: Queryable; mail: SigningMail; log: (message: string, error?: unknown) => void };
+export type DeliveryDeps = {
+  db: Queryable;
+  /** Fehlt, wenn der Server inzwischen ohne Mailserver läuft: Was noch vorgemerkt war, geht dann nicht hinaus. */
+  mail?: SigningMail | undefined;
+  log: (message: string, error?: unknown) => void;
+};
 
 /** Die E-Mail zu einer vorgemerkten Zeile; null, wenn ihr Link inzwischen nicht mehr gilt. */
-const letterOf = ({ db, mail }: DeliveryDeps, id: number, language: Language) => {
+const letterOf = (db: Queryable, publicUrl: string, id: number) => {
   const row = db
-    .select({ to: signatureSigners.email, token: signatureSigners.token })
+    .select({
+      to: signatureSigners.email,
+      token: signatureSigners.token,
+      language: signatureMails.language,
+    })
     .from(signatureMails)
     .innerJoin(signatureSigners, eq(signatureSigners.id, signatureMails.signerId))
     .where(eq(signatureMails.id, id))
     .get();
-  const signing = row && findSigning(db, row.token, new Date());
-  if (!signing?.ok) return null;
+  if (!row) return null;
+  const signing = findSigning(db, row.token, new Date());
+  if (!signing.ok) return null;
   const { requesterName, node, request } = signing.value;
-  const link = `${mail.publicUrl}/sign/${row?.token}`;
+  const link = `${publicUrl}/sign/${row.token}`;
   return signingLetter(
-    { to: row?.to ?? "", requester: requesterName, document: node.name, link, expiresAt: request.expiresAt },
-    language,
+    { to: row.to, requester: requesterName, document: node.name, link, expiresAt: request.expiresAt },
+    row.language,
   );
 };
 
-/** Übergibt vorgemerkte E-Mails nacheinander dem Mailserver und hält fest, wie es ausging. */
-export const deliverMails = async (deps: DeliveryDeps, ids: number[], language: Language): Promise<void> => {
+const deliver = async (deps: DeliveryDeps, ids: number[]): Promise<void> => {
+  const { db, mail } = deps;
   for (const id of ids) {
-    const letter = letterOf(deps, id, language);
-    const sent = letter ? await deps.mail.send(letter) : { ok: false as const, reason: null };
+    const letter = mail && letterOf(db, mail.publicUrl, id);
+    const sent = letter ? await mail.send(letter) : { ok: false as const, reason: null };
     if (!sent.ok && sent.reason) deps.log(`[signing] An email with a link did not go out: ${sent.reason}`);
-    deps.db
-      .update(signatureMails)
+    db.update(signatureMails)
       .set({ status: sent.ok ? "sent" : "failed", ...(sent.ok ? { at: new Date() } : {}) })
       .where(eq(signatureMails.id, id))
       .run();
   }
 };
 
-/** Ein Vorgang und die E-Mails, die für ihn noch zu verschicken sind (`deliverMails`). */
+/**
+ * Übergibt E-Mails nacheinander dem Mailserver und hält fest, wie es ausging. Darauf wartet keine Antwort, und
+ * nichts scheitert daran.
+ */
+export const startDelivery = (deps: DeliveryDeps, ids: number[]): void => {
+  deliver(deps, ids).catch((error) => deps.log("[signing] Sending the links failed:", error));
+};
+
+/** Ein Vorgang und die E-Mails, die für ihn noch zu verschicken sind (`startDelivery`). */
 export type WithMails = { request: RequestView; mails: number[] };
 
 /**
- * Merkt für eine Person noch eine E-Mail mit demselben Link vor: nur, wenn sie schon eine hatte, keine mehr
- * unterwegs ist und sie noch unterschreiben kann. `at` ist ihre Stelle im Vorgang.
+ * Merkt für eine Person noch eine E-Mail mit demselben Link vor: nur, wenn sie schon eine hatte, also auch an der
+ * Reihe ist, keine mehr unterwegs ist und sie noch unterschreiben kann. `at` ist ihre Stelle im Vorgang.
  */
 export const planAgain = (
   db: Queryable,
   owner: UserId,
-  { id, at }: { id: string; at: number },
+  { id, at, language }: { id: string; at: number; language: Language },
   now: Date,
 ): Result<WithMails> => {
   const found = findOwnRequest(db, owner, id, now);
@@ -70,7 +87,7 @@ export const planAgain = (
   if (found.value.shownStatus !== "open" || !sendable) return fail("conflict", "signing_mail_not_now");
   const room = roomForMails(db, owner, 1, now);
   if (!room.ok) return room;
-  const mails = planMails(db, owner, [signer.id], now);
+  const mails = planMails(db, owner, [{ signerId: signer.id, due: true }], language, now);
   const request = findOwnRequest(db, owner, id, now);
   return request.ok ? ok({ request: request.value, mails }) : request;
 };

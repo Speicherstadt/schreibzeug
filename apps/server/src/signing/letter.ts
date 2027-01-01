@@ -45,30 +45,30 @@ const TEXTS: Record<
 > = {
   de: {
     subject: "Unterschrift erbeten",
-    text: ({ requester, document, link, until }) => `Hallo,
+    text: ({ requester, document, link, until }) => `Guten Tag,
 
-„${requester}“ bittet dich, ein PDF zu unterschreiben: „${document}“
+„${requester}“ bittet um eine Unterschrift für das PDF „${document}“.
 
-Hier kannst du es ansehen und unterschreiben oder ablehnen, ohne Konto:
+Ansehen, unterschreiben oder ablehnen, ohne Konto:
 ${link}
 
-Der Link gilt bis ${until} und ist nur für dich. Leite ihn nicht weiter: Wer ihn hat, kann in deinem Namen unterschreiben.
+Der Link gilt bis ${until} und ist persönlich. Bitte nicht weiterleiten: Wer ihn hat, kann damit unterschreiben.
 
-Die beiden Namen hat die anfordernde Person selbst angegeben. Kennst du sie nicht, ignoriere diese E-Mail. Fragen beantwortet sie dir direkt, nicht diese Absenderadresse.
+Beide Namen stammen von der Person, die um die Unterschrift bittet. Sagen sie nichts, ist die E-Mail wohl ein Irrtum und kann gelöscht werden. Fragen beantwortet diese Person, nicht die Absenderadresse.
 `,
   },
   en: {
     subject: "Signature requested",
     text: ({ requester, document, link, until }) => `Hello,
 
-“${requester}” asks you to sign a PDF: “${document}”
+“${requester}” asks for a signature on the PDF “${document}”.
 
-View it here, then sign or decline, without an account:
+View, sign or decline, without an account:
 ${link}
 
-The link is valid until ${until} and only for you. Do not forward it: whoever has it can sign in your name.
+The link is valid until ${until} and personal. Please do not forward it: whoever has it can sign with it.
 
-Both names were entered by the person asking. If you do not know them, ignore this email. Ask them directly if you have questions, not this sender address.
+Both names come from the person asking for the signature. If they mean nothing, the email is probably a mistake and can be deleted. That person answers questions, not the sender address.
 `,
   },
 };

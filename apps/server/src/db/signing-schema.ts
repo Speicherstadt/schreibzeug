@@ -151,7 +151,7 @@ export type SignatureRequestRow = typeof signatureRequests.$inferSelect;
 export type SignatureSignerRow = typeof signatureSigners.$inferSelect;
 export type SignatureFieldRow = typeof signatureFields.$inferSelect;
 
-export const MAIL_STATUSES = ["sending", "sent", "failed"] as const;
+export const MAIL_STATUSES = ["planned", "sending", "sent", "failed"] as const;
 
 /**
  * Die E-Mails mit den Links zum Unterschreiben (signing/mails.ts), eine Zeile je Versand. Hat eine Person eine,
@@ -166,15 +166,17 @@ export const signatureMails = sqliteTable(
     sentBy: text("sent_by").references(() => user.id, { onDelete: "set null" }),
     /** Wer sie bekommt; null, wenn der Vorgang mit seiner Datei gelöscht ist. */
     signerId: text("signer_id").references(() => signatureSigners.id, { onDelete: "set null" }),
+    /** Die Sprache der anfordernden Person: Der Reihe nach geht die E-Mail erst hinaus, wenn eine andere Person unterschreibt. */
+    language: text("language", { enum: ["de", "en"] }).notNull(),
     /** Vorgemerkt, und sobald der Mailserver sie annahm, wann das war. */
     at: timestamp("at").notNull(),
-    /** `sent`: Der Mailserver hat sie angenommen; ob sie ankam, weiß der Server nicht. */
-    status: text("status", { enum: MAIL_STATUSES }).notNull().default("sending"),
+    /** `planned`: noch nicht an der Reihe. `sent`: Der Mailserver hat sie angenommen; ob sie ankam, weiß der Server nicht. */
+    status: text("status", { enum: MAIL_STATUSES }).notNull(),
   },
   (table) => [
     index("signature_mails_signer").on(table.signerId),
     index("signature_mails_sender").on(table.sentBy, table.at),
-    check("signature_mails_status", sql`${table.status} in ('sending', 'sent', 'failed')`),
+    check("signature_mails_status", sql`${table.status} in ('planned', 'sending', 'sent', 'failed')`),
   ],
 );
 

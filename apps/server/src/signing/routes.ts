@@ -20,7 +20,7 @@ import { respond, validate } from "../files/routes";
 import { contentDisposition } from "../files/serialize";
 import { fail, type Result, statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
-import { deliverMails, planAgain, type WithMails } from "./delivery";
+import { type DeliveryDeps, planAgain, startDelivery, type WithMails } from "./delivery";
 import { logOf, type Visitor } from "./events";
 import {
   declineWithLink,
@@ -31,6 +31,7 @@ import {
   signWithLink,
   startRequest,
 } from "./flow";
+import type { Language } from "./letter";
 import {
   cancelRequest,
   findOwnRequest,
@@ -95,6 +96,9 @@ const loggedIp = (c: Context, { logSigningIp }: LogDeps): string | null =>
   (logSigningIp && c.req.header(CLIENT_IP_HEADER)) || null;
 
 /** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */
+/** Die Sprache der Oberfläche der Person, die fragt. */
+const languageOf = (c: Context): Language => (prefersEnglish(c.req.header("accept-language")) ? "en" : "de");
+
 const pdfHeaders = (name: string) => ({
   "content-type": "application/pdf",
   "content-disposition": contentDisposition(name),
@@ -108,17 +112,10 @@ const pdfHeaders = (name: string) => ({
  * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links
  * dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
  */
-export const signatureRequestRoutes = (
-  deps: RequestDeps & LogDeps & { log: (message: string, error?: unknown) => void },
-) => {
+export const signatureRequestRoutes = (deps: RequestDeps & LogDeps & Pick<DeliveryDeps, "log">) => {
   /** Antwortet mit dem Vorgang, ohne auf den Mailserver zu warten; wie es ausging, steht danach an der Person. */
   const respondAndDeliver = (c: Context, planned: Result<WithMails>, status: 200 | 201) => {
-    if (planned.ok && deps.mail) {
-      const language = prefersEnglish(c.req.header("accept-language")) ? "en" : "de";
-      deliverMails({ db: deps.db, mail: deps.mail, log: deps.log }, planned.value.mails, language).catch(
-        (error) => deps.log("[signing] Sending the links failed:", error),
-      );
-    }
+    if (planned.ok) startDelivery(deps, planned.value.mails);
     return respond(c, planned, ({ request }) => toSignatureRequest(request), status);
   };
   return new Hono<AuthEnv>()
@@ -133,7 +130,7 @@ export const signatureRequestRoutes = (
             deps,
             c.var.user.id,
             c.req.valid("param").id,
-            c.req.valid("json"),
+            { ...c.req.valid("json"), language: languageOf(c) },
             { ip: loggedIp(c, deps), userId: c.var.user.id },
             new Date(),
           ),
@@ -176,7 +173,11 @@ export const signatureRequestRoutes = (
       validate("param", idParam),
       validate("json", resendMailSchema),
       (c) => {
-        const person = { id: c.req.valid("param").id, at: c.req.valid("json").signer };
+        const person = {
+          id: c.req.valid("param").id,
+          at: c.req.valid("json").signer,
+          language: languageOf(c),
+        };
         const planned = deps.mail
           ? deps.db.transaction((tx) => planAgain(tx, c.var.user.id, person, new Date()))
           : fail("invalid", "signing_mail_not_set_up");
@@ -223,7 +224,8 @@ const tooMany = (retryAfter: number) => ({
 });
 
 type GuestDeps = SigningDeps &
-  LogDeps & {
+  LogDeps &
+  DeliveryDeps & {
     trustedOrigins: readonly string[];
     /** Das Konto, mit dem der Browser angemeldet ist: Das Protokoll sagt, wenn es das der anfordernden Person ist. */
     signedInUser: (headers: Headers) => Promise<string | null>;
@@ -287,18 +289,17 @@ export const signingRoutes = (deps: GuestDeps) => {
       limit,
       validate("param", tokenParam),
       validate("json", signSchema),
-      async (c) =>
-        respond(
-          c,
-          await signWithLink(
-            deps,
-            c.req.valid("param").token,
-            c.req.valid("json"),
-            await visitorOf(c),
-            () => new Date(),
-          ),
-          (done) => done,
-        ),
+      async (c) => {
+        const signed = await signWithLink(
+          deps,
+          c.req.valid("param").token,
+          c.req.valid("json"),
+          await visitorOf(c),
+          () => new Date(),
+        );
+        if (signed.ok) startDelivery(deps, signed.value.mails);
+        return respond(c, signed, ({ completed }) => ({ completed }));
+      },
     )
     .post(
       "/sign/:token/decline",

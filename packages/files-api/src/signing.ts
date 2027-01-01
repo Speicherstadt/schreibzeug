@@ -67,8 +67,8 @@ export const createSignatureRequestSchema = z.object({
 export const signatureRequestStatusSchema = z.enum(["open", "completed", "declined", "cancelled", "expired"]);
 export const signerStatusSchema = z.enum(["pending", "signed", "declined"]);
 
-/** Wie es um die E-Mail mit dem Link steht; `sent`: Der Mailserver hat sie angenommen, mehr weiß der Server nicht. */
-export const signerMailSchema = z.enum(["sending", "sent", "failed"]);
+/** Wie es um die E-Mail mit dem Link steht; `planned`: Sie geht hinaus, wenn die Person an der Reihe ist. `sent`: Der Mailserver hat sie angenommen, mehr weiß der Server nicht. */
+export const signerMailSchema = z.enum(["planned", "sending", "sent", "failed"]);
 
 /** Eine Person im Vorgang, wie die anfordernde Person sie sieht: mit ihrem Link, wenn sie ihn selbst weitergibt. */
 export const signerSchema = z.object({

@@ -113,8 +113,8 @@ of their own; the file itself can go on being edited.
    appears beside the name in your list, and the link can go there.
 3. Optionally choose **Sign in order, person 1 first**. Later signers cannot sign before their turn, but can decline.
 4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
-5. **Copy each link and send it yourself,** unless Schreibzeug [sends them by email](#links-by-email). Nobody is told
-   when it is their turn.
+5. **Copy each link and send it yourself,** unless Schreibzeug [sends them by email](#links-by-email). If you
+   pass them on, tell each person when it is their turn.
 
 Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”, with an
 [audit report](#audit-report) at its end.
@@ -138,8 +138,9 @@ a new request. Everyone with an address gets their link from Schreibzeug, with y
 You never see that link, so nobody can say you signed with it.
 
 - **Email sent** means the mail server accepted it, not that it arrived. **Email not sent:** try **Send again**.
-- **Send again** sends the same link, for example as a reminder or when it is someone's turn.
-- **A wrong address** cannot be corrected: cancel the request and create a new one.
+- **Send again** sends the same link, for example as a reminder.
+- **In order,** each person gets the email only when it is their turn.
+- **If sending keeps failing** or an address is wrong, cancel the request and create a new one, without sending if need be.
 - **Without an address,** you get the person's link to pass on as before.
 - **Switch it off** to pass on all links yourself or to have someone [sign on your device](#signing-on-this-device).
 

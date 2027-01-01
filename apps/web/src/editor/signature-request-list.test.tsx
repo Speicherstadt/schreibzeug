@@ -1,4 +1,4 @@
-import type { SignatureRequest } from "@schreibzeug/files-api";
+import type { SignatureRequest, SignerMail } from "@schreibzeug/files-api";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -100,7 +100,7 @@ const [anna, bernd] = request.signers as [
   SignatureRequest["signers"][number],
   SignatureRequest["signers"][number],
 ];
-const mailed = (mail: "sending" | "sent" | "failed"): SignatureRequest => ({
+const mailed = (mail: SignerMail): SignatureRequest => ({
   ...request,
   signers: [{ ...anna, token: null, mail }, bernd],
 });
@@ -121,6 +121,12 @@ it.each([
   ]);
   expect(host.querySelectorAll('a[target="_blank"]')).toHaveLength(1);
   expect(host.querySelector("[data-testid=mail-hint]")?.textContent).toContain("Der Mailserver hat");
+});
+
+it("offers no sending before it is the person's turn (#751)", () => {
+  show(mailed("planned"));
+  expect(mailStatus()).toBe("bekommt die E-Mail später");
+  expect(againButton()).toBeUndefined();
 });
 
 it("sends the email to a person again, but not while one is on its way (#751)", () => {

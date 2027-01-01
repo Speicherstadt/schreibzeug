@@ -120,6 +120,8 @@ export const createApp = ({
       "/",
       signingRoutes({
         ...deps,
+        mail,
+        log,
         trustedOrigins,
         signedInUser: async (headers) => (await sessionUser(auth, headers))?.id ?? null,
       }),
