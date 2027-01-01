@@ -162,6 +162,11 @@ An Office file is unzipped with a budget (`packages/ooxml` `boundedUnzip`): the 
 128 MiB, by the sizes the zip states, and each part stops unzipping as soon as it delivers more than stated, so a
 small zip bomb cannot block the server; the tool answers that the file is too large.
 
+Reading takes time in proportion to the size of the file. XML with tags or elements that never end is searched once,
+not again from each of them (`packages/ooxml/src/closed-matches.ts`), and a sheet, slide or notes part is read once,
+however often the file names it. A zip counts as damaged if its entries are larger packed than the whole file, so
+several share the same bytes, or if it has more than 65,535 of them, the most without Zip64.
+
 The same applies to `list_templates`, `create_from_template` and `append_rows`. A scan without a text layer reads as
 empty; the text recognition in the app gives it one. ODT and the older formats need x2t, which runs in the browser:
 open them in Schreibzeug first.

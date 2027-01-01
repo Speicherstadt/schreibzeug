@@ -45,6 +45,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   security release.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
   iterations to derive its key is now refused. Export it again with fewer, for example with the default of OpenSSL.
+- **Damaged and unusual files**: reading an Office file or the signatures of a PDF, over MCP, for mail merge or for an
+  e-invoice, now takes time in proportion to its size, also if many parts of it have no end or a line is very long. A
+  file whose zip archive names the same content many times, or more than 65,535 parts, counts as damaged. Over MCP,
+  lists are indented by at most eight levels, as in Word.
 - **Documentation in German**: the home page, the overview and "Hosted or with a partner" are now in German too,
   at [schreibzeug.app/de/](https://schreibzeug.app/de/).
 - **Opening a folder**: its name stands above the list at once when you open it from a list, the path or the
