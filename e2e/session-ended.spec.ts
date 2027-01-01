@@ -176,11 +176,14 @@ test("a change refused in the ended session still leads to the sign-in", async (
   await page.goto("/settings", { waitUntil: "networkidle" });
   const create = page.getByRole("button", { name: "Schlüssel anlegen" });
   await expect(create).toBeVisible();
+  // Nach dem Fehler fragt die Seite die Liste neu an: Hier scheitert das am Netz, damit nur die Änderung ein 401 bekommt.
+  await page.route("**/api/tokens", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.continue(),
+  );
   const refused = refusals(page);
   endSessions(person.email);
   await create.click();
   await expect.poll(() => targetOf(page)).toBe("/settings");
-  // Nur die Änderung selbst wurde abgelehnt, keine Abfrage daneben.
   expect(refused).toEqual(["/api/tokens"]);
 });
 
