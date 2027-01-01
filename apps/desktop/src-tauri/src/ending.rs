@@ -222,6 +222,30 @@ mod tests {
         assert!(ended.status.success(), "{said}");
     }
 
+    /// Läuft in einem eigenen Prozess wie der Test darüber.
+    #[test]
+    fn lets_the_runtime_end_the_app_before_it_does_so_itself() {
+        const ASKED: &str = "SCHREIBZEUG_TEST_ASKED";
+        if let Some(asked) = std::env::var_os(ASKED) {
+            exit_by(|| std::fs::write(asked, "").unwrap(), Instant::now());
+        }
+        let asked =
+            std::env::temp_dir().join(format!("schreibzeug-{}", local::new_token().unwrap()));
+        let name = "ending::tests::lets_the_runtime_end_the_app_before_it_does_so_itself";
+        let start = Instant::now();
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(ASKED, &asked)
+            .output()
+            .unwrap();
+        let took = start.elapsed();
+        assert!(
+            std::fs::remove_file(&asked).is_ok(),
+            "the runtime was not asked to end"
+        );
+        assert!(took >= EXIT_TIMEOUT, "ended hard after {took:?}");
+    }
+
     #[test]
     fn asks_until_the_page_has_saved() {
         let asked = Cell::new(0);

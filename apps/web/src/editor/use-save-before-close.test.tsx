@@ -152,6 +152,21 @@ describe("Schließen in der Desktop-App", () => {
     expect(await mayClose()).toBe(true);
   });
 
+  it("gibt das Fenster nach einem gescheiterten Speichern frei, auch lange nach dem Laden der Seite", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "Date", "setTimeout", "clearTimeout"] });
+    try {
+      const { source, save, stored } = typedDocument();
+      await show(source);
+      vi.advanceTimersByTime(60_000);
+      expect(await mayClose()).toBe(false);
+      stored.resolve(false);
+      expect(await mayClose()).toBe(true);
+      expect(save).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("hält das Fenster nicht auf, wenn das Speichern scheitert", async () => {
     const { source, save, stored } = typedDocument();
     await show(source);
