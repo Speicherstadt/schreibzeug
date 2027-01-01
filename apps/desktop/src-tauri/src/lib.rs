@@ -10,6 +10,7 @@ mod ending;
 mod local;
 mod opened;
 mod opening;
+mod rounds;
 mod settings;
 mod texts;
 mod windows;

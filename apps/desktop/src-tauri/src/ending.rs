@@ -10,7 +10,8 @@ use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, CloseRequestApi, Manager, WebviewWindow};
 
-use crate::asking::{in_rounds, save_in, save_page, Haste, Outcome, SAVE_TIMEOUT};
+use crate::asking::{save_in, save_page, Haste, Outcome, SAVE_TIMEOUT};
+use crate::rounds::in_rounds;
 use crate::{local, LocalState};
 
 const POLL: Duration = Duration::from_millis(20);

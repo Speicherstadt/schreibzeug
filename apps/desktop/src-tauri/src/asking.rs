@@ -6,7 +6,6 @@
 //! Scheitert das Speichern, fragt die Seite die Person, ob sie bleibt oder ohne Speichern geht, und darauf
 //! wartet die App ohne Frist; auf alles andere mit. Nie auf dem Hauptthread: Dort käme keine Antwort an.
 
-use std::collections::HashSet;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tauri::WebviewWindow;
@@ -22,8 +21,6 @@ const CALM_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(20);
 /// Mehr Verspätung hat kein Warten, nur ein Rechner, der geschlafen hat.
 const LAG: Duration = Duration::from_secs(1);
-/// Dauert eine Runde länger, folgt noch eine.
-const BRIEF: Duration = Duration::from_secs(1);
 
 /// Ein Wort statt eines Wahrheitswerts, den ein Webview auch als 0 übergeben könnte.
 const ASK: &str = "String(window.schreibzeugMayClose?.())";
@@ -56,8 +53,8 @@ pub enum Outcome {
     Free,
     /// Ihre Frist ist vorbei, und die App macht ohne sie weiter.
     GaveUp,
-    /// Frei, nachdem sie die Person gefragt hat: Das kann Minuten gedauert haben.
-    FreeAfterQuestion,
+    /// Frei, nachdem sie die Person gefragt hat: Das kann Minuten gedauert haben. Bis dann stand der Dialog da.
+    FreeAfterQuestion(Instant),
     Stays,
 }
 
@@ -69,50 +66,10 @@ pub enum Haste {
 }
 
 impl Haste {
-    fn patience(self) -> Duration {
+    pub fn patience(self) -> Duration {
         match self {
             Haste::Ends => SAVE_TIMEOUT,
             Haste::Calm => CALM_TIMEOUT,
-        }
-    }
-
-    /// Für jede weitere Runde ohne Rückfrage. Endet die App, ist ihre Frist da schon zum Teil vorbei.
-    fn patience_again(self) -> Duration {
-        match self {
-            Haste::Ends => BRIEF,
-            Haste::Calm => CALM_TIMEOUT,
-        }
-    }
-}
-
-/// Fragt mit `ask` alle Seiten zugleich, so lange geduldig und ohne die genannten. Scheitert mit den Namen der
-/// Fenster, in denen die Person bleibt. Hat eine Seite gefragt oder lange gespeichert, folgt noch eine Runde:
-/// In den anderen Fenstern kann inzwischen jemand weitergetippt haben.
-pub fn in_rounds(
-    haste: Haste,
-    ask: impl Fn(Duration, &HashSet<String>) -> Vec<(String, Outcome)>,
-) -> Result<(), Vec<String>> {
-    let mut patience = haste.patience();
-    let mut gave_up = HashSet::new();
-    loop {
-        let start = Instant::now();
-        let outcomes = ask(patience, &gave_up);
-        let labels_of = |wanted: Outcome| -> Vec<String> {
-            let with = outcomes.iter().filter(|(_, outcome)| *outcome == wanted);
-            with.map(|(label, _)| label.clone()).collect()
-        };
-        let staying = labels_of(Outcome::Stays);
-        if !staying.is_empty() {
-            return Err(staying);
-        }
-        if !labels_of(Outcome::FreeAfterQuestion).is_empty() {
-            patience = haste.patience();
-            gave_up.clear();
-        } else if start.elapsed() < BRIEF {
-            return Ok(());
-        } else {
-            patience = haste.patience_again();
-            gave_up.extend(labels_of(Outcome::GaveUp));
         }
     }
 }
@@ -133,7 +90,7 @@ fn wait_for_page(
     haste: Haste,
 ) -> Outcome {
     let mut deadline = Instant::now() + patience;
-    let mut has_asked = false;
+    let mut asked_until: Option<Instant> = None;
     loop {
         let start = Instant::now();
         let planned = deadline.saturating_duration_since(start);
@@ -142,7 +99,7 @@ fn wait_for_page(
         let left = deadline.saturating_duration_since(Instant::now());
         let is_question = match answered.recv_timeout(left).as_deref().map(answer_of) {
             Ok(Answer::Stays) => {
-                if !has_asked {
+                if asked_until.is_none() {
                     alert();
                 }
                 return Outcome::Stays;
@@ -157,9 +114,11 @@ fn wait_for_page(
             // Ohne offene Datei, oder das Fenster ist zu und verwirft die Frage.
             Ok(Answer::Free) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
         };
-        if is_question && !has_asked {
-            alert();
-            has_asked = true;
+        if is_question {
+            if asked_until.is_none() {
+                alert();
+            }
+            asked_until = Some(Instant::now());
         }
         if is_question || has_slept(start, planned) {
             deadline = Instant::now() + patience;
@@ -172,11 +131,7 @@ fn wait_for_page(
             deadline = Instant::now() + patience;
         }
     }
-    if has_asked {
-        Outcome::FreeAfterQuestion
-    } else {
-        Outcome::Free
-    }
+    asked_until.map_or(Outcome::Free, Outcome::FreeAfterQuestion)
 }
 
 /// Lässt den Editor in diesem Fenster speichern, `patience` lang.
@@ -241,8 +196,9 @@ mod tests {
     #[test]
     fn shows_a_window_that_asks_once_and_takes_its_answer() {
         let asking = ["false", "asking", "asking", "undefined"];
-        let left = (Outcome::FreeAfterQuestion, 4, 1);
-        assert_eq!(outcome_of(&asking, Haste::Ends), left);
+        let (outcome, asked, alerted) = outcome_of(&asking, Haste::Ends);
+        assert!(matches!(outcome, Outcome::FreeAfterQuestion(_)));
+        assert_eq!((asked, alerted), (4, 1));
         let stays = ["false", "asking", "stays"];
         assert_eq!(outcome_of(&stays, Haste::Ends), (Outcome::Stays, 3, 1));
     }
@@ -314,60 +270,6 @@ mod tests {
         assert!(slow(Haste::Ends) < SOON * 2);
     }
 
-    /// Ordner gewechselt: Ein großes Dokument speichert noch, da tippt jemand in der Notiz daneben weiter.
-    #[test]
-    fn asks_again_after_waiting_long_for_one_of_the_pages() {
-        let rounds = Cell::new(0);
-        let ask = |_patience: Duration, _gave_up: &HashSet<String>| {
-            rounds.set(rounds.get() + 1);
-            if rounds.get() == 1 {
-                std::thread::sleep(BRIEF);
-            }
-            vec![
-                ("document".to_owned(), Outcome::Free),
-                ("note".to_owned(), Outcome::Free),
-            ]
-        };
-        assert_eq!(in_rounds(Haste::Calm, ask), Ok(()));
-        assert_eq!(rounds.get(), 2);
-    }
-
-    /// Sonst endete die App nicht nach rund zehn Sekunden.
-    #[test]
-    fn hurries_without_a_page_that_hangs_until_someone_had_to_answer() {
-        let rounds = Cell::new(0);
-        let ask = |patience: Duration, gave_up: &HashSet<String>| {
-            rounds.set(rounds.get() + 1);
-            let hangs = gave_up.contains("hangs");
-            let (expected, note) = match rounds.get() {
-                1 => ((SAVE_TIMEOUT, false), Outcome::Free),
-                2 => ((BRIEF, true), Outcome::FreeAfterQuestion),
-                3 => ((SAVE_TIMEOUT, false), Outcome::Free),
-                _ => ((BRIEF, true), Outcome::Free),
-            };
-            assert_eq!((patience, hangs), expected, "round {}", rounds.get());
-            let mut outcomes = vec![("note".to_owned(), note)];
-            if !hangs {
-                std::thread::sleep(BRIEF);
-                outcomes.push(("hangs".to_owned(), Outcome::GaveUp));
-            }
-            outcomes
-        };
-        assert_eq!(in_rounds(Haste::Ends, ask), Ok(()));
-        assert_eq!(rounds.get(), 4);
-    }
-
-    #[test]
-    fn asks_once_if_every_page_is_free_soon() {
-        let rounds = Cell::new(0);
-        let ask = |_patience: Duration, _gave_up: &HashSet<String>| {
-            rounds.set(rounds.get() + 1);
-            vec![("main".to_owned(), Outcome::Free)]
-        };
-        assert_eq!(in_rounds(Haste::Calm, ask), Ok(()));
-        assert_eq!(rounds.get(), 1);
-    }
-
     #[test]
     fn does_not_wait_for_a_page_that_never_saves_or_never_answers() {
         let start = Instant::now();
@@ -380,6 +282,28 @@ mod tests {
         let kept = Cell::new(None);
         wait_for_page(|answer| kept.set(Some(answer)), || {}, SOON, Haste::Ends);
         assert!(start.elapsed() < LATE);
+    }
+
+    /// Ohne Netz geht die Seite nach „Ohne Speichern schließen“ nicht gleich weg (use-save-before-close.ts).
+    #[test]
+    fn knows_that_the_person_was_asked_even_if_it_gives_up_then() {
+        let start = Instant::now();
+        let asked = Cell::new(false);
+        let ask = |answer: mpsc::Sender<String>| {
+            say(
+                &answer,
+                if asked.replace(true) {
+                    "false"
+                } else {
+                    "asking"
+                },
+            );
+        };
+        let outcome = wait_for_page(ask, || {}, SOON, Haste::Ends);
+        let Outcome::FreeAfterQuestion(until) = outcome else {
+            panic!("{outcome:?}");
+        };
+        assert!(until - start < SOON, "the dialog was gone long before");
     }
 
     #[test]
