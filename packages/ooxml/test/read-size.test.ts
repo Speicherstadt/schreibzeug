@@ -10,6 +10,7 @@ import {
   xlsxSheets,
 } from "../src";
 import { growth } from "./growth";
+import { valuesOf } from "./sheet-values";
 
 /*
  * Wie lange das Lesen dauert, wenn viele Tags oder Elemente kein Ende haben. Der Server liest Dateien von Fremden in
@@ -92,7 +93,7 @@ describe("a workbook", () => {
         "xl/a.xml": "<row><c><v>1</v></c></row>".repeat(n),
       });
     expect(growth(xlsxSheets, many, 100)).toBeLessThan(30);
-    expect(xlsxSheets(many(2)).map(({ rows }) => rows)).toEqual(Array(2).fill([["1"], ["1"]]));
+    expect(xlsxSheets(many(2)).map(valuesOf)).toEqual(Array(2).fill([["1"], ["1"]]));
   });
 
   it.each<[part: string, ...Case]>([

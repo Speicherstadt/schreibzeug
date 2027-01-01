@@ -167,6 +167,10 @@ not again from each of them (`packages/ooxml/src/closed-matches.ts`), and a shee
 however often the file names it. A zip counts as damaged if its entries are larger packed than the whole file, so
 several share the same bytes, or if it has more than 65,535 of them, the most without Zip64.
 
+`xlsxSheets` keeps only the rows and cells that hold something, with their numbers, up to XFD1048576, the last cell of
+a sheet in Excel. `read_sheet` leaves out empty rows. A table is filled up to its width only in the part that is
+answered (`src/markdown.ts` `pageOf`), so one cell far to the right costs nothing.
+
 The same applies to `list_templates`, `create_from_template` and `append_rows`. A scan without a text layer reads as
 empty; the text recognition in the app gives it one. ODT and the older formats need x2t, which runs in the browser:
 open them in Schreibzeug first.

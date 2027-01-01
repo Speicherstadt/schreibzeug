@@ -1,21 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { RunContext } from "../src/tool";
 import { readPdf } from "../src/tools/read";
-
-const ID = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
-const node = {
-  id: ID,
-  parentId: null,
-  kind: "file",
-  name: "Brief.pdf",
-  mime: "application/pdf",
-  size: 1,
-  version: 1,
-  createdAt: "2027-01-02T10:00:00Z",
-  updatedAt: "2027-01-02T10:00:00Z",
-  trashedAt: null,
-  role: "owner",
-};
+import { FILE_ID, reading } from "./reading";
 
 /** Ein PDF mit einer Seite, dessen Querverweis-Stream `size` Einträge nennt und fünf hat. */
 const pdf = (size: number) => {
@@ -33,14 +18,7 @@ const pdf = (size: number) => {
 describe("read_pdf", () => {
   it("reads a PDF that names far more objects than it holds as quickly as any other", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const read = (size: number) => {
-      const api = async (path: string) =>
-        path.endsWith("/content") ? new Response(pdf(size)) : Response.json(node);
-      return readPdf.run({ api, origin: "https://example.org" } as unknown as RunContext, {
-        id: ID,
-        offset: 0,
-      });
-    };
+    const read = (size: number) => readPdf.run(reading("Brief.pdf", pdf(size)), { id: FILE_ID, offset: 0 });
     // pdf.js lädt beim ersten Mal seinen Worker.
     const usual = await read(5);
     expect(usual).toMatchObject({ ok: true, value: expect.stringContaining("1 Seiten.") });

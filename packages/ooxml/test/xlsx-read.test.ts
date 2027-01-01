@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { xlsx, xlsxRows, xlsxSheets } from "../src";
+import { isArchiveTooLarge, xlsx, xlsxRows, xlsxSheets } from "../src";
+import { valuesOf } from "./sheet-values";
 
 describe("xlsxRows", () => {
   it("reads the sheets the package writes, formulas as their values where cached", () => {
@@ -66,7 +67,7 @@ describe("xlsxSheets", () => {
       { name: "Leer", rows: [] },
       { name: "Notizen", rows: [["Hallo"]] },
     ]);
-    expect(xlsxSheets(bytes)).toEqual([
+    expect(xlsxSheets(bytes).map((sheet) => ({ name: sheet.name, rows: valuesOf(sheet) }))).toEqual([
       {
         name: "Preise & Mengen",
         rows: [
@@ -87,6 +88,41 @@ describe("empty rows written as <row/>", () => {
     files["xl/worksheets/sheet1.xml"] = strToU8(
       sheet.replace('<row r="2"></row>', '<row r="2" ht="30" customHeight="1"/>'),
     );
-    expect(xlsxSheets(zipSync(files))[0]?.rows).toEqual([["a"], [], ["c"]]);
+    expect(valuesOf(xlsxSheets(zipSync(files))[0])).toEqual([["a"], [], ["c"]]);
+  });
+});
+
+describe("a cell far away from the others", () => {
+  const sheetWith = (rows: string) =>
+    zipSync({
+      "xl/workbook.xml": strToU8('<sheet name="A"/>'),
+      "xl/worksheets/sheet1.xml": strToU8(rows),
+    });
+  const cell = (reference: string) => `<c r="${reference}"><v>1</v></c>`;
+
+  it("is read at the last place of a sheet, without filling up what is before it", () => {
+    const bytes = sheetWith(`<row r="2">${cell("B2")}</row><row r="1048576">${cell("XFD1048576")}</row>`);
+    expect(xlsxSheets(bytes)[0]?.rows).toEqual([
+      { number: 2, cells: [{ column: 1, text: "1" }] },
+      { number: 1_048_576, cells: [{ column: 16_383, text: "1" }] },
+    ]);
+    expect(xlsxRows(bytes)).toHaveLength(1_048_576);
+  });
+
+  it("is not read beyond the last place of a sheet", () => {
+    const rows = ["4000000000", "1048577", "0", "1.5", "x"].map(
+      (number) => `<row r="${number}">${cell("A1")}</row>`,
+    );
+    const bytes = sheetWith(
+      `<row r="1">${cell("A1")}${cell("XFE1")}${cell("ZZZZZZ1")}</row>${rows.join("")}`,
+    );
+    expect(xlsxSheets(bytes)[0]?.rows).toEqual([{ number: 1, cells: [{ column: 0, text: "1" }] }]);
+    expect(xlsxRows(bytes)).toEqual([["1"]]);
+  });
+
+  it("does not fill up endless empty cells for a mail merge", () => {
+    const bytes = sheetWith(`<row>${cell("XFD1")}</row>`.repeat(2_000));
+    expect(() => xlsxRows(bytes)).toThrow(expect.toSatisfy(isArchiveTooLarge));
+    expect(xlsxSheets(bytes)[0]?.rows).toHaveLength(2_000);
   });
 });

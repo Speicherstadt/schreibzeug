@@ -21,6 +21,9 @@ export type Sheet = { name: string; rows: CellValue[][]; widths?: number[] };
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
+/** So groß ist ein Blatt in Excel, bis Zelle XFD1048576; was weiter draußen stehen will, gibt es nicht. */
+export const SHEET_LIMITS = { rows: 1_048_576, columns: 16_384 } as const;
+
 /** "A", "B", … "Z", "AA", … for a column index from 0. */
 export const columnName = (index: number): string =>
   index < 26

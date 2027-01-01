@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { blocksMarkdown, pageOf, tableMarkdown } from "../src/markdown";
+import * as markdown from "../src/markdown";
+import { cellsMarkdown, pageOf } from "../src/markdown";
 import { pagesWanted } from "../src/pdf-text";
+
+/** Kurze Texte antwortet pageOf ganz. */
+const blocksMarkdown = (...input: Parameters<typeof markdown.blocksMarkdown>) =>
+  pageOf(markdown.blocksMarkdown(...input));
+const tableMarkdown = (rows: string[][]) => pageOf(markdown.tableMarkdown(rows));
 
 describe("blocksMarkdown", () => {
   it("writes headings, lists, paragraphs and tables, without empty paragraphs", () => {
@@ -46,6 +52,28 @@ describe("pageOf", () => {
     const first = pageOf(text, 0, 25);
     expect(first).toBe("abcdefghi\nabcdefghi\n\n\n[Zeichen 0–20 von 100. Weiter mit offset=20.]");
     expect(pageOf(text, 90, 25)).toBe("abcdefghi\n\n\n[Zeichen 90–100 von 100, Ende.]");
+  });
+
+  it("writes out only the part of a table it answers", () => {
+    const wide = { column: 16_383, text: "x" };
+    const rows = Array.from({ length: 100_000 }, () => [wide]);
+    const started = performance.now();
+    const table = cellsMarkdown([[], ...rows], 16_384);
+    // Je Zeile ein Strich, drei Zeichen für jede leere Zelle, " x |" und der Umbruch; unter dem Kopf " --- |" je Spalte.
+    const line = 1 + 3 * 16_383 + 4 + 1;
+    const total = 1 + 3 * 16_384 + (2 + 6 * 16_384) + 100_000 * line;
+    const last = pageOf(table, total - 10, 20);
+    expect(last).toBe(`  |  | x |\n\n[Zeichen ${total - 10}–${total} von ${total}, Ende.]`);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it("answers the same parts of a table as of its whole text", () => {
+    const rows = [["a", "b|c"], [], ["", "", "", "d"], ["zwei\nZeilen"]];
+    const pieces = markdown.tableMarkdown(rows);
+    const text = pageOf(pieces);
+    for (let offset = 0; offset <= text.length + 1; offset += 1)
+      for (const limit of [1, 2, 5, 17, 40])
+        expect(pageOf(pieces, offset, limit)).toBe(pageOf(text, offset, limit));
   });
 });
 

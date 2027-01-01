@@ -13,7 +13,7 @@ const TOO_LARGE = "ArchiveTooLarge";
 export const isArchiveTooLarge = (error: unknown): boolean =>
   error instanceof Error && error.name === TOO_LARGE;
 
-const tooLarge = (): Error =>
+export const tooLarge = (): Error =>
   Object.assign(new Error(`The archive holds more than ${MAX_UNZIPPED_BYTES} bytes.`), { name: TOO_LARGE });
 
 const corrupt = (what: string): Error => new Error(`Not a readable zip archive: ${what}.`);
