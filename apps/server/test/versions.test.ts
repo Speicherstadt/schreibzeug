@@ -6,12 +6,14 @@ import { nodeSchema, type Share, versionSchema } from "@schreibzeug/files-api";
 import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
 import { collectBlobs } from "../src/blob-collection";
 import { createBlobStore } from "../src/blobs";
 import { connect, migrateDatabase } from "../src/db/database";
 import { versions } from "../src/db/schema";
+import { diskSpace } from "../src/disk";
 import { listVersions } from "../src/files/repository";
-import { startServer, type TestServer } from "./harness";
+import { MAX_UPLOAD_BYTES, startServer, type TestServer } from "./harness";
 import { tokenFor } from "./mcp-client";
 
 let server: TestServer;
@@ -82,6 +84,30 @@ describe("versions", () => {
     ]);
   });
 
+  it("keeps every version with SCHREIBZEUG_VERSIONS=all", async () => {
+    const { auth, db, dataDir, serverSignature } = server;
+    const app = createApp({
+      auth,
+      db,
+      serverSignature,
+      dataDir,
+      blobs: createBlobStore(join(dataDir, "blobs")),
+      maxUploadBytes: MAX_UPLOAD_BYTES,
+      disk: diskSpace(dataDir),
+      versionPolicy: "all",
+    });
+    const file = await upload("Alles.txt", "eins");
+    await save(file.id, "zwei");
+    for (const number of [1, 2]) age(file.id, number, 3);
+    const saved = await app.request(`/api/files/${file.id}/content`, {
+      method: "PUT",
+      headers: { cookie: owner },
+      body: "drei",
+    });
+    expect(saved.status).toBe(200);
+    expect((await numbers(file.id)).map(([number]) => number)).toEqual([3, 2, 1]);
+  });
+
   it("lets only those who may edit keep a version", async () => {
     const file = await upload("Nur lesen.txt", "eins");
     await call(
@@ -107,9 +133,9 @@ describe("versions", () => {
     expect((await numbers(file.id)).map(([number]) => number)).not.toContain(1);
 
     // Young blobs stay; an hour and more later the one without a version goes.
-    expect(await collectBlobs(server.db, blobs, new Date())).toBe(0);
+    expect((await collectBlobs(server.db, blobs, new Date())).blobsRemoved).toBe(0);
     const later = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    expect(await collectBlobs(server.db, blobs, later)).toBeGreaterThanOrEqual(1);
+    expect((await collectBlobs(server.db, blobs, later)).blobsRemoved).toBeGreaterThanOrEqual(1);
     expect(await (await call(`/api/files/${file.id}/content`, owner)).text()).toBe("neuer");
   });
 });

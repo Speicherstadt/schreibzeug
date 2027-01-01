@@ -23,11 +23,9 @@ import {
   Minus,
   Paintbrush,
   Plus,
-  Redo2,
   Strikethrough,
   TextSelect,
   Underline,
-  Undo2,
 } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -36,6 +34,7 @@ import { ColorPicker } from "./color-picker";
 import { ParagraphSpacing } from "./paragraph-spacing";
 import { styleLabel } from "./style-labels";
 import { TableMenu } from "./table-menu";
+import { UndoRedo } from "./undo-redo";
 
 const aligns: Array<{ value: Align; label: string; icon: LucideIcon }> = [
   { value: "left", label: m.toolbar_align_left(), icon: AlignLeft },
@@ -80,7 +79,6 @@ export const Toolbar = ({
 }: ToolbarProps) => {
   const disabled = !commands || state.status !== "ready";
   const { text, paragraph, catalog, document } = state;
-  const fontSize = text.fontSize ?? 11;
   const run = (command: (commands: TextCommands) => void) => () => commands && command(commands);
 
   const marks: Toggle[] = [
@@ -120,22 +118,12 @@ export const Toolbar = ({
       aria-label={m.toolbar_formatting()}
       className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-1"
     >
-      <Button
-        variant="ghost"
-        aria-label={m.common_undo()}
-        disabled={disabled || !document.canUndo}
-        onClick={run((c) => c.undo())}
-      >
-        <Undo2 size={16} />
-      </Button>
-      <Button
-        variant="ghost"
-        aria-label={m.common_redo()}
-        disabled={disabled || !document.canRedo}
-        onClick={run((c) => c.redo())}
-      >
-        <Redo2 size={16} />
-      </Button>
+      <UndoRedo
+        history={document}
+        disabled={disabled}
+        onUndo={run((c) => c.undo())}
+        onRedo={run((c) => c.redo())}
+      />
       <Separator />
       <Choice
         label={m.toolbar_paragraph_style()}
@@ -158,7 +146,7 @@ export const Toolbar = ({
           variant="ghost"
           aria-label={m.toolbar_font_smaller()}
           disabled={disabled}
-          onClick={run((c) => c.setFontSize(fontSize - 1))}
+          onClick={run((c) => c.changeFontSize("smaller"))}
         >
           <Minus size={14} />
         </Button>
@@ -169,7 +157,7 @@ export const Toolbar = ({
           variant="ghost"
           aria-label={m.toolbar_font_larger()}
           disabled={disabled}
-          onClick={run((c) => c.setFontSize(fontSize + 1))}
+          onClick={run((c) => c.changeFontSize("larger"))}
         >
           <Plus size={14} />
         </Button>

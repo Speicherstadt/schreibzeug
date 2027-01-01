@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createInviteSchema } from "./schemas";
 
 /**
- * Unterschriften anfordern (docs/pdf.md, „Signatures from others“): ein Vorgang über ein PDF, je
+ * Unterschriften anfordern (docs/internals/pdf-signatures.md, „Signatures from others“): ein Vorgang über ein PDF, je
  * Person ein Link und Felder auf den Seiten, die nur sie ausfüllt.
  */
 
@@ -26,10 +26,19 @@ export const signatureFieldSchema = z.object({
 
 export const signerInputSchema = z.object({
   name: z.string().trim().min(1, "Wie heißt die Person?").max(100),
+  /** Freiwillig: Wer vor Ort unterschreibt, braucht keine (issue #106). Leer heißt: keine angegeben. */
   email: z
-    .email("Das ist keine gültige E-Mail-Adresse.")
-    .max(254)
-    .transform((email) => email.toLowerCase()),
+    .union(
+      [
+        z.literal(""),
+        z
+          .email()
+          .max(254)
+          .transform((email) => email.toLowerCase()),
+      ],
+      "Das ist keine gültige E-Mail-Adresse.",
+    )
+    .default(""),
   fields: z
     .array(signatureFieldSchema)
     .min(1, "Jede Person braucht mindestens ein Feld.")
@@ -56,6 +65,7 @@ export const signerStatusSchema = z.enum(["pending", "signed", "declined"]);
 /** Eine Person im Vorgang, wie die anfordernde Person sie sieht: mit ihrem Link. */
 export const signerSchema = z.object({
   name: z.string(),
+  /** Leer, wenn keine angegeben ist. */
   email: z.string(),
   token: z.string(),
   status: signerStatusSchema,

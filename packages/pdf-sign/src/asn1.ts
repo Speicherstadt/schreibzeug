@@ -33,6 +33,8 @@ const primitive = (type: forge.asn1.Type, value: string): Asn1 =>
 
 export const objectId = (id: string): Asn1 => primitive(asn1.Type.OID, asn1.oidToDer(id).getBytes());
 export const octets = (value: string): Asn1 => primitive(asn1.Type.OCTETSTRING, value);
+/** Ein BIT STRING aus ganzen Bytes: davor steht, dass im letzten kein Bit frei ist (X.690 8.6.2). */
+export const bits = (value: string): Asn1 => primitive(asn1.Type.BITSTRING, `\0${value}`);
 /** Eine nicht negative ganze Zahl aus ihren Bytes, die höchstens sieben Bit im ersten haben dürfen. */
 export const integer = (value: string): Asn1 => primitive(asn1.Type.INTEGER, value);
 export const asn1Null = (): Asn1 => primitive(asn1.Type.NULL, "");

@@ -3,6 +3,7 @@ import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import {
   collectErrors,
+  menuEntry,
   openDocument,
   openFileId,
   openOwnFolder,
@@ -24,12 +25,7 @@ const openHello = async (page: Page, testInfo: TestInfo) => {
 
 const review = async (page: Page, entry: string) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: "Überprüfen", exact: true }).click();
-  const menu = page.getByRole("menu", { name: "Überprüfen" });
-  await menu
-    .getByRole("menuitem", { name: entry, exact: true })
-    .or(menu.getByRole("menuitemcheckbox", { name: entry, exact: true }))
-    .first()
-    .click();
+  await menuEntry(page.getByRole("menu", { name: "Überprüfen" }), entry, true).click();
 };
 
 /** Types at the start of the first paragraph. */

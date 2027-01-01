@@ -43,3 +43,20 @@ export const solidPng = (width: number, height: number, [r, g, b]: [number, numb
     ...chunk("IEND", new Uint8Array()),
   ]);
 };
+
+/** Ein einfarbiges BMP mit 24 Bit, unkomprimiert, wie Paint es schreibt (BITMAPINFOHEADER). */
+export const solidBmp = (width: number, height: number, [r, g, b]: [number, number, number]): Uint8Array => {
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const bmp = new DataView(new ArrayBuffer(54 + row * height));
+  bmp.setUint16(0, 0x424d);
+  bmp.setUint32(2, bmp.byteLength, true);
+  bmp.setUint32(10, 54, true);
+  bmp.setUint32(14, 40, true);
+  bmp.setInt32(18, width, true);
+  bmp.setInt32(22, height, true);
+  bmp.setUint16(26, 1, true);
+  bmp.setUint16(28, 24, true);
+  const bytes = new Uint8Array(bmp.buffer);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) bytes.set([b, g, r], 54 + y * row + x * 3);
+  return bytes;
+};

@@ -1,5 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { credentialsFor, signIn, signUp } from "./app";
+import { test } from "./test";
+
+/** Anmeldeformular, ab- und wieder anmelden, fremde Ordner, Passwort ändern. */
 
 test("signs up through the form, signs out and back in", async ({ page }, testInfo) => {
   const { email, password } = credentialsFor(testInfo);

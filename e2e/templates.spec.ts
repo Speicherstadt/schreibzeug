@@ -1,3 +1,5 @@
+/** Eine Datei aus einer mitgelieferten und aus einer eigenen Vorlage, im Editor geöffnet. */
+
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import {

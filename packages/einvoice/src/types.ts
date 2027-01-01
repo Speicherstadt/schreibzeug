@@ -2,6 +2,11 @@
 export type Cents = number;
 /** A tax rate in hundredths of a percent: 19 % is 1900. */
 export type BasisPoints = number;
+/**
+ * Einzelpreis (BT-146) und Menge (BT-129) eines Entwurfs in Millionsteln: EN 16931 begrenzt ihre
+ * Nachkommastellen nicht (XRechnung 3.0.2, 8.8 und 8.10), hier sind es sechs, als ganze Zahl.
+ */
+export type Micros = number;
 /** A quantity in thousandths. */
 export type Millis = number;
 

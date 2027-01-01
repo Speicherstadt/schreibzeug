@@ -2,6 +2,8 @@ import { SEARCH_LIMIT, type SearchResult } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
 import { isSearchable, placeOf, renamableHere, searchHref, searchStatus, searchTermOf } from "./search";
 
+/** Suche ab zwei Zeichen, Begriff in der Adresse, Ort eines Treffers. */
+
 const result = (role: SearchResult["role"], path: string[]): SearchResult => ({
   id: "n1",
   parentId: null,

@@ -6,7 +6,8 @@ type PdfSource = { exportPdf: ((pdfa?: boolean) => Promise<Uint8Array>) | null }
 
 /**
  * Download and print as PDF, for an editor that can make one. Making it takes a moment (the
- * converter embeds the fonts), so the person is told; a failure says why.
+ * converter embeds the fonts), so the person is told; a failure says why. Without an editor yet the
+ * actions do nothing; the menu shows them disabled (file-menu.ts).
  */
 export const usePdf = (
   editor: PdfSource | null,
@@ -14,8 +15,9 @@ export const usePdf = (
   notify: (message: string) => void,
 ): PdfActions => {
   const exportPdf = editor?.exportPdf;
-  if (!exportPdf) return null;
+  if (editor && !exportPdf) return null;
   const make = async (use: (bytes: Uint8Array) => void | Promise<void>, pdfa = false) => {
+    if (!exportPdf) return;
     notify(pdfa ? m.use_pdf_making_pdfa() : m.use_pdf_making_pdf());
     try {
       await use(await exportPdf(pdfa));

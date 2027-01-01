@@ -1,7 +1,8 @@
 // Renovate (GitHub App, https://github.com/apps/renovate): a pull request for each new release of
 // what Schreibzeug builds on, plus the "Dependency Dashboard" issue listing what is open. Their own
 // pull requests: the editing engine and its converter (engine/engine.json), Tauri 3 with the
-// patched CLI, Bun, the Caddy of deploy/ and the e-invoice validator.
+// patched CLI, Bun, the Caddy of deploy/ and the e-invoice validators (Mustang-CLI; the KoSIT
+// validator with its XRechnung configuration).
 // Everything else (the other packages, the actions, the images) comes with the shared settings of
 // firsttris/workflows (renovate/default.json5): minor and patch updates once a month in one pull
 // request that merges itself when CI is green, majors on request in the dashboard.
@@ -36,6 +37,26 @@
       matchStrings: ["MUSTANG_VERSION: (?<currentValue>\\S+)"],
       depNameTemplate: "org.mustangproject:Mustang-CLI",
       datasourceTemplate: "maven",
+    },
+    {
+      // The KoSIT validator of the same job (v1.5.0, v1.6.3); alphas and technical previews
+      // (v2.0.0-alpha1, -tp2) do not match the versioning
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/"],
+      matchStrings: ["KOSIT_VALIDATOR: (?<currentValue>v\\d+\\.\\d+\\.\\d+\\S*)\\n"],
+      depNameTemplate: "itplr-kosit/validator",
+      datasourceTemplate: "github-releases",
+      versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+    },
+    {
+      // The XRechnung configuration of that validator; the tags were release-2025-07-10, since
+      // 2026 they are like v2026-08-31
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/"],
+      matchStrings: ["KOSIT_XRECHNUNG: (?<currentValue>(?:release-|v)\\d{4}-\\d{2}-\\d{2})\\n"],
+      depNameTemplate: "itplr-kosit/validator-configuration-xrechnung",
+      datasourceTemplate: "github-releases",
+      versioningTemplate: "regex:^(?:release-|v)(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})$",
     },
   ],
   packageRules: [
@@ -139,6 +160,21 @@
         "A new Mustang may bring new EN 16931 / XRechnung rules: if the einvoice job turns red, the invoice from packages/einvoice is what needs fixing, not the validator.",
       ],
       groupName: "Mustang-CLI",
+      schedule: ["at any time"],
+      automerge: false,
+      dependencyDashboardApproval: false,
+    },
+    {
+      // Validator and configuration in one pull request: the configuration's changelog names the
+      // validator it is built for
+      matchPackageNames: ["itplr-kosit/validator", "itplr-kosit/validator-configuration-xrechnung"],
+      groupName: "KoSIT validator and XRechnung configuration",
+      // The configuration's major is the year: without this, its first release of a year would get a
+      // pull request of its own, apart from a validator minor or patch
+      separateMajorMinor: false,
+      prBodyNotes: [
+        "Set the SHA-256 of both files in the \"KoSIT validator\" step of `ci.yml` (each GitHub release shows it next to the file); the einvoice job fails until then. Before merging, read the changelogs of the [validator](https://github.com/itplr-kosit/validator/blob/main/CHANGELOG.md) and the [configuration](https://github.com/itplr-kosit/validator-configuration-xrechnung/blob/master/CHANGELOG.md). A new XRechnung version (3.0.2 in the configuration's file name) has to be changed there by hand. If the job turns red on an invoice, packages/einvoice is what needs fixing, not the validator.",
+      ],
       schedule: ["at any time"],
       automerge: false,
       dependencyDashboardApproval: false,

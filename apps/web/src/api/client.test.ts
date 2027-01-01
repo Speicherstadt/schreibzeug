@@ -1,7 +1,17 @@
+import { runInNewContext } from "node:vm";
 import { folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overwriteGetLocale } from "../paraglide/runtime";
-import { createApiClient, expectBytes, expectJson, expectOk, isApiFailure, messageOf } from "./client";
+import {
+  createApiClient,
+  expectBytes,
+  expectJson,
+  expectOk,
+  failureHere,
+  isApiFailure,
+  messageOf,
+  ownFailure,
+} from "./client";
 
 const reply = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -78,6 +88,15 @@ describe("messageOf", () => {
     expect(messageOf(new TypeError("Failed to fetch"))).toBe("Der Server ist nicht erreichbar.");
   });
 
+  it("says what the app itself found, but never the raw text of an unexpected error", () => {
+    expect(messageOf(ownFailure("Die Änderungen ließen sich nicht speichern."))).toBe(
+      "Die Änderungen ließen sich nicht speichern.",
+    );
+    const drifted = nodeSchema.safeParse({ ...node, version: "4" }).error;
+    for (const technical of [drifted, new Error("The converter returned nothing."), "x", undefined])
+      expect(messageOf(technical)).toBe("Der Server ist nicht erreichbar.");
+  });
+
   it("says an error the server names by its code in the interface's language", async () => {
     overwriteGetLocale(() => "en");
     const error = await failed({
@@ -123,6 +142,39 @@ describe("messageOf", () => {
     const newer = await failed({ kind: "conflict", code: "from_a_newer_server", message: "Neu." });
     expect(messageOf(newer)).toBe("Neu.");
     expect((newer as Error).message).toBe("Neu.");
+  });
+});
+
+describe("failureHere", () => {
+  const said = (error: unknown) => messageOf(failureHere(error, "Das PDF ließ sich nicht erstellen."));
+
+  it("names the step that failed here, but not over an answer of the server or a missing one", async () => {
+    expect(said(new Error("The converter returned nothing."))).toBe("Das PDF ließ sich nicht erstellen.");
+    expect(said(undefined)).toBe("Das PDF ließ sich nicht erstellen.");
+    expect(said(ownFailure("Nicht gespeichert."))).toBe("Nicht gespeichert.");
+    const refused = await expectOk(
+      reply(409, { error: { kind: "conflict", message: "Inzwischen geändert." } }),
+    ).catch((error: unknown) => error);
+    expect(said(refused)).toBe("Inzwischen geändert.");
+    // Was aus dem Rahmen der Engine kommt, ist hier keine Instanz von `Error`.
+    const inFrame = (code: string): unknown => runInNewContext(code);
+    const fromFrame = inFrame('new TypeError("Failed to fetch")');
+    expect(fromFrame instanceof Error).toBe(false);
+    expect(said(inFrame('new Error("x2t stopped")'))).toBe("Das PDF ließ sich nicht erstellen.");
+    // So sagen es Chromium, Firefox und Safari, bei `fetch` und beim Nachladen eines Moduls.
+    const words = [
+      "Failed to fetch",
+      "NetworkError when attempting to fetch resource.",
+      "Load failed",
+      "Failed to fetch dynamically imported module: https://example.org/a.js",
+      "error loading dynamically imported module: https://example.org/a.js",
+      "Importing a module script failed.",
+    ];
+    for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text))])
+      expect(said(unanswered)).toBe("Der Server ist nicht erreichbar.");
+    // Ein Programmfehler ist auch ein TypeError, hat aber mit dem Server nichts zu tun.
+    const bug = new TypeError("Cannot read properties of null (reading 'load')");
+    expect(said(bug)).toBe("Das PDF ließ sich nicht erstellen.");
   });
 });
 

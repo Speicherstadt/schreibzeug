@@ -33,7 +33,8 @@ export const connect = (path: string): Connection => {
   );
   let open = true;
   const close = () => {
-    if (open) sqlite.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    // Beim Herunterfahren zählt die Zeit (shutdown.ts): auf jemanden, der noch liest (backup.ts), nur kurz warten.
+    if (open) sqlite.exec("PRAGMA busy_timeout = 1000; PRAGMA wal_checkpoint(TRUNCATE);");
     open = false;
     sqlite.close();
   };

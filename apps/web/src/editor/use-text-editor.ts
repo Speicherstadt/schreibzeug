@@ -7,6 +7,11 @@ import {
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useDocumentFocus } from "../ui/return-focus";
 import { textEditorTexts } from "./engine-texts";
+import { moveRegion } from "./regions";
+import { useShortcuts } from "./use-shortcuts";
+
+/** Der Text steht in der Seite selbst: Seine Tasten kommen am Fenster an, kein Frame muss sie melden. */
+const NO_FRAME = { onShortcut: () => () => {} };
 
 const INITIAL_STATE: TextEditorState = {
   modified: false,
@@ -27,11 +32,20 @@ export const useTextEditor = (
   container: RefObject<HTMLDivElement | null>,
   {
     text,
+    stored,
     markdown,
     readOnly,
     mode,
     onSave,
-  }: { text: string; markdown: boolean; readOnly: boolean; mode: TextViewMode; onSave: () => void },
+  }: {
+    text: string;
+    /** Was in der Datei steht, wenn `text` davon abweicht. */
+    stored?: string | undefined;
+    markdown: boolean;
+    readOnly: boolean;
+    mode: TextViewMode;
+    onSave: () => void;
+  },
 ) => {
   const [editor, setEditor] = useState<TextEditor | null>(null);
   const [state, setState] = useState<TextEditorState>(INITIAL_STATE);
@@ -54,6 +68,7 @@ export const useTextEditor = (
       onSave: () => save.current(),
       texts: textEditorTexts(),
     });
+    if (stored !== undefined) created.markSaved(stored);
     setEditor(created);
     setState(created.state());
     if (!readOnly) created.focus();
@@ -65,6 +80,15 @@ export const useTextEditor = (
 
   useEffect(() => editor?.setMode(mode), [editor, mode]);
   useDocumentFocus(editor?.focus ?? null);
+  useShortcuts(
+    editor && NO_FRAME,
+    editor
+      ? {
+          nextRegion: () => moveRegion(document, 1, editor.focus),
+          previousRegion: () => moveRegion(document, -1, editor.focus),
+        }
+      : {},
+  );
 
   return { editor, state, text: current.text, revision: current.revision };
 };

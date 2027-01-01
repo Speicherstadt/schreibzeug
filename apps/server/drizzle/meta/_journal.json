@@ -85,6 +85,13 @@
       "when": 1798134384511,
       "tag": "0011_author_deleted",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798186099470,
+      "tag": "0012_collab_cuts",
+      "breakpoints": true
     }
   ]
 }

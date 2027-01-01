@@ -44,11 +44,33 @@ const NOT_IN_TIME = outcomeOpen(
   "Ruf zuerst outline auf, das wartet auf ihn, und sieh dann mit read_… nach; bis dahin zeigt das den alten Stand.",
 );
 
-// Diesen Tab erreicht auch outline nicht mehr. Sein begonnener Auftrag kann noch fertig werden.
+// Der begonnene Auftrag läuft im Tab weiter. Der Tab kommt von selbst zurück (agent-jobs.ts takeJobs), außer er
+// ist geschlossen oder darf nicht mehr. Bis dahin geht outline an einen anderen offenen Tab oder sagt, dass das
+// Dokument nicht offen ist.
 const DISCONNECTED = outcomeOpen(
   "Der Tab mit dem Dokument ist nicht mehr verbunden.",
-  "Bitte die Person, das Dokument neu zu laden, sobald es gespeichert ist, und sieh dann mit outline und read_… nach.",
+  "Meist verbindet er sich in höchstens einer halben Minute von selbst wieder. Ruf so lange outline auf, auch wenn es sagt, dass das Dokument nicht offen ist, oder die Änderung noch nicht zeigt: Ist der Tab zurück, wartet es auf den Auftrag; ein anderer offener Tab antwortet sofort und weiß nichts von ihm. Sieh erst danach mit read_… nach, vorher zeigt das den alten Stand.",
 );
+
+const CANCELLED = "Der Auftrag wurde abgesagt, bevor er beim Tab ankam; nichts geändert.";
+
+/**
+ * Nimmt einen Auftrag zurück, wenn die Frist um ist oder der Assistent nicht mehr wartet (`signal`).
+ * Nur der Tab weiß, ob er schon begonnen hat; antwortet er auch in der Nachfrist nicht, bleibt es offen.
+ * Gibt zurück, was beides beendet.
+ */
+const takeBack = (
+  { timeoutMs, graceMs, signal }: { timeoutMs: number; graceMs: number; signal: AbortSignal | undefined },
+  withdraw: () => void,
+  giveUp: () => void,
+): (() => void) => {
+  const timers = [setTimeout(withdraw, timeoutMs), setTimeout(giveUp, timeoutMs + graceMs)];
+  signal?.addEventListener("abort", withdraw);
+  return () => {
+    for (const timer of timers) clearTimeout(timer);
+    signal?.removeEventListener("abort", withdraw);
+  };
+};
 
 /**
  * Aufträge für offene Editoren (Plan „MCP-Server“, Phase 4): Jeder Tab, der ein Dokument zum
@@ -66,9 +88,8 @@ export const createAgentHub = ({
   const pending = new Map<string, Pending>();
 
   const finishAll = (tabId: string, message: string) => {
-    for (const [id, job] of pending) {
+    for (const job of pending.values()) {
       if (job.tabId !== tabId) continue;
-      pending.delete(id);
       job.finish(failWith("conflict", { message }));
     }
   };
@@ -116,33 +137,38 @@ export const createAgentHub = ({
     reply: (tabId: string, reply: AgentReply) => {
       const job = pending.get(reply.id);
       if (!job || job.tabId !== tabId) return;
-      pending.delete(reply.id);
       job.finish(reply.ok ? ok(reply.text) : failWith("conflict", { message: reply.text }));
     },
 
-    /** Runs a command in the user's newest tab with the file; without one, says it is not open. */
-    dispatch: (userId: string, fileId: string, command: AgentCommand): Promise<Result<string>> => {
+    /**
+     * Führt einen Auftrag im neuesten Tab der Person mit dieser Datei aus; ohne einen sagt es, dass die
+     * Datei nicht offen ist. Endet `signal`, wartet der Assistent nicht mehr, und der Auftrag geht zurück.
+     */
+    dispatch: (
+      userId: string,
+      fileId: string,
+      command: AgentCommand,
+      signal?: AbortSignal,
+    ): Promise<Result<string>> => {
       const candidates = [...tabs.entries()]
         .filter(([, tab]) => tab.userId === userId && tab.fileId === fileId)
         .sort(([, a], [, b]) => b.since - a.since);
       const [chosen] = candidates;
       if (!chosen) return Promise.resolve(failWith("conflict", { message: AGENT_NOT_OPEN }));
+      // Hat die Person schon zugestimmt, begänne der Tab ihn, bevor `withdraw` ankommt.
+      if (signal?.aborted) return Promise.resolve(failWith("conflict", { message: CANCELLED }));
       const [tabId, tab] = chosen;
       const id = randomUUID();
       return new Promise((resolve) => {
-        const giveUp = () => {
-          pending.delete(id);
-          resolve(failWith("conflict", { message: NOT_IN_TIME }));
-        };
-        const timers = [
-          // Nur der Tab weiß, ob er schon begonnen hat; antwortet er auch in der Nachfrist nicht, bleibt es offen.
-          setTimeout(() => tab.send({ type: "withdraw", id }), timeoutMs),
-          setTimeout(giveUp, timeoutMs + graceMs),
-        ];
+        const withdraw = () => tab.send({ type: "withdraw", id });
+        const clear = takeBack({ timeoutMs, graceMs, signal }, withdraw, () => {
+          pending.get(id)?.finish(failWith("conflict", { message: NOT_IN_TIME }));
+        });
         pending.set(id, {
           tabId,
           finish: (result) => {
-            for (const timer of timers) clearTimeout(timer);
+            pending.delete(id);
+            clear();
             resolve(result);
           },
         });

@@ -1,19 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type MenuItem, MenuList } from "./menu";
 import { moveFocus } from "./menu-keys";
 import { useReturnFocus } from "./return-focus";
-import { popoverPanel } from "./use-popover";
+import { keepInWindow, popoverPanel } from "./use-popover";
 
 export type Menu = { label: string; groups: MenuItem[][] };
 
-/** Space kept between an open menu and the window's edge. */
-const EDGE = 8;
-
-/** How far a panel moves left so it ends inside the window (a menu far right on a phone). */
-export const shiftIntoView = (left: number, width: number, windowWidth: number): number =>
-  Math.min(0, Math.max(EDGE - left, windowWidth - EDGE - (left + width)));
-
-/** A menu's panel under its button, moved left where it would run past the window's edge. */
+/** A menu's panel under its button. */
 const MenuPanel = ({
   menu,
   onDone,
@@ -24,26 +17,17 @@ const MenuPanel = ({
   onDone: () => void;
   focusFirst: boolean;
   onSideways: (step: -1 | 1) => void;
-}) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    const panel = ref.current?.getBoundingClientRect();
-    // The page's own width: on a phone the window grows with a menu that sticks out.
-    if (panel) setShift(shiftIntoView(panel.left, panel.width, document.documentElement.clientWidth));
-  }, []);
-  return (
-    <div ref={ref} className={`${popoverPanel} top-8 z-20`} style={{ transform: `translateX(${shift}px)` }}>
-      <MenuList
-        label={menu.label}
-        groups={menu.groups}
-        onDone={onDone}
-        focusFirst={focusFirst}
-        onSideways={onSideways}
-      />
-    </div>
-  );
-};
+}) => (
+  <div ref={keepInWindow} className={`${popoverPanel} top-8 z-20`}>
+    <MenuList
+      label={menu.label}
+      groups={menu.groups}
+      onDone={onDone}
+      focusFirst={focusFirst}
+      onSideways={onSideways}
+    />
+  </div>
+);
 
 const barButtons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>(":scope > div > button")];
 
@@ -59,7 +43,7 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
   const [open, setOpen] = useState<string | null>(null);
   const [byKeyboard, setByKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const leaveToDocument = useReturnFocus(open !== null);
+  const leaveToDocument = useReturnFocus(open !== null, true);
   const openMenu = (name: string | null, keyboard: boolean) => {
     setByKeyboard(keyboard);
     setOpen(name);
@@ -78,10 +62,18 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
       if (byKeyboard && ref.current?.contains(document.activeElement))
         barButtons(ref.current)[index]?.focus();
     };
+    // F6 führt in einer Notiz auf derselben Seite weiter; in den anderen Editoren sagt es `blur`. Ohne Ziel
+    // verlässt der Fokus die Seite, oder der Eintrag ist weg.
+    const bar = ref.current;
+    const onFocusOut = ({ relatedTarget }: FocusEvent) => {
+      if (relatedTarget && !bar?.contains(relatedTarget as Node)) close();
+    };
+    bar?.addEventListener("focusout", onFocusOut);
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
     window.addEventListener("blur", close);
     return () => {
+      bar?.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", close);

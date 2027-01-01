@@ -20,12 +20,14 @@ import { hasVersion } from "./files/thinning";
 import { expireTrash } from "./files/trash";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
+import { shutDown, stopSignal } from "./shutdown";
 import { loadSigningIdentity } from "./signing/identity";
 import { createServerSignature, describeIdentity } from "./signing/server-signature";
 import { createTimestamp } from "./signing/timestamp";
 import { openSockets } from "./sockets";
 import { webRoutes } from "./web";
 
+const stopping = stopSignal();
 const config = readConfig(process.env);
 if (!config.ok) {
   console.error(`Invalid configuration:\n${config.error}`);
@@ -73,8 +75,16 @@ const cleanUp = async () => {
   } catch (error) {
     console.error("Emptying the expired trash failed:", error);
   }
-  await collectBlobs(db, blobs, new Date()).catch((error) =>
-    console.error("Collecting unused blobs failed:", error),
+  await collectBlobs(db, blobs, new Date()).then(
+    ({ blobsRemoved, temporariesRemoved, failed }) => {
+      if (blobsRemoved + temporariesRemoved > 0)
+        console.log(
+          `Removed ${blobsRemoved} unused blobs and ${temporariesRemoved} leftover temporary files.`,
+        );
+      if (failed.length > 0) console.error(`Could not remove ${failed.length} blobs or temporary files:`);
+      for (const { name, error } of failed) console.error(`  ${name}:`, error);
+    },
+    (error) => console.error("Collecting unused blobs failed:", error),
   );
 };
 setInterval(cleanUp, CLEANUP_MS).unref();
@@ -161,10 +171,7 @@ const server = Bun.serve({
 });
 console.log(`Schreibzeug server on http://localhost:${server.port}`);
 
-const shutdown = async () => {
-  await server.stop();
-  close();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+await stopping;
+await shutDown({ server, hub });
+close();
+process.exit(0);

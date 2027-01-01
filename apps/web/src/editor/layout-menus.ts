@@ -11,6 +11,7 @@ import { m } from "../paraglide/messages";
 import { lineSpacingItems } from "../toolbar/line-spacing";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
+import { choiceOf } from "../ui/menu-choice";
 
 const MARGIN_LABELS: Record<MarginPreset["id"], () => string> = {
   normal: m.layout_menus_margins_normal,
@@ -30,7 +31,7 @@ export const layoutMenu = (page: PageLayout | null, layout: LayoutCommands | nul
   return {
     label: m.layout_menus_layout(),
     groups: [
-      [
+      choiceOf(m.layout_menus_orientation(), [
         {
           label: m.layout_menus_portrait(),
           checked: page?.portrait === true,
@@ -43,19 +44,25 @@ export const layoutMenu = (page: PageLayout | null, layout: LayoutCommands | nul
           disabled,
           onSelect: () => layout?.setOrientation(false),
         },
-      ],
-      PAPER_SIZES.map((paper) => ({
-        label: paper.id,
-        checked: size?.id === paper.id,
-        disabled,
-        onSelect: () => layout?.setPaperSize(paper),
-      })),
-      MARGIN_PRESETS.map((preset) => ({
-        label: MARGIN_LABELS[preset.id](),
-        checked: margins === preset.id,
-        disabled,
-        onSelect: () => layout?.setMargins(preset.margins),
-      })),
+      ]),
+      choiceOf(
+        m.layout_menus_paper_size(),
+        PAPER_SIZES.map((paper) => ({
+          label: paper.id,
+          checked: size?.id === paper.id,
+          disabled,
+          onSelect: () => layout?.setPaperSize(paper),
+        })),
+      ),
+      choiceOf(
+        m.layout_menus_margins(),
+        MARGIN_PRESETS.map((preset) => ({
+          label: MARGIN_LABELS[preset.id](),
+          checked: margins === preset.id,
+          disabled,
+          onSelect: () => layout?.setMargins(preset.margins),
+        })),
+      ),
     ],
   };
 };

@@ -1,7 +1,7 @@
 import type { Convert } from "./converter";
 import type { EngineTexts } from "./engine-texts";
 import type { WordEngineApi, WordWindow } from "./engine-types";
-import { collectMedia } from "./media";
+import { type ExpectReply, withMediaOf } from "./media";
 
 /**
  * Mail merge as the engine has it (word/api.js asc_StartMailMergeByList, asc_AddMailMergeField,
@@ -30,6 +30,7 @@ export const createMailMergeCommands = (
   api: WordEngineApi,
   convert: Convert,
   texts: Pick<EngineTexts, "mailMergeNoRecipients" | "mailMergeFailed">,
+  expectReply?: ExpectReply,
 ): MailMergeCommands => {
   const logic = () => api.WordControl.m_oLogicDocument;
   return {
@@ -54,10 +55,8 @@ export const createMailMergeCommands = (
       if (!merged) throw new Error(texts.mailMergeFailed);
       const binary = new TextEncoder().encode(new win.AscCommonWord.BinaryFileWriter(merged).Write());
       // The letters hold the template's images; they go along as for any save.
-      const media = await collectMedia(win.AscCommon.g_oDocumentUrls, async (url) =>
-        (await win.fetch(url)).arrayBuffer(),
-      );
-      return (await convert(binary, "bin", "docx", media)).bytes;
+      const withMedia = withMediaOf(win.AscCommon.g_oDocumentUrls, win, expectReply);
+      return (await withMedia((media) => convert(binary, "bin", "docx", media))).bytes;
     },
   };
 };
