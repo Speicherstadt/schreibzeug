@@ -294,7 +294,7 @@ const SignerItem = ({
   );
 };
 
-/** Ab so vielen Zeilen scrollt ein Grund in seiner Fläche, sonst schöben 500 Umbrüche alles darunter weg. */
+/** Mit mehr Zeilen scrollt ein Grund in seiner Fläche (max-h-50 sind zehn), sonst schöben 500 Umbrüche alles weg. */
 const REASON_LINES = 10;
 
 /** Was jemand ohne Konto schrieb: abgesetzt in einer eigenen Fläche, damit es nicht wie ein Stand der Liste aussieht. */
@@ -309,7 +309,7 @@ const DeclineReason = ({ reason }: { reason: string }) => {
       <p
         dir="auto"
         data-testid="decline-reason"
-        className={`m-0 [overflow-wrap:anywhere] whitespace-pre-wrap [unicode-bidi:plaintext] ${scrolls ? `max-h-60 overflow-y-auto rounded-sm ${FOCUS_RING}` : ""}`}
+        className={`m-0 [overflow-wrap:anywhere] whitespace-pre-wrap [unicode-bidi:plaintext] ${scrolls ? `max-h-50 overflow-y-auto rounded-sm ${FOCUS_RING}` : ""}`}
         {...(scrolls && { tabIndex: 0, role: "group", "aria-labelledby": label })}
       >
         {reason}
