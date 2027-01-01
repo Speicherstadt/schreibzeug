@@ -115,6 +115,48 @@ describe("applyToAnnotation", () => {
       expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN), empty(BEN)))).toEqual(["Anna"]);
       expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN), empty(ANNA)))).toEqual(["", "Ben"]);
     });
+
+    describe("with an answer", () => {
+      const CARL = entry("Carl", "carl");
+      const withCarl = (data: Data) => ({ ...data, m_aReplies: [CARL] });
+      const [START, FILL_ANNA, FILL_BEN] = [
+        add(withCarl(EMPTY)),
+        { from: withCarl(EMPTY), to: withCarl(ANNA) },
+        { from: withCarl(EMPTY), to: withCarl(BEN) },
+      ];
+
+      // An einer beantworteten Form (pdf-replies.ts); eine Notiz verschwindet ganz.
+      it("keeps the first comment when someone deletes the thread without a text at the same moment", () => {
+        const gone = remove(withCarl(EMPTY));
+        expect(textsOf(play(START, FILL_ANNA, gone))).toEqual(["Anna"]);
+        expect(textsOf(play(START, gone, FILL_ANNA))).toEqual(["Anna"]);
+      });
+
+      it("does not bring back an answer taken back at the same moment", () => {
+        const answerUndone = { from: withCarl(EMPTY), to: EMPTY };
+        expect(textsOf(play(START, answerUndone, fill(BEN), FILL_ANNA))).toEqual(["Ben", "Anna"]);
+      });
+
+      it("keeps it when the second first comment is undone", () => {
+        const undone = { from: withCarl(BEN), to: withCarl(EMPTY) };
+        expect(textsOf(play(START, FILL_ANNA, FILL_BEN, undone))).toEqual(["Anna", "Carl"]);
+      });
+    });
+
+    // Eine fehlende Person nennt die Engine undefined, übertragen „undefined“ und die Liste ""; die Zeit wird "0".
+    for (const person of [undefined, "undefined"])
+      it(`keeps time and person beside an answer to a note whose person is ${JSON.stringify(person)}`, () => {
+        const note = { ...EMPTY, m_sUserId: person as string };
+        const answer = { from: note, to: { ...entry("", SHAPE, entry("Ja", "ja")), m_sOOTime: "0" } };
+        const both = play(add(note), { from: note, to: BEN }, answer);
+        expect(both).toMatchObject({ m_sText: "Ben", m_sUserId: "Ben", m_sOOTime: "1" });
+        expect(textsOf(both)).toEqual(["Ben", "Ja"]);
+      });
+
+    it("has no person again once the first comment is undone", () => {
+      const undone = { from: ANNA, to: { ...EMPTY, m_sUserId: "undefined" } };
+      expect(play(add(EMPTY), fill(ANNA), undone)).toMatchObject({ m_sText: "", m_sUserId: undefined });
+    });
   });
 
   it("keeps the own ID of a comment on a text box", () => {
