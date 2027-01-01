@@ -36,7 +36,7 @@ const CASES: Case[] = [
     open: (page) => page.getByRole("link", { name: "Ablage" }).click(),
     says: [UNREACHABLE],
     waits: "Lädt …",
-    back: (page) => page.locator("section, [role=dialog], dialog").getByText("Dieser Ordner ist leer"),
+    back: (page) => page.locator("section, dialog").getByText("Dieser Ordner ist leer"),
   },
   {
     what: "“Zuletzt”",
@@ -50,14 +50,14 @@ const CASES: Case[] = [
     open: area("Für mich freigegeben"),
     says: [UNREACHABLE],
     waits: "Lädt …",
-    back: (page) => page.locator("section, [role=dialog], dialog").getByText("Noch hat niemand"),
+    back: (page) => page.locator("section, dialog").getByText("Noch hat niemand"),
   },
   {
     what: "the trash",
     open: area("Papierkorb"),
     says: [UNREACHABLE],
     waits: "Lädt …",
-    back: (page) => page.locator("section, [role=dialog], dialog").getByText("Der Papierkorb ist leer"),
+    back: (page) => page.locator("section, dialog").getByText("Der Papierkorb ist leer"),
   },
   {
     what: "the search",
@@ -77,7 +77,7 @@ const CASES: Case[] = [
     what: "“Teilen”",
     open: (page) => page.getByRole("button", { name: "hello.docx teilen", exact: true }).click(),
     says: [`Freigaben nicht geladen: ${UNREACHABLE}`, `Links nicht geladen: ${UNREACHABLE}`],
-    back: (page) => page.locator("section, [role=dialog], dialog").getByText("Noch mit niemandem geteilt"),
+    back: (page) => page.locator("section, dialog").getByText("Noch mit niemandem geteilt"),
   },
 ];
 
