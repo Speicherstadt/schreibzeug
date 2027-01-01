@@ -315,5 +315,10 @@ test.describe("on a phone (360 px)", () => {
     for (const action of ["Verschieben", "In den Papierkorb", "Auswahl aufheben"])
       await expectFingerSized(bar(page).getByRole("button", { name: action }));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    // Alle Knöpfe der Leiste stehen in einer Zeile.
+    const tops = await bar(page)
+      .getByRole("button")
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
   });
 });

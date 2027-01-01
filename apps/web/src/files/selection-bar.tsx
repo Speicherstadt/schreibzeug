@@ -55,9 +55,9 @@ export const SelectionBar = ({
     <div
       role="group"
       aria-label={m.selection_label()}
-      className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--muted)]/60 px-2 py-1 text-sm"
+      className="flex items-center gap-1 max-sm:gap-0 @max-2xs:flex-wrap rounded-md border border-[var(--border)] bg-[var(--muted)]/60 px-2 py-1 text-sm"
     >
-      <span className="mr-auto px-1 font-medium">{selectedText(selected.length)}</span>
+      <span className="mr-auto min-w-0 px-1 font-medium">{selectedText(selected.length)}</span>
       {owns && (
         <BarButton
           icon={<FolderInput size={15} aria-hidden />}
