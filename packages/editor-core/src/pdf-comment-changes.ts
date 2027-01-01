@@ -18,7 +18,8 @@ import type { PdfWindow } from "./pdf-types";
  * Änderungen an einem Kommentar im PDF. Anders als sonst hängt er an einer Anmerkung, die es schon gibt: Zwei können
  * sie im selben Moment zum ersten Mal kommentieren, und sie hat nur Platz für einen Text (#635). Der zweite in der
  * Reihenfolge des Relays wird deshalb zur Antwort auf den ersten. Nimmt jemand den ersten zurück oder löscht ihn,
- * ohne den zweiten zu kennen, rückt der zweite an seine Stelle.
+ * ohne den zweiten zu kennen, rückt der zweite an seine Stelle. Nur wo schon ein leerer Text war (#542), bleibt er
+ * nach dem „Rückgängig“ des ersten eine Antwort darunter.
  */
 
 const { id: ID, replies: REPLIES, userId: USER, text: TEXT } = DOCUMENT_FIELDS;

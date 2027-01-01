@@ -35,7 +35,10 @@ export const pdfCommentEvents = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
 const takesFirstComment = (annotation: PdfClickedAnnotation): boolean =>
   annotation.IsUseContentAsComment() && !annotation.GetContents() && !annotation.IsLink();
 
-/** Übernimmt, was an einer Notiz mit leerem Text schon steht: ihre Antworten und ob sie erledigt ist (#542). */
+/**
+ * Übernimmt, was an einer Notiz mit leerem Text oder einer beantworteten Form ohne Text (pdf-replies.ts) schon
+ * steht: die Antworten und ob sie erledigt ist (#542).
+ */
 const keepThread = (data: EngineCommentData, current: EngineCommentData | undefined): void => {
   if (!current) return;
   data.asc_putSolved(current.asc_getSolved());

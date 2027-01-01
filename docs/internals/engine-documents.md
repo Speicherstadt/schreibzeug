@@ -108,9 +108,11 @@ field and says so. Two cases need a look of their own:
 - A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
   changed.
 
-  The engine does not report a comment that fills a note with an empty text (`pdf/src/annotations/base.js`
-  `SetContents`), on redo and for the others neither. So `pdfCommentApi` in `src/pdf-comments.ts` sends it in one step,
-  like the first comment on a shape.
+  The engine does not report the text that fills an empty one, neither when it is written
+  (`pdf/src/annotations/base.js` `SetContents`) nor on redo and for the others (`pdf/src/history/annotsChanges.js`
+  `CChangesPDFAnnotContents`). A note can have an empty text, and so does a shape or highlight that has answers but no
+  text (`src/pdf-replies.ts`). `pdfCommentApi` in `src/pdf-comments.ts` sends the comment in one step, like the first
+  one on a shape.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
