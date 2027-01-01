@@ -91,16 +91,16 @@ export const withSheetLock = (
     // Ab dem Klick: Ohne Verbindung fällt weg, was hinter Getipptem wartet, und niemand riefe `attempt`.
     const limit = setTimeout(() => finish("locked"), WAIT_LIMIT_MS);
     signal?.addEventListener("abort", () => finish("locked"));
+    // Lädt eine Schrift zu fremden Änderungen, hat die Engine die Blätter schon geändert, es aber noch nicht gemeldet
+    // (cell/model/Workbook.js DeserializeHistory): `run` träfe ein anderes. Und wer weiterschreibt, während der Befehl
+    // wartet, soll nicht mitten im Wort auf einem neuen Blatt landen.
+    const isHeldUp = () => api.isLongAction() || (isCellOpen(api) && !state.isStuck);
     const attempt = (): unknown => {
       const { collaborativeEditing: editing } = api;
       if (state.isDone || !editing) return;
       const later = () => setTimeout(attempt, RETRY_MS);
-      // Lädt eine Schrift zu fremden Änderungen, hat die Engine die Blätter schon geändert, es aber noch nicht gemeldet
-      // (cell/model/Workbook.js DeserializeHistory): `run` träfe ein anderes. Und wer weiterschreibt, während der
-      // Befehl wartet, soll nicht mitten im Wort auf einem neuen Blatt landen.
-      const isOpen = isCellOpen(api);
-      state.isStuck &&= isOpen;
-      if (api.isLongAction() || (isOpen && !state.isStuck)) return later();
+      state.isStuck &&= isCellOpen(api);
+      if (isHeldUp()) return later();
       const sheets = sheetsIn(api);
       const decided: { outcome?: SheetOutcome | undefined } = {};
       const isAsked = watchLock(
@@ -110,7 +110,7 @@ export const withSheetLock = (
         },
         // Die Engine merkt sich Stelle und Name schon beim Fragen. Speichert sie gerade, fragt sie erst danach und
         // übernimmt vorher Fremdes (common/docscoapi.js askLock, cell/api.js _onSaveCallbackInner).
-        () => !state.isDone && !api.isLongAction() && sheetsIn(api) === sheets,
+        () => !state.isDone && !isHeldUp() && sheetsIn(api) === sheets,
         (isAccepted) => (isAccepted ? finish("done") : later()),
       );
       if (decided.outcome) finish(decided.outcome);

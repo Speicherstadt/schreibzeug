@@ -157,6 +157,8 @@ export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
   const [problem, setProblem] = useState<string | null>(null);
   const locked = !commands || readOnly;
   const clickFocus = useClickFocus();
+  // Kommt ein wartendes Blatt, zeigt die Engine es, und der Dialog gälte dann diesem.
+  const openRename = () => !locked && !isWaiting && setRenaming(true);
   const remove = async () => {
     if (!commands || locked) return;
     const outcome = await during(commands.remove);
@@ -182,19 +184,14 @@ export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
       >
         <Plus size={16} />
       </Button>
-      <TabList
-        sheets={sheets}
-        active={active}
-        commands={commands}
-        onRename={() => !locked && setRenaming(true)}
-      />
+      <TabList sheets={sheets} active={active} commands={commands} onRename={openRename} />
       <MenuButton
         label={m.sheet_tabs_menu()}
         variant="ghost"
         up
         disabled={locked}
         groups={[
-          [{ label: m.common_rename(), onSelect: () => setRenaming(true) }],
+          [{ label: m.common_rename(), disabled: isWaiting, onSelect: openRename }],
           [{ label: m.common_delete(), danger: true, disabled: isWaiting, onSelect: () => void remove() }],
         ]}
       >
