@@ -26,7 +26,7 @@ describe("die Anmeldung in einer Sitzung", () => {
   it("dauert nicht länger, wenn als Nutzer ein sehr langer Text kommt", async () => {
     const { spent, participants } = await participantAfter("a".repeat(MAX_MESSAGE_BYTES - 100));
     expect(participants).toMatchObject([vera]);
-    // Ohne den Text sind es unter einer Millisekunde, mit ihm waren es Sekunden.
+    // Üblich ist unter einer Millisekunde; die Grenze lässt einer langsamen CI viel Luft.
     expect(spent).toBeLessThan(1_000);
   });
 });
