@@ -123,6 +123,70 @@ test("a late answer to the ended session does not sign out again", async ({ page
   await expect(page).toHaveURL(/\/settings$/);
 });
 
+/** Wie die Sitzung endet, während eine Änderung unterwegs ist, und die Anmeldung erscheint. */
+const endings = {
+  "the session ended": async (page: Page, email: string) => {
+    endSessions(email);
+    await page.getByRole("link", { name: "Zuletzt" }).click();
+  },
+  "signing out": async (page: Page) => {
+    await page.getByRole("button", { name: "Abmelden" }).click();
+  },
+};
+
+for (const [ending, end] of Object.entries(endings))
+  test(`a change refused late, after ${ending}, does not sign out again`, async ({ page }, testInfo) => {
+    const person = credentialsFor(testInfo);
+    await signUp(page, person);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meine Dateien");
+    // Die Anfrage erreicht den Server erst nach dem erneuten Anmelden, noch mit dem alten Cookie.
+    const signedIn = Promise.withResolvers<void>();
+    const late = Promise.withResolvers<number>();
+    await page.route(
+      "**/api/folders",
+      async (route) => {
+        await signedIn.promise;
+        const refusal = await route.fetch();
+        await route.fulfill({ response: refusal });
+        late.resolve(refusal.status());
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Neuer Ordner" }).click();
+    await page.getByLabel("Name des Ordners").fill("Projekt");
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await end(page, person.email);
+    await expect(page).toHaveURL(/\/login/);
+    await signInAgain(page, person);
+    await expect(page.getByTestId("user-name")).toHaveText(person.name);
+    const { href } = new URL(page.url());
+
+    signedIn.resolve();
+    expect(await late.promise).toBe(401);
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(href);
+  });
+
+test("a change refused in the ended session still leads to the sign-in", async ({ page }, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await signUp(page, person);
+  // Erst wenn alle Abfragen beantwortet sind: Eine späte bekäme selbst das 401 und öffnete die Anmeldung.
+  await page.goto("/settings", { waitUntil: "networkidle" });
+  const create = page.getByRole("button", { name: "Schlüssel anlegen" });
+  await expect(create).toBeVisible();
+  // Nach dem Fehler fragt die Seite die Liste neu an: Hier scheitert das am Netz, damit nur die Änderung ein 401 bekommt.
+  await page.route("**/api/tokens", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.continue(),
+  );
+  const refused = refusals(page);
+  endSessions(person.email);
+  await create.click();
+  await expect.poll(() => targetOf(page)).toBe("/settings");
+  expect(refused).toEqual(["/api/tokens"]);
+});
+
 test("unsaved text stays when the person signs in again in another tab", async ({ page }, testInfo) => {
   const person = credentialsFor(testInfo);
   await openOwnFolder(page, testInfo);

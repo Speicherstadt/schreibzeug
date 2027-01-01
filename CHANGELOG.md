@@ -26,6 +26,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   at [schreibzeug.app/de/](https://schreibzeug.app/de/).
 - **Opening a folder**: its name stands above the list at once when you open it from a list, the path or the
   search. Before, "Ordner" stood there for a moment until the folder had loaded.
+- **Files without a network**: a folder, *Recent*, *Shared with me*, the trash, the search, the versions and the
+  dialogs for sharing, deleting an account, choosing mail merge recipients and requesting signatures now say that the
+  server cannot be reached, and load by themselves once the network is back. Before, most of them stayed at "Lädt …",
+  and sharing looked as if nothing was shared. The search no longer shows the hits of the term before.
 - **SVG pictures**: icons and other SVG pictures of an opened document, sheet or presentation now show in the
   editor, in the PDF and in print. Before, they were missing in the editor and a black area in the PDF. You see the
   PNG that Office stores beside the SVG; both stay in the file unchanged.
@@ -46,8 +50,14 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
   you have not changed is downloaded and saved unchanged, so its signature stays valid.
+- **PDFs, a signed one open for several people**: when someone else changes it, the notice above the pages says so for
+  everyone right away. "Digital signieren" no longer signs it without their change; the message says how to sign the
+  new state.
 - **PDFs, requesting signatures**: a person's email address is now optional, for example for a customer who signs
   on your device. An address you do enter still has to be a valid one.
+- **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
+  such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
+  in. Before, the sign-in page opened once more.
 
 ## 0.1.41 – 2026-12-26
 

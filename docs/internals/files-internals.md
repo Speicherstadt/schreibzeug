@@ -234,8 +234,8 @@ so that the reason stays readable on a phone.
 If a list that is already shown cannot be loaded again because the server is away or the browser is offline, a quiet
 note says that it is not up to date (`ListFailure` in `apps/web/src/files/page.tsx`), also in the search.
 
-A refusal by the server is an alert, and so is a list that never loaded because the server is away; while the browser
-is offline, such a list says that it is loading.
+A refusal by the server is an alert, and so is a list that never loaded because the server is away or the browser is
+offline. As long as there is no list, the alert stays while the app asks again; a new search term starts without it.
 
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
@@ -250,8 +250,9 @@ archive, which first ask the server for the current state (`askNow` in `apps/web
 not go through TanStack Query (`use-upload.ts`).
 
 A list of shares, links, tokens, accounts or versions that cannot be loaded again stays and says that it was not
-updated; a section of the settings that could not load yet gives the reason (`apps/web/src/ui/not-loaded.tsx`);
-“Accounts” is missing until the app knows that the person is an admin.
+updated. If it could not load yet, it gives the reason, as do a section of the settings, the number of files before
+deleting an account, the choice of mail merge recipients and the signature requests
+(`apps/web/src/ui/not-loaded.tsx`); “Accounts” is missing until the app knows that the person is an admin.
 
 On this computer and in the demo the list needs no network.
 
@@ -272,8 +273,9 @@ shared, from “Shared with me” down to its folder (`path` of `GET /search`, `
 path as `GET /nodes` shows).
 
 A line under the title, which screen readers announce, says how many were found, or that only the first 50 are shown
-(`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. If the hits cannot be loaded again after
-an action, they stay below the note or the alert that says so.
+(`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. Without a network they go, and the reason
+stands in their place. If the hits of the same term cannot be loaded again after an action, they stay below the note
+or the alert that says so.
 
 Without a hit, a note in place of the list says that no name contains the term. A path too long for the screen is cut
 at its start, so the folder stays in view. Only names are searched, not what is in the files.
