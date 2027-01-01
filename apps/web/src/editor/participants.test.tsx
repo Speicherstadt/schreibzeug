@@ -2,6 +2,7 @@ import type { Participant } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DocumentFocusProvider, useDocumentFocus } from "../ui/return-focus";
 import { circlesFor, Participants } from "./participants";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,8 +48,10 @@ describe("Participants", () => {
   });
 
   it("nennt jemanden ohne Namen „Gast“, wie das Schild am Cursor", async () => {
-    await show([{ ...ben, name: "" }]);
-    expect(button()?.getAttribute("aria-label")).toBe("In der Datei: Gast");
+    for (const name of ["", "   "]) {
+      await show([{ ...ben, name }]);
+      expect(button()?.textContent).toBe("In der Datei: GastG");
+    }
   });
 
   it("bleibt zu, wenn nach dem Letzten wieder jemand kommt", async () => {
@@ -59,5 +62,32 @@ describe("Participants", () => {
     await show([ben]);
     expect(button()?.getAttribute("aria-expanded")).toBe("false");
     expect(host.querySelectorAll("li")).toHaveLength(0);
+  });
+
+  it("gibt den Fokus ins Dokument, wenn der Knopf mit ihm verschwindet", async () => {
+    const field = document.body.appendChild(document.createElement("textarea"));
+    const focusDocument = () => field.focus();
+    const Editor = ({ people }: { people: Participant[] }) => {
+      useDocumentFocus(focusDocument);
+      return <Participants people={people} />;
+    };
+    const open = (people: Participant[]) =>
+      act(async () =>
+        rendered.root?.render(
+          <DocumentFocusProvider>
+            <Editor people={people} />
+          </DocumentFocusProvider>,
+        ),
+      );
+    await open([ben]);
+    button()?.focus();
+    // Ein anderer Name ändert am Fokus nichts.
+    await open([{ ...ben, name: "Ben K." }]);
+    await act(async () => new Promise((resolve) => setTimeout(resolve)));
+    expect(document.activeElement).toBe(button());
+    await open([]);
+    await act(async () => new Promise((resolve) => setTimeout(resolve)));
+    expect(document.activeElement).toBe(field);
+    field.remove();
   });
 });

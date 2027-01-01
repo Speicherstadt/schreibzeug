@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { collectErrors, createFile, expectEditorReady, openOwnFolder, upload } from "./app";
+import { violations } from "./axe";
 import { cuttableConnection } from "./connection";
+import { expectFailed, failEngine } from "./engine-failure";
 import { secondPerson, shareWith } from "./share";
 
 /** Wer die Datei sonst noch offen hat, im Kopf des Editors (#151). */
@@ -36,8 +38,8 @@ const openTogether = async (
 };
 
 const expectToSeeEachOther = async (anna: Page, ben: Page) => {
-  await expect(whoIsIn(anna)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
-  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger", { timeout: 30_000 });
+  await expect(whoIsIn(anna)).toHaveAccessibleName(/^In der Datei: Ben Krämer ?BK$/, { timeout: 30_000 });
+  await expect(whoIsIn(ben)).toHaveAccessibleName(/^In der Datei: Anna Berger ?AB$/, { timeout: 30_000 });
 };
 
 /**
@@ -82,7 +84,7 @@ test("each sees the other in the header, once for two tabs, and nobody once they
   await page.bringToFront();
   await whoIsIn(page).click();
   await expect(list(page).getByRole("listitem")).toHaveCount(1);
-  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer");
+  await expect(whoIsIn(page)).toHaveAccessibleName(/^In der Datei: Ben Krämer ?BK$/);
 
   await ben.context().close();
   await expect(whoIsIn(page)).toBeHidden({ timeout: 30_000 });
@@ -90,10 +92,10 @@ test("each sees the other in the header, once for two tabs, and nobody once they
 
 test("someone who may only look appears as a viewer", async ({ page, browser }, testInfo) => {
   const ben = await openTogether(page, browser, testInfo, "Darf ansehen", uploadAndOpen("hello.docx"));
-  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer (nur ansehen)", {
+  await expect(whoIsIn(page)).toHaveAccessibleName(/^In der Datei: Ben Krämer \(nur ansehen\) ?BK$/, {
     timeout: 30_000,
   });
-  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger", { timeout: 30_000 });
+  await expect(whoIsIn(ben)).toHaveAccessibleName(/^In der Datei: Anna Berger ?AB$/, { timeout: 30_000 });
 
   // Mit der Tastatur auf und zu; der Fokus bleibt auf dem Knopf.
   await page.bringToFront();
@@ -106,6 +108,8 @@ test("someone who may only look appears as a viewer", async ({ page, browser }, 
   await page.keyboard.press("Escape");
   await expect(list(page)).toBeHidden();
   await expect(whoIsIn(page)).toBeFocused();
+
+  expect(await violations(page, "header")).toEqual([]);
 
   // Bei erzwungenen Farben fehlt die Fläche, dann zeigt ein Rand den Kreis.
   await page.emulateMedia({ forcedColors: "active" });
@@ -132,11 +136,28 @@ test("nobody is shown while the connection is lost, and they are back with it", 
   await expectToSeeEachOther(page, ben);
 });
 
-test("on a phone the button has a finger's size and the list fits", async ({ page, browser }, testInfo) => {
+test("after the engine failed nobody is shown, as nobody tells it any more who leaves", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const ben = await openTogether(page, browser, testInfo, "Darf bearbeiten", uploadAndOpen("hello.docx"));
+  await expectToSeeEachOther(page, ben);
+  await failEngine(page);
+  await expectFailed(page);
+  await expect(whoIsIn(page)).toBeHidden();
+  await expect(whoIsIn(ben)).toBeHidden({ timeout: 30_000 });
+});
+
+test("on a phone the button has a finger's size, the list fits and the document stays in place", async ({
+  page,
+  browser,
+}, testInfo) => {
   const ben = await openTogether(page, browser, testInfo, "Darf bearbeiten", uploadAndOpen("hello.docx"));
   await expectToSeeEachOther(page, ben);
   await page.bringToFront();
   await page.setViewportSize({ width: 360, height: 740 });
+  const documentTop = async () => (await page.getByTestId("engine-frame").boundingBox())?.y;
+  const topWithBen = await documentTop();
   await expect
     .poll(async () => {
       const box = await whoIsIn(page).boundingBox();
@@ -146,6 +167,10 @@ test("on a phone the button has a finger's size and the list fits", async ({ pag
   await whoIsIn(page).click();
   await expect(list(page)).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+
+  await ben.context().close();
+  await expect(whoIsIn(page)).toBeHidden({ timeout: 30_000 });
+  expect(await documentTop()).toBe(topWithBen);
 });
 
 const OTHER_EDITORS = {
