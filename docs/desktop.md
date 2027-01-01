@@ -42,10 +42,14 @@ server, your browser can [install it as an app](installation.md#install-as-an-ap
 
 AI assistants can use the folder too: see [MCP on this computer](mcp.md#on-this-computer).
 
-Closing a window, quitting and choosing another folder save what is open first. If that fails, the window asks whether
-you want to stay or leave without saving. If nothing answers when you quit, the app ends after about ten seconds and
-what you typed last can be missing. On macOS, quit with Cmd+Q: if you quit from the Dock, or the computer shuts down,
-the app cannot ask.
+Closing a window, quitting and choosing another folder save what is open first. What you typed last can only be missing
+in these cases:
+
+- **Saving fails:** the window asks whether you want to stay or close without saving.
+- **Saving takes long:** after ten seconds the window asks, too. If you quit or close the last window, the app does not
+  wait for that and ends after about ten seconds.
+- **A window no longer answers:** the app goes on without it, after about ten seconds if it ends, otherwise after 20.
+- **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
 
 Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system
 and does not update itself: install a new release yourself. It switches off Chromium's own calls to Google.
