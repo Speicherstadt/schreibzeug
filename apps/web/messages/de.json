@@ -565,7 +565,7 @@
   "convert_page_converting": "Wird umgewandelt …",
   "convert_page_open_as": "Als .{to} öffnen",
   "use_digital_signing_unavailable": "Das PDF kann hier nicht signiert werden.",
-  "use_digital_signing_signed_changed": "Das signierte PDF wurde seit dem Öffnen geändert; signieren lässt sich nur der unveränderte Stand. Öffne die signierte Version neu.",
+  "use_digital_signing_signed_changed": "Das signierte PDF wurde geändert, von dir oder jemand anderem. Um den neuen Stand zu signieren, schließe es und öffne es wieder, sobald es gespeichert ist und es sonst niemand offen hat.",
   "use_digital_signing_save_failed": "Das signierte PDF konnte nicht gespeichert werden: {error}",
   "pdf_view_not_pdf": "„{name}“ ist keine PDF-Datei.",
   "pdf_view_append_waits": "„{name}“ wird angehängt, sobald es geht. Lass die Datei so lange offen.",
