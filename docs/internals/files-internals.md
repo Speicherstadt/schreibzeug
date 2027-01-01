@@ -234,8 +234,8 @@ so that the reason stays readable on a phone.
 If a list that is already shown cannot be loaded again because the server is away or the browser is offline, a quiet
 note says that it is not up to date (`ListFailure` in `apps/web/src/files/page.tsx`), also in the search.
 
-A refusal by the server is an alert, and so is a list that never loaded because the server is away; while the browser
-is offline, such a list says that it is loading.
+A refusal by the server is an alert, and so is a list that never loaded because the server is away or the browser is
+offline. The alert stays until the list is there.
 
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
