@@ -89,9 +89,19 @@ const removed = (current: State, comment: CommentData, annotationId: string): St
   );
 };
 
+/**
+ * Ob jemand den leeren Text mit allen Antworten gelöscht hat, zu dem jemand den ersten Kommentar schrieb. Nur an einer
+ * Form: Eine Notiz verschwindet dabei ganz (pdf/src/document.js RemoveComment).
+ */
+const isThreadGone = (current: CommentData, empty: CommentData): boolean => {
+  const now = new Set(repliesOf(current, DOCUMENT_FIELDS).map(idOf));
+  const answers = repliesOf(empty, DOCUMENT_FIELDS);
+  return answers.length > 0 && !answers.some((answer) => now.has(idOf(answer)));
+};
+
 /** Wendet einen Schritt auf den Kommentar dieser Anmerkung an. */
 export const applyToAnnotation =
-  (annotationId: string): ApplyStep<State> =>
+  (annotationId: string, isNote = false): ApplyStep<State> =>
   (current, step) => {
     const [from, to] = [withPerson(step.from), withPerson(step.to)];
     if (from && to) {
@@ -104,8 +114,11 @@ export const applyToAnnotation =
         const own = without(repliesOf(to, DOCUMENT_FIELDS), found);
         return added(current, copyWith(to, { [REPLIES]: own }), annotationId);
       }
-      if (hadText && !hasText && current && secondId(current, annotationId) !== secondId(from, annotationId))
-        return removed(current, copyWith(from, { [REPLIES]: [] }), annotationId);
+      if (hadText && !hasText && current) {
+        const isOther = secondId(current, annotationId) !== secondId(from, annotationId);
+        if (isOther || (!isNote && isThreadGone(current, to)))
+          return removed(current, copyWith(from, { [REPLIES]: [] }), annotationId);
+      }
       // Eine Antwort schreibt eine fehlende Zeit als "0"; am heutigen Kommentar, vielleicht einem anderen, gilt seine.
       const isSame = secondId(from, annotationId) === secondId(to, annotationId);
       const after = isSame ? copyWith(to, { [TIME]: read(from, TIME) }) : to;
@@ -153,7 +166,10 @@ export const mergePdfCommentChanges = (win: PdfCommentWindow & Pick<PdfWindow, "
       current.Read_FromAscCommentData(data);
       return current;
     },
-    applyTo: (annotation) => applyToAnnotation((annotation as PdfAnswered).Id),
+    applyTo: (annotation) => {
+      const { Id } = annotation as PdfAnswered;
+      return applyToAnnotation(Id, (annotation as PdfAnswered).IsComment());
+    },
     takes: () => true,
     set: (comment, { from, to }, run) => {
       const annotation = comment as PdfAnswered;
