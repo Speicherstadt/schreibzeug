@@ -196,6 +196,7 @@ export const PdfView = ({
     name,
     editor,
     unsaved: hasUnsavedChanges(state),
+    isReplaced: fileActions.onReplaced !== undefined,
     save: saving.save,
   });
 

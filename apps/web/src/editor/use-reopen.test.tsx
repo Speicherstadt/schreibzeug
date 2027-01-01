@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
-import { useReopen } from "./use-reopen";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useReopen, useReopenUnused } from "./use-reopen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -34,6 +34,52 @@ describe("Neu öffnen", () => {
     await show({ reopen, isHeldBack: true });
     expect(reopen).not.toHaveBeenCalled();
     await show({ reopen });
+    expect(reopen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Neu öffnen, wenn neben dem Dokument nichts Angefangenes steht", () => {
+  const Page = ({ reopen }: { reopen: () => void }) => {
+    useReopenUnused(reopen, false);
+    return null;
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+  const openPage = async (beside: HTMLElement) => {
+    document.body.append(beside);
+    const reopen = vi.fn();
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<Page reopen={reopen} />));
+    vi.advanceTimersByTime(1_000);
+    return reopen;
+  };
+
+  it("öffnet sofort neu, neben einem leeren Textfeld", async () => {
+    expect(await openPage(document.createElement("textarea"))).toHaveBeenCalledTimes(1);
+  });
+
+  it("wartet auf einen offenen Dialog", async () => {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    const reopen = await openPage(dialog);
+    expect(reopen).not.toHaveBeenCalled();
+    dialog.removeAttribute("open");
+    vi.advanceTimersByTime(1_000);
+    expect(reopen).toHaveBeenCalledTimes(1);
+  });
+
+  it("wartet auf einen angefangenen Kommentar", async () => {
+    const comment = document.createElement("textarea");
+    comment.value = "Stimmt das";
+    const reopen = await openPage(comment);
+    expect(reopen).not.toHaveBeenCalled();
+    comment.value = "";
+    vi.advanceTimersByTime(1_000);
     expect(reopen).toHaveBeenCalledTimes(1);
   });
 });

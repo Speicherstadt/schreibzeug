@@ -12,3 +12,25 @@ export const useReopen = (reopen: (() => void) | undefined, isHeldBack: boolean)
     if (!isHeldBack) reopen?.();
   }, [isHeldBack, reopen]);
 };
+
+/** Ein offener Dialog, oder ein Textfeld neben dem Dokument mit Angefangenem, etwa ein Kommentar. */
+const isInUse = (): boolean =>
+  document.querySelector("dialog[open]") !== null ||
+  [...document.querySelectorAll("textarea")].some(({ value }) => value.trim() !== "");
+
+/** So oft sieht `useReopenUnused` nach, ob Dialog und Textfeld wieder frei sind. */
+const IN_USE_RETRY_MS = 300;
+
+/** Dasselbe, aber erst, wenn auch neben dem Dokument nichts Angefangenes steht: Es verschwände mit dem Neuöffnen. */
+export const useReopenUnused = (reopen: (() => void) | undefined, isHeldBack: boolean) => {
+  useEffect(() => {
+    if (!reopen || isHeldBack) return;
+    if (!isInUse()) return reopen();
+    const timer = setInterval(() => {
+      if (isInUse()) return;
+      clearInterval(timer);
+      reopen();
+    }, IN_USE_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [isHeldBack, reopen]);
+};

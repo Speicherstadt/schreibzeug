@@ -245,7 +245,8 @@ between, the desktop app waits for the disk.
 
 The relay then sends everyone the new session (`schreibzeug:session`, after `schreibzeug:saved` for what the file
 holds). The engine is told that its session is over, its editor saves what is left, and if nothing is, the page opens
-the new version and says so (`use-session-file.ts` `replacedBy`, `use-reopen.ts`). What had not reached the relay is
+the new version and says so (`use-session-file.ts` `replacedBy`, `use-reopen.ts`). It waits while a dialog is open or a
+comment is begun beside the document, as both would be gone. What had not reached the relay is
 refused, stays in the tab, and the line under the header says to download a copy.
 
 An old copy from before stays out, also after the session has ended; after a server restart as long as the relay knows

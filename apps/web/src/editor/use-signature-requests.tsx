@@ -37,12 +37,15 @@ export const useSignatureRequests = ({
   name,
   editor,
   unsaved,
+  isReplaced,
   save,
 }: {
   fileId: string | undefined;
   name: string;
   editor: PdfEditor | null;
   unsaved: boolean;
+  /** Eine andere Version trat an die Stelle der offenen: Die neueste hat Seiten, die der Editor nicht zeigt. */
+  isReplaced: boolean;
   save: () => Promise<boolean>;
 }): SignatureRequestsHandle => {
   const { info, queries, signatureRequests: api } = useFiles();
@@ -58,7 +61,7 @@ export const useSignatureRequests = ({
   const refreshAfterFailure = () => void refresh();
   useSettledNotice(requests.data, setNotice);
 
-  const prepare = usePrepare({ fileId, unsaved, save });
+  const prepare = usePrepare({ fileId, unsaved, isReplaced, save });
   const create = useCreate({
     fileId,
     prepared,
@@ -191,14 +194,18 @@ const useRequestList = (openFile: string | undefined, opened: boolean) => {
 const usePrepare = ({
   fileId,
   unsaved,
+  isReplaced,
   save,
 }: {
   fileId: string | undefined;
   unsaved: boolean;
+  isReplaced: boolean;
   save: () => Promise<boolean>;
 }) => {
   const { queries, commands } = useFiles();
   const queryClient = useQueryClient();
+  const isReplacedNow = useRef(isReplaced);
+  isReplacedNow.current = isReplaced;
   return useMutation({
     mutationFn: async (): Promise<Prepared> => {
       if (!fileId) throw ownFailure(m.use_signature_requests_no_file());
@@ -206,6 +213,9 @@ const usePrepare = ({
       const current = await askNow(queryClient, queries.node(fileId));
       const version = current.version ?? 1;
       const bytes = await commands.content(fileId, version);
+      // Zuletzt, denn auch während der Anfragen kann sie ersetzt worden sein. Kommt das erst danach, lehnt der Server
+      // den Vorgang ab, weil `version` nicht mehr die neueste ist.
+      if (isReplacedNow.current) throw ownFailure(m.errors_signing_changed_outside());
       return { version, pages: await pagesOf(bytes) };
     },
   });

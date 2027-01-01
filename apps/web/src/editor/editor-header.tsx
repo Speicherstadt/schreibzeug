@@ -32,7 +32,7 @@ import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
-import { useReopen } from "./use-reopen";
+import { useReopen, useReopenUnused } from "./use-reopen";
 import { useSaveBeforeClose } from "./use-save-before-close";
 
 export type EditorHeaderProps = {
@@ -191,7 +191,7 @@ export const EditorHeader = ({
   const isHeldBack = document.failed || leaving.isLeaving;
   useReopen(onOnlyViewing, isHeldBack);
   // Was hier noch ungespeichert ist, speichert der Editor erst; lehnt der Server es ab, steht es nur noch hier.
-  useReopen(onReplaced, isHeldBack || saving || (!readOnly && document.modified));
+  useReopenUnused(onReplaced, isHeldBack || saving || (!readOnly && document.modified));
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   // Trat eine andere Version an ihre Stelle, nennt das den Grund: Die Antwort des Servers sagt nur, dass die Sitzung vorbei ist.
   const saveFailure = lastFailure && onReplaced ? m.edit_page_replaced_unsaved() : lastFailure;
