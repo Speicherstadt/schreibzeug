@@ -87,7 +87,7 @@ const wayTo = (
 const isStep = ({ action }: Navigation) => action !== "PUSH" && action !== "REPLACE";
 
 /** Ob gerade ein Speichern läuft, und eine Funktion, die auf sein Ende wartet. */
-const useRunningSave = (saving: boolean) => {
+export const useRunningSave = (saving: boolean) => {
   const isSaving = useRef(saving);
   isSaving.current = saving;
   const waiting = useRef(new Set<() => void>());
@@ -110,7 +110,7 @@ const useRunningSave = (saving: boolean) => {
  * Speichert, bis nichts Eigenes mehr offen ist. Wer beim Warten weitertippt, behält auch das; bleibt danach
  * immer noch etwas offen, etwa eine angefangene Formel, die keine Kopie aufnimmt, wird gefragt.
  */
-const saveAll = async (
+export const saveAll = async (
   source: () => LeaveSource | null,
   isCurrent: () => boolean,
   rounds = 2,
@@ -135,7 +135,8 @@ const saveAll = async (
  *
  * Aufgehalten wird sofort, nicht erst nach dem Warten: Bis dahin stünde nach „Zurück“ im Browser schon die
  * andere Adresse da, und jedes weitere verschöbe sie. Deshalb auch `history.block` statt `useBlocker`: Nur dort
- * steht, wie viele Schritte es waren. Vor dem Schließen des Tabs warnt save-status.tsx.
+ * steht, wie viele Schritte es waren. Vor dem Schließen des Tabs warnt save-status.tsx, in der
+ * Desktop-App speichert use-save-before-close.ts.
  */
 export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): Leaving => {
   const { history } = useRouter();
