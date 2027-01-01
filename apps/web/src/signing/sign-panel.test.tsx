@@ -143,13 +143,13 @@ it("says in the dialog that a lost answer leaves it open, and then what the serv
 it("says what is stored and for how long, and speaks of the IP address only where the server stores it", async () => {
   await showPanel();
   expect(host.textContent).toContain("bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist");
-  expect(host.textContent).toContain("dort können sie länger bleiben");
+  expect(host.textContent).toContain("Diese Dateien können länger bleiben");
   expect(host.textContent).not.toContain("IP-Adresse");
   await showPanel({ ...signing, logsIp: true });
   expect(host.textContent).toContain("bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist");
-  expect(host.textContent).toContain("dort können sie länger bleiben");
-  expect(host.textContent).toContain("mit deinem Namen und deiner IP-Adresse");
+  expect(host.textContent).toContain("Diese Dateien können länger bleiben");
+  expect(host.textContent).toContain("speichert der Server deinen Namen, deine IP-Adresse, wann du");
   expect(host.textContent).toContain(
-    "Die IP-Adresse kann nur sehen, wem die Datei gehört und wer diesen Server betreibt.",
+    "Die IP-Adresse sieht nur die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );
 });

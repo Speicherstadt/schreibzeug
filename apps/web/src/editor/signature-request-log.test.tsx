@@ -115,7 +115,7 @@ describe("the log of a signature request", () => {
     api.events.mockResolvedValue([created, signed].map((event) => ({ ...event, ip: null })));
     await open();
     expect(entries()).toHaveLength(2);
-    expect(host.textContent).toContain("Wird die Datei endgültig gelöscht");
+    expect(host.textContent).toContain("Wird diese Datei endgültig gelöscht");
     expect(host.textContent).not.toContain("IP");
   });
 
