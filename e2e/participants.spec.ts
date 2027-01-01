@@ -235,6 +235,24 @@ test("a list that scrolls can be reached and scrolled with the keyboard", async 
   await expect(whoIsIn(page)).toBeFocused();
 });
 
+test("a long name keeps all its lines in a list that scrolls", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await uploadAndOpen("hello.docx")(page);
+  await expectEditorReady(page, collectErrors(page));
+  await page.setViewportSize({ width: 740, height: 360 });
+  const long = "donaudampfschifffahrtsgesellschaftskapitaenswitwenrentenauszahlungsstellenverzeichnis";
+  await tellParticipants(page, [long, ...Array.from({ length: 14 }, (_, index) => `Person ${index}`)]);
+  await whoIsIn(page).click();
+  await expect(list(page).getByRole("listitem")).toHaveCount(15);
+  const [row, name] = await Promise.all([
+    list(page).getByRole("listitem").first().boundingBox(),
+    list(page).getByText(long, { exact: true }).boundingBox(),
+  ]);
+  // Mehr als die Mindesthöhe einer Zeile (32 px), sonst bräche der Name gar nicht um.
+  expect(name?.height).toBeGreaterThan(32);
+  expect(row?.height).toBeGreaterThanOrEqual(name?.height ?? 0);
+});
+
 test("from five people on the last place says how many more, on a phone from three", async ({
   page,
 }, testInfo) => {
