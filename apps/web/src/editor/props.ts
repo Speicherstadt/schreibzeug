@@ -1,13 +1,7 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import type { MadeFrom } from "../api/files";
 import type { FileActions } from "./file-menu";
 import type { OpenedFile } from "./opened-file";
-
-/**
- * Woraus die Datei gemacht ist, die an die Stelle der offenen kommt. Fehlt ihr etwas, scheitert das Speichern mit
- * `changed_since`: eine Änderung der Sitzung (`session`), oder eine Version, die neuer ist als die mit diesem
- * SHA-256 (`over`).
- */
-export type MadeFrom = { session?: SessionSave | undefined; over?: string | undefined };
 
 export type OnReplace = (bytes: Uint8Array, from: MadeFrom) => Promise<void>;
 

@@ -186,23 +186,10 @@ export const PdfView = ({
   useLinkOpening(editor);
   const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
-  const replace = replaceUnlessFailed(editor, onReplace);
-  const digitalSigning = useDigitalSigning({
-    editor,
-    bytes: file.bytes,
-    readOnly,
-    save: saving.save,
-    loadNewest,
-    onReplace: replace,
-  });
+  const source = { editor, bytes: file.bytes, readOnly, onReplace: replaceUnlessFailed(editor, onReplace) };
+  const digitalSigning = useDigitalSigning({ ...source, save: saving.save, loadNewest });
   const invoice = useEmbeddedInvoice(file.bytes);
-  const ocr = useOcr({
-    editor,
-    bytes: file.bytes,
-    readOnly,
-    onReplace: replace,
-    signed: checks.length > 0,
-  });
+  const ocr = useOcr({ ...source, signed: checks.length > 0 });
 
   const pageFiles = usePageFiles({ pages: editor?.pages ?? null, name, onCreateFile, notify: chrome.notify });
   const requests = useSignatureRequests({

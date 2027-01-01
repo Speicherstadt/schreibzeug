@@ -2,10 +2,11 @@ import { hasUnsavedChanges, type PdfEditor } from "@schreibzeug/editor-core";
 import { useState } from "react";
 import { isChangedSince, messageOf } from "../api/client";
 import { sayRefusal } from "../api/errors";
+import type { MadeFrom } from "../api/files";
 import { m } from "../paraglide/messages";
 import { DigitalSignatureDialog, loadPdfSign, type SigningRequest } from "./digital-signature";
 import { inEditor } from "./in-editor";
-import type { EditorViewProps, MadeFrom, OnReplace } from "./props";
+import type { EditorViewProps, OnReplace } from "./props";
 
 type UseDigitalSigning = {
   editor: PdfEditor | null;
