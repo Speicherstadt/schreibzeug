@@ -4,6 +4,7 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 import { initialsOf } from "../account/initials";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { FOCUS_RING } from "../ui/focus-ring";
 import { hasLostFocus, useLeaveToDocument } from "../ui/return-focus";
 import { keepInWindow, popoverPanel, usePopover } from "../ui/use-popover";
 
@@ -125,7 +126,10 @@ const ParticipantsButton = ({ people }: { people: readonly Participant[] }) => {
         <div
           ref={keepInWindow}
           data-panel
-          className={`${popoverPanel} right-0 left-auto text-sm max-sm:top-12`}
+          // In der Liste ist nichts, was den Fokus nimmt; ohne das scrollt sie in Safari nicht mit der Tastatur.
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: eine scrollende Fläche (WCAG 2.1.1)
+          tabIndex={0}
+          className={`${popoverPanel} right-0 left-auto text-sm max-sm:top-12 ${FOCUS_RING}`}
         >
           <ul aria-label={m.participants_list()} className="m-0 flex list-none flex-col gap-2 p-0">
             {people.map((person) => (
