@@ -48,7 +48,7 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Damaged and unusual files**: reading an Office file or the signatures of a PDF, over MCP, for mail merge or for an
   e-invoice, now takes time in proportion to its size, also if many parts of it have no end or a line is very long. A
   file whose zip archive names the same content many times, or more than 65,535 parts, counts as damaged. Over MCP,
-  lists are indented by at most eight levels, as in Word.
+  lists are indented by at most eight levels, as in Word. A PDF that names far more objects than it holds is not signed.
 - **Documentation in German**: the home page, the overview and "Hosted or with a partner" are now in German too,
   at [schreibzeug.app/de/](https://schreibzeug.app/de/).
 - **Opening a folder**: its name stands above the list at once when you open it from a list, the path or the

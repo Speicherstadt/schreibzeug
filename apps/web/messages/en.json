@@ -1462,7 +1462,7 @@
   "errors_internal": "Internal error.",
   "errors_xref_mismatch": "The PDF contains objects that do not match its cross-references; what would be signed differs from what a reader shows. So Schreibzeug does not sign it.",
   "errors_unreadable_end": "The end of the PDF (startxref) cannot be read.",
-  "errors_too_many_objects": "The PDF names more objects than a PDF can have (/Size); Schreibzeug does not sign it.",
+  "errors_too_many_objects": "The PDF names more objects than it contains or a PDF can have (/Size); Schreibzeug does not sign it.",
   "errors_encrypted": "The PDF is encrypted; Schreibzeug cannot sign it.",
   "errors_certified_no_change": "The PDF is certified so that it may no longer be changed; another signature would invalidate the certification.",
   "errors_certified_no_annotation": "The PDF is certified so that no annotation may be added; a signature would invalidate the certification.",

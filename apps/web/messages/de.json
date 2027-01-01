@@ -1462,7 +1462,7 @@
   "errors_internal": "Interner Fehler.",
   "errors_xref_mismatch": "Das PDF enthält Objekte, die nicht seinen Querverweisen entsprechen; signiert würde etwas anderes, als ein Leser zeigt. Schreibzeug signiert es deshalb nicht.",
   "errors_unreadable_end": "Das Ende des PDFs (startxref) lässt sich nicht lesen.",
-  "errors_too_many_objects": "Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.",
+  "errors_too_many_objects": "Das PDF nennt mehr Objekte, als es enthält oder ein PDF haben kann (/Size); Schreibzeug signiert es nicht.",
   "errors_encrypted": "Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.",
   "errors_certified_no_change": "Das PDF ist so zertifiziert, dass es nicht mehr geändert werden darf; eine weitere Signatur würde die Zertifizierung ungültig machen.",
   "errors_certified_no_annotation": "Das PDF ist so zertifiziert, dass keine Anmerkung dazukommen darf; eine Unterschrift würde die Zertifizierung ungültig machen.",
