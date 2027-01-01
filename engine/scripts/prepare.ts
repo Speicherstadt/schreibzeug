@@ -12,7 +12,8 @@
  *   dist/dictionaries/<lang>/             Hunspell dictionaries for the spell checker, with their licenses
  *   dist/licenses/                        engine and font licenses
  *
- * One fix is made to the built sdkjs (patchSpellWorker) and one to x2t (keep-pdf-strings.ts).
+ * One fix is made to the built sdkjs (patchSpellWorker) and two to x2t (keep-pdf-strings.ts,
+ * write-pdf-author.ts).
  * checkScriptHooks makes sure the places where packages/editor-core keeps a document's own code from
  * running are still where it expects.
  *
@@ -28,6 +29,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join, relative, resolve } from "node:path";
 import { keepPdfStrings } from "./keep-pdf-strings";
 import { describeTransfer, type Report, runSteps } from "./progress";
+import { writePdfAuthor } from "./write-pdf-author";
 
 type ReleaseAsset = {
   source: string;
@@ -67,7 +69,8 @@ const stampOf = (spec: EngineSpec): string => {
     .update(JSON.stringify(spec))
     .update(readFileSync(import.meta.path))
     .update(readFileSync(join(import.meta.dir, "progress.ts")))
-    .update(readFileSync(join(import.meta.dir, "keep-pdf-strings.ts")));
+    .update(readFileSync(join(import.meta.dir, "keep-pdf-strings.ts")))
+    .update(readFileSync(join(import.meta.dir, "write-pdf-author.ts")));
   for (const file of frameFiles()) hash.update(relative(engineDir, file)).update(readFileSync(file));
   return hash.digest("hex");
 };
@@ -272,7 +275,7 @@ const extractConverter = async (spec: ReleaseAsset): Promise<void> => {
 
 const patchConverter = (): void => {
   const file = join(distDir, "x2t/x2t.wasm");
-  writeFileSync(file, keepPdfStrings(new Uint8Array(readFileSync(file))));
+  writeFileSync(file, writePdfAuthor(keepPdfStrings(new Uint8Array(readFileSync(file)))));
 };
 
 const generateFonts = async (): Promise<void> => {
@@ -352,7 +355,7 @@ const prepare = async (force: boolean): Promise<void> => {
     { label: "Check where documents' scripts would run", run: checkScriptHooks },
     { label: "Download the converter", run: (report) => download(spec.converter, report) },
     { label: "Unpack the converter", run: () => extractConverter(spec.converter) },
-    { label: "Let the converter keep the strings of a PDF", run: patchConverter },
+    { label: "Fix how the converter writes a PDF", run: patchConverter },
     { label: "Generate the fonts (allfontsgen)", run: generateFonts },
     { label: "Generate the presentation themes (allthemesgen)", run: generateThemes },
     { label: "Copy the dictionaries", run: () => copyDictionaries(spec) },
