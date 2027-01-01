@@ -11,6 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { canUndo, slowLine, texts } from "./comments-together";
 import { pagePoint } from "./pdf-page";
 import { test } from "./test";
 
@@ -47,14 +48,14 @@ const openEmpty = async (page: Page, testInfo: TestInfo, kind: Kind) => {
   await openDocument(page, "leer.pdf", errors);
 };
 
-const comment = async (page: Page) => {
+const comment = async (page: Page, text = "Bitte prüfen") => {
   const point = await pagePoint(page, 200, 620);
   await page.mouse.click(point.x, point.y);
   await page
     .getByRole("toolbar", { name: "PDF-Werkzeuge" })
     .getByRole("button", { name: "Notiz", exact: true })
     .click();
-  await page.getByLabel("Notiz zur Seite").fill("Bitte prüfen");
+  await page.getByLabel("Notiz zur Seite").fill(text);
   await page.keyboard.press("Control+Enter");
 };
 
@@ -117,3 +118,24 @@ for (const kind of Object.keys(EMPTY) as Kind[]) {
     expect(await storedText(page)).toEqual(["Bitte prüfen"]);
   });
 }
+
+test("first comments on a note with an empty text at the same moment both stay", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const line = await slowLine(anna);
+  await openEmpty(anna, testInfo, "Text");
+  const { page: ben } = await openAs(browser, anna.url(), testInfo);
+  await ben.getByRole("button", { name: /^Kommentare/ }).click();
+  await anna.bringToFront();
+  await canUndo(anna);
+  line.hold();
+  await comment(anna, "Von Anna");
+  await expect(texts(anna)).toHaveText(["Von Anna"]);
+  await ben.bringToFront();
+  await comment(ben, "Von Ben");
+  await expect(texts(ben)).toHaveText(["Von Ben"]);
+  await line.othersFirst();
+  line.release();
+  for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Von Ben", "Von Anna"]);
+});
