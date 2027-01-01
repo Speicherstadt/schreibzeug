@@ -20,6 +20,7 @@ use std::time::Instant;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use windows::navigate_main;
 
 const MAIN_WINDOW: &str = "main";
 const WORK_LOCALLY: &str = "work-locally";
@@ -154,13 +155,6 @@ fn keep_folder(app: &AppHandle, folder: &Path) -> Result<(), String> {
     settings::write(&settings_file(app)?, &settings).map_err(|error| error.to_string())
 }
 
-fn navigate_main(app: &AppHandle, url: &str) {
-    if let (Some(window), Ok(url)) = (app.get_webview_window(MAIN_WINDOW), Url::parse(url)) {
-        let _ = window.navigate(url);
-        let _ = window.set_focus();
-    }
-}
-
 /// From the start page: the address to open for working on this computer.
 #[tauri::command]
 async fn open_local(app: AppHandle) -> Result<String, String> {
@@ -253,8 +247,10 @@ fn on_menu(app: &AppHandle, id: &str) {
     };
     let app = app.clone();
     match id {
-        CHOOSE_SERVER => navigate_main(&app, &start_page(start, None)),
-        // Starting the server and the folder dialog wait; the menu does not.
+        // Saving, starting the server and the folder dialog wait; the menu does not.
+        CHOOSE_SERVER => {
+            std::thread::spawn(move || navigate_main(&app, &start_page(start, None)));
+        }
         WORK_LOCALLY => {
             let start = start.clone();
             std::thread::spawn(move || match local_start_url(&app) {

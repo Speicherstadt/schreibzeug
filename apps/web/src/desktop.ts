@@ -18,8 +18,8 @@ export const runDesktopCommand = (command: DesktopCommand): void =>
   window.location.assign(desktopCommandUrl(command));
 
 /**
- * What the app asks the page before it closes the window, again and again until it is not false
- * (src-tauri/src/ending.rs). Returns what stops answering; without an answer the window closes.
+ * Die Frage der App an die Seite, bevor sie das Fenster schließt, immer wieder, solange die Antwort `false`
+ * ist (src-tauri/src/ending.rs). Ergibt, was das Antworten beendet; ohne Antwort schließt das Fenster.
  */
 export const answerMayClose = (mayClose: () => boolean): (() => void) => {
   const page = window as { schreibzeugMayClose?: () => boolean };

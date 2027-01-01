@@ -84,23 +84,24 @@ In the Linux packages the bundler moves the app's binary to `/usr/share/Schreibz
 
 ### Closing windows
 
-Only the open editor can save a document, and no runtime runs the page's `beforeunload` when a window closes (CEF's
-`close_browser(1)`; wry drops the webview). So before a window closes, the app ends or another folder is shown, the app
-asks the pages concerned (`src-tauri/src/ending.rs`):
+Only the open editor can save a document, and no runtime lets the page's `beforeunload` ask when a window closes (CEF's
+`close_browser(1)`; wry drops the webview). So before a window closes, the app ends, another folder is shown or the main
+window goes elsewhere, the app asks the pages concerned (`src-tauri/src/ending.rs`):
 
 1. It evaluates `window.schreibzeugMayClose?.()` in the page, again and again until the answer is not `false`, for five
-   seconds at most. On the first question the editor saves as when
-   [leaving the document](collaboration-saving.md#leaving-the-document), but without a dialog
-   (`apps/web/src/editor/use-save-before-close.ts`). If the save fails, the window closes all the same.
+   seconds at most; for 20 if other windows stay open, because an engine can be busy that long in a large document. On
+   the first question the editor saves as when [leaving the document](collaboration-saving.md#leaving-the-document),
+   but without a dialog (`apps/web/src/editor/use-save-before-close.ts`). If the save fails, the window closes all the
+   same.
 
-   The local server could not do this alone: it does not know of text an engine has not sent yet (about a second's
-   worth), nor of text files, which have no session. Pages of a Schreibzeug server are asked, too; an older one does
-   not know the question, and its window closes at once.
+   The local server could not do this alone: it does not know of text an engine has not sent yet, nor of text files,
+   which have no session. Pages of a Schreibzeug server are asked, too; an older one does not know the question, and its
+   window closes at once.
 2. Then the local server's stdin closes, if it has to stop. It asks the editors once more
    ([Stopping the server](collaboration-saving.md#stopping-the-server)), for what was typed since.
 
-Both together take eight seconds at most (`STOP_TIMEOUT`), then the app kills the server. The waiting happens on
-threads of its own, so the windows stay usable.
+When the app ends, both together take eight seconds at most (`STOP_TIMEOUT`), then it kills the server. It ends with the
+last window that is not closing already. The waiting happens on threads of its own, so the windows stay usable.
 
 On macOS, “Quit” in the menu is an item of the app's own, because the predefined one ends the app at once. If the
 system ends the app without asking (from the Dock, at logout or shutdown), no page can be asked any more and only step
