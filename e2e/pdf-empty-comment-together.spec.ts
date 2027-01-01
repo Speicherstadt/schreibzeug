@@ -73,6 +73,11 @@ const answer = async (page: Page, text: string) => {
   await send(page);
   await expect(card(page)).toContainText(text);
 };
+const remove = async (page: Page) => {
+  await page.bringToFront();
+  await card(page).getByRole("button", { name: "Kommentar löschen" }).click();
+  await expect(card(page)).toHaveCount(0);
+};
 const undo = async (page: Page) => {
   await page.bringToFront();
   await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
@@ -108,14 +113,49 @@ test("a first comment stays when someone else deletes the card without a text at
   await expect(texts(ben)).toHaveText(["", "Von Carl"]);
   line.hold();
   await comment(anna, "Von Anna");
-  await ben.bringToFront();
-  await card(ben).getByRole("button", { name: "Kommentar löschen" }).click();
-  await expect(card(ben)).toHaveCount(0);
+  await remove(ben);
   await line.othersFirst();
   line.release();
   await expect.soft(texts(ben)).toHaveText(["Von Anna"]);
   await expect.soft(texts(anna)).toHaveText(["Von Anna"]);
   expect((await stored(ben)).map(({ text }) => text)).toContain("Von Anna");
+});
+
+test("everyone sees the same when someone deletes that card and comments while a first comment is on its way", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const { ben, line } = await openTogether(anna, browser, testInfo, HIGHLIGHT, ["Von Carl"]);
+  await expect(texts(ben)).toHaveText(["", "Von Carl"]);
+  line.hold();
+  await comment(anna, "Von Anna");
+  await remove(ben);
+  await line.othersFirst();
+  // Zählt neu: Jetzt soll Bens Kommentar zuerst dort sein.
+  line.hold();
+  await comment(ben, "Von Ben");
+  await line.othersFirst();
+  line.release();
+  for (const page of [ben, anna]) await expect(texts(page)).toHaveText(["Von Ben", "Von Anna"]);
+  for (const page of [ben, anna])
+    expect((await stored(page)).map(({ text }) => text)).toEqual(["Von Ben", "Von Anna"]);
+});
+
+test("a first comment taken back after someone deleted the card leaves no empty one", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const { ben, line } = await openTogether(anna, browser, testInfo, HIGHLIGHT, ["Von Carl"]);
+  await expect(texts(ben)).toHaveText(["", "Von Carl"]);
+  line.hold();
+  await remove(anna);
+  await comment(ben, "Von Ben");
+  await line.othersFirst();
+  line.release();
+  for (const page of [ben, anna]) await expect(texts(page)).toHaveText(["Von Ben"]);
+  await canUndo(ben);
+  await undo(ben);
+  for (const page of [ben, anna]) await expect(card(page)).toHaveCount(0);
 });
 
 test("an answer taken back stays away when two first comments cross", async ({

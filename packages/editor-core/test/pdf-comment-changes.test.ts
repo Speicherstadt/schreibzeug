@@ -210,6 +210,7 @@ const shape = () => ({
     return this.data;
   },
   GetReplies: () => [],
+  IsComment: () => false,
   IsUseContentAsComment: () => true,
   SetModDate: () => {},
   SetAuthor: () => {},
