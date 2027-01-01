@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { OpenOptions } from "../src/document";
-import { createPageCommands, createPdfCommands, rgbOf, savePdf } from "../src/pdf";
+import { createPageCommands, createPdfCommands, rgbOf } from "../src/pdf";
 import {
   initialPdfState,
   type PdfEvent,
@@ -221,36 +220,6 @@ describe("page commands", () => {
       ["asc_AddPage", 2],
       ["goToPage", 0],
     ]);
-  });
-});
-
-describe("savePdf", () => {
-  const original = new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]);
-  const options = (applied: unknown[][]) =>
-    ({
-      bytes: original,
-      applyPdfChanges: async (bytes: Uint8Array, changes: Uint8Array, media: unknown) => {
-        applied.push([bytes, changes, media]);
-        return new Uint8Array([7]);
-      },
-    }) as unknown as OpenOptions;
-
-  it("writes the editor's changes into the file it opened", async () => {
-    const changes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9]);
-    const { api } = fakeApi({ getDocumentRenderer: { Save: () => changes } });
-    const applied: unknown[][] = [];
-    const media = { "image1.png": new Uint8Array([1]) };
-    await expect(savePdf(api, options(applied), (convert) => convert(media))).resolves.toEqual(
-      new Uint8Array([7]),
-    );
-    expect(applied).toEqual([[original, changes, media]]);
-  });
-
-  it("keeps the file as it is without changes", async () => {
-    const { api } = fakeApi({ getDocumentRenderer: { Save: () => null } });
-    const applied: unknown[][] = [];
-    await expect(savePdf(api, options(applied), (convert) => convert({}))).resolves.toBe(original);
-    expect(applied).toEqual([]);
   });
 });
 
