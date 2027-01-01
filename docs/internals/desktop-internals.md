@@ -86,7 +86,7 @@ In the Linux packages the bundler moves the app's binary to `/usr/share/Schreibz
 
 Only the open editor can save a document, and no runtime lets the page's `beforeunload` ask when a window closes (CEF's
 `close_browser(1)`; wry drops the webview). So before a window closes, the app ends, another folder is shown or the main
-window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.rs`, `ending.rs`):
+window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.rs`, `rounds.rs`, `ending.rs`):
 
 1. It evaluates `window.schreibzeugMayClose?.()` in the page, again and again. On the first question the editor saves as
    when [leaving the document](collaboration-saving.md#leaving-the-document), with the same dialog if that fails
@@ -96,7 +96,7 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.r
    |---|---|---|
    | `true`, or none | nothing is open, or it is saved | goes on |
    | `false` | the editor saves | waits, with a limit |
-   | `"slow"` | after ten seconds the dialog asks whether to wait | as with `"asking"`, but with the limit if the app ends |
+   | `"slow"` | after ten seconds the dialog asks whether to wait | as with `"asking"`; if the app ends, as with `false` |
    | `"asking"` | the save failed, the dialog asks | brings the window to the front and waits for the person |
    | `"stays"` | the person stays, or someone else changed the text file and that dialog is open | brings the window to the front, closes nothing, keeps the folder |
 
@@ -104,9 +104,10 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.r
    Then it goes on without the page, also if the page no longer answers. If the computer slept meanwhile, the limit
    starts again.
 
-   If a page asked or saved for more than a second, all pages are asked once more (`in_rounds`): someone may have typed
-   on in another window. A page that did not answer in time is left out, and if the app ends, the others then have one
-   second.
+   Meanwhile someone may have typed on in another window. So after a dialog, or a round of more than a second, the app
+   asks again: after a dialog every page, otherwise once more and without those that did not answer in time. If the app
+   ends, the five seconds hold for all rounds since the start or the last dialog together, but each further round gets
+   at least one.
 
    “Close without saving” closes the document first: as long as its editor is in the session, the local server would
    wait for its save.
@@ -117,9 +118,9 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.r
 2. Then the local server's stdin closes, if it has to stop. It asks the editors once more
    ([Stopping the server](collaboration-saving.md#stopping-the-server)), for what was typed since.
 
-When the app ends, both together take about eight seconds at most (`STOP_TIMEOUT`), apart from the time a person takes
-to answer, then it kills the server. A second later the app ends its own process, should the webviews still be there: CEF
-waits without limit for a page whose script hangs.
+When the app ends, both together take about eight seconds (`STOP_TIMEOUT`), one or two more if a further round is
+needed, counted from the last answer if a dialog was open. Then it kills the server. A second later the app ends its own
+process, should the webviews still be there: CEF waits without limit for a page whose script hangs.
 
 It ends with the last window that is not closing already. If the person stays in one of several, the app goes on with
 that window, and it can be closed again at once; the others someone closed are saved and close. “Quit” in the macOS
