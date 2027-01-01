@@ -17,6 +17,8 @@ import {
 } from "./app";
 import { E2E_LOCAL_ROOT, E2E_LOCAL_TOKEN, E2E_LOCAL_URL } from "./local";
 
+/** Die App am lokalen Server mit Dateien in seinem Ordner. */
+
 test.use({ baseURL: E2E_LOCAL_URL });
 
 /** A folder of the test's own in "Dokumente", opened the way the desktop app opens the window. */

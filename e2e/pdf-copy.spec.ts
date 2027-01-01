@@ -285,6 +285,20 @@ const openMarked = async (page: Page, testInfo: TestInfo, marker: string) => {
   await openPdf(page, marked, "markiert.pdf");
 };
 
+test("Strg+C copies text marked from a highlight on, right after opening", async ({ page }, testInfo) => {
+  await openMarked(page, testInfo, "Text hervorheben");
+  // Der erste Klick trifft die Hervorhebung sicher; der zweite Zug beginnt am selben Punkt.
+  await clickMark(page, FIRST_LINE);
+  const from = await pagePoint(page, ...FIRST_LINE);
+  const to = await pagePoint(page, 230, 766);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => clipboard(page)).toContain("ormular");
+});
+
 const writeNote = async (page: Page, text: string) => {
   await tool(page, "Notiz").click();
   await page.getByLabel("Notiz zur Seite").fill(text);

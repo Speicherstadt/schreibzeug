@@ -16,7 +16,7 @@ import {
   taxCategory,
   totalsOf,
 } from "./draft";
-import type { BasisPoints, Cents, Millis } from "./types";
+import type { BasisPoints, Cents, Micros } from "./types";
 import { compact, xmlText as text } from "./xml-text";
 
 /*
@@ -31,17 +31,18 @@ export const amount = (cents: Cents): string => {
   return `${cents < 0 ? "-" : ""}${Math.floor(whole / 100)}.${String(whole % 100).padStart(2, "0")}`;
 };
 
-/** 1500 → "1.5", 2000 → "2". */
-export const quantity = (millis: Millis): string => {
-  const whole = Math.abs(millis);
-  const fraction = String(whole % 1000)
-    .padStart(3, "0")
-    .replace(/0+$/, "");
-  return `${millis < 0 ? "-" : ""}${Math.floor(whole / 1000)}${fraction ? `.${fraction}` : ""}`;
+/** 1500000 → "1.5", 2000000 → "2", mit mindestens zwei Stellen "2.00"; nichts wird gerundet. */
+export const exact = (micros: Micros, minimum = 0): string => {
+  const whole = Math.abs(micros);
+  const fraction = String(whole % 1_000_000)
+    .padStart(6, "0")
+    .replace(/0+$/, "")
+    .padEnd(minimum, "0");
+  return `${micros < 0 ? "-" : ""}${Math.floor(whole / 1_000_000)}${fraction ? `.${fraction}` : ""}`;
 };
 
 /** 1900 → "19", 750 → "7.5". */
-const percent = (rate: BasisPoints): string => quantity(rate * 10);
+const percent = (rate: BasisPoints): string => exact(rate * 10_000);
 
 const VAT = { "cbc:ID": "VAT" };
 
@@ -115,7 +116,7 @@ const paymentMeans = (draft: DraftSeller, reference: string): PaymentMeans[] => 
 const lines = (draft: InvoiceDraft, nets: Cents[], currency: string): InvoiceLine[] =>
   draft.lines.map((line, index) => ({
     "cbc:ID": String(index + 1),
-    "cbc:InvoicedQuantity": quantity(line.quantity),
+    "cbc:InvoicedQuantity": exact(line.quantity),
     "cbc:InvoicedQuantity@unitCode": line.unit,
     "cbc:LineExtensionAmount": amount(nets[index] ?? 0),
     "cbc:LineExtensionAmount@currencyID": currency,
@@ -126,7 +127,7 @@ const lines = (draft: InvoiceDraft, nets: Cents[], currency: string): InvoiceLin
         draft.taxMode === "small-business" ? 0 : line.taxRate,
       ),
     },
-    "cac:Price": { "cbc:PriceAmount": amount(line.unitPrice), "cbc:PriceAmount@currencyID": currency },
+    "cac:Price": { "cbc:PriceAmount": exact(line.unitPrice, 2), "cbc:PriceAmount@currencyID": currency },
   }));
 
 /** Ein Tag der Leistung ist das Lieferdatum (BT-72), ein Zeitraum der Rechnungszeitraum (BG-14). */

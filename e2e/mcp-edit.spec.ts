@@ -15,6 +15,8 @@ import { paragraphTexts } from "./docx";
 import { callTool, writeToken } from "./mcp";
 import { test } from "./test";
 
+/** Ändern im offenen Tab mit der Engine: zwei Tabs, Zustimmung, Undo, „Pause“. */
+
 /*
  * Editing in the open tab (plan "MCP-Server", phase 4): an MCP client changes a document a person
  * has open; the engine runs the job as one step of the history, the person sees it, can undo it,

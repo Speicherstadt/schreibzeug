@@ -24,6 +24,9 @@ const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-fram
 const menuTitle = (page: Page, name: string) =>
   page.getByRole("menubar").getByRole("menuitem", { name, exact: true });
 const tools = (page: Page) => page.getByRole("button", { name: "Werkzeuge", exact: true });
+/** In der Tabelle liegt zwischen Werkzeugleiste und Dokument noch die Blattleiste (#377). */
+const sheetTab = (page: Page) => page.getByRole("tab", { selected: true });
+const hasSheets = (name: string) => name.endsWith(".xlsx");
 const contextMenu = (page: Page) => page.getByRole("menu", { name: "Kontextmenü" });
 
 const open = async (page: Page, testInfo: TestInfo, name: string) => {
@@ -59,9 +62,15 @@ for (const name of FILES)
       await expectEditorReady(page, errors);
       await frame(page).click({ position: { x: 100, y: 120 } });
       await expect(engineInput(page)).toBeFocused();
-      for (const key of ["F6", "Shift+F6"]) {
-        await page.keyboard.press(key);
-        await expectRing(tools(page));
+      const stops = hasSheets(name) ? [tools(page), sheetTab(page)] : [tools(page)];
+      for (const { key, way } of [
+        { key: "F6", way: stops },
+        { key: "Shift+F6", way: [...stops].reverse() },
+      ]) {
+        for (const stop of way) {
+          await page.keyboard.press(key);
+          await expectRing(stop);
+        }
         await page.keyboard.press(key);
         await expect(engineInput(page)).toBeFocused();
       }
@@ -73,6 +82,10 @@ for (const name of FILES)
     await page.keyboard.press("F6");
     await expectRing(page.getByRole("toolbar").first().locator("button:focus"));
     await page.keyboard.press("F6");
+    if (hasSheets(name)) {
+      await expectRing(sheetTab(page));
+      await page.keyboard.press("F6");
+    }
     await expect(engineInput(page)).toBeFocused();
   });
 
@@ -135,7 +148,7 @@ for (const name of FILES)
       await page.emulateMedia({ colorScheme });
       for (const { key, target } of [
         { key: "F6", target: menuTitle(page, "Datei") },
-        { key: "Shift+F6", target: toolbar.locator("button:focus") },
+        { key: "Shift+F6", target: hasSheets(name) ? sheetTab(page) : toolbar.locator("button:focus") },
       ]) {
         await button.click();
         await frame(page).click({ position: { x: 640, y: 210 } });
@@ -153,10 +166,11 @@ for (const name of FILES)
 for (const { name, key } of [
   { name: "hello.docx", key: "Shift+F10" },
   { name: "vortrag.pptx", key: "Shift+F10" },
-  // Umschalt+F10 öffnet in der Tabelle nichts, die Menütaste schon (sdkjs cell/view/EventsController.js, 93).
   { name: "preise.xlsx", key: "ContextMenu" },
+  { name: "preise.xlsx", key: "Shift+F10" },
+  { name: "formular.pdf", key: "Shift+F10" },
 ])
-  test(`the context menu of ${name} shows the focus when a key opened it, not after a right click`, async ({
+  test(`the context menu of ${name} shows the focus when ${key} opened it, not after a right click`, async ({
     page,
   }, testInfo) => {
     await open(page, testInfo, name);

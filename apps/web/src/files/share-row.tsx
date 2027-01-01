@@ -74,7 +74,7 @@ export const ShareRow = ({ node, entry }: { node: FileNode; entry: Share }) => {
           variant="ghost"
           className={TOUCH_SIZE}
           aria-label={m.share_dialog_remove({ name })}
-          disabled={change.isPending || remove.isPending}
+          busy={change.isPending || remove.isPending}
           onClick={() => {
             change.reset();
             remove.mutate([]);

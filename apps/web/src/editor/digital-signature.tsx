@@ -96,7 +96,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
         <Button variant="ghost" type="button" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={!file || busy}>
+        <Button variant="primary" type="submit" disabled={!file} busy={busy}>
           {busy ? m.digital_signature_signing() : m.digital_signature_sign()}
         </Button>
       </div>

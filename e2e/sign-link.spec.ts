@@ -8,7 +8,7 @@ import { openSignDialog } from "./signing";
 import { test } from "./test";
 
 /**
- * Unterschreiben über einen Link, ohne Konto (docs/pdf.md, „Signatures from others“): Die Person,
+ * Unterschreiben über einen Link, ohne Konto (docs/internals/pdf-signatures.md, „Signatures from others“): Die Person,
  * der das PDF gehört, legt den Vorgang über die API an; die angefragte Person öffnet ihren Link in
  * einem Browser ohne Sitzung, sieht das PDF und unterschreibt oder lehnt ab.
  */
@@ -389,8 +389,14 @@ test("when sending the signature fails, the dialog stays with the drawing and sa
     });
   });
   await guest.getByRole("button", { name: "Unterschreiben …" }).click();
-  await drawSignature(guest);
   const dialog = guest.getByRole("dialog", { name: "Unterschreiben" });
+  await expect
+    .soft(dialog)
+    .toHaveAccessibleDescription(
+      "Zeichne deine Unterschrift mit Maus, Stift oder Finger. Sie kommt in alle deine Felder; danach ist das PDF für dich abgeschlossen.",
+    );
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await drawSignature(guest);
   const action = dialog.getByRole("button", { name: "Unterschreiben und abschließen" });
   await action.click();
   await expect(dialog.getByRole("alert")).toContainText("Gerade geht es nicht.");

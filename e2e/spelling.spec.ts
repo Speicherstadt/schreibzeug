@@ -9,6 +9,8 @@ import {
   storedXml,
 } from "./app";
 
+/** Markierungen und Vorschläge der Rechtschreibprüfung je Sprache. */
+
 test.describe("spell checking", () => {
   test("suggests the right word for a misspelled one and puts it in", async ({ page }, testInfo) => {
     const errors = collectErrors(page);

@@ -1,0 +1,43 @@
+// The cards in overview.md name Material icons (`:material-…:`). lucide's line icons, as in the app, stand in for
+// them; an unknown name fails the build.
+import {
+  Accessibility,
+  Bot,
+  CodeXml,
+  Database,
+  FileBadge,
+  FileText,
+  FileType,
+  GitPullRequest,
+  KeyRound,
+  LifeBuoy,
+  LogIn,
+  Monitor,
+  Network,
+  NotebookPen,
+  ReceiptText,
+  Server,
+  ShieldCheck,
+  Users,
+} from "lucide-static";
+
+export const symbols = {
+  "material-account-group-outline": Users,
+  "material-code-tags": CodeXml,
+  "material-database-outline": Database,
+  "material-file-certificate-outline": FileBadge,
+  "material-file-document-outline": FileText,
+  "material-file-word-outline": FileType,
+  "material-human": Accessibility,
+  "material-key-outline": KeyRound,
+  "material-language-markdown-outline": NotebookPen,
+  "material-lifebuoy": LifeBuoy,
+  "material-login": LogIn,
+  "material-monitor": Monitor,
+  "material-receipt-text-outline": ReceiptText,
+  "material-robot-outline": Bot,
+  "material-server-outline": Server,
+  "material-shield-check-outline": ShieldCheck,
+  "material-sitemap-outline": Network,
+  "material-source-pull": GitPullRequest,
+};

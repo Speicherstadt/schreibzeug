@@ -12,7 +12,7 @@ import { runSql } from "./database";
 import { test } from "./test";
 
 /**
- * Die Sitzung endet, während die App offen ist (#355, docs/accounts.md „Web app“): Die Anmeldung führt
+ * Die Sitzung endet, während die App offen ist (#355, docs/internals/accounts-internals.md „Web app“): Die Anmeldung führt
  * danach auf die Seite zurück, die man öffnen wollte, und nie auf eine fremde.
  */
 
@@ -135,7 +135,7 @@ test("unsaved text stays when the person signs in again in another tab", async (
   endSessions(person.email);
   await text.click();
   await page.keyboard.type("nur hier");
-  await expect(status).toContainText("melde dich an");
+  await expect(page.getByTestId("save-notice")).toContainText("melde dich an");
 
   const refused = page.waitForResponse((reply) => reply.status() === 401);
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));

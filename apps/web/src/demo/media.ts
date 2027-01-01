@@ -27,9 +27,15 @@ export const createMemoryMedia = (createUrl: (blob: Blob) => string = URL.create
       return held.bytes;
     },
     list: async () => [...blobs].map(([sha256, { storedAt }]) => ({ sha256, storedAt })),
-    remove: async (sha256) => {
+    remove: async (sha256, storedAt) => {
+      // As in the server's store: bytes stored again since the listing stay.
+      if (blobs.get(sha256)?.storedAt.getTime() !== storedAt.getTime()) return false;
       blobs.delete(sha256);
+      return true;
     },
+    // Nothing is written to a temporary file in the page.
+    temporaries: async () => [],
+    removeTemporary: async () => undefined,
   };
 
   /** The blob URL of an image by its media name (`<sha256>.<ext>`), or "" for one never stored. */

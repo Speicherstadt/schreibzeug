@@ -49,10 +49,10 @@ const OcrForm = ({ onClose, onRun }: Omit<OcrDialogProps, "open">) => {
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" type="button" onClick={onClose} disabled={step !== null}>
+        <Button variant="ghost" type="button" onClick={onClose} busy={step !== null}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="button" onClick={() => void run()} disabled={step !== null}>
+        <Button variant="primary" type="button" onClick={() => void run()} busy={step !== null}>
           {step ? m.ocr_dialog_running() : m.ocr_dialog_title()}
         </Button>
       </div>

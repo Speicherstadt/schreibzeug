@@ -2,6 +2,10 @@
 export const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)]";
 
+/** Derselbe Ring innen, wo eine scrollende Leiste ihn außen abschnitte (Blattreiter). */
+export const FOCUS_RING_INSIDE =
+  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--foreground)]";
+
 /**
  * Derselbe Ring innen, in der Schriftfarbe einer mit `--primary` gefüllten Fläche: für Knöpfe, um die ein Rahmen den
  * Ring außen abschneidet (Ansicht einer Notiz).

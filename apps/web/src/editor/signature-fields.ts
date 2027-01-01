@@ -40,7 +40,7 @@ export type SignerDraft = { name: string; email: string; fields: SignatureField[
 
 export const emptySigner = (): SignerDraft => ({ name: "", email: "", fields: [] });
 
-/** Was einer Person noch fehlt, die erste Lücke zuerst; null, wenn sie vollständig ist. */
+/** Was an einer Person noch fehlt oder nicht stimmt, das Erste zuerst; null, wenn sie vollständig ist. */
 export type SignerProblem = "name" | "email" | "fields";
 
 /** Eine Adresse, wie Formulare sie prüfen; die genaue Prüfung macht der Server (files-api). */
@@ -48,7 +48,8 @@ const looksLikeEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emai
 
 export const problemOf = (signer: SignerDraft): SignerProblem | null => {
   if (!signer.name.trim()) return "name";
-  if (!looksLikeEmail(signer.email)) return "email";
+  // Freiwillig: Beim Anlegen steht noch nicht fest, wer vor Ort und wer über den Link unterschreibt.
+  if (signer.email && !looksLikeEmail(signer.email)) return "email";
   return signer.fields.length === 0 ? "fields" : null;
 };
 

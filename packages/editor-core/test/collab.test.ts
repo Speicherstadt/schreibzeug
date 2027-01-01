@@ -22,7 +22,7 @@ const fakeSockets = () => {
   };
   const last = () => opened.at(-1) as (typeof opened)[number];
   const receive = (message: object) => last().onmessage?.({ data: JSON.stringify(message) });
-  const drop = () => last().onclose?.();
+  const drop = (code?: number) => last().onclose?.(code === undefined ? undefined : { code });
   return { opened, create, last, receive, drop };
 };
 
@@ -137,7 +137,7 @@ describe("joinSession", () => {
     expect(events.at(-1)).toBe("restarted");
   });
 
-  // During an update an editor and the relay can be of different versions (docs/collaboration.md).
+  // During an update an editor and the relay can be of different versions (docs/internals/collaboration-protocol.md).
   it("goes on with a session when one of our own messages does not fit, and keeps it from the engine", async () => {
     const sockets = fakeSockets();
     const timers = manualTimers();
@@ -168,6 +168,95 @@ describe("joinSession", () => {
     expect(events.slice(2)).toEqual(["lost", "open"]);
   });
 
+  it("keeps trying for over a minute once it was in a session, also when joining gives up sooner", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", {
+      createSocket: sockets.create,
+      setTimer: timers.setTimer,
+      maxAttempts: 3,
+    });
+    sockets.receive(session(1));
+    const channel = await joining;
+    const { events, listener } = recorder();
+    channel.listen(listener);
+
+    // Der Server startet neu: jeder Versuch scheitert, bis er wieder da ist.
+    sockets.drop();
+    const waits: number[] = [];
+    while (waits.reduce((sum, ms) => sum + ms, 0) < 60_000) {
+      expect(timers.due).toHaveLength(1);
+      waits.push(timers.due[0]?.ms as number);
+      timers.runAll();
+      sockets.drop();
+    }
+    timers.runAll();
+    sockets.receive(session(1));
+    expect(events).toEqual(["open", "lost", "open"]);
+  });
+
+  it("tells the listener when it stops trying: only opening the document again helps then", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    const { events, listener } = recorder();
+    channel.listen(listener);
+    sockets.drop();
+    while (timers.due.length > 0) {
+      timers.runAll();
+      sockets.drop();
+    }
+    expect(events).toEqual(["open", "lost", "restarted"]);
+  });
+
+  it("stops at once when the relay says why it closed for good (apps/server SOCKET_CLOSE)", async () => {
+    for (const code of [4401, 4403, 4404]) {
+      const sockets = fakeSockets();
+      const timers = manualTimers();
+      const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+      sockets.receive(session(1));
+      const channel = await joining;
+      const { events, listener } = recorder();
+      channel.listen(listener);
+      sockets.drop(1001);
+      timers.runAll();
+      sockets.drop(code);
+      expect(timers.due).toEqual([]);
+      expect(events).toEqual(["open", "lost", "restarted"]);
+    }
+  });
+
+  it("sends nothing while it reconnects: a socket still connecting would throw into the engine", async () => {
+    // Zehn Sekunden nach einer Frage ohne Antwort hält die Engine sich wieder für verbunden und fragt
+    // erneut (sdkjs common/docscoapi.js askSaveChanges, errorTimeOut). WebSocket.send wirft vor `open`
+    // (WHATWG WebSockets, InvalidStateError); für die Engine wäre das ein Ausfall (EditingError).
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    sockets.drop();
+    timers.runAll();
+    sockets.last().send = () => {
+      throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
+    };
+    expect(() => channel.send('{"type":"isSaveLock"}')).not.toThrow();
+  });
+
+  it("opens nothing any more once closed, also when a retry was already due", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    sockets.drop();
+    channel.close();
+    timers.runAll();
+    expect(sockets.opened).toHaveLength(1);
+  });
+
   it("fails when the relay cannot be reached", async () => {
     const sockets = fakeSockets();
     const timers = manualTimers();
@@ -186,15 +275,19 @@ describe("joinSession", () => {
 });
 
 describe("createFrameSocketIO", () => {
-  const frameJson = { JSON: { parse: (text: string) => ({ parsedByFrame: JSON.parse(text) }) } };
+  const reported: unknown[] = [];
+  const frameJson = {
+    JSON: { parse: (text: string) => ({ parsedByFrame: JSON.parse(text) }) },
+    reportError: (error: unknown) => reported.push(error),
+  };
 
-  const connected = async () => {
+  const connected = async (frame: Parameters<typeof createFrameSocketIO>[0] = frameJson) => {
     const sockets = fakeSockets();
     const timers = manualTimers();
     const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
     sockets.receive(session(1));
     const channel = await joining;
-    const io = createFrameSocketIO(frameJson, channel);
+    const io = createFrameSocketIO(frame, channel);
     const socket = io({ auth: { token: "t" } });
     const events: unknown[][] = [];
     for (const name of ["connect", "disconnect", "message"]) {
@@ -235,6 +328,127 @@ describe("createFrameSocketIO", () => {
     timers.runAll();
     sockets.receive(session(5));
     expect(failed).toEqual(["reconnect_failed"]);
+  });
+
+  it("reports what the engine throws in its own frame, where it notices that it failed (#658)", async () => {
+    const { sockets, socket, events } = await connected();
+    const error = new Error("no paragraph left");
+    socket.on("message", () => {
+      throw error;
+    });
+    sockets.receive({ type: "saveLock" });
+    expect(reported).toEqual([error]);
+    expect(events.at(-1)?.[0]).toBe("message");
+  });
+
+  describe("an empty save whose answer is lost with the connection (#653)", () => {
+    const EMPTY_SAVE = { type: "unLockDocument", isSave: true };
+    const AUTH = { type: "auth", result: 1 };
+    const answer = ["message", { type: "unSaveLock", index: -1, time: -1, syncChangesIndex: -1 }];
+    const auth = ["message", AUTH];
+
+    const start = async () => {
+      const link = await connected({ JSON, reportError: (error) => reported.push(error) });
+      const back = () => {
+        link.timers.runAll();
+        link.sockets.receive(session(1));
+      };
+      const answers = () => link.events.filter(([, data]) => JSON.stringify(data)?.includes("unSaveLock"));
+      return { ...link, back, answers };
+    };
+
+    it("answers it once the engine is signed in again, and only once", async () => {
+      const { sockets, socket, events, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      expect(answers()).toEqual([]);
+      sockets.receive(AUTH);
+      expect(events.slice(-2)).toEqual([auth, answer]);
+
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("still answers if the connection breaks again before the engine is signed in", async () => {
+      const { sockets, socket, events, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      sockets.drop();
+      back();
+      expect(answers()).toEqual([]);
+      sockets.receive(AUTH);
+      expect(events.slice(-2)).toEqual([auth, answer]);
+    });
+
+    it("leaves the answer to the relay if it has come or still can", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.receive({ type: "unSaveLock", index: -1 });
+      sockets.drop();
+      back();
+      // Über die neue Verbindung gesendet: Das Relay antwortet selbst.
+      socket.emit("message", EMPTY_SAVE);
+      sockets.receive(AUTH);
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("does not answer for a save with changes, which the engine sends again, or for a mere unlock", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", { type: "saveChanges", changes: "[]" });
+      socket.emit("message", { type: "unLockDocument", isSave: false });
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(answers()).toEqual([]);
+    });
+
+    it("does not answer an engine that fails while it is signed in again (#658)", async () => {
+      const { sockets, socket, back, answers } = await start();
+      const failure = new Error("sdkjs");
+      socket.on("message", () => {
+        throw failure;
+      });
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(reported.at(-1)).toBe(failure);
+      expect(answers()).toEqual([]);
+    });
+
+    // Sonst gälte ein eigenes Speichern als angekommen, das die Engine gerade erst wiederholt.
+    it("does not answer for a save with changes that follows an answered empty one", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.receive({ type: "unSaveLock", index: -1 });
+      socket.emit("message", { type: "saveChanges", changes: "[]" });
+      sockets.drop();
+      back();
+      sockets.receive(AUTH);
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("answers an empty save sent while the connection is gone", async () => {
+      const { sockets, socket, events, back } = await start();
+      sockets.drop();
+      socket.emit("message", EMPTY_SAVE);
+      back();
+      sockets.receive(AUTH);
+      expect(events.slice(-2)).toEqual([auth, answer]);
+    });
+
+    it("does not answer when the relay does not take the engine back", async () => {
+      const { sockets, socket, back, answers } = await start();
+      socket.emit("message", EMPTY_SAVE);
+      sockets.drop();
+      back();
+      sockets.receive({ type: "error", code: 4004 });
+      expect(answers()).toEqual([]);
+    });
   });
 
   it("closes the channel when the engine disconnects", async () => {

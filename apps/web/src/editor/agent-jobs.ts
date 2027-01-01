@@ -36,6 +36,9 @@ const refused = (text: string): AgentOutcome => ({ ok: false, text });
 const refusedAfter = (ms: number, text: string): Promise<AgentOutcome> =>
   new Promise((resolve) => setTimeout(() => resolve(refused(text)), ms));
 
+/** Bis der Tab gelesen hat, was während eines Auftrags kam; gemessen sind in Chromium bis zu 3 ms. */
+const READING_MS = 50;
+
 type AgentJobs = {
   url: string;
   /** Was die Person dem Assistenten gerade erlaubt. */
@@ -47,6 +50,26 @@ type AgentJobs = {
   /** Lässt etwas laufen, sobald alles davor fertig ist. */
   inTurn: (run: () => Promise<void>) => void;
   execute: (command: AgentCommand) => Promise<AgentOutcome>;
+};
+
+/** Führt einen Auftrag aus und antwortet, sobald er fertig ist oder zu lange dauert. Endet, wenn der nächste beginnen darf. */
+const answerInTime = async (
+  execute: AgentJobs["execute"],
+  command: AgentCommand,
+  reply: (outcome: AgentOutcome) => void,
+): Promise<void> => {
+  // Zuerst die Uhr, dann der Auftrag: Der Client wartet auch, während ein Skript am Stück rechnet und hier
+  // alles stillsteht. Ist es danach gleich fertig, zählt trotzdem sein Ergebnis.
+  const overdue = refusedAfter(AGENT_JOB_TIMEOUT_MS, stillRunning(command.type));
+  // Ein großes PDF braucht auch ohne Fehler länger, da gilt nur die Frist des Servers.
+  const late = command.type === "exportPdf" ? overdue : refusedAfter(ANSWER_MS, stillRunning(command.type));
+  const done = execute(command);
+  reply(await Promise.race([done, late]));
+  // Der nächste beginnt erst, wenn dieser fertig ist: Die Engine kann einen Auftrag verwerfen, der
+  // währenddessen kommt. Antwortet sie nie, geht es nach der Frist weiter.
+  await Promise.race([done, overdue]);
+  // Rechnet ein Skript am Stück, liest der Tab nichts, und der nächste begänne, obwohl er abgesagt ist.
+  await new Promise((resolve) => setTimeout(resolve, READING_MS));
 };
 
 /**
@@ -95,17 +118,7 @@ const serve = (
         reply(id, refused(consent() === "declined" ? DECLINED : STOPPED));
         return;
       }
-      // Zuerst der Auftrag, dann die Uhr: Rechnet sein Skript am Stück, steht hier alles still, und danach
-      // zählt sein Ergebnis, nicht die Zeit, die inzwischen vergangen ist.
-      const done = execute(command);
-      const overdue = refusedAfter(AGENT_JOB_TIMEOUT_MS, stillRunning(command.type));
-      // Ein großes PDF braucht auch ohne Fehler länger, da gilt nur die Frist des Servers.
-      const late =
-        command.type === "exportPdf" ? overdue : refusedAfter(ANSWER_MS, stillRunning(command.type));
-      reply(id, await Promise.race([done, late]));
-      // Der nächste beginnt erst, wenn dieser fertig ist: Die Engine kann einen Auftrag verwerfen, der
-      // währenddessen kommt. Antwortet sie nie, geht es nach der Frist weiter.
-      await Promise.race([done, overdue]);
+      await answerInTime(execute, command, (outcome) => reply(id, outcome));
     });
   };
   // Ohne Verbindung hört der Assistent, dass der Tab weg ist; was noch wartet, liefe ohne sein Wissen.

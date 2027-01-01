@@ -24,13 +24,18 @@ type Active = {
   mark?: number;
   added?: number;
   pages?: boolean;
+  /** Auf der Seite ist Text markiert, etwa ab der Hervorhebung gezogen. */
+  pageText?: boolean;
 };
 
 /**
  * Eine Engine, die `text` kopiert; ohne `text` schaltet sie den Verlauf ab und bricht dann ab. Was in
  * einem Feld markiert ist, weiß immer das Dokument, `asc_CheckCopy` nur nach einem Klick ins Feld.
  */
-const setUp = ({ field, mark, added, pages = false }: Active, text: string | null = "Berger") => {
+const setUp = (
+  { field, mark, added, pages = false, pageText = false }: Active,
+  text: string | null = "Berger",
+) => {
   const selected = [mark, added].flatMap((type) => (type === undefined ? [] : [annotation(type)]));
   const asked: number[] = [];
   const copied: string[] = [];
@@ -39,7 +44,7 @@ const setUp = ({ field, mark, added, pages = false }: Active, text: string | nul
   const g_oTableId = { m_bTurnOff: false };
   const api = {
     getPDFDoc: () => ({
-      Viewer: { thumbnails: { isInFocus: pages } },
+      Viewer: { thumbnails: { isInFocus: pages }, file: { isSelectionUse: () => pageText } },
       activeForm: field
         ? {
             IsInForm: () => field.inForm ?? true,
@@ -53,6 +58,12 @@ const setUp = ({ field, mark, added, pages = false }: Active, text: string | nul
         return text;
       },
     }),
+    getDocumentRenderer: () => ({
+      Copy: (selected: { Text: string }) => {
+        selected.Text = "Alpha Bravo";
+        return "<p>Alpha Bravo</p>";
+      },
+    }),
     asc_CheckCopy: (clipboard: { pushData(format: number, data: string): void }, formats: number) => {
       asked.push(formats);
       if (text !== null) return clipboard.pushData(TEXT, field ? "" : text);
@@ -62,7 +73,7 @@ const setUp = ({ field, mark, added, pages = false }: Active, text: string | nul
     },
     asc_SelectionCut: () => cuts.push("cut"),
   } as unknown as PdfEngineApi;
-  const AscCommon = { History, g_oTableId, c_oAscClipboardDataFormat: { Text: TEXT } };
+  const AscCommon = { History, g_oTableId, c_oAscClipboardDataFormat: { Text: TEXT, Html: 2 } };
   guardCopy({ AscCommon, AscPDF: { ANNOTATIONS_TYPES: TYPES } } as unknown as PdfWindow, api);
   const copy = () => api.asc_CheckCopy({ pushData: (_, data) => copied.push(data) }, ALL);
   return { api, asked, copied, cuts, copy, History, g_oTableId };
@@ -129,6 +140,15 @@ describe("guardCopy", () => {
     const { copy, copied } = setUp({ field: {} }, null);
     copy();
     expect(copied).toEqual([""]);
+  });
+
+  it("copies the page text marked from a highlight on, and cuts nothing", () => {
+    const { api, asked, copied, cuts, copy } = setUp({ mark: TYPES.Highlight, pageText: true });
+    copy();
+    api.asc_SelectionCut();
+    expect(copied).toEqual(["Alpha Bravo", "<p>Alpha Bravo</p>"]);
+    expect(asked).toEqual([]);
+    expect(cuts).toEqual([]);
   });
 
   it("leaves other text as the engine gives it", () => {

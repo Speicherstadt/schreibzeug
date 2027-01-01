@@ -1,0 +1,1 @@
+ALTER TABLE `collab_sessions` ADD `cuts` integer DEFAULT 0 NOT NULL;

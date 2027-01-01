@@ -8,7 +8,6 @@ import {
   MessageSquarePlus,
   MousePointer2,
   PenLine,
-  Redo2,
   RotateCcw,
   RotateCw,
   Signature,
@@ -19,10 +18,10 @@ import {
   Trash2,
   Type,
   Underline,
-  Undo2,
 } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { UndoRedo } from "./undo-redo";
 
 const Separator = () => <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-[var(--border)]" />;
 
@@ -73,22 +72,12 @@ export const PdfToolbar = ({
 
   return (
     <div role="toolbar" aria-label={m.pdf_toolbar_label()} className="flex flex-wrap items-center gap-0.5">
-      <Button
-        variant="ghost"
-        aria-label={m.common_undo()}
-        disabled={off || !document.canUndo}
-        onClick={() => commands?.undo()}
-      >
-        <Undo2 size={16} />
-      </Button>
-      <Button
-        variant="ghost"
-        aria-label={m.common_redo()}
-        disabled={off || !document.canRedo}
-        onClick={() => commands?.redo()}
-      >
-        <Redo2 size={16} />
-      </Button>
+      <UndoRedo
+        history={document}
+        disabled={off}
+        onUndo={() => commands?.undo()}
+        onRedo={() => commands?.redo()}
+      />
       {TOOL_GROUPS.map((group) => (
         <span key={group[0]?.tool} className="flex items-center gap-0.5">
           <Separator />

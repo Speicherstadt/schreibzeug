@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth } from "../src/collab/locks";
+import { EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "../src/collab/locks";
 
 const NOW = 1_800_000_000_000;
+/** Die Sperren nach einer Anfrage: abgelehnt bleibt alles, wie es war (session.ts getLock). */
+const acquireLocks = (locks: Locks, ...asked: [unknown[], string, number, number]): Locks =>
+  tryLocks(locks, ...asked) ?? locks;
 const owners = (locks: Locks) =>
   Object.fromEntries(Object.entries(locks).map(([key, lock]) => [key, lock.user]));
 
@@ -23,12 +26,26 @@ describe("spreadsheets", () => {
   });
   const sheet = EDITOR_TYPE.spreadsheet;
 
-  it("grant blocks nobody holds without comparing ranges, as the Document Server does", () => {
+  it("refuse a range that overlaps someone else's, also under a new key (#390)", () => {
+    // Jede Anfrage einer Tabelle trägt eine neue Kennung; DocsCoServer vergleicht dann nicht.
     const anna = acquireLocks({}, [range("a", 0, 0, 3, 3)], "anna", NOW, sheet);
-    expect(owners(acquireLocks(anna, [range("b", 1, 1)], "ben", NOW, sheet))).toEqual({
+    expect(owners(acquireLocks(anna, [range("b", 1, 1)], "ben", NOW, sheet))).toEqual({ a: "anna" });
+    expect(owners(acquireLocks(anna, [range("b", 4, 4)], "ben", NOW, sheet))).toEqual({
       a: "anna",
       b: "ben",
     });
+  });
+
+  it("let someone take their own cell or object again under a new key", () => {
+    const cell = acquireLocks({}, [range("a", 0, 0)], "anna", NOW, sheet);
+    expect(owners(acquireLocks(cell, [range("b", 0, 0)], "anna", NOW, sheet))).toEqual({
+      a: "anna",
+      b: "anna",
+    });
+    const chart = (guid: string) => ({ ...range(guid, 0, 0), type: 2, rangeOrObjectId: "chart1" });
+    const held = acquireLocks({}, [chart("a")], "anna", NOW, sheet);
+    expect(owners(acquireLocks(held, [chart("b")], "anna", NOW, sheet))).toEqual({ a: "anna", b: "anna" });
+    expect(owners(acquireLocks(held, [chart("c")], "ben", NOW, sheet))).toEqual({ a: "anna" });
   });
 
   it("take nothing back when an asked-for block is held and the ranges overlap", () => {
@@ -74,6 +91,12 @@ describe("presentations", () => {
       NOW,
       deck,
     );
+    expect(owners(after)).toEqual({ s: "anna" });
+  });
+
+  it("refuse an object on a slide someone else holds under a new key (#390)", () => {
+    const held = acquireLocks({}, [slide("s", "slide1")], "anna", NOW, deck);
+    const after = acquireLocks(held, [object("o", "slide1", "shape1")], "ben", NOW, deck);
     expect(owners(after)).toEqual({ s: "anna" });
   });
 

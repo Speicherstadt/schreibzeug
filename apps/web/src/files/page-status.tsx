@@ -45,7 +45,7 @@ export const usePageStatus = (text: string) => {
 type Listing = {
   isPending: boolean;
   isFetching: boolean;
-  /** Ohne Netz wartet die Anfrage; die Liste ist dann die von vorher, oder die Seite sagt, warum keine da ist. */
+  /** Ohne Netz wartet die Anfrage; die Liste ist dann die von vorher. */
   isPaused: boolean;
   isError: boolean;
   data: { length: number } | undefined;
@@ -67,6 +67,6 @@ export const useListStatus = (
   const isFilled = busy !== "" || (data !== undefined && data.length > 0 && (answered || opened === "empty"));
   if (opened !== "filled" && isFilled) setOpened("filled");
   else if (opened === null && answered) setOpened("empty");
-  const idle = isPending && !isPaused ? loading : opened === "empty" && data?.length === 0 ? empty : "";
+  const idle = isPending ? loading : opened === "empty" && data?.length === 0 ? empty : "";
   usePageStatus(busy || idle);
 };

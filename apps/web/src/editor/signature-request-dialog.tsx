@@ -17,9 +17,8 @@ export type Prepared = { version: number; pages: ShownPage[] };
 
 export type RequestDialogProps = {
   open: boolean;
-  /** Die Vorgänge der Datei; null, solange sie nicht da sind. */
+  /** Die Vorgänge der Datei; null, solange sie laden. */
   requests: SignatureRequest[] | null;
-  loading: boolean;
   /** Gesetzt, sobald ein neuer Vorgang vorbereitet ist: dann zeigt der Dialog das Formular. */
   prepared: Prepared | null;
   preparing: boolean;
@@ -112,7 +111,6 @@ const NewRequest = ({
 
 const Requests = ({
   requests,
-  loading,
   preparing,
   failure,
   cancelling,
@@ -133,9 +131,7 @@ const Requests = ({
     <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-64">
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
       {requests === null ? (
-        loading && (
-          <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
-        )
+        <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
       ) : requests.length === 0 ? (
         <p className="m-0 text-sm">{m.signature_request_dialog_none()}</p>
       ) : (
@@ -150,7 +146,7 @@ const Requests = ({
       {/* Festgehalten wie im Formular: Unter einer langen Liste sähe man die Meldung am Handy nicht. */}
       <div
         data-testid="signature-requests-footer"
-        className="bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap justify-end gap-2 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky"
+        className="bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap justify-end gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 pt-3 pb-5 [@media(min-height:23rem)]:sticky"
       >
         {failure && (
           <p role="alert" className="m-0 w-full text-sm text-[var(--danger)]">
@@ -160,15 +156,7 @@ const Requests = ({
         <Button variant="ghost" onClick={onClose}>
           {m.common_close()}
         </Button>
-        {/* Nicht `disabled`, solange vorbereitet wird: sonst fiele der Fokus auf die Seite. */}
-        <Button
-          ref={start}
-          variant="primary"
-          aria-disabled={preparing || undefined}
-          onClick={() => {
-            if (!preparing) onStart();
-          }}
-        >
+        <Button ref={start} variant="primary" busy={preparing} onClick={onStart}>
           {preparing ? m.signature_request_dialog_preparing() : m.signature_request_dialog_new()}
         </Button>
       </div>

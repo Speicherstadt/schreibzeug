@@ -3,7 +3,7 @@ import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { ListMessage, PageHeader } from "./page";
+import { ListFailure, PageHeader, PageMessage } from "./page";
 import { useListStatus } from "./page-status";
 
 const DETAIL = {
@@ -20,7 +20,8 @@ export const SharedPage = () => {
   return (
     <section className="flex flex-col gap-4" aria-label={m.shared_page_title()}>
       <PageHeader title={m.shared_page_title()} />
-      <ListMessage query={shared} loading={m.shared_page_loading()} />
+      {shared.isPending && <PageMessage>{m.shared_page_loading()}</PageMessage>}
+      <ListFailure query={shared} />
       {shared.data && (
         <NodeTable
           nodes={shared.data}

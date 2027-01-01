@@ -5,6 +5,8 @@ import { createHub } from "../src/collab/hub";
 import { createJournal } from "../src/collab/journal";
 import { startServer } from "./harness";
 
+/** Speichern nach einem Neustart des Servers. */
+
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 
 describe("a save after a server restart", () => {

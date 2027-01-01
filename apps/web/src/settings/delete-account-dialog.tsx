@@ -6,7 +6,6 @@ import { isLost, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
-import { whyNotLoaded } from "../ui/not-loaded";
 import { Select } from "../ui/select";
 
 /** Welches Konto gelöscht werden soll, und was die Person bisher für seine Dateien gewählt hat. */
@@ -215,8 +214,7 @@ export const DeleteAccountDialog = ({
   const plan = wanted && { ...wanted, to: recipients.some(({ id }) => id === wanted.to) ? wanted.to : "" };
   const contents = useQuery({ ...accounts.contents(plan?.entry.id ?? ""), enabled: plan !== null });
   const files = plan && requestOf(plan, contents.data);
-  const uncounted = plan && whyNotLoaded(contents);
-  const failure = remove.failure ?? uncounted ?? undefined;
+  const failure = remove.failure ?? (contents.error ? messageOf(contents.error) : undefined);
   /** Ein gelesener Fehler geht mit; auf der Seite steht nur, was erst nach dem Schließen scheitert. */
   const change = (next: DeletePlan | null) => {
     remove.forget();
@@ -238,7 +236,7 @@ export const DeleteAccountDialog = ({
       onCancel={() => change(null)}
       onConfirm={() => plan && files && remove.start({ entry: plan.entry, files })}
     >
-      {!uncounted && <Contents contents={contents.data} />}
+      {!contents.isError && <Contents contents={contents.data} />}
       {plan && contents.data && contents.data.files > 0 && (
         <FilesChoice plan={plan} contents={contents.data} recipients={recipients} onChange={change} />
       )}

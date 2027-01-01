@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { chooseImage, openAs } from "./app";
 import { failEngine, notice } from "./engine-failure";
 import {
@@ -12,6 +12,7 @@ import {
   takesInput,
 } from "./pasted-pictures";
 import { solidPng } from "./png";
+import { test } from "./test";
 
 /** Ein Einfügen, das die Engine ablehnt oder bei dem sie ausfällt, hält niemanden auf (pasting.ts, #379). */
 

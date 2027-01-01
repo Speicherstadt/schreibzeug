@@ -50,7 +50,7 @@ const canSignNow = (request: SignatureRequest, at: number): boolean => {
  * Die Vorgänge der Datei, neueste zuerst: wie weit jeder ist, je Person ihr Stand und, solange sie
  * unterschreiben kann, ihr Link zum Kopieren und Weitergeben (Schreibzeug verschickt keine Mails).
  * Kann jemand an diesem Gerät unterschreiben, sagt ein Hinweis davor, was das Weitergeben bedeutet:
- * Der Editor bleibt im Tab dahinter offen (docs/pdf.md, „Signing on this device“).
+ * Der Editor bleibt im Tab dahinter offen (docs/internals/pdf-signatures.md, „Signing on this device“).
  */
 export const RequestList = ({ requests, ...actions }: RequestListProps) => {
   const here = requests.some((request) => request.signers.some((_, at) => canSignNow(request, at)));
@@ -89,14 +89,7 @@ const RequestItem = ({ request, cancelling, downloading, onCancel, onDownload }:
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <RequestState request={request} />
         <span className="flex-1" />
-        {/* Nicht `disabled` beim Laden: sonst fiele der Fokus auf die Seite. */}
-        <Button
-          variant="ghost"
-          aria-disabled={busy || undefined}
-          onClick={() => {
-            if (!busy) onDownload(request);
-          }}
-        >
+        <Button variant="ghost" busy={busy} onClick={() => onDownload(request)}>
           {busy ? m.signature_request_list_downloading() : m.signature_request_list_download()}
         </Button>
         {open && !confirming && (
@@ -211,14 +204,7 @@ const ConfirmCancel = ({
       <Button ref={no} variant="ghost" onClick={onNo}>
         {m.signature_request_list_confirm_no()}
       </Button>
-      <Button
-        variant="outline"
-        className="text-[var(--danger)]"
-        aria-disabled={pending || undefined}
-        onClick={() => {
-          if (!pending) onYes();
-        }}
-      >
+      <Button variant="outline" className="text-[var(--danger)]" busy={pending} onClick={onYes}>
         {m.signature_request_list_confirm_yes()}
       </Button>
     </div>
@@ -234,7 +220,7 @@ const People = ({ ordered, children }: { ordered: boolean; children: ReactNode }
 
 /**
  * Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben
- * und „An diesem Gerät unterschreiben“ (docs/pdf.md, „Signing on this device“).
+ * und „Hier unterschreiben lassen“ (docs/internals/pdf-signatures.md, „Signing on this device“).
  */
 const SignerItem = ({
   signer,
@@ -258,7 +244,8 @@ const SignerItem = ({
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span className="min-w-0 truncate">
           {number !== null && `${number}. `}
-          {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
+          {signer.name}
+          {signer.email && <span className="text-[var(--muted-foreground)]"> {signer.email}</span>}
         </span>
         {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
         {(open || signer.status !== "pending") && (

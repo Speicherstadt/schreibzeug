@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { withoutEmbedParam } from "./embed";
 import { isAppPath, isEmbedded, isKontextShortcut, readMessage } from "./messages";
 
+/** Prüfung von Origin und Fenster, wann die App als eingebettet gilt, Pfade und Tasten. */
+
 const parent = {};
 const origin = "https://kontext.example.org";
 

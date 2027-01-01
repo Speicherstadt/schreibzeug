@@ -1,5 +1,5 @@
 import type { FindApi, SearchApi, SearchSettings } from "./engine-types";
-import type { PdfRenderer } from "./pdf-types";
+import type { PdfRenderer } from "./pdf-renderer-types";
 
 /** What to look for. */
 export type SearchQuery = { text: string; matchCase: boolean; wholeWords: boolean };

@@ -117,6 +117,9 @@ const buttonFor = (label: string) =>
   [...document.querySelectorAll("button")].find(({ textContent }) => textContent === label);
 const click = (label: string) => act(async () => buttonFor(label)?.click());
 
+/** Zwischen zwei Aufträgen liest der Tab erst, was inzwischen kam (agent-jobs.ts READING_MS). */
+const nextTurn = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+
 /** Was der Assistent auf „Suchen und Ersetzen“ hört, nachdem die Person es erlaubt hat. */
 const replyTo = async (document: OpenDocument) => {
   await open(document);
@@ -170,7 +173,11 @@ describe("jobs that come together", () => {
   const slowSave = () => {
     const finish: (() => void)[] = [];
     const save = () => new Promise<boolean>((resolve) => finish.push(() => resolve(true)));
-    return { save, finishNext: () => act(async () => finish.shift()?.()) };
+    const finishNext = async () => {
+      await act(async () => finish.shift()?.());
+      await nextTurn();
+    };
+    return { save, finishNext };
   };
 
   it("run one after the other in the order they came, each saved before the next", async () => {
@@ -196,6 +203,7 @@ describe("jobs that come together", () => {
     await send("1", "Eins");
     await send("2", "Zwei");
     await click("Erlauben");
+    await nextTurn();
     expect(TestSocket.current.replies).toMatchObject([
       { id: "1", ok: false, text: "kaputt" },
       { id: "2", ok: true, text: "1-mal ersetzt." },
@@ -266,6 +274,7 @@ describe("a job that changes nothing", () => {
     await replyTo({ matches: 0, modified: false, save });
     expect(save).not.toHaveBeenCalled();
     await open({ matches: 0, modified: true, save });
+    await nextTurn();
     await send("2", "Neu");
     expect(save).toHaveBeenCalledOnce();
   });
@@ -287,7 +296,12 @@ describe("a job that takes long", () => {
     await send("1", "Eins");
     await click("Erlauben");
     await send("2", "Zwei");
-    return { replaced, finish: () => act(async () => saves.shift()?.()) };
+    const finish = async () => {
+      await act(async () => saves.shift()?.());
+      // Wie `nextTurn`, mit gestellter Uhr.
+      await seconds(0.1);
+    };
+    return { replaced, finish };
   };
 
   it("is called open, not failed, and the next one waits until it is done", async () => {
@@ -326,6 +340,22 @@ describe("a job that takes long", () => {
     expect(TestSocket.current.replies).toMatchObject([
       { id: "1", ok: false, text: expect.stringContaining("Versuch es gleich noch einmal") },
     ]);
+  });
+
+  it("is shown until the next one goes on without it, and does not hide that one when it ends", async () => {
+    const isWorking = () => host.querySelector('[role="status"]')?.textContent?.includes("Claude bearbeitet");
+    const { finish } = await twoJobs();
+    expect(isWorking()).toBe(true);
+    await seconds(121);
+    // Der zweite ist mit abgelaufen, es läuft also keiner mehr, auf den jemand wartet.
+    expect(isWorking()).toBe(false);
+    await send("3", "Drei");
+    await seconds(1);
+    expect(isWorking()).toBe(true);
+    await finish();
+    expect(isWorking()).toBe(true);
+    await finish();
+    expect(isWorking()).toBe(false);
   });
 
   it("does not hold up the next ones for good when it never ends", async () => {

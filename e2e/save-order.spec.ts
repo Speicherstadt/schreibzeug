@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -12,6 +12,7 @@ import {
   upload,
 } from "./app";
 import { paragraphTexts } from "./docx";
+import { test } from "./test";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 

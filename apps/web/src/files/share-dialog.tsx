@@ -1,6 +1,7 @@
 import { type FileNode, putShareSchema, type ShareRole } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
 import { useInputError } from "../api/use-input-error";
@@ -8,7 +9,6 @@ import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { NotLoaded } from "../ui/not-loaded";
 import { StaleList } from "../ui/stale-list";
 import { InviteLinks } from "./invite-links";
 import { RoleSelect } from "./role-select";
@@ -60,7 +60,6 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
           <span className="font-medium">{m.share_dialog_email()}</span>
           <Input
             type="email"
-            // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this address
             autoFocus
             value={email}
             // i18n-ignore: an example address, the same in every language
@@ -74,12 +73,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         </label>
         <div className="flex gap-2">
           <RoleSelect value={role} label={m.share_dialog_role()} onChange={setRole} />
-          <Button
-            variant="primary"
-            type="submit"
-            className={`ml-auto ${TOUCH_SIZE}`}
-            disabled={share.isPending}
-          >
+          <Button variant="primary" type="submit" className={`ml-auto ${TOUCH_SIZE}`} busy={share.isPending}>
             {m.share_dialog_share()}
           </Button>
         </div>
@@ -90,7 +84,11 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         )}
       </form>
 
-      {!shares.data && <NotLoaded query={shares} about={m.share_dialog_not_loaded} />}
+      {shares.isError && !shares.data && (
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {messageOf(shares.error)}
+        </p>
+      )}
       <StaleList query={shares} />
       {shares.data && shares.data.length === 0 && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.share_dialog_nobody()}</p>

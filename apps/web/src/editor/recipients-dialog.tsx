@@ -9,7 +9,6 @@ import { kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-import { NotLoaded } from "../ui/not-loaded";
 import { newConverter } from "./engine";
 import { isRecipientTable, type Recipients, recipientsOf, tableOf } from "./mail-merge";
 
@@ -50,6 +49,34 @@ const loadTable = async (name: string, load: () => Promise<Uint8Array>) => {
     return { ok: false as const, error: messageOf(error) };
   }
 };
+
+/** Ein Ordner oder eine Tabelle in der Liste. */
+const Entry = ({ node, busy, onChoose }: { node: FileNode; busy: boolean; onChoose: () => void }) => (
+  <li>
+    <button
+      type="button"
+      aria-label={
+        node.kind === "folder"
+          ? m.recipients_dialog_open_folder({ name: node.name })
+          : m.recipients_dialog_choose({ name: node.name })
+      }
+      // Wie `busy` am Button: gesperrt, aber der Fokus bleibt.
+      aria-disabled={busy || undefined}
+      onClick={busy ? undefined : onChoose}
+      className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] aria-disabled:opacity-40"
+    >
+      {node.kind === "folder" ? (
+        <Folder size={16} className="shrink-0 text-[var(--muted-foreground)]" aria-hidden />
+      ) : (
+        <FileBadge kind={kindOf(node)} size={20} />
+      )}
+      <span className="flex-1 truncate">{node.name}</span>
+      {node.kind === "folder" && (
+        <ChevronRight size={14} className="text-[var(--muted-foreground)]" aria-hidden />
+      )}
+    </button>
+  </li>
+);
 
 const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogProps, "open">) => {
   const { queries, commands, info } = useFiles();
@@ -92,45 +119,23 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
         <span className="truncate font-medium">{listing.data?.folder?.name ?? rootLabel(info)}</span>
       </div>
       <ul className="m-0 flex max-h-56 min-h-24 list-none flex-col overflow-y-auto rounded-md border border-[var(--border)] p-1">
-        {!listing.data && !listing.isLoading && (
-          <li className="p-2">
-            <NotLoaded query={listing} />
-          </li>
-        )}
-        {listing.isLoading && (
+        {listing.isPending && (
           <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.recipients_dialog_loading()}</li>
         )}
         {listing.data && entries.length === 0 && (
           <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.recipients_dialog_empty()}</li>
         )}
         {entries.map((node) => (
-          <li key={node.id}>
-            <button
-              type="button"
-              aria-label={
-                node.kind === "folder"
-                  ? m.recipients_dialog_open_folder({ name: node.name })
-                  : m.recipients_dialog_choose({ name: node.name })
-              }
-              disabled={busy}
-              onClick={() => (node.kind === "folder" ? setFolderId(node.id) : fromFiles(node))}
-              className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
-            >
-              {node.kind === "folder" ? (
-                <Folder size={16} className="shrink-0 text-[var(--muted-foreground)]" aria-hidden />
-              ) : (
-                <FileBadge kind={kindOf(node)} size={20} />
-              )}
-              <span className="flex-1 truncate">{node.name}</span>
-              {node.kind === "folder" && (
-                <ChevronRight size={14} className="text-[var(--muted-foreground)]" aria-hidden />
-              )}
-            </button>
-          </li>
+          <Entry
+            key={node.id}
+            node={node}
+            busy={busy}
+            onChoose={() => (node.kind === "folder" ? setFolderId(node.id) : fromFiles(node))}
+          />
         ))}
       </ul>
       <div>
-        <Button variant="ghost" disabled={busy} onClick={() => input.current?.click()}>
+        <Button variant="ghost" busy={busy} onClick={() => input.current?.click()}>
           <Upload size={14} />
           {m.recipients_dialog_from_computer()}
         </Button>

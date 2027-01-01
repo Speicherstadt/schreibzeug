@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "../src/pdf-history";
+import {
+  commentsOfDocument,
+  forgetUndoneSteps,
+  joinInDocumentHistory,
+  leaveFieldBefore,
+  recordOnlyOwnSteps,
+  undoBehindField,
+} from "../src/pdf-history";
 import { fakeCommentData } from "./fake-engine";
 
 const DOCUMENT = { of: "document" };
@@ -164,5 +171,88 @@ describe("recordOnlyOwnSteps", () => {
     recordOnlyOwnSteps(doc as never);
     expect(() => doc.CollaborativeEditing.Apply_Changes(() => steps.push("applied"))).toThrow("engine");
     expect(steps).toEqual(["off", "applied", "on"]);
+  });
+});
+
+describe("forgetUndoneSteps", () => {
+  const applying = (others: boolean) => {
+    const steps: string[] = [];
+    const doc = {
+      History: { Clear_Redo: () => steps.push("forget redo") },
+      Document_UpdateUndoRedoState: () => steps.push("tell"),
+      CollaborativeEditing: {
+        Have_OtherChanges: () => others,
+        Apply_Changes: (done: () => void) => {
+          steps.push("apply");
+          done();
+        },
+      },
+    };
+    forgetUndoneSteps(doc as never);
+    doc.CollaborativeEditing.Apply_Changes(() => steps.push("done"));
+    return steps;
+  };
+
+  it("forgets what was undone before it applies the changes of others", () => {
+    expect(applying(true)).toEqual(["forget redo", "tell", "apply", "done"]);
+  });
+
+  it("keeps it for redo as long as nothing comes from others", () => {
+    expect(applying(false)).toEqual(["apply", "done"]);
+  });
+});
+
+describe("joinInDocumentHistory", () => {
+  it("looks for what was undone in the document's history, then goes on in the field's", () => {
+    const win = { AscCommon: { History: FIELD as object } };
+    const calls: unknown[] = [];
+    const api = {
+      getPDFDoc: () => ({ History: DOCUMENT }),
+      _unlockDocument: (isWaiting?: boolean) => void calls.push([isWaiting, win.AscCommon.History]),
+    };
+    joinInDocumentHistory(win as never, api as never);
+    api._unlockDocument(true);
+    expect(calls).toEqual([[true, DOCUMENT]]);
+    expect(win.AscCommon.History).toBe(FIELD);
+  });
+});
+
+describe("leaveFieldBefore", () => {
+  const STEPS = { AddPage: 1, RemovePage: 2, MovePage: 3, RotatePage: 4, AddAnnot: 6, Apply_Redact: 7 };
+  /** Führt eine Aktion bei offenem Feld aus; `steps` hält fest, was die Engine tut und in welchem Verlauf. */
+  const acting = (description: number, isWaiting = false) => {
+    const win = {
+      AscCommon: { History: FIELD as object },
+      AscDFH: Object.fromEntries(
+        Object.entries(STEPS).map(([name, value]) => [`historydescription_Pdf_${name}`, value]),
+      ),
+    };
+    const steps: unknown[] = [];
+    const doc = {
+      History: DOCUMENT,
+      CollaborativeEditing: { Get_GlobalLock: () => isWaiting },
+      BlurActiveObject: () => {
+        steps.push("leave");
+        win.AscCommon.History = DOCUMENT;
+      },
+      DoAction: (_action: () => void, _description: number, _self: unknown, lock?: number[]) => {
+        steps.push([win.AscCommon.History, lock]);
+      },
+    };
+    leaveFieldBefore(win as never, doc as never);
+    doc.DoAction(() => {}, description, null, [0]);
+    return { steps, history: win.AscCommon.History };
+  };
+
+  it.each(Object.entries(STEPS))("leaves the field before %s", (_name, description) => {
+    expect(acting(description).steps).toEqual(["leave", [DOCUMENT, [0]]]);
+  });
+
+  it("does not leave the field while the engine refuses everything", () => {
+    expect(acting(STEPS.RemovePage, true).steps).toEqual([[FIELD, [0]]]);
+  });
+
+  it("leaves every other action alone", () => {
+    expect(acting(5)).toEqual({ steps: [[FIELD, [0]]], history: FIELD });
   });
 });

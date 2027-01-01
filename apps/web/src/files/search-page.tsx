@@ -2,10 +2,9 @@ import { SEARCH_LIMIT } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { rootLabel, useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
-import { whyNotLoaded } from "../ui/not-loaded";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader } from "./page";
 import { isSearchable, placeOf, renamableHere, searchStatus } from "./search";
 
 /**
@@ -24,15 +23,12 @@ export const SearchPage = ({ term }: { term: string }) => {
   const trimmed = term.trim();
   const searchable = isSearchable(trimmed);
   const results = useQuery({ ...queries.search(trimmed), enabled: searchable });
-  // Die Treffer zum Begriff davor sind nicht die gesuchten: Ohne Netz kämen die neuen nie.
-  const { isPlaceholderData, data } = results;
-  const reason = searchable ? whyNotLoaded({ ...results, data: isPlaceholderData ? undefined : data }) : null;
   // While the next search loads, the earlier hits stay, marked as stale (api/files.ts keepPreviousData).
-  const loading = searchable && !reason && (results.isPending || isPlaceholderData);
+  const loading = searchable && (results.isPending || results.isPlaceholderData);
   const labels = { own: rootLabel(info), shared: m.shell_shared() };
   const title = searchable ? m.search_page_title({ term: trimmed }) : m.search_page_title_empty();
   // Scheitert nur das Neuladen, bleiben die Treffer stehen, mit der Bestätigung der Aktion davor.
-  const found = searchable && !(reason && isPlaceholderData) ? data : undefined;
+  const found = searchable ? results.data : undefined;
   // One more than SEARCH_LIMIT only says that the server cut the list (apps/server/src/files/search.ts).
   const hits = found?.slice(0, SEARCH_LIMIT);
   return (
@@ -44,9 +40,9 @@ export const SearchPage = ({ term }: { term: string }) => {
         data-testid="search-status"
         className="-mt-2 m-0 text-sm text-[var(--muted-foreground)]"
       >
-        {reason ? "" : searchStatus({ searchable, loading, count: found?.length })}
+        {results.isError ? "" : searchStatus({ searchable, loading, count: found?.length })}
       </p>
-      {reason && <PageMessage tone="error">{reason}</PageMessage>}
+      {searchable && <ListFailure query={results} />}
       {/* Auch ohne Treffer: Ging der letzte gerade weg, sind Fokus und Bestätigung in der Tabelle. */}
       {hits && (
         <div

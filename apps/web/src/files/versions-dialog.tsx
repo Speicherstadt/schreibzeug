@@ -9,7 +9,6 @@ import { formatDayTime, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-import { NotLoaded } from "../ui/not-loaded";
 import { StaleList } from "../ui/stale-list";
 import { useShown } from "../ui/use-shown";
 import { authorLabel, versionParamOf } from "./version-view";
@@ -54,9 +53,14 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   // Nur eine Aktion zugleich, sonst ginge der Fehler der ersten verloren.
   const busy = keep.isPending || restore.isPending;
 
-  if (versions.isLoading)
+  if (versions.isPending)
     return <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.versions_dialog_loading()}</p>;
-  if (!versions.data) return <NotLoaded query={versions} />;
+  if (versions.isError && !versions.data)
+    return (
+      <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+        {messageOf(versions.error)}
+      </p>
+    );
 
   return (
     <div className="flex flex-col gap-3">
@@ -93,7 +97,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                       : m.versions_dialog_keep({ number: String(version.number) })
                   }
                   aria-pressed={version.kept}
-                  disabled={busy}
+                  busy={busy}
                   onClick={() => {
                     restore.reset();
                     keep.mutate([version.number, !version.kept]);
@@ -107,7 +111,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                   variant="ghost"
                   className={TOUCH_SIZE}
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
-                  disabled={busy}
+                  busy={busy}
                   onClick={() => {
                     keep.reset();
                     restore.mutateAsync([version.number]).then(

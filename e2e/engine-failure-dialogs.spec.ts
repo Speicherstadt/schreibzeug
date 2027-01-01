@@ -12,7 +12,7 @@ import { openRequests } from "./signing";
 
 /**
  * Was beim Ausfall der Engine schon offen war, darf danach nichts mehr aus ihrem Stand speichern
- * oder ablegen (docs/engine.md, „When the engine fails“).
+ * oder ablegen (docs/internals/engine-interface.md, „When the engine fails“).
  */
 
 const open = async (page: Page, testInfo: TestInfo, name: string) => {
