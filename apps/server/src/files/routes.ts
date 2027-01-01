@@ -12,7 +12,6 @@ import {
   nodeNameSchema,
   putShareSchema,
   readSessionSave,
-  type SessionSave,
   type SessionSaves,
   type Storage,
   updateNodeSchema,
@@ -118,12 +117,6 @@ const uploadForm = z.object({
 });
 
 const mediaParam = z.object({ id: nodeIdSchema, name: z.string().max(100) });
-
-/** Was ein Speichern über seine Sitzung sagt, mit dem Konto dazu: Die Kennung kann auch eine fremde sein (last-saver.ts). */
-const savedBy = (account: string, header: (name: string) => string | undefined): SessionSave | null => {
-  const save = readSessionSave(header);
-  return save && { ...save, account };
-};
 
 /** The newest version now: another one may have been stored since the request came in. */
 const newestOf = (db: Database, userId: string, id: string): number | undefined => {
@@ -281,7 +274,7 @@ export const filesRoutes = ({
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const content = await store(bytes);
         // From here to `stored` nothing waits, so no other save comes in between.
-        const sessionSave = savedBy(userOf(c), (name) => c.req.header(name));
+        const sessionSave = readSessionSave((name) => c.req.header(name), userOf(c));
         if (sessionSave && relay && !relay.begin(id, sessionSave, newestOf(db, userOf(c), id)))
           return respond(c, fail("conflict", "session_gone"), toFileNode);
         let saved: ReturnType<typeof repository.addVersion>;

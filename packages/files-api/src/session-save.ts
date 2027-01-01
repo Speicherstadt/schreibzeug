@@ -61,12 +61,17 @@ export const sessionSaveHeaders = (save: SessionSave): Record<string, string> =>
   ...(save.member ? { [SESSION_MEMBER_HEADER]: save.member } : {}),
 });
 
-/** Dasselbe, wie der Server es aus einer Anfrage liest (`sessionSaveOf`). */
-export const readSessionSave = (header: (name: string) => string | undefined): SessionSave | null =>
-  sessionSaveOf(header(SESSION_SAVE_HEADER), {
+/** Dasselbe, wie der Server es aus einer Anfrage liest (`sessionSaveOf`), mit dem Konto, von dem sie kommt. */
+export const readSessionSave = (
+  header: (name: string) => string | undefined,
+  account?: string,
+): SessionSave | null => {
+  const save = sessionSaveOf(header(SESSION_SAVE_HEADER), {
     cuts: header(SESSION_CUTS_HEADER),
     member: header(SESSION_MEMBER_HEADER),
   });
+  return save && account !== undefined ? { ...save, account } : save;
+};
 
 /** What a save says it holds, or null for a save from outside a session. */
 export const sessionSaveOf = (
