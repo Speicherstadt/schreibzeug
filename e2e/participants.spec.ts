@@ -213,6 +213,28 @@ test("the list stays inside the window and scrolls when more people come while i
   await expect(last).toBeInViewport({ ratio: 1 });
 });
 
+test("a list that scrolls can be reached and scrolled with the keyboard", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await uploadAndOpen("hello.docx")(page);
+  await expectEditorReady(page, collectErrors(page));
+  await page.setViewportSize({ width: 740, height: 360 });
+  await tellParticipants(
+    page,
+    Array.from({ length: 15 }, (_, index) => `Person ${index}`),
+  );
+  await whoIsIn(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(list(page).getByRole("listitem")).toHaveCount(15);
+  // Chromium macht scrollende Flächen selbst fokussierbar, Safari nicht; axe verlangt es ausdrücklich (WCAG 2.1.1).
+  expect(await violations(page, "header")).toEqual([]);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("End");
+  await expect(list(page).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(list(page)).toBeHidden();
+  await expect(whoIsIn(page)).toBeFocused();
+});
+
 test("from five people on the last place says how many more, on a phone from three", async ({
   page,
 }, testInfo) => {
