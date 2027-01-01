@@ -156,7 +156,7 @@ Left to the operator:
 
 - **Backups** made before, and what the person wrote into other people's documents.
 - **Shares** still waiting for their address.
-- **Signature data.** Name, address, status, times, reason for declining, the [log](pdf.md#audit-report), with IP addresses only if [turned on](server-setup.md#signing-log-ip), and the signature in the PDF stay until the file is deleted for good. This includes people without an account whom others asked to sign. The signed file and a separate audit report stay, with the names of the signers and the requester and the times. After a transfer that includes the deleted account's name there, and its IP addresses in the log, if stored.
+- **Signature data.** Name, address, status, times, reason for declining, the [log](pdf.md#audit-report), with IP addresses only if [turned on](server-setup.md#signing-log-ip), and the signature in the PDF stay until the file is deleted for good. This includes people without an account whom others asked to sign. The signed file and a separate audit report stay, with the names of the signers and the requester, the times, and whether a link was used in the requester's browser. After a transfer that includes the deleted account's name there, and its IP addresses in the log, if stored.
 - **An account's random id**, without name or address, can remain in an editing session for a while.
 
 How it works inside: [accounts](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/accounts-internals.md).

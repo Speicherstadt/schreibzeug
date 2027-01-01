@@ -1,5 +1,5 @@
 import type { SignatureEvent, SignatureRequestStatus } from "@schreibzeug/files-api";
-import { asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { type SignatureEventRow, signatureEvents, signatureSigners } from "../db/schema";
 
@@ -79,6 +79,14 @@ export const logOf = (
   const at = request.expiresAt.toISOString();
   return [...logged, { kind: "expired", at, ip: null, sha256: null, byRequester: false, signerName: null }];
 };
+
+/** Ob von dieser Person schon eine Adresse gespeichert ist, auch wenn die Einstellung inzwischen aus ist. */
+export const hasStoredIp = (db: Queryable, signerId: string): boolean =>
+  db
+    .select({ id: signatureEvents.id })
+    .from(signatureEvents)
+    .where(and(eq(signatureEvents.signerId, signerId), isNotNull(signatureEvents.ip)))
+    .get() !== undefined;
 
 /** Für das Log beim Start ohne die Einstellung: wie viele Adressen noch gespeichert sind, obwohl niemand sie sieht. */
 export const hiddenIpsNote = (db: Queryable): string | null => {

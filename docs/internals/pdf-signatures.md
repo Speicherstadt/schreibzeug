@@ -387,10 +387,10 @@ is taken anew). That a request ran out follows from its deadline and is no row.
   session nothing is said, which proves nothing: the owner can open a link in another browser. After a transfer the
   report names the new account, so it says “the requester at the time”.
 - **Who sees it:** the owner of the file (`GET /signature-requests/:id/events`, “Log” in the dialog), not a read-only
-  token, because it can hold IP addresses. A link shows its person nothing of it; the page lists what is stored
-  (the email address only if there is one, `hasEmail`, the IP address only with the setting, `logsIp`), who can see it
-  and how long it stays (Art. 13(2)(a) GDPR), and that name and times end up in the PDF or the report and can stay
-  there longer (`apps/web/src/signing/stored-notice.tsx`).
+  token, because it can hold IP addresses. A link shows its person nothing of it; the page says what is stored
+  (the email address only if there is one, `hasEmail`; the IP address only with the setting or if one is still stored
+  for that person from before, `logsIp`) and, in details that fold out, who can see it, how long it stays, and what ends
+  up in the PDF or the report and can stay there longer (`apps/web/src/signing/stored-notice.tsx`).
 
   The first opening is stored by the request that loads the page, so before anyone can read this.
 - **How long:** as long as the request, so until the file is deleted for good. In the trash it stays, and with a

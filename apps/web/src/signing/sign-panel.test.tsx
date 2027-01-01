@@ -141,32 +141,49 @@ it("says in the dialog that a lost answer leaves it open, and then what the serv
   );
 });
 
-it("lists what is stored: the email address only where there is one, the IP address only where it is logged", async () => {
-  const stored = async (shown: Partial<Signing>) => {
+const notice = () => host.querySelector("[data-testid=signing-stored]");
+const details = () => notice()?.querySelector("details");
+
+it("says at a glance what is stored: the email address only where there is one, the IP address only where it is logged", async () => {
+  const atAGlance = async (shown: Partial<Signing>) => {
     await showPanel({ ...signing, ...shown });
-    return [...host.querySelectorAll("[data-testid=signing-stored] li")].map((item) => item.textContent);
+    expect(details()?.open).toBe(false);
+    return notice()?.querySelector(":scope > p")?.textContent;
   };
-  const rest = [
-    "wann du den Link zum ersten Mal geöffnet hast",
-    "ob und wann du unterschreibst oder ablehnst, und deinen Grund, wenn du einen nennst",
-  ];
-  expect(await stored({})).toEqual(["deinen Namen", ...rest]);
-  expect(await stored({ hasEmail: true })).toEqual(["deinen Namen, deine E-Mail-Adresse", ...rest]);
-  expect(await stored({ logsIp: true })).toEqual(["deinen Namen, deine IP-Adresse", ...rest]);
-  expect(await stored({ hasEmail: true, logsIp: true })).toEqual([
-    "deinen Namen, deine E-Mail-Adresse, deine IP-Adresse",
-    ...rest,
-  ]);
+  const saying = (who: string) =>
+    `Als Nachweis speichert der Server ${who}, deine Unterschrift, wann du den Link zum ersten Mal geöffnet hast und ob und wann du unterschreibst oder ablehnst.`;
+  expect(await atAGlance({})).toBe(saying("deinen Namen"));
+  expect(await atAGlance({ hasEmail: true })).toBe(saying("deinen Namen, deine E-Mail-Adresse"));
+  expect(await atAGlance({ logsIp: true })).toBe(saying("deinen Namen, deine IP-Adresse"));
+  expect(await atAGlance({ hasEmail: true, logsIp: true })).toBe(
+    saying("deinen Namen, deine E-Mail-Adresse, deine IP-Adresse"),
+  );
 });
 
-it("says who can see it, how long it stays, and what stays longer", async () => {
+it("says in the details what else is stored, who can see it, how long it stays, and what stays longer", async () => {
   await showPanel();
-  const text = host.querySelector("[data-testid=signing-stored]")?.textContent;
+  expect(details()?.querySelector("summary")?.textContent).toBe(
+    "Was noch gespeichert wird, wer es sieht und wie lange",
+  );
+  const text = details()?.textContent;
+  // Ohne Namen: Nach einer Übertragung nennt die Seite das neue Konto, gespeichert ist die Angabe zum alten.
+  expect(text).toContain("ob das im Browser der Person geschah, die dich damals gebeten hat");
+  expect(text).toContain("Das erste Öffnen dort zählt getrennt");
+  expect(text).not.toContain(signing.requesterName);
+  expect(text).toContain("Nennst du beim Ablehnen einen Grund, wird auch er gespeichert.");
   expect(text).toContain(
     "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );
   // Das gilt auch für den Grund einer Ablehnung (#730).
   expect(text).not.toContain("Deinen Grund sieht nur");
   expect(text).toContain("Alles bleibt gespeichert, bis die ursprüngliche Datei endgültig gelöscht ist");
-  expect(text).toContain("Diese Dateien können länger bleiben");
+  expect(text).toContain("In Sicherungen des Servers kann es länger bleiben");
+  // Wer ablehnt, steht in keinem PDF; wer unterschreibt, auch in dem, das die Nächsten öffnen. Die übrigen Zeiten
+  // stehen erst im Bericht, und den gibt es nur, wenn alle unterschreiben (apps/server/src/signing/flow.ts).
+  expect(text).toContain(
+    "Unterschreibst du, stehen dein Name, deine Unterschrift und ihre Zeit im PDF, auch für alle, die danach ihren Link öffnen.",
+  );
+  expect(text).toContain("Haben alle unterschrieben, kommt ein Prüfbericht dazu");
+  expect(text).toContain("diese Dateien können länger bleiben");
+  expect(host.textContent).not.toContain("IP-Adresse");
 });

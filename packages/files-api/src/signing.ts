@@ -117,7 +117,10 @@ export const signingSchema = z.object({
   waitingFor: z.number().int().min(0),
   /** Ob die anfordernde Person eine E-Mail-Adresse zu ihr eingetragen hat; welche, steht hier nicht. */
   hasEmail: z.boolean(),
-  /** Ob der Server die IP-Adresse der Person im Protokoll speichert. Beides sagt ihr die Seite. */
+  /**
+   * Ob der Server die IP-Adresse der Person im Protokoll speichert oder von vor dem Ausschalten noch hat.
+   * Beides sagt ihr die Seite.
+   */
   logsIp: z.boolean(),
 });
 

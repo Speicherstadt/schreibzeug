@@ -262,7 +262,7 @@ No session is needed.
   `hasEmail` and `logsIp`.
 - **`waitingFor`** is how many before them have yet to sign, in a request in order; no names.
 - **`hasEmail`** is whether the requester entered an email address for them; the address itself is not in the answer.
-- **`logsIp`** is whether the server stores their IP address in the log.
+- **`logsIp`** is whether the server stores their IP address in the log, or still holds one from when it did.
 - **Strokes:** at most 1 MB, 200 strokes and 20,000 points; `409` while others before the person have yet to sign.
 - **Signing and declining** must come from a page of this server or a trusted origin.
 

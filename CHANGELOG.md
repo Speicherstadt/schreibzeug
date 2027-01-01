@@ -84,8 +84,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   (migration 0014), and never goes back.
 - The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
   Check whether your privacy notice covers that
-  ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). IP addresses are stored only with
-  `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
+  ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only
+  with `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
 
 ## 0.1.41 – 2026-12-26
 
