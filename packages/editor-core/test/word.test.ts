@@ -861,25 +861,20 @@ describe("openWordDocument", () => {
     expect(editor.store.get().document.modified).toBe(false);
   });
 
-  it("tells who else is in the document, in their cursor's colour", async () => {
+  it("sagt, wer sonst im Dokument ist, in der Farbe des Cursors", async () => {
     const { engine, editor } = await openReady();
     const user = (idOriginal: string, name: string, view: boolean) => ({
       asc_getIdOriginal: () => idOriginal,
       asc_getUserName: () => name,
       asc_getView: () => view,
     });
-    // common/apiBase.js: the participants from the relay's auth, with one's own id (docscoapi.js _onAuth).
-    engine
-      .api()
-      .emit(
-        "asc_onAuthParticipantsChanged",
-        { anna1: user("anna", "Anna Berger", false), ben2: user("ben", "Ben Krämer", true) },
-        "anna1",
-      );
+    // „u1“ ist das eigene Konto (optionsWith).
+    const self = user("u1", "Tristan", false);
+    engine.api().emit("asc_onAuthParticipantsChanged", { u11: self, ben2: user("ben", "Ben Krämer", true) });
     expect(editor.store.get().participants).toEqual([
       { id: "ben", name: "Ben Krämer", color: "#00303f", viewer: true },
     ]);
-    engine.api().emit("asc_onParticipantsChanged", { anna1: user("anna", "Anna Berger", false) });
+    engine.api().emit("asc_onParticipantsChanged", { u11: self });
     expect(editor.store.get().participants).toEqual([]);
   });
 

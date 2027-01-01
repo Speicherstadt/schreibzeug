@@ -56,21 +56,20 @@ describe("participantsOf", () => {
 });
 
 describe("participantEvents", () => {
-  it("knows who one is from the engine's auth and keeps oneself out of later changes", () => {
-    const events = participantEvents(colorOf);
-    const joined = events.asc_onAuthParticipantsChanged(
-      users(user("anna", 1, "Anna Berger"), user("ben", 2, "Ben Krämer")),
-      "anna1",
-    );
-    expect(joined).toEqual({
-      type: "participants",
-      value: [{ id: "ben", name: "Ben Krämer", color: "#00303f", viewer: false }],
-    });
-    // connectState: Ben left, Cem came to look (common/docscoapi.js _onConnectionStateChanged).
-    const changed = events.asc_onParticipantsChanged(
-      users(user("anna", 1, "Anna Berger"), user("cem", 4, "Cem Aydın", true)),
-    );
-    expect(changed).toEqual({
+  it("nimmt aus beiden Ereignissen der Engine die anderen, nicht das eigene Konto", () => {
+    const events = participantEvents("anna", colorOf);
+    const ben = { id: "ben", name: "Ben Krämer", color: "#00303f", viewer: false };
+    expect(
+      events.asc_onAuthParticipantsChanged(
+        users(user("anna", 1, "Anna Berger"), user("ben", 2, "Ben Krämer")),
+      ),
+    ).toEqual({ type: "participants", value: [ben] });
+    // connectState: Ben ist gegangen, Cem sieht zu (common/docscoapi.js _onConnectionStateChanged).
+    expect(
+      events.asc_onParticipantsChanged(
+        users(user("anna", 1, "Anna Berger"), user("cem", 4, "Cem Aydın", true)),
+      ),
+    ).toEqual({
       type: "participants",
       value: [{ id: "cem", name: "Cem Aydın", color: "#1f003f", viewer: true }],
     });

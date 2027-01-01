@@ -1,97 +1,87 @@
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, createFile, expectEditorReady, openOwnFolder, share, signUpBen, upload } from "./app";
+import { collectErrors, createFile, expectEditorReady, openOwnFolder, upload } from "./app";
+import { cuttableConnection } from "./connection";
+import { secondPerson, shareWith } from "./share";
 
-const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
-const formularPdf = join(import.meta.dirname, "../test-files/formular.pdf");
+/** Wer die Datei sonst noch offen hat, im Kopf des Editors (#151). */
 
-/** The button in the editor's head that says who else is in the file. */
+const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);
+
 const whoIsIn = (page: Page) => page.getByRole("button", { name: /^In der Datei:/ });
+const list = (page: Page) => page.getByRole("list", { name: "In der Datei" });
 
-/** Opens the list behind the button, if it is not open, as a screen reader would find it. */
-const openList = async (page: Page) => {
-  const button = whoIsIn(page);
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  return page.getByRole("list", { name: "In der Datei" });
+const uploadAndOpen = (name: string) => async (page: Page) => {
+  await upload(page, testFile(name), name);
+  await page.getByRole("link", { name, exact: true }).click();
 };
 
-/**
- * Anna's test folder with one file, shared with Ben, and the file open for both: Anna in the
- * test's page, Ben in a browser of his own, by the file's address.
- */
+/** Anna öffnet eine Datei und teilt sie mit Ben; beide haben sie offen, jeder mit eigenem Konto und Browser. */
 const openTogether = async (
   page: Page,
   browser: Browser,
   testInfo: TestInfo,
-  role: "Darf bearbeiten" | "Darf ansehen",
-  addFile: (page: Page) => Promise<void>,
-) => {
-  const errors = collectErrors(page);
-  const folder = await openOwnFolder(page, testInfo);
-  const ben = await signUpBen(browser, testInfo);
-  await addFile(page);
-  await expectEditorReady(page, errors);
-  const url = page.url();
-  // Shared from the folder list, in a tab of its own, while the file stays open.
-  const files = await page.context().newPage();
-  await files.goto("/");
-  await share(files, folder, ben.email, role);
-  await files.close();
-  const benErrors = collectErrors(ben.page);
-  await ben.page.goto(url);
-  await expectEditorReady(ben.page, benErrors);
-  return { url, ben: ben.page };
+  right: "Darf bearbeiten" | "Darf ansehen",
+  openFile: (page: Page) => Promise<void>,
+): Promise<Page> => {
+  await openOwnFolder(page, testInfo);
+  await openFile(page);
+  await expectEditorReady(page, collectErrors(page));
+  await expect(whoIsIn(page)).toBeHidden();
+  const ben = await secondPerson(browser, testInfo);
+  await shareWith(page, ben.email, right);
+  await ben.page.goto(page.url());
+  await expectEditorReady(ben.page, collectErrors(ben.page));
+  return ben.page;
 };
 
-const uploadAndOpen = (path: string, name: string) => async (page: Page) => {
-  await upload(page, path, name);
-  await page.getByRole("link", { name, exact: true }).click();
+const expectToSeeEachOther = async (anna: Page, ben: Page) => {
+  await expect(whoIsIn(anna)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
+  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger", { timeout: 30_000 });
 };
 
 /**
- * How many connections the text engine has in its participant list (common/docscoapi.js
- * `_countUsers`; word/api.js keeps the API on `window.editor`). Only a test looks there.
+ * Wie viele Verbindungen die Engine in ihrer Teilnehmerliste hat (common/docscoapi.js `_countUsers`; word/api.js legt
+ * die API auf `window.editor`). Nur der Test schaut dorthin.
  */
 const engineConnections = async (page: Page): Promise<number> => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
   if (!frame) throw new Error("No engine frame.");
   return frame.evaluate(() => {
-    const engine = (
-      window as unknown as { editor?: { CoAuthoringApi: { _CoAuthoringApi: { _countUsers: number } } } }
-    ).editor;
-    return engine?.CoAuthoringApi._CoAuthoringApi._countUsers ?? 0;
+    const { editor } = window as unknown as {
+      editor?: { CoAuthoringApi: { _CoAuthoringApi: { _countUsers: number } } };
+    };
+    return editor?.CoAuthoringApi._CoAuthoringApi._countUsers ?? 0;
   });
 };
 
-test("each sees the other in the head, once for two tabs, and nobody once they have left", async ({
+const backgroundOf = (element: Element) => getComputedStyle(element).backgroundColor;
+
+test("each sees the other in the header, once for two tabs, and nobody once they have left", async ({
   page,
   browser,
 }, testInfo) => {
-  const { url, ben } = await openTogether(
-    page,
-    browser,
-    testInfo,
-    "Darf bearbeiten",
-    uploadAndOpen(helloDocx, "hello.docx"),
-  );
+  const ben = await openTogether(page, browser, testInfo, "Darf bearbeiten", uploadAndOpen("hello.docx"));
+  await expectToSeeEachOther(page, ben);
+  const circle = whoIsIn(page).getByTitle("Ben Krämer");
+  await expect(circle).toHaveText("BK");
 
-  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
-  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
-  // The circle shows the initials, the name is in the tooltip and in the list.
-  await expect(whoIsIn(page)).toContainText("BK");
-  await expect(whoIsIn(page).getByTitle("Ben Krämer")).toBeVisible();
-  await expect(await openList(page)).toMatchAriaSnapshot(`
-    - list "In der Datei":
-      - listitem: Ben Krämer
-  `);
+  // Der Kreis hat die Farbe, in der die Engine Bens Cursor zeichnet; das Schild daran bekommt sie von ihr.
+  await ben.bringToFront();
+  await ben.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await ben.keyboard.press("End");
+  const label = page.getByTestId("cursor-labels").getByText("Ben Krämer", { exact: true });
+  await expect(label).toBeVisible({ timeout: 30_000 });
+  expect(await circle.evaluate(backgroundOf)).toBe(await label.evaluate(backgroundOf));
 
-  // Ben in a second tab: three connections in Anna's engine, still one person in her head.
+  // Ben in einem zweiten Tab: drei Verbindungen in Annas Engine, in ihrem Kopf weiter eine Person.
   const benAgain = await ben.context().newPage();
-  const errors = collectErrors(benAgain);
-  await benAgain.goto(url);
-  await expectEditorReady(benAgain, errors);
+  await benAgain.goto(page.url());
+  await expectEditorReady(benAgain, collectErrors(benAgain));
   await expect.poll(() => engineConnections(page), { timeout: 30_000 }).toBe(3);
-  await expect((await openList(page)).getByRole("listitem")).toHaveCount(1);
+  await page.bringToFront();
+  await whoIsIn(page).click();
+  await expect(list(page).getByRole("listitem")).toHaveCount(1);
   await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer");
 
   await ben.context().close();
@@ -99,43 +89,74 @@ test("each sees the other in the head, once for two tabs, and nobody once they h
 });
 
 test("someone who may only look appears as a viewer", async ({ page, browser }, testInfo) => {
-  const { ben } = await openTogether(
-    page,
-    browser,
-    testInfo,
-    "Darf ansehen",
-    uploadAndOpen(helloDocx, "hello.docx"),
-  );
-
+  const ben = await openTogether(page, browser, testInfo, "Darf ansehen", uploadAndOpen("hello.docx"));
   await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer (nur ansehen)", {
     timeout: 30_000,
   });
-  await expect(await openList(page)).toMatchAriaSnapshot(`
+  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger", { timeout: 30_000 });
+
+  // Mit der Tastatur auf und zu; der Fokus bleibt auf dem Knopf.
+  await page.bringToFront();
+  await whoIsIn(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(list(page)).toMatchAriaSnapshot(`
     - list "In der Datei":
       - listitem: Ben Krämer nur ansehen
   `);
-  // The viewer sees who is editing, too.
-  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
+  await page.keyboard.press("Escape");
+  await expect(list(page)).toBeHidden();
+  await expect(whoIsIn(page)).toBeFocused();
+
+  // Bei erzwungenen Farben fehlt die Fläche, dann zeigt ein Rand den Kreis.
+  await page.emulateMedia({ forcedColors: "active" });
+  const border = await whoIsIn(page)
+    .getByTitle("Ben Krämer (nur ansehen)")
+    .evaluate((element) => {
+      const { borderTopColor, borderTopWidth } = getComputedStyle(element);
+      return { borderTopColor, borderTopWidth };
+    });
+  expect(border).toEqual({ borderTopColor: expect.not.stringMatching(/, 0\)$/), borderTopWidth: "1px" });
 });
 
-for (const kind of ["Tabelle", "Präsentation"] as const) {
-  test(`each sees the other in the head of a new ${kind}`, async ({ page, browser }, testInfo) => {
-    const { ben } = await openTogether(page, browser, testInfo, "Darf bearbeiten", (page) =>
-      createFile(page, kind, "Zusammen"),
-    );
-    await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
-    await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
+test("nobody is shown while the connection is lost, and they are back with it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  const ben = await openTogether(page, browser, testInfo, "Darf bearbeiten", uploadAndOpen("hello.docx"));
+  await expectToSeeEachOther(page, ben);
+  await connection.cut();
+  await expect(whoIsIn(page)).toBeHidden();
+  await expect(whoIsIn(ben)).toBeHidden({ timeout: 30_000 });
+  await connection.restore();
+  await expectToSeeEachOther(page, ben);
+});
+
+test("on a phone the button has a finger's size and the list fits", async ({ page, browser }, testInfo) => {
+  const ben = await openTogether(page, browser, testInfo, "Darf bearbeiten", uploadAndOpen("hello.docx"));
+  await expectToSeeEachOther(page, ben);
+  await page.bringToFront();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect
+    .poll(async () => {
+      const box = await whoIsIn(page).boundingBox();
+      return box && Math.min(box.width, box.height);
+    })
+    .toBeGreaterThanOrEqual(44);
+  await whoIsIn(page).click();
+  await expect(list(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+const OTHER_EDITORS = {
+  spreadsheet: (page: Page) => createFile(page, "Tabelle", "Zusammen"),
+  presentation: (page: Page) => createFile(page, "Präsentation", "Zusammen"),
+  PDF: uploadAndOpen("formular.pdf"),
+};
+
+for (const [kind, openFile] of Object.entries(OTHER_EDITORS)) {
+  test(`each sees the other in the header of a ${kind}`, async ({ page, browser }, testInfo) => {
+    const ben = await openTogether(page, browser, testInfo, "Darf bearbeiten", openFile);
+    await expectToSeeEachOther(page, ben);
   });
 }
-
-test("each sees the other in the head of a PDF", async ({ page, browser }, testInfo) => {
-  const { ben } = await openTogether(
-    page,
-    browser,
-    testInfo,
-    "Darf bearbeiten",
-    uploadAndOpen(formularPdf, "formular.pdf"),
-  );
-  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
-  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
-});
