@@ -102,9 +102,8 @@ fn ensure_local(app: &AppHandle) -> Result<String, String> {
             return Ok(url);
         }
         let deadline = Instant::now() + local::STOP_TIMEOUT;
-        if current.is_alive() {
-            ending::save_pages(app);
-        }
+        // Also if it has crashed: a window can show a Schreibzeug server instead, which still saves.
+        ending::save_pages(app);
         current.stop(deadline);
         close_other_windows(app);
     }
