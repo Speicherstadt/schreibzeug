@@ -132,7 +132,8 @@ export const LoginPage = ({
         return;
       }
       // Everything the ended session loaded or still asks for: someone else may sign in now, and its late
-      // 401 would open the sign-in again (main.tsx). Removing a query cancels it too.
+      // 401 would open the sign-in again (main.tsx). Removing a query cancels it too;
+      // eine Änderung läuft weiter, main.tsx übergeht dann ihr 401.
       queryClient.clear();
       await navigate({ to: target });
     } catch (failure) {

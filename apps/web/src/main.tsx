@@ -63,7 +63,7 @@ const queryClient = new QueryClient({
     // Abbrechen lässt sich eine Änderung nicht. Das Abmelden und das Anmelden nehmen die alten aus dem
     // Zwischenspeicher: Fehlt sie dort, gilt ihr 401 der vorigen Sitzung (#507).
     onError: (error, _variables, _result, mutation) => {
-      if (queryClient.getMutationCache().has(mutation)) onRequestError(error);
+      if (queryClient.getMutationCache().getAll().includes(mutation)) onRequestError(error);
     },
   }),
 });
