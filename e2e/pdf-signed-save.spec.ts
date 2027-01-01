@@ -133,6 +133,20 @@ const chooseMenu = async (page: Page, menu: string, item: string) => {
   await page.getByRole("menuitem", { name: item }).click();
 };
 
+/** „Digital signieren …“ mit einem eigenen Zertifikat; gibt den Dialog zurück, in dem eine Absage steht. */
+const signDigitally = async (page: Page, name: string) => {
+  await chooseMenu(page, "Kommentieren", "Digital signieren …");
+  const dialog = page.getByRole("dialog", { name: "Digital signieren" });
+  await dialog.getByLabel("Zertifikat (.p12 oder .pfx)").setInputFiles({
+    name: "zertifikat.p12",
+    mimeType: "application/x-pkcs12",
+    buffer: Buffer.from(makeP12(name, "geheim")),
+  });
+  await dialog.getByLabel("Passwort des Zertifikats").fill("geheim");
+  await dialog.getByRole("button", { name: "Signieren" }).click();
+  return dialog;
+};
+
 /** Öffnet das PDF, das der Server nach der Unterschrift über einen Link signiert hat. */
 const openSignedByServer = async (page: Page, testInfo: TestInfo) => {
   await signUp(page, credentialsFor(testInfo));
@@ -227,15 +241,7 @@ test("a PDF with empty signature fields and something behind its end can still b
   // signPdf nimmt nur ein sauberes Ende (ISO 32000-1 7.5.5); das hängt x2t beim Speichern an.
   const pdf = await withEmptyFields();
   await openPdf(page, testInfo, new Uint8Array(Buffer.concat([pdf, Buffer.from("\n% Rest\n")])));
-  await chooseMenu(page, "Kommentieren", "Digital signieren …");
-  const dialog = page.getByRole("dialog", { name: "Digital signieren" });
-  await dialog.getByLabel("Zertifikat (.p12 oder .pfx)").setInputFiles({
-    name: "anna.p12",
-    mimeType: "application/x-pkcs12",
-    buffer: Buffer.from(makeP12("Anna Berger", "geheim")),
-  });
-  await dialog.getByLabel("Passwort des Zertifikats").fill("geheim");
-  await dialog.getByRole("button", { name: "Signieren" }).click();
+  await signDigitally(page, "Anna Berger");
   await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig");
   expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
@@ -379,4 +385,54 @@ test("a save that arrived without its answer no longer shows the signature as va
   await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
   await expect(notice).toContainText(EXTENDED);
   await expect(notice).not.toContainText("Signatur gültig");
+});
+
+test("a change by someone else shows at once that the signature does not cover it, for everyone", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openPdf(page, testInfo, await signed(formular, "Auftrag"));
+  await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig");
+  const ben = await openAs(browser, page.url(), testInfo);
+  await rotate(ben.page);
+  const expectExtended = async (open: Page) => {
+    const notice = open.getByTestId("signature-notice");
+    await expect(notice).toContainText(EXTENDED);
+    await expect(notice).not.toContainText("Signatur gültig");
+  };
+  await expectExtended(page);
+  await expectExtended(ben.page);
+  // Wer erst jetzt dazukommt, öffnet dieselben Bytes und bekommt die Änderung aus dem Protokoll.
+  await ben.page.reload();
+  await expectExtended(ben.page);
+});
+
+test("a signed PDF that someone else has changed is signed with their change, once everyone has closed it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = await openPdf(page, testInfo, await signed(formular, "Auftrag"));
+  await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig");
+  const ben = await openAs(browser, page.url(), testInfo);
+  await rotate(ben.page);
+  await expect.poll(async () => rotationOf(await stored(page)), { timeout: 60_000 }).toBe(90);
+  await page.bringToFront();
+  const dialog = await signDigitally(page, "Bernd Krause");
+  await expect(dialog.getByRole("alert")).toContainText("seit dem Öffnen geändert");
+  expect(await rotationOf(await stored(page))).toBe(90);
+
+  // Was die Meldung rät: Erst wenn alle es geschlossen haben, öffnet es mit der Änderung in den Bytes.
+  const url = page.url();
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  for (const { page: open } of [ben, { page }]) {
+    await open.getByRole("button", { name: "Zurück" }).click();
+    await expect(open).not.toHaveURL(/\/edit\//);
+  }
+  await page.goto(url);
+  await expectEditorReady(page, errors);
+  await signDigitally(page, "Bernd Krause");
+  await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig", { timeout: 60_000 });
+  const saved = await stored(page);
+  expect(await rotationOf(saved)).toBe(90);
+  expect(checkSignatures(saved)).toMatchObject([extended, { intact: true, coversWholeFile: true }]);
 });
