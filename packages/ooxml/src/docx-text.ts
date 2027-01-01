@@ -1,4 +1,5 @@
 import { strFromU8 } from "fflate";
+import { closedMatches } from "./closed-matches";
 import { boundedUnzip } from "./unzip";
 
 /**
@@ -19,10 +20,10 @@ export type DocxContent = { body: DocxBlock[]; headers: DocxBlock[]; footers: Do
  * <w:tab/> and <w:br/>/<w:cr/> are a tab and a line break. <w:noBreakHyphen/> is a "-" (U+002D) at which
  * no line breaks (17.3.3.18); without it a discount "-50,00 €" read as 50,00 €. Not text a reader sees, so
  * left out: what is deleted (<w:del>, <w:delText>), field codes (<w:instrText>) and <w:softHyphen/>, which
- * only shows where a line breaks (17.3.3.29).
+ * only shows where a line breaks (17.3.3.29). Attribute enthalten kein `<` (closed-matches.ts).
  */
 const TOKEN =
-  /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|fldChar|pStyle|ilvl|numId)(?=[\s/>])[^>]*?(\/?)>/g;
+  /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|fldChar|pStyle|ilvl|numId)(?=[\s/>])[^<>]*?(\/?)>/g;
 
 /**
  * Was ein <w:sym> (17.3.3.30) als Text heißt: Welches Zeichen gemeint ist, sagt nur die Schrift. Gelesen wird
@@ -42,11 +43,14 @@ const valAttribute = (tag: string): string | undefined => /\sw:val="([^"]*)"/.ex
  */
 export const headingStyles = (stylesXml: string): Map<string, number> => {
   const levels = new Map<string, number>();
-  for (const [style, attributes = ""] of stylesXml.matchAll(/<w:style\b([^>]*)>[\s\S]*?<\/w:style>/g)) {
+  for (const [style, attributes = ""] of closedMatches(
+    stylesXml,
+    /<w:style\b([^<>]*)>[\s\S]*?(<\/w:style>|$)/g,
+  )) {
     const id = /w:styleId="([^"]*)"/.exec(attributes)?.[1];
     if (!id || !/w:type="paragraph"/.test(attributes)) continue;
-    const outline = /<w:outlineLvl\b[^>]*w:val="(\d)"/.exec(style)?.[1];
-    const name = /<w:name\b[^>]*w:val="([^"]*)"/.exec(style)?.[1]?.toLowerCase() ?? "";
+    const outline = /<w:outlineLvl\b[^<>]*w:val="(\d)"/.exec(style)?.[1];
+    const name = /<w:name\b[^<>]*w:val="([^"]*)"/.exec(style)?.[1]?.toLowerCase() ?? "";
     const level =
       outline !== undefined
         ? Number(outline) + 1

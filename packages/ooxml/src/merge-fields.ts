@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, zipSync } from "fflate";
+import { closedMatches } from "./closed-matches";
 import { boundedUnzip } from "./unzip";
 import { escapeXml } from "./zip";
 
@@ -12,32 +13,64 @@ import { escapeXml } from "./zip";
  * instruction and result before it opens; Word reads both alike.
  */
 
-const RUN = String.raw`<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?`;
-const fieldChar = (type: string) => String.raw`<w:fldChar\b[^>]*w:fldCharType="${type}"[^>]*\/>`;
-const COMPLEX_FIELD = new RegExp(
-  String.raw`${RUN}${fieldChar("begin")}(?:(?!<\/w:r>)[\s\S])*?<\/w:r>([\s\S]*?)${RUN}${fieldChar("end")}(?:(?!<\/w:r>)[\s\S])*?<\/w:r>`,
-  "g",
-);
-const SEPARATE_RUN = new RegExp(String.raw`${RUN}${fieldChar("separate")}(?:(?!<\/w:r>)[\s\S])*?<\/w:r>`);
+type Run = { xml: string; start: number; end: number };
 
-/** The complex MERGEFIELDs of one part as simple fields; anything else (nested, across paragraphs) stays. */
-export const simplifyMergeFieldsIn = (xml: string): string =>
-  xml.replace(COMPLEX_FIELD, (whole, inner: string) => {
-    if (/<\/w:p>|w:fldCharType="begin"/.test(inner)) return whole;
-    const separate = SEPARATE_RUN.exec(inner);
-    const instructionPart = separate ? inner.slice(0, separate.index) : inner;
-    const result = separate ? inner.slice(separate.index + separate[0].length) : "";
-    const instruction = [...instructionPart.matchAll(/<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>/g)]
-      .map((match) => match[1] ?? "")
-      .join("");
-    if (!/^\s*MERGEFIELD\s/i.test(instruction)) return whole;
-    const instr = instruction
-      .replace(/&amp;/g, "&")
-      .replace(/&quot;/g, '"')
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">");
-    return `<w:fldSimple w:instr="${escapeXml(instr)}">${result}</w:fldSimple>`;
-  });
+/** Jeder Lauf bis zu seinem Ende; in ihm beginnt kein weiterer, auch wenn einer in einem Textfeld darin steht. */
+const runsOf = (xml: string): Run[] =>
+  closedMatches(xml, /<w:r\b[^<>]*>[\s\S]*?(<\/w:r>|$)/g).map(({ 0: run, index }) => ({
+    xml: run,
+    start: index,
+    end: index + run.length,
+  }));
+
+const marks = (run: Run, type: "begin" | "separate" | "end"): boolean =>
+  (run.xml.match(/<w:fldChar\b[^<>]*\/>/g) ?? []).some((tag) => tag.includes(`w:fldCharType="${type}"`));
+
+type Field = { begin: Run; between: Run[]; end: Run };
+
+/** Die Felder vom "begin" bis zum nächsten "end" in einem späteren Lauf; ohne das ist es keins. */
+const complexFields = (runs: Run[]): Field[] => {
+  const fields: Field[] = [];
+  // Höchstens eines: Ein "begin" in einem offenen Feld steht in `between`.
+  const open: Omit<Field, "end">[] = [];
+  for (const run of runs) {
+    const field = open[0];
+    if (field && marks(run, "end")) {
+      fields.push({ ...field, end: run });
+      open.pop();
+    } else if (field) field.between.push(run);
+    else if (marks(run, "begin")) open.push({ begin: run, between: [] });
+  }
+  return fields;
+};
+
+/** A complex MERGEFIELD as a simple field; anything else (nested, across paragraphs) stays as it is. */
+const simplified = (xml: string, { begin, between, end }: Field): string => {
+  const whole = xml.slice(begin.start, end.end);
+  if (/<\/w:p>|w:fldCharType="begin"/.test(xml.slice(begin.end, end.start))) return whole;
+  const separate = between.find((run) => marks(run, "separate"));
+  const instructionPart = xml.slice(begin.end, separate?.start ?? end.start);
+  const result = separate ? xml.slice(separate.end, end.start) : "";
+  const instruction = closedMatches(instructionPart, /<w:instrText\b[^<>]*>([\s\S]*?)(<\/w:instrText>|$)/g)
+    .map((match) => match[1] ?? "")
+    .join("");
+  if (!/^\s*MERGEFIELD\s/i.test(instruction)) return whole;
+  const instr = instruction
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+  return `<w:fldSimple w:instr="${escapeXml(instr)}">${result}</w:fldSimple>`;
+};
+
+/** The complex MERGEFIELDs of one part as simple fields. */
+export const simplifyMergeFieldsIn = (xml: string): string => {
+  const fields = complexFields(runsOf(xml));
+  const pieces = fields.map(
+    (field, index) => xml.slice(fields[index - 1]?.end.end ?? 0, field.begin.start) + simplified(xml, field),
+  );
+  return pieces.join("") + xml.slice(fields.at(-1)?.end.end ?? 0);
+};
 
 const PARTS = /^word\/(?:document|header\d*|footer\d*)\.xml$/;
 

@@ -1,4 +1,5 @@
 import { strFromU8 } from "fflate";
+import { closedMatches } from "./closed-matches";
 import { boundedUnzip } from "./unzip";
 
 /*
@@ -21,7 +22,10 @@ const unescapeXml = (text: string): string =>
 
 /** The text of a string item: its <t> elements, runs included, phonetic hints (<rPh>) left out. */
 const textOf = (xml: string): string =>
-  [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>|<t\s*\/>/g)]
+  closedMatches(
+    xml.replace(/<rPh\b[\s\S]*?(?:<\/rPh>|$)/g, ""),
+    /<t(?:\s[^<>]*)?>([\s\S]*?)(<\/t>|$)|<t\s*\/>/g,
+  )
     .map((match) => unescapeXml(match[1] ?? ""))
     .join("");
 
@@ -31,20 +35,21 @@ const attribute = (tag: string, name: string): string | undefined =>
 const BUILT_IN_DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
 /** Whether a number format shows a date: d or y outside quotes and brackets ([Red], [$-407]). */
-const isDateFormat = (code: string): boolean => /[dy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""));
+const isDateFormat = (code: string): boolean =>
+  /[dy]/i.test(code.replace(/"[^"]*"|\[[^\]]*(?:\]|$)|\\./g, ""));
 
 /** Which cell styles (by index in cellXfs) show their number as a date. */
 const dateStyles = (styles: string): boolean[] => {
   const custom = new Map(
-    [...styles.matchAll(/<numFmt\b[^>]*>/g)].map(([tag]) => [
+    [...styles.matchAll(/<numFmt\b[^<>]*>/g)].map(([tag]) => [
       Number(attribute(tag, "numFmtId")),
-      unescapeXml(attribute(tag, "formatCode") ?? ""),
+      isDateFormat(unescapeXml(attribute(tag, "formatCode") ?? "")),
     ]),
   );
-  const cellXfs = /<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(styles)?.[0] ?? "";
-  return [...cellXfs.matchAll(/<xf\b[^>]*>/g)].map(([tag]) => {
+  const cellXfs = closedMatches(styles, /<cellXfs\b[\s\S]*?(<\/cellXfs>|$)/g)[0]?.[0] ?? "";
+  return [...cellXfs.matchAll(/<xf\b[^<>]*>/g)].map(([tag]) => {
     const id = Number(attribute(tag, "numFmtId") ?? 0);
-    return BUILT_IN_DATES.has(id) || isDateFormat(custom.get(id) ?? "");
+    return BUILT_IN_DATES.has(id) || custom.get(id) === true;
   });
 };
 
@@ -70,17 +75,19 @@ const partPath = (target: string): string => (target.startsWith("/") ? target.sl
 const sheetRows = (sheet: string, shared: string[], dates: boolean[]): string[][] => {
   const rows: string[][] = [];
   // An empty row may be written as <row …/> (a row with only a height, say); it holds no cells.
-  for (const [, rowAttributes = "", rowXml = ""] of sheet.matchAll(
-    /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g,
+  for (const [, rowAttributes = "", rowXml = ""] of closedMatches(
+    sheet,
+    /<row\b([^<>]*?)(?:\/>|>([\s\S]*?)(<\/row>|$))/g,
   )) {
     const rowIndex = Number(attribute(rowAttributes, "r") ?? rows.length + 1) - 1;
     const row: string[] = [];
-    for (const [, cellAttributes = "", content = ""] of rowXml.matchAll(
-      /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g,
+    for (const [, cellAttributes = "", content = ""] of closedMatches(
+      rowXml,
+      /<c\b([^<>]*?)(?:\/>|>([\s\S]*?)(<\/c>|$))/g,
     )) {
       const column = columnOf(attribute(cellAttributes, "r") ?? "");
       const type = attribute(cellAttributes, "t") ?? "n";
-      const value = unescapeXml(/<v>([\s\S]*?)<\/v>/.exec(content)?.[1] ?? "");
+      const value = unescapeXml(closedMatches(content, /<v>([\s\S]*?)(<\/v>|$)/g)[0]?.[1] ?? "");
       const text =
         type === "s"
           ? (shared[Number(value)] ?? "")
@@ -115,22 +122,25 @@ export type SheetRows = { name: string; rows: string[][] };
 export const xlsxSheets = (xlsx: Uint8Array): SheetRows[] => {
   const files = boundedUnzip(xlsx);
   const part = (path: string) => (files[path] ? strFromU8(files[path]) : "");
-  const relations = [...part("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)].map(
-    ([tag]) => tag,
+  // Zwei Beziehungen mit derselben Id: Es gilt die erste.
+  const targets = new Map(
+    [...part("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^<>]*>/g)]
+      .toReversed()
+      .map(([tag]) => [attribute(tag, "Id"), attribute(tag, "Target")]),
   );
-  const shared = [...part("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((match) =>
+  const shared = closedMatches(part("xl/sharedStrings.xml"), /<si>([\s\S]*?)(<\/si>|$)/g).map((match) =>
     textOf(match[1] ?? ""),
   );
   const dates = dateStyles(part("xl/styles.xml"));
-  return [...part("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/g)].map(([sheetTag], index) => {
-    const relationId = attribute(sheetTag, "r:id");
-    const relation = relations.find((tag) => attribute(tag, "Id") === relationId);
-    const target = attribute(relation ?? "", "Target") ?? `worksheets/sheet${index + 1}.xml`;
-    return {
-      name: unescapeXml(attribute(sheetTag, "name") ?? `Tabelle${index + 1}`),
-      rows: sheetRows(part(partPath(target)), shared, dates),
-    };
-  });
+  const sheets = [...part("xl/workbook.xml").matchAll(/<sheet\b[^<>]*>/g)].map(([tag], index) => ({
+    name: unescapeXml(attribute(tag, "name") ?? `Tabelle${index + 1}`),
+    path: partPath(targets.get(attribute(tag, "r:id")) ?? `worksheets/sheet${index + 1}.xml`),
+  }));
+  // Jeden Teil nur einmal lesen, auch wenn ihn viele Blätter nennen.
+  const rows = new Map(
+    [...new Set(sheets.map(({ path }) => path))].map((path) => [path, sheetRows(part(path), shared, dates)]),
+  );
+  return sheets.map(({ name, path }) => ({ name, rows: rows.get(path) ?? [] }));
 };
 
 /** The first sheet's values, row by row, as text: what a mail merge takes its recipients from. */
