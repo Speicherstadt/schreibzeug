@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SAVE_LOCK_MS } from "../src/collab/save-lock";
 import { ANNA, BEN, CARLA, change, type Journaled, last, startJournaled } from "./journal-harness";
 
 /** Versionen, die nicht aus der Sitzung kommen: signiert, Text erkannt, wiederhergestellt, über die API (#743, #624). */
@@ -218,4 +219,67 @@ describe("die einzige Kopie ihrer Änderungen zählt weiter", () => {
     s.restart();
     expect(s.hub.begin(file, copy, 5)).toBe(true);
   });
+});
+
+describe("eine Kopie aus einer verfallenen Sitzung, wenn die nächste an derselben Version begann", () => {
+  /** Annas Änderung verfiel ungespeichert, ihr Tab ist noch offen; Ben öffnet die Datei danach. */
+  const expired = async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    s.hub.close(anna.id);
+    s.fire();
+    return { file, anna, ben: await s.join(file, BEN) };
+  };
+
+  it("verdrängt nicht, was jemand in ihr gespeichert hat, und signiert auch nicht, was noch ungespeichert ist", async () => {
+    const { file, anna, ben } = await expired();
+    s.hub.message(ben.id, change(["b1"]));
+    expect(replace(file, 6, saveOf(anna, ANNA.id, 1))).toBe(false);
+    store(file, 6, saveOf(ben, BEN.id, 1));
+    expect(replace(file, 7, saveOf(anna, ANNA.id, 1))).toBe(false);
+    expect(s.hub.begin(file, saveOf(anna, ANNA.id, 1), 6)).toBe(false);
+  });
+
+  it("zählt, wenn in ihr noch niemand etwas geändert hat; wer sie offen hat, bekommt die neue Version", async () => {
+    const { file, anna, ben } = await expired();
+    store(file, 6, saveOf(anna, ANNA.id, 1));
+    expect(last(ben.messages, "schreibzeug:session")).toMatchObject({ baseVersion: 6 });
+    // Bens Kopie lässt a1 aus: Weder gespeichert noch signiert darf sie es verdrängen.
+    expect(s.hub.begin(file, saveOf(ben, BEN.id, 1), 6)).toBe(false);
+    expect(replace(file, 7, saveOf(ben, BEN.id, 0))).toBe(false);
+  });
+});
+
+it("eine abgelehnte Kopie bleibt auch draußen, wenn die Sitzung verfallen ist", async () => {
+  const { file, anna, ben } = await together();
+  s.hub.message(ben.id, { type: "isSaveLock", syncChangesIndex: 0 });
+  s.advance(SAVE_LOCK_MS + 1);
+  s.hub.message(anna.id, { type: "isSaveLock", syncChangesIndex: 0 });
+  s.hub.message(anna.id, change(["a1"]));
+  s.hub.message(ben.id, change(["b1"])); // Zu spät: a1 zählt Ben mit, seine Kopie hat es aber nicht.
+  s.hub.close(ben.id);
+  store(file, 6, saveOf(anna, ANNA.id, 1));
+  s.hub.message(anna.id, change(["a2"]));
+  s.hub.close(anna.id);
+  expect(s.hub.begin(file, saveOf(ben, BEN.id, 1), 6)).toBe(false);
+  s.fire();
+  expect(s.hub.begin(file, saveOf(ben, BEN.id, 1), 6)).toBe(false);
+});
+
+it("solange so eine Version geschrieben wird, kommt kein Speichern dazwischen; scheitert sie, geht es weiter", async () => {
+  const { file, ben } = await together();
+  expect(s.hub.mayReplace(file, null, 5)).toBe(true);
+  expect(s.hub.begin(file, saveOf(ben, BEN.id, 0), 5)).toBe(false);
+  expect(s.hub.mayReplace(file, null, 5)).toBe(false);
+  s.hub.replaced(file, null, null);
+  expect(s.hub.begin(file, saveOf(ben, BEN.id, 0), 5)).toBe(true);
+});
+
+it("eine signierte Fassung kommt nicht über eine neuere Version, wenn der Server ihre Sitzung nicht mehr kennt", async () => {
+  const { file, anna } = await together();
+  s.hub.forget(file);
+  s.restart();
+  expect(s.hub.mayReplace(file, saveOf(anna, ANNA.id, 1), 9)).toBe(false);
+  expect(s.hub.mayReplace(file, saveOf(anna, ANNA.id, 1), 5)).toBe(true);
 });
