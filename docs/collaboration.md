@@ -65,7 +65,8 @@ long enough for a server update.
 
 What you typed just before the break is saved once you are connected again. It can be refused if
 
-- someone else saved the newest version, even before the break, or has changed the file since;
+- someone else, or another tab of yours, saved the newest version, even before the break;
+- someone else has changed the file since;
 - someone else who may edit has opened the file since, or you have it open in another tab.
 
 Then the editor says so, and you can download your copy.
