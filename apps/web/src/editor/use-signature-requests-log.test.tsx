@@ -42,6 +42,7 @@ const request = (status: SignatureRequest["status"]): SignatureRequest => ({
       token: "t",
       status: status === "completed" ? "signed" : "pending",
       signedAt: null,
+      declineReason: null,
       fields: [],
     },
   ],

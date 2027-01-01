@@ -218,8 +218,12 @@ What they do: [signatures from others](pdf.md#signatures-from-others). Bodies an
 
 A request has `id`, `fileId`, the frozen `version`, `status`, `createdAt`, `expiresAt`, `ordered`, and once it is
 completed `resultFileId` and, if the audit report is a [file of its own](pdf.md#audit-report), `reportFileId`. In
-`signers` it has each person with `name`, `email`, `status`, `signedAt`, `fields` and `token`. The link to pass on is
-`<SCHREIBZEUG_URL>/sign/<token>`.
+`signers` it has each person with `name`, `email`, `status`, `signedAt`, `declineReason`, `fields` and `token`. The link
+to pass on is `<SCHREIBZEUG_URL>/sign/<token>`.
+
+`declineReason` is the text the person wrote when declining, up to 500 characters with line breaks; `null` without one.
+It is someone else's plain text: escape it before you put it into HTML. It is also `null` for a reason from before the
+page said [who reads it](pdf.md#signatures-from-others).
 
 !!! warning "A link signs"
     Whoever has a person's link can sign in their name. Pass it only to them, and keep it out of logs.
@@ -253,7 +257,7 @@ No session is needed.
 | `GET /sign/:token` | What the person learns |
 | `GET /sign/:token/content` | The request's PDF, as a download |
 | `POST /sign/:token/sign` | Sign with `{ strokes }`; answers `{ completed }` |
-| `POST /sign/:token/decline` | `{ reason? }` ends the request |
+| `POST /sign/:token/decline` | `{ reason? }` ends the request; the owner can read the reason |
 
 - **The person learns** `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`, `waitingFor`,
   `hasEmail` and `logsIp`.

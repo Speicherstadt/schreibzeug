@@ -70,6 +70,8 @@ export const signerSchema = z.object({
   token: z.string(),
   status: signerStatusSchema,
   signedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** Warum die Person ablehnte, wie sie es schrieb; null, wenn sie keinen Grund nannte oder nicht ablehnte. */
+  declineReason: z.string().nullable(),
   fields: z.array(signatureFieldSchema),
 });
 

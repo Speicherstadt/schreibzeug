@@ -185,9 +185,8 @@ export const EditorHeader = ({
   const { noAccess = false, onOnlyViewing, onReplaced } = file;
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
-  const source = readOnly ? null : unsaved;
-  const leaving = useLeaveAfterSave(source, saving);
-  useSaveBeforeClose(source, saving);
+  const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
+  useSaveBeforeClose(leaving);
   const isHeldBack = document.failed || leaving.isLeaving;
   useReopen(onOnlyViewing, isHeldBack);
   // Was hier noch ungespeichert ist, speichert der Editor erst; lehnt der Server es ab, steht es nur noch hier.

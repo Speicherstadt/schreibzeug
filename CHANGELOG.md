@@ -15,6 +15,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   while someone's change is not saved yet: try again after a few seconds.
 - **Old tabs**: a copy from a tab that lost its connection no longer replaces a version that came from elsewhere since,
   nor text that others had saved before the shared session ran out after an hour.
+- **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
+  requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
+  version stay hidden, because the dialog did not say so then.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
   connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
@@ -37,9 +40,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
-  last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
-  The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
+  last save was lost without a warning. If saving fails, the window asks whether you want to stay. If nothing answers,
+  the app still ends within about ten seconds.
+  The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
+  "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
   when and over which state of the PDF; only the owner sees it. It stores IP addresses only if you turn that on
   (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
@@ -100,7 +106,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 **Upgrading:**
 
 - Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
-  of signature requests (migration 0013), and never goes back.
+  of signature requests (migration 0013) and a column that says whether the owner may read a reason for declining
+  (migration 0014), and never goes back.
 - The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only
