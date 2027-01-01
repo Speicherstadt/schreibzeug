@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createCellCommands,
-  isValidSheetName,
-  nextSheetName,
-} from "../src/cell-commands";
+import { createCellCommands, isValidSheetName, nextSheetName } from "../src/cell-commands";
 import { NUMBER_FORMATS, readCellFormat } from "../src/cell-format";
 import { initialSheetState, reduceSheetState, type SheetState } from "../src/cell-state";
 import type { CellEngineApi, CellWindow, EngineCellInfo, EngineColor } from "../src/engine-types";

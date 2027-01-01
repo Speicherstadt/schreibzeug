@@ -122,13 +122,38 @@ test("a sheet deleted while another person's new sheet is being saved is gone fo
   await ben.context().close();
 });
 
+/** Jede Nachricht dieser Person ist `ms` unterwegs, hin wie zurück. */
+const delayLine = (page: Page, ms: number) =>
+  page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const relay = socket.connectToServer();
+    relay.onMessage((message) => void setTimeout(() => socket.send(message), ms));
+    socket.onMessage((message) => void setTimeout(() => relay.send(message), ms));
+  });
+
+test("sheets that three people add at once are in the same order for all", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  await delayLine(anna, 150);
+  await openAlone(anna, testInfo);
+  const { page: ben } = await openAs(browser, anna.url(), testInfo);
+  const { page: carla } = await openAs(browser, anna.url(), testInfo);
+  const people = [anna, ben, carla];
+  for (const count of [5, 8, 11]) {
+    await Promise.all(people.map(addSheet));
+    await expectSameTabs(anna, ben, count);
+    await expectSameTabs(anna, carla, count);
+  }
+  for (const page of [ben, carla]) await page.context().close();
+});
+
 test("when another person keeps the sheets locked, the editor says so and keeps the name typed", async ({
   page: anna,
   browser,
 }, testInfo) => {
   const { ben, release } = await addingTogether(anna, browser, testInfo);
   await renameShown(ben, "Ausgaben");
-  await expect(ben.getByRole("dialog").getByRole("alert")).toContainText("Jemand anderes");
+  await expect(ben.getByRole("dialog").getByRole("alert")).toContainText("Nicht umbenannt");
   await expect(nameField(ben)).toHaveValue("Ausgaben");
   await ben.getByRole("dialog").getByRole("button", { name: "Abbrechen" }).click();
 

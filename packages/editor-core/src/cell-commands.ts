@@ -135,6 +135,7 @@ export const createSheetCommands = (api: CellEngineApi, getState: () => SheetSta
           // Ohne das Blatt nähme die Engine das aktive (cell/api.js asc_renameWorksheet).
           if (others.length === sheets.length || !isValidSheetName(trimmed, others)) return "invalid";
           if (sheets.some((sheet) => sheet.id === id && sheet.name === trimmed)) return "done";
+          if (api.asc_isProtectedWorkbook()) return "protected";
           api.asc_renameWorksheet(trimmed, id);
           return undefined;
         },
@@ -148,6 +149,7 @@ export const createSheetCommands = (api: CellEngineApi, getState: () => SheetSta
         const index = sheets.findIndex((sheet) => sheet.id === id);
         // Jemand anderes hat es inzwischen gelöscht.
         if (index === -1) return "done";
+        if (api.asc_isProtectedWorkbook()) return "protected";
         if (sheets.filter((sheet) => !sheet.hidden).length <= 1) return "invalid";
         api.asc_deleteWorksheet([index]);
         return undefined;

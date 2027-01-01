@@ -1,6 +1,8 @@
 import type { SheetCommands, SheetOutcome, SheetState, SheetTab } from "@schreibzeug/editor-core";
 import { EllipsisVertical, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { fieldProps } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -9,6 +11,7 @@ import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
 import { moveFocus } from "../ui/menu-keys";
 import { isHostPageFocused, useClickFocus } from "../ui/return-focus";
+import { useLate } from "../ui/use-late";
 
 export type SheetTabsProps = {
   state: Pick<SheetState, "sheets" | "activeSheet">;
@@ -19,32 +22,49 @@ export type SheetTabsProps = {
 
 type SheetChanges = {
   commands: SheetCommands | null;
-  /** Fügt ein Blatt hinzu; `isAdding`, solange es darauf wartet. */
+  /** Fügt ein Blatt hinzu; null, solange es nicht geht. */
   add: (() => void) | null;
-  isAdding: boolean;
+  /** Führt `command` aus, nie zwei zugleich; null, wenn schon einer wartet. */
+  during: (command: () => Promise<SheetOutcome>) => Promise<SheetOutcome | null>;
+  isWaiting: boolean;
   /** Sagt kurz, warum etwas nicht ging. */
   notify: (text: string) => void;
 };
 
 /**
- * Die Befehle an den Blättern; hinzufügen kann man eines aus der Leiste und dem Menü. Zu zweit wartet das manchmal einige Sekunden (editor-core
- * sheet-lock.ts); ein zweiter Klick fügt so lange kein weiteres hinzu.
+ * Die Befehle an den Blättern; hinzufügen kann man eines aus der Leiste und dem Menü. Zu zweit warten sie manchmal
+ * einige Sekunden (editor-core sheet-lock.ts), und ein zweiter Klick soll dann nichts doppelt tun.
  */
 export const useSheetChanges = (
   commands: SheetCommands | null,
   notify: (text: string) => void,
 ): SheetChanges => {
-  const [isAdding, setIsAdding] = useState(false);
-  const add = async () => {
-    if (!commands || isAdding) return;
-    setIsAdding(true);
-    const outcome = await commands.add();
-    setIsAdding(false);
-    if (outcome === "protected") notify(m.sheet_tabs_protected());
-    else if (outcome !== "done") notify(m.sheet_tabs_add_locked());
+  const [isWaiting, setIsWaiting] = useState(false);
+  const during = async (command: () => Promise<SheetOutcome>) => {
+    if (isWaiting) return null;
+    setIsWaiting(true);
+    const outcome = await command();
+    setIsWaiting(false);
+    return outcome;
   };
-  return { commands, add: commands && (() => void add()), isAdding, notify };
+  const add = async ({ add }: SheetCommands) => {
+    if ((await during(add)) === "locked") notify(m.sheet_tabs_add_locked());
+  };
+  return {
+    commands,
+    add: commands && !isWaiting ? () => void add(commands) : null,
+    during,
+    isWaiting,
+    notify,
+  };
 };
+
+/** Die Live-Region bleibt immer da, sonst sagte ein Screenreader den Text nicht an (WCAG 4.1.3). */
+const WaitingNote = ({ isWaiting }: { isWaiting: boolean }) => (
+  <p role="status" className="m-0 shrink-0 text-xs text-[var(--muted-foreground)] empty:sr-only">
+    {useLate(isWaiting) && m.sheet_tabs_waiting()}
+  </p>
+);
 
 /**
  * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy, und solange der
@@ -132,14 +152,14 @@ const TabList = ({
 /** The sheets of the workbook under the grid: switch, add, rename and delete, as Excel's tabs. */
 export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
   const { sheets, activeSheet: active } = state;
-  const { commands, add, isAdding, notify } = changes;
+  const { commands, add, during, isWaiting, notify } = changes;
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const locked = !commands || readOnly;
   const clickFocus = useClickFocus();
   const remove = async () => {
     if (!commands || locked) return;
-    const outcome = await commands.remove();
+    const outcome = await during(commands.remove);
     if (outcome === "invalid") setProblem(m.sheet_tabs_last_sheet());
     else if (outcome === "protected") setProblem(m.sheet_tabs_protected());
     // Kommt erst nach einigen Sekunden; ein Dialog unterbräche, was die Person inzwischen tut.
@@ -157,7 +177,7 @@ export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
         variant="ghost"
         aria-label={m.sheet_tabs_add()}
         disabled={locked}
-        busy={isAdding}
+        busy={isWaiting}
         onClick={() => add?.()}
       >
         <Plus size={16} />
@@ -175,11 +195,12 @@ export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
         disabled={locked}
         groups={[
           [{ label: m.common_rename(), onSelect: () => setRenaming(true) }],
-          [{ label: m.common_delete(), danger: true, onSelect: () => void remove() }],
+          [{ label: m.common_delete(), danger: true, disabled: isWaiting, onSelect: () => void remove() }],
         ]}
       >
         <EllipsisVertical size={16} />
       </MenuButton>
+      <WaitingNote isWaiting={isWaiting} />
       <RenameDialog
         open={renaming && !locked}
         sheet={sheets[active]}
@@ -235,19 +256,18 @@ const RenameDialog = ({
 
 const RenameForm = ({ name, onRename, onClose }: RenameFormProps) => {
   const [value, setValue] = useState(name);
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear } = useInputError();
   const [waiting, setWaiting] = useState<AbortController | null>(null);
   // Auch wenn der Dialog zugeht, sonst hieße das Blatt nach „Abbrechen“ doch noch anders.
   useEffect(() => () => waiting?.abort(), [waiting]);
   const submit = async () => {
     const attempt = new AbortController();
     setWaiting(attempt);
-    setError(null);
     const outcome = await onRename(value, attempt.signal);
     if (attempt.signal.aborted) return;
     setWaiting(null);
     if (outcome === "done") onClose();
-    else setError(RENAME_ERRORS[outcome]());
+    else fail({ message: RENAME_ERRORS[outcome](), input: outcome === "invalid" });
   };
   return (
     <form
@@ -265,19 +285,24 @@ const RenameForm = ({ name, onRename, onClose }: RenameFormProps) => {
           maxLength={31}
           onChange={(event) => {
             setValue(event.target.value);
-            setError(null);
+            clear();
             setWaiting(null);
           }}
-          aria-invalid={error !== null}
-          aria-describedby={error ? "sheet-name-error" : undefined}
+          {...fieldProps(error, "sheet-name-error")}
         />
       </label>
       {error && (
-        <p id="sheet-name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {error}
+        <p
+          key={error.attempt}
+          id="sheet-name-error"
+          role="alert"
+          className="m-0 text-sm text-[var(--danger)]"
+        >
+          {error.message}
         </p>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
+        <WaitingNote isWaiting={waiting !== null} />
         <Button variant="outline" onClick={onClose}>
           {m.common_cancel()}
         </Button>

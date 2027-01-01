@@ -1,6 +1,7 @@
 import { LOCKED_BY_OTHERS } from "./cell-lock";
 import type { CellEngineApi } from "./engine-types";
 import { afterHeldInput } from "./held-commands";
+import { isCellOpen } from "./open-cell";
 
 /*
  * Blätter hinzufügen, umbenennen und löschen, zu zweit (#723).
@@ -28,13 +29,10 @@ export type SheetLocks = {
   getLockIntersection(wanted: object, holder: number, onlySheet: boolean): object | false;
 };
 
-type SheetLockApi = Pick<CellEngineApi, "asc_closeCellEditor" | "asc_isProtectedWorkbook"> & {
-  collaborativeEditing?: SheetLocks;
-};
-
 /**
  * Was aus einem Befehl an den Blättern wurde. `locked`: Es war zu lange gesperrt, oder er wurde abgebrochen;
- * `protected`: Die Datei lässt ihre Blätter nicht ändern; `invalid`: Der Name geht nicht, oder es ist das letzte Blatt.
+ * `protected`: Die Datei lässt ihre Blätter nicht umbenennen oder löschen; `invalid`: Der Name geht nicht, oder es ist
+ * das letzte Blatt.
  */
 export type SheetOutcome = "done" | "locked" | "protected" | "invalid";
 
@@ -69,7 +67,7 @@ const watchLock = (editing: SheetLocks, run: () => void, isWanted: () => boolean
  * Versuch neu, denn inzwischen können die Blätter andere sein; gibt es etwas zurück, ist es ohne die Engine entschieden.
  */
 export const withSheetLock = (
-  api: SheetLockApi,
+  api: CellEngineApi,
   run: () => SheetOutcome | undefined,
   signal?: AbortSignal,
 ): Promise<SheetOutcome> =>
@@ -83,11 +81,15 @@ export const withSheetLock = (
     // Ab dem Klick: Ohne Verbindung fällt weg, was hinter Getipptem wartet, und niemand riefe `attempt`.
     const limit = setTimeout(() => finish("locked"), WAIT_LIMIT_MS);
     signal?.addEventListener("abort", () => finish("locked"));
-    const attempt = () => {
+    const attempt = (): unknown => {
       const { collaborativeEditing: editing } = api;
       if (state.isDone || !editing) return;
-      const decided: { outcome?: SheetOutcome | undefined } = {};
       const later = () => setTimeout(attempt, RETRY_MS);
+      // Lädt eine Schrift zu fremden Änderungen, hat die Engine die Blätter schon geändert, es aber noch nicht gemeldet
+      // (cell/model/Workbook.js DeserializeHistory): `run` träfe ein anderes. Und wer weiterschreibt, während der
+      // Befehl wartet, soll nicht mitten im Wort auf einem neuen Blatt landen.
+      if (api.isLongAction() || isCellOpen(api)) return later();
+      const decided: { outcome?: SheetOutcome | undefined } = {};
       const isAsked = watchLock(
         editing,
         () => {
@@ -97,7 +99,6 @@ export const withSheetLock = (
         (isAccepted) => (isAccepted ? finish("done") : later()),
       );
       if (decided.outcome) finish(decided.outcome);
-      else if (!isAsked && api.asc_isProtectedWorkbook()) finish("protected");
       // Ohne zu fragen lehnt die Engine auch ab, solange sie noch auf eine andere Antwort wartet.
       else if (!isAsked) later();
     };
