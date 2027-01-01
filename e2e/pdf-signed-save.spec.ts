@@ -539,3 +539,28 @@ test("someone only viewing sees no valid signature while the stored version stil
   await expect(notice).toContainText(EXTENDED);
   await expect(notice).not.toContainText("Signatur gültig");
 });
+
+test("a signed PDF whose change was undone and saved only after the connection ended for good is valid again", async ({
+  page,
+}, testInfo) => {
+  const closers: (() => Promise<void>)[] = [];
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    socket.connectToServer();
+    closers.push(() => socket.close({ code: 4403 }));
+  });
+  const original = await signed(formular, "Auftrag");
+  await openPdf(page, testInfo, original);
+  await rotate(page);
+  await save(page);
+  await page.route("**/content", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.continue(),
+  );
+  const refused = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await refused;
+  await page.unroute("**/content");
+  await closers.at(-1)?.();
+  await expect(page.getByTestId("save-notice")).toContainText("Bearbeiten beendet", { timeout: 40_000 });
+  await expect.poll(async () => Buffer.compare(await stored(page), original)).toBe(0);
+  await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig");
+});
