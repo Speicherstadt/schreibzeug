@@ -103,9 +103,10 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/ending.r
 When the app ends, both together take eight seconds at most (`STOP_TIMEOUT`), then it kills the server. It ends with the
 last window that is not closing already. The waiting happens on threads of its own, so the windows stay usable.
 
-On macOS, “Quit” in the menu is an item of the app's own, because the predefined one ends the app at once. If the
-system ends the app without asking (from the Dock, at logout or shutdown), no page can be asked any more and only step
-2 is left.
+On macOS, “Quit” in the menu is an item of the app's own, because the predefined one ends the app at once. If macOS
+ends the app without asking (from the Dock, at logout or shutdown) or Windows shuts down, no page can be asked any more
+and only step 2 is left. On Linux, a signal such as SIGTERM ends the app at once, and its windows with it: what was
+typed since the last save is lost.
 
 ## Files on this computer
 
