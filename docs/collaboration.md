@@ -60,8 +60,9 @@ The editor saves on its own, a few seconds after every change, and every save is
 **Before you leave,** the app saves what is open. If that fails or takes longer than ten seconds, it asks
 whether to stay. Closing the tab cannot wait; there the browser asks.
 
-**A version saved from outside** the running session, such as a restore or an upload, wins over changes
-that were still waiting.
+**A new version from elsewhere**, such as a signed PDF, recognized text or a restored version, opens for everyone who
+has the file open, with a note. If someone has just changed something, it has to be saved first: try again after a few
+seconds. What you had typed but not sent yet stays in your tab, and the editor says to download a copy.
 
 ## Lost the connection? { #losing-the-connection }
 

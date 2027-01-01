@@ -130,6 +130,7 @@ shown says the list was cut ([search](https://github.com/Speicherstadt/schreibze
 - **Shared session:** send `x-schreibzeug-session-save` and `x-schreibzeug-session-member`; `409` if the relay knows the copy to be old ([collaboration](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md#saving)).
 - **Role first:** whoever lacks the edit role gets `404` or `403`, whatever state the session is in.
 - **`If-Match: "<sha256>"`:** saves only while the newest version has this SHA-256, otherwise `409`; a malformed one gives `400` ([text files](text.md#saving)).
+- **While others edit:** without these headers, saving and restoring answer `409` with the code `not_all_saved` until their change is saved, usually a few seconds. Everyone who has the file open then gets your version.
 
 ### Copies, downloads and images { #copies-and-images }
 
