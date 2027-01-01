@@ -20,8 +20,9 @@ type LockApi = Pick<
 > & { wb: { getWorksheet(index?: number): LockableSheet } };
 
 /**
- * Das Relay sagt auch für Bereiche zu, die sich mit einem gerade vergebenen überschneiden (#390). Es
- * schickt aber immer alle Sperren mit: Wer dort Zweiter ist, kennt die erste, wenn die Zusage kommt.
+ * Ein Relay vor #390, etwa während einer Aktualisierung, sagt auch für Bereiche zu, die sich mit einem gerade
+ * vergebenen überschneiden. Es schickt aber immer alle Sperren mit: Wer dort Zweiter ist, kennt die erste, wenn die
+ * Zusage kommt.
  */
 const isLockedByOthers = ({ collaborativeEditing: editing, model }: LockableSheet, bbox: object): boolean => {
   const wanted = editing.getLockInfo(RANGE, null, model.getId(), bbox);

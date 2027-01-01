@@ -113,7 +113,7 @@ const IN_USE = `${DIALOG}, :is(input, textarea, select, [contenteditable]):focus
 
 type Page = Pick<Document, "querySelector" | "hasFocus" | "defaultView">;
 
-/** In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht auf dessen Seite (#522). */
+/** In Kontexts Frame (docs/internals/kontext-internals.md) tippt die Person vielleicht auf dessen Seite (#522). */
 const isHostPageInUse = (page: Page): boolean =>
   page.defaultView !== null && page.defaultView.parent !== page.defaultView && !page.hasFocus();
 

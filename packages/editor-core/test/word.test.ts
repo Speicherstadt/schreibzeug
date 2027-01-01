@@ -253,6 +253,42 @@ describe("openWordDocument in a shared session", () => {
     expect(hasUnsavedChanges(editor.store.get())).toBe(false);
   });
 
+  it("does not count as saved what came after a copy with changes the engine could not send", async () => {
+    // Solange sie eine Schrift lädt, sendet die Engine nichts (word/api.js _saveCheck); danach trägt sie den Text ein.
+    const { engine, editor } = await openShared();
+    const api = engine.api();
+    const history = { Points: [{}], Index: 0 };
+    Object.assign(engine.window.AscCommon.History, history);
+    const type = () => {
+      Object.assign(api, { unsent: true, modified: true });
+      api.emit("asc_onDocumentModifiedChanged");
+    };
+    type();
+    const unsaved = () => hasUnsavedChanges(editor.store.get());
+    const copy = await editor.save();
+    history.Points.push({});
+    Object.assign(engine.window.AscCommon.History, { Index: 1 });
+    type();
+    editor.markSaved(copy);
+    expect(unsaved()).toBe(true);
+    editor.markSaved(await editor.save());
+    expect(unsaved()).toBe(false);
+  });
+
+  it("does not count as saved what a paste added to its step after the copy", async () => {
+    // Die Engine beginnt den Schritt vor dem Laden der Schrift und füllt ihn danach (word/api.js asc_PasteData).
+    const { engine, editor } = await openShared();
+    const step = { Items: [] as unknown[] };
+    Object.assign(engine.window.AscCommon.History, { Points: [step], Index: 0 });
+    Object.assign(engine.api(), { unsent: true, modified: true });
+    const copy = await editor.save();
+    step.Items.push({});
+    editor.markSaved(copy);
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    editor.markSaved(await editor.save());
+    expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+  });
+
   it("does not wait for a relay it has lost, nor in a document of one's own", async () => {
     const shared = await openShared();
     shared.engine.api().unsent = true;
@@ -775,11 +811,11 @@ describe("openWordDocument", () => {
     expect(editor.store.get().document.canUndo).toBe(true);
   });
 
-  it("keeps the font size where the engine tells none, as for text of several sizes", async () => {
+  it("forgets the font size when several are selected", async () => {
     const { engine, editor } = await openReady();
     engine.api().emit("asc_onFontSize", 14);
-    engine.api().emit("asc_onFontSize", undefined as unknown as number);
-    expect(editor.store.get().text.fontSize).toBe(14);
+    engine.api().emit("asc_onFontSize", undefined);
+    expect(editor.store.get().text.fontSize).toBeNull();
   });
 
   it("notifies subscribers when the state changes", async () => {

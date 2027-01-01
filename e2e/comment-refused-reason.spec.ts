@@ -4,6 +4,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 
+/** Ein Kommentar, den die Engine ablehnt. */
+
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
 const refuseComment = async (page: Page) => {

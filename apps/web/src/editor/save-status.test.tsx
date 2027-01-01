@@ -25,17 +25,18 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   const show = (
     state: CoreState,
     saveFailure: string | null = null,
-    { saving = false, readOnly = false, finished = false } = {},
+    { saving = false, readOnly = false, finished = false, noAccess = false } = {},
   ) =>
     act(async () =>
       root.render(
         <EmbedProvider embed={createEmbed(undefined)}>
           <SaveStatus
-            document={documentStatusOf(state, { finished })}
+            document={documentStatusOf(state, { finished, restarting: false })}
             failure={null}
             saving={saving}
             saveFailure={saveFailure}
             readOnly={readOnly}
+            noAccess={noAccess}
           />
         </EmbedProvider>,
       ),
@@ -92,6 +93,12 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Speichert …");
   });
 
+  it("nennt ohne Zugriff nur noch diesen, auch am Handy als Text", async () => {
+    await show(ended, "Nicht gespeichert: existiert nicht", { noAccess: true });
+    expect(host.textContent).toBe("Kein Zugriff");
+    expect(host.querySelector(".sr-only")).toBeNull();
+  });
+
   it("nennt zuerst, dass etwas nicht gespeichert ist", async () => {
     await show(ended, "Nicht gespeichert: voll");
     expect(host.textContent).toBe("Nicht gespeichert");
@@ -141,6 +148,19 @@ describe("SaveStatus sagt immer das Dringendste, am Handy nur mit dem Symbol", (
     expect(said()).toEqual(["Verbindet neu …", expect.stringContaining("lucide-wifi-off")]);
   });
 
+  it("nennt nach der Ankündigung den Neustart, aber erst, wenn die Verbindung weg ist", async () => {
+    await show({ connected: false, restarting: true });
+    expect(said()).toEqual(["Server startet neu …", expect.stringContaining("lucide-wifi-off")]);
+    // Bis dahin speichert der Editor noch, und das zählt.
+    await show({ restarting: true }, { saving: true });
+    expect(host.textContent).toBe("Speichert …");
+    await show({ restarting: true });
+    expect(host.textContent).toBe("Gespeichert");
+    // Kommt der Server nicht zurück, hilft nur neu laden.
+    await show({ connected: false, restarting: true, ended: true });
+    expect(host.textContent).toBe("Seite neu laden");
+  });
+
   it("sagt, dass die Datei nicht aufging", async () => {
     await show({ status: "loading" }, { failure: "Die Datei ist beschädigt." });
     expect(said()).toEqual(["Fehler beim Öffnen", expect.stringContaining("lucide-triangle-alert")]);
@@ -158,19 +178,27 @@ describe("SaveNotice", () => {
   const ready: CoreState = { ...initialCoreState, status: "ready" };
   const show = (
     document: Partial<CoreState["document"]>,
-    given: { failure?: string; saveFailure?: string; saving?: boolean; readOnly?: boolean } = {},
+    given: {
+      failure?: string;
+      saveFailure?: string;
+      saving?: boolean;
+      readOnly?: boolean;
+      noAccess?: boolean;
+      restarting?: boolean;
+    } = {},
   ) =>
     act(async () =>
       root.render(
         <SaveNotice
           document={documentStatusOf(
             { ...ready, document: { ...ready.document, ...document } },
-            { finished: false },
+            { finished: false, restarting: given.restarting ?? false },
           )}
           failure={given.failure ?? null}
           saving={given.saving ?? false}
           saveFailure={given.saveFailure ?? null}
           readOnly={given.readOnly ?? false}
+          noAccess={given.noAccess ?? false}
         />,
       ),
     );
@@ -208,10 +236,24 @@ describe("SaveNotice", () => {
     expect(line()?.textContent).toBe("Seite neu laden: Verbindung beendet");
   });
 
+  it("sagt Screenreadern auch, dass der Server neu startet", async () => {
+    await show({ connected: false }, { restarting: true });
+    expect(line()?.textContent).toBe("Server wird neu gestartet, verbindet neu …");
+    expect(line()?.className).toBe("sr-only");
+  });
+
   it("sagt eine Trennung auch, solange ein Speicherfehler dasteht", async () => {
     await show({ connected: false }, { saveFailure: "Nicht gespeichert: voll" });
     expect(line()?.textContent).toBe("Nicht gespeichert: voll Verbindung unterbrochen, verbindet neu …");
     expect(line()?.querySelector(".sr-only")?.textContent).toContain("Verbindung unterbrochen");
+  });
+
+  it("sagt ohne Zugriff, ob etwas nicht gespeichert ist, statt „existiert nicht“", async () => {
+    const lost = { saveFailure: "Nicht gespeichert: existiert nicht", noAccess: true };
+    await show({ ended: true, connected: false }, lost);
+    expect(line()?.textContent).toBe("Diese Datei gibt es nicht mehr, oder du hast keinen Zugriff mehr.");
+    await show({ ended: true, modified: true }, lost);
+    expect(line()?.textContent).toContain("Nicht alles ist gespeichert");
   });
 
   it("verspricht nach dem endgültigen Trennen keine neue Verbindung, auch wenn das Speichern scheiterte", async () => {

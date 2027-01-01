@@ -10,6 +10,8 @@ import { pdfNameOf } from "../src/files/archive-routes";
 import { mimeOf } from "../src/files/mime";
 import { contentDisposition } from "../src/files/serialize";
 
+/** Einstellungen, Namen und kleine Hilfsfunktionen. */
+
 describe("blob store", () => {
   const dirs: string[] = [];
   afterEach(async () => {

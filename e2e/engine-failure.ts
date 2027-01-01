@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-/** Schritte rund um den Ausfall der Engine, die mehrere Specs brauchen (docs/engine.md). */
+/** Schritte rund um den Ausfall der Engine, die mehrere Specs brauchen (docs/internals/engine-interface.md). */
 
 /** Der Rahmen, in dem die Engine läuft. */
 export const engineFrame = async (page: Page) => {

@@ -5,6 +5,8 @@ import { z } from "zod";
 import { createBearer } from "../src/auth/bearer";
 import { startServer, type TestServer } from "./harness";
 
+/** Freigaben an Adressen ohne Konto: Wann sie gelten und wann nie. */
+
 const ISSUER = "https://kontext.example.org/api/auth";
 const AUDIENCE = "https://dokumente.example.org";
 const CLIENT_ID = "schreibzeug";

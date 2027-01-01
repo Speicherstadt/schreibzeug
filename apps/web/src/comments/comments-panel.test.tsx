@@ -118,6 +118,28 @@ describe("CommentsPanel", () => {
     expect(onComposed).toHaveBeenCalledOnce();
   });
 
+  it("keeps the text while a new comment waits for the paragraph, and sends it only once", async () => {
+    const { promise, resolve } = Promise.withResolvers<string | null>();
+    commands.add.mockReturnValueOnce(promise).mockReturnValueOnce(Promise.resolve("comment-1"));
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    const button = host.querySelector('button[type="submit"]');
+    expect(button?.getAttribute("aria-disabled")).toBe("true");
+    expect(field.readOnly).toBe(true);
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect(commands.add).toHaveBeenCalledOnce();
+
+    await act(async () => resolve(null));
+    expect(field.value).toBe("Bitte prüfen");
+    expect(field.readOnly).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("nicht angelegt");
+    expect(onComposed).not.toHaveBeenCalled();
+
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(onComposed).toHaveBeenCalledOnce();
+  });
+
   // Ein Screenreader liest role="alert" nur vor, wenn der Knoten neu ist; derselbe Text am selben Knoten bleibt stumm.
   it("shows the message anew each time the engine refuses again", async () => {
     commands.add.mockReturnValue(null);
@@ -228,8 +250,8 @@ describe("CommentsPanel", () => {
       expect(alertText()).toBeUndefined();
     });
 
-    // Hält jemand anderes die Sperre oder schweigt das Relay, verwirft die Engine die Antwort still
-    // (sdkjs cell/model/CellComment.js changeComment).
+    // Solange „Rückgängig“ auf das Relay wartet, wartet auch die Antwort (editor-core cell.ts); ist das Blatt
+    // inzwischen geschützt, verwirft die Engine sie still (sdkjs cell/model/CellComment.js changeComment).
     it("keeps the message while the engine has not taken the answer", async () => {
       await refuse(answered("Ja"));
       await answer("Ja");
@@ -237,6 +259,15 @@ describe("CommentsPanel", () => {
       expect(alertText()).toContain("B4 hat schon einen Kommentar");
       await show(answered("Ja", "Von jemand anderem"));
       expect(alertText()).toContain("B4 hat schon einen Kommentar");
+    });
+
+    // Die Antwort wartet auf das „Rückgängig“ der vorigen und rückt danach an deren Stelle (#511).
+    it("takes the message away though an earlier answer is undone meanwhile", async () => {
+      await refuse(answered("Vertippt"));
+      await answer("Richtig");
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Richtig"));
+      expect(alertText()).toBeUndefined();
     });
 
     it("takes the message away though the engine gets the answer without the space around it", async () => {

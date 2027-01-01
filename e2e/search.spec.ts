@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { createDocument, createFolder, openOwnFolder, row, rowAction, upload } from "./app";
 
+/** Das Suchfeld: /, Zurück und Neuladen, Treffer öffnen, Fokus nach dem letzten. */
+
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
 test.describe("search", () => {

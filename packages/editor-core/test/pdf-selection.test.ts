@@ -6,6 +6,7 @@ const BOUNDS = { minX: 1, minY: 2, maxX: 3, maxY: 4, pageIndex: 0 };
 /** Die Auswahl der Engine; wie sie rechnet sie nur mit Objekten, die eine Matrix haben. */
 const selectionOf = (places: Array<{ transform?: object }>) => {
   const selection = {
+    selection: { textSelection: null },
     selectedObjects: places.map((place) => ({ ...place, IsForm: () => false })),
     getSelectedObjectsBounds(inText?: boolean) {
       if (this.selectedObjects.some(({ transform }) => !transform)) throw new TypeError("TransformPointX");

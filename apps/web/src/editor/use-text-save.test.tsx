@@ -17,7 +17,7 @@ const changedSince = () =>
 
 /** Der Text im Editor und der gespeicherte: Weichen sie ab, ist etwas offen (text-editor `modified`). */
 const texts = { now: "", stored: "" };
-const opened = { sha256: "0" };
+const opened: { sha256: string; lost?: string[] | undefined } = { sha256: "0" };
 const editor = {
   state: () => ({ modified: texts.now !== texts.stored }),
   text: () => texts.now,
@@ -33,6 +33,7 @@ const Probe = ({ revision }: { revision: number }) => {
     editor,
     form: FORM,
     openedSha256: opened.sha256,
+    lostSha256: opened.lost,
     modified: { value: texts.now !== texts.stored, revision },
     readOnly: false,
     store,
@@ -193,6 +194,22 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
     expect(file.text).toBe("Weg und mehr");
     expect(saving.conflict).toBe(false);
     expect(saving.failure).toBeNull();
+  });
+
+  it("weiß auch nach einer neuen Anmeldung noch, dass die Kopie in der Datei die eigene sein kann", async () => {
+    const { file } = await loseAnswer(true);
+    const [sha256 = "", ...lost] = saving.bases();
+    await act(async () => root.unmount());
+    root = createRoot(document.createElement("div"));
+    Object.assign(opened, { sha256, lost });
+    // Der Editor vergleicht jetzt mit dem, was in der Datei steht (use-text-file.ts).
+    texts.stored = file.text;
+    await type("Da");
+    expect(saving.unsure).toBe(true);
+    await wait(2_000);
+    await vi.waitFor(() => expect(file.text).toBe("Da"));
+    expect(saving.conflict).toBe(false);
+    opened.lost = undefined;
   });
 
   it("speichert auch, wenn schon die Anfrage nicht ankam", async () => {

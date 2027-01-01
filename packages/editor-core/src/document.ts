@@ -1,3 +1,5 @@
+import { retryBlockedUndo } from "./blocked-undo";
+import { followModified, type OpenInput, type Position, readWithText, withOpenInput } from "./cell-saving";
 import type { CollabChannel } from "./collab";
 import {
   type ApplyPdfChanges,
@@ -13,7 +15,7 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
-import { engineErrorHandler } from "./engine-errors";
+import { takeOverInput } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
@@ -25,16 +27,19 @@ import {
   createMediaUrls,
   type ExpectReply,
   type ImageStore,
+  themePictures,
   type WithMedia,
   withMediaOf,
 } from "./media";
+import { forgetCutChanges } from "./own-changes";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
 import type { ResizeOptions } from "./pdf-zoom";
 import { fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
-import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
+import { heldIndex, type LogPosition, type SessionProgress } from "./session-progress";
+import { endSilentFontRequests } from "./silent-fonts";
 import { createStore, type Store, waitFor } from "./store";
 import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
@@ -106,13 +111,20 @@ export type SavedDocument = {
   session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
+  /** Der letzte Schritt im Verlauf der Engine, den die Kopie hat, und wie viele Änderungen davon. */
+  step?: Step | undefined;
+  /** Was die Kopie bei offener Zelle hat (cell-saving.ts). */
+  position?: Position | undefined;
 };
 
 /** What every open document offers, whatever the editor. */
 export type OpenedDocument<S extends CoreState> = {
   store: Store<S>;
-  /** The document as an Office file: the engine's binary, converted in the browser. */
-  save: () => Promise<SavedDocument>;
+  /**
+   * The document as an Office file: the engine's binary, converted in the browser. With what is typed
+   * into an open cell, except when it saves on its own (`auto`).
+   */
+  save: (options?: { auto?: boolean }) => Promise<SavedDocument>;
   /** The copy from `save` is stored: "modified" turns false until the next change. */
   markSaved: (saved: SavedDocument) => void;
   /**
@@ -121,6 +133,10 @@ export type OpenedDocument<S extends CoreState> = {
    */
   markMaybeSaved: (saved: SavedDocument) => void;
   resize: (options?: ResizeOptions) => void;
+  /** Jemand will gehen: Ein Speichern wartet nicht mehr lange auf eben Eingegebenes. */
+  leave: () => void;
+  /** Sie bleibt doch: Ein Speichern wartet wieder so lange wie sonst. */
+  stay: () => void;
   close: () => void;
   /**
    * The document in another format, e.g. a spreadsheet as CSV (the active sheet's values, with ";"
@@ -216,7 +232,12 @@ const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
   spellCheck: spellCheck !== false && mode !== "view",
   phone: phone === true,
 });
-type OpenedAs = ReturnType<typeof openedAs>;
+type OpenedAs = ReturnType<typeof openedAs> & {
+  /** Ob gerade Getipptes wartet, das noch nicht im Dokument steht (held-input.ts). */
+  onHeld: (isHeld: boolean) => void;
+  /** Seit wann jemand gehen will (OpenedDocument `leave`). */
+  leavingSince: () => number | undefined;
+};
 
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
@@ -251,6 +272,20 @@ export type EditorBinding<
    * sofort auf; was dort wartet, verfällt beim Ausfall (held-input.ts).
    */
   endInput?: (api: Api) => void;
+  /**
+   * Ob die Engine das offene Feld verlässt, sobald die Verbindung weg ist, ohne es zu übernehmen: So der
+   * PDF-Editor (pdf/src/document.js onUpdateRestrictions). Dann nimmt es `endInput` vorher auf, denn
+   * gemeldet wird es, bevor sie jede Eingabe sperrt (common/apiBase.js sync_StartAction). Eine Zelle
+   * bleibt offen, und nach der Rückkehr geht es darin weiter.
+   */
+  leavesInputWhenLost?: boolean;
+  /** Wartet vor jeder Kopie auf Eingegebenes, das die Engine noch nicht eingetragen hat (pdf-typing.ts). */
+  inputArrived?: (
+    win: W,
+    api: Api,
+    options: OpenOptions,
+    leavingSince: () => number | undefined,
+  ) => Promise<void>;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -260,8 +295,8 @@ export type EditorBinding<
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
   saveFile?: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>;
-  /** Whether the editor may send now, before a save: a cell being typed into would be closed. */
-  readyToSend?: (api: Api) => boolean;
+  /** Ein Feld, das ein Speichern nicht schließen soll, auch nicht durch Senden davor: eine Zelle (cell-saving.ts). */
+  openInput?: (win: W, api: Api) => OpenInput;
   /**
    * Wo eine Kopie das Tippen abschneidet (pdf.ts isTyping): Das Speichern nimmt sie schon vor dem Senden,
    * samt dem offenen Feld, und bleibt dabei, wenn danach wieder jemand tippt (send-pending.ts).
@@ -377,12 +412,14 @@ const fileExport =
     options: OpenOptions,
     win: EngineWindow,
     withMedia: WithMedia,
+    arrived: (() => Promise<void>) | undefined,
     saveFile: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>,
     pdfA:
       | ((api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>)
       | undefined,
   ): NonNullable<OpenedDocument<CoreState>["exportPdf"]> =>
   async (pdfa = false) => {
+    await arrived?.();
     if (!pdfa) return saveFile(api, options, withMedia);
     if (!pdfA) throw new Error("This editor makes no PDF/A of a PDF.");
     const fonts = await engineFonts(win);
@@ -460,16 +497,26 @@ const followPastedImages = (
   return { pasting, onMissing: missing.add, start };
 };
 
+type Step = { point: unknown; size: number | undefined };
+
+/** Auch wie viel darin steht: Einfügen beginnt ihn vor dem Laden der Schrift und füllt ihn danach (word/api.js asc_PasteData). */
+const lastStepOf = ({ AscCommon: { History } }: EngineWindow): Step | undefined => {
+  const point = History.Points?.[History.Index] as { Items?: unknown[] } | undefined;
+  return point && { point, size: point.Items?.length };
+};
+
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
   channel: CollabChannel | undefined,
   progress: SessionProgress,
   api: PendingApi,
+  step: Step | undefined,
 ): Omit<SavedDocument, "bytes"> => {
   const { seen, cuts, member } = progress;
   const index = heldIndex(progress, api._haveOtherChanges());
   return {
     seen,
+    step,
     ...(api._haveChanges() ? { unsentAt: { seen, cuts } } : {}),
     ...(channel
       ? { session: { baseVersion: channel.baseVersion, index, key: channel.key, cuts, member } }
@@ -538,7 +585,9 @@ const connectEngine = (
  * collaboration/Collaboration.jsx onDocumentReady): changes go out as they happen, every second.
  * Without the autosave gap the engine sends nothing.
  */
-const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
+const startCoEditing = (win: EngineWindow, api: EngineApiBase<CommonEventArgs>): void => {
+  retryBlockedUndo(api, win.AscCommon.CollaborativeEditing, () => win.AscCommon.History);
+  forgetCutChanges(api, win.AscCommon.CollaborativeEditing, win.AscCommon.History);
   api.asc_SetFastCollaborative(true);
   api.asc_setAutoSaveGap(1);
 };
@@ -557,23 +606,61 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/**
+ * Fällt die Engine aus, während ein Speichern wartet, fehlt ihrer Kopie, was die anderen seither schreiben
+ * (send-pending.ts sendBeforeSave). War sie es schon vorher, will jemand die Datei herunterladen.
+ */
+const unlessItFails = async (isFailed: () => boolean, wait: () => Promise<void>): Promise<void> => {
+  const wasFailed = isFailed();
+  await wait();
+  if (!wasFailed && isFailed()) throw new Error("The engine failed.");
+};
+
+/** Die Kopien zum Speichern und zum Herunterladen, mit dem Text des offenen Felds (cell-saving.ts). */
+const copiesOf = <Held, Csv>(
+  input: OpenInput | undefined,
+  {
+    held,
+    file,
+    csv,
+    arrived,
+    ...sending
+  }: Parameters<typeof copyAfterSending<Held>>[0] & {
+    csv: () => Csv;
+    arrived: (() => Promise<void>) | undefined;
+  },
+) => ({
+  save: async ({ auto = false } = {}) => {
+    // Ohne Grund zu warten beginnt die Kopie sofort, mit dem Stand von jetzt.
+    if (arrived) await arrived();
+    return copyAfterSending({ ...sending, ...withOpenInput(input?.copying, auto, { held, file }) });
+  },
+  exportAs: async () => readWithText(input, csv),
+});
+
 /** Was nach dem Hochladen einer Kopie gilt: angekommen, oder niemand weiß es (OpenedDocument). */
 const savedMarks = (
   store: { get: () => CoreState },
   dispatch: (event: CoreEvent) => void,
-  readModified: () => void,
+  { readModified, stored, maybeStored }: ReturnType<typeof followModified>,
   api: Pick<PendingApi, "_haveChanges">,
+  lastStep: () => Step | undefined,
   markUnchanged: () => void,
 ): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
-  markSaved: ({ seen, unsentAt }) => {
+  markSaved: ({ seen, unsentAt, step, position }) => {
+    stored(position);
     markUnchanged();
     dispatch({ type: "stored", seen, unsentAt });
     readModified();
-    // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
-    // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
-    if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
+    // Hielt die Kopie nur Gesendetes, kam danach dazu, was die Engine jetzt noch hat; sonst sagt es ihr Verlauf. Beim
+    // Laden einer Schrift sendet sie nichts, und kommt die während des Hochladens an, fehlt der Kopie der Text dazu.
+    // Ihr Zeichen dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
+    const last = lastStep();
+    const isSameStep = step?.point === last?.point && step?.size === last?.size;
+    if (api._haveChanges() && !(unsentAt && isSameStep)) dispatch({ type: "modified", value: true });
   },
-  markMaybeSaved: ({ unsentAt }) => {
+  markMaybeSaved: ({ unsentAt, position }) => {
+    maybeStored(position);
     // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
     if (unsentAt) dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
     // Auch dann neu lesen: Beim Senden meldet die Engine es, bevor sie fertig ist (word/api.js isDocumentModified).
@@ -636,8 +723,9 @@ export const openDocument = <
       const pictures = holdPictures(win);
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
-      const withMedia = withMediaOf(urls, win, options.expectReply);
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
+      const withMedia = withMediaOf(urls, win, options.expectReply, () => themePictures(base));
+      endSilentFontRequests(win, isOpen(store));
       const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
       subscribe(api, binding.events(win, api), dispatch);
@@ -645,40 +733,49 @@ export const openDocument = <
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = followShortcuts(win);
       const pasted = followPastedImages(win, base, options, binding.format, store, dispatch);
-      // The event carries no value in word and slide; web-apps reads the flag on it.
-      const readModified = () => {
-        const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
-        dispatch({ type: "modified", value: api.isDocumentModified() || undoneUnsent });
-      };
-      base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
+      const input = binding.openInput?.(win, api);
+      const progress = followModified(api, input, store, dispatch);
+      base.asc_registerCallback("asc_onDocumentModifiedChanged", progress.readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
       const { channel } = options.collaboration ?? {};
+      const { inputArrived } = binding;
+      const leaving: { since?: number } = {};
+      const leavingSince = () => leaving.since;
+      const arrived = inputArrived && (() => inputArrived(win, api, options, leavingSince));
+      const isFailed = () => store.get().document.failed;
+      const lastStep = () => lastStepOf(win);
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
-        save: () =>
-          copyAfterSending({
-            send: () => sendBeforeSave(api, channel, { store, dispatch, readyToSend: binding.readyToSend }),
-            held: () => heldBy(channel, store.get().session, base),
-            file: () => fileOf(api, binding, options, file, withMedia),
-            early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
-          }),
-        exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        ...savedMarks(store, dispatch, readModified, api, () => binding.markUnchanged(api)),
+        ...copiesOf(input, {
+          held: () => heldBy(channel, store.get().session, base, lastStep()),
+          file: () => fileOf(api, binding, options, file, withMedia),
+          csv: () => csvOf(api, binding.sheetText, "semicolon"),
+          arrived: arrived && (() => unlessItFails(isFailed, arrived)),
+          send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
+          early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
+        }),
+        ...savedMarks(store, dispatch, progress, api, lastStep, () => binding.markUnchanged(api)),
         resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
         exportPdf:
           saveFile && file.format === "pdf"
-            ? fileExport(api, options, win, withMedia, saveFile, binding.pdfA)
+            ? fileExport(api, options, win, withMedia, arrived, saveFile, binding.pdfA)
             : pdfExport(win, api, binding.printCommands, options.renderPdf, withMedia),
         insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
         focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
+        leave: () => {
+          leaving.since ??= Date.now();
+        },
+        stay: () => {
+          delete leaving.since;
+        },
         close: () => {
           shortcuts.stop();
           pictures.release();
@@ -693,7 +790,7 @@ export const openDocument = <
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
-        if (options.collaboration) startCoEditing(base);
+        if (options.collaboration) startCoEditing(win, base);
         pasted.start();
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
@@ -702,14 +799,15 @@ export const openDocument = <
         // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
-        binding.contentReady(api, win, openedAs(options));
+        const onHeld = (value: boolean) => dispatch({ type: "held", value });
+        binding.contentReady(api, win, { ...openedAs(options), onHeld, leavingSince });
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);
         });
       });
       const endInput = () => binding.endInput?.(api);
-      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput, isOpen(store), win));
+      takeOverInput(win, base, { onFailure, endInput, isOpen: isOpen(store), binding });
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

@@ -50,6 +50,9 @@ export interface PdfAnswer extends PdfNote {
 /** word/Editor/Comments.js `CCommentData`: ein Eintrag, wie die Engine ihn überträgt; `m_sUserData` ist die Kennung. */
 export interface PdfCommentData {
   m_sUserData?: string;
+  m_sOOTime?: string;
+  m_sUserId?: string;
+  m_sUserName?: string;
   SetUserData(id: string): void;
 }
 
@@ -66,14 +69,19 @@ export type PdfAnsweredKind =
   | "Stamp";
 
 /** pdf/src/annotations/base.js: eine Anmerkung mit ihren Antworten (pdf-notes.ts, pdf-replies.ts). */
-export interface PdfAnswered {
+export interface PdfAnswered extends Pick<PdfNote, "SetModDate" | "GetModDate"> {
+  Id: string;
   GetContents(): string | null | undefined;
-  SetContents(text: string): void;
+  SetContents(text: string | undefined): void;
+  SetAuthor(name: string | undefined): void;
+  SetUserId(id: string | undefined): void;
   GetReplies(): PdfAnswer[];
   /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort, ihr Text steht auf der Seite. */
   IsUseContentAsComment(): boolean;
   /** Legt aus den Kommentardaten eine Antwort an, an dieser Stelle unter den Antworten im Kommentar. */
   AddReplyByCommentData(data: PdfCommentData, index?: number): void;
+  /** Setzt den ganzen Kommentar ein und hält das im Verlauf fest; ohne Daten entfernt es ihn. */
+  EditCommentData(data: PdfCommentData | undefined): void;
   /** Ihr Kommentar mit allen Antworten, undefined ohne einen. */
   GetAscCommentData(): EngineCommentData | undefined;
 }
@@ -99,3 +107,10 @@ export interface PdfReadingClasses {
     },
   ): void;
 }
+
+/** common/HistoryCommon.js: die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
+export type NoteChangeTypes = {
+  historyitem_Pdf_Text_Annot_State: number;
+  /** Der Text einer Anmerkung (pdf-text-box.ts). */
+  historyitem_Pdf_Annot_Contents: number;
+};

@@ -31,8 +31,12 @@ type Pdf = {
   Viewer: { paint(before: null, after: () => void): void; canInteract(): boolean };
   fontLoader: { isFontLoadInProgress(): boolean };
   CollaborativeEditing: { Get_GlobalLock(): boolean; Is_SingleUser(): boolean };
+  IsSelectionLocked(type: number, pages: number[]): boolean;
 };
-type PdfFrame = { Asc: { editor: { getPDFDoc(): Pdf } } };
+type PdfFrame = {
+  Asc: { editor: { getPDFDoc(): Pdf } };
+  AscDFH: { historydescription_Pdf_EditPage: number };
+};
 
 const engineFrame = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -54,6 +58,16 @@ const isLocked = async (page: Page) =>
   (await engineFrame(page)).evaluate(() =>
     (window as unknown as PdfFrame).Asc.editor.getPDFDoc().CollaborativeEditing.Get_GlobalLock(),
   );
+
+/**
+ * Holt beim Relay die Sperre für die zweite Seite, wie bevor jemand sie bearbeitet (pdf/src/document.js
+ * IsSelectionLocked). Ein Formular auszufüllen fragt nach keiner (pdf-form-together.ts).
+ */
+const askForLock = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    const { Asc, AscDFH } = window as unknown as PdfFrame;
+    Asc.editor.getPDFDoc().IsSelectionLocked(AscDFH.historydescription_Pdf_EditPage, [1]);
+  });
 
 /** Das Formularfeld, in das gerade geschrieben wird (pdf/src/document.js activeForm). */
 const openField = async (page: Page) =>
@@ -138,15 +152,14 @@ test("a click while the relay has not answered a lock hits nothing, also not whe
   await expect.poll(() => openField(page)).toBe("name");
   await expect.poll(() => isLocked(page)).toBe(false);
   await page.keyboard.type("A");
-  await expect.poll(() => isLocked(page), { intervals: [10] }).toBe(true);
+  await askForLock(page);
+  expect(await isLocked(page)).toBe(true);
   await page.mouse.click(...(await onPage(page, BOXES.a)));
   await page.mouse.move(...(await onPage(page, BOXES.b)));
   await expect.poll(() => isLocked(page)).toBe(false);
   expect(await paintTwice(page)).toBe(true);
   expect(await ticked(page)).toEqual([]);
-  // Danach zählt ein Klick wieder. „name“ zu verlassen holt selbst eine Sperre, deshalb zuerst daneben.
-  await page.mouse.click(...(await onPage(page, EMPTY)));
-  await expect.poll(() => isLocked(page)).toBe(false);
+  // Danach zählt schon der erste Klick wieder, auch aus dem offenen Feld heraus.
   await page.mouse.click(...(await onPage(page, BOXES.b)));
   await expect.poll(() => ticked(page)).toEqual(["b"]);
   await context.close();

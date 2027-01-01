@@ -131,7 +131,13 @@ export const createViewCommands = (
 });
 
 /** Where someone right-clicked, in the coordinates of the engine frame's window. */
-export type ContextMenuRequest = { x: number; y: number; area: ContextMenuArea };
+export type ContextMenuRequest = {
+  x: number;
+  y: number;
+  area: ContextMenuArea;
+  /** Im PDF die Seite unter dem Klick: ihr Eintrag, denn ihre Nummer kann sich ändern, solange das Menü offen ist. */
+  page?: object | undefined;
+};
 
 /** Where the click was: the document, a header or footer (text), the slide list (presentation). */
 export type ContextMenuArea = "body" | "headerFooter" | "thumbnails";
@@ -167,6 +173,32 @@ export const contextMenuSource = (
   );
   return listeners.add;
 };
+
+/**
+ * Ruft `open` bei Umschalt+F10 und Menütaste, für Editoren, deren Engine die Tasten nicht oder ohne
+ * brauchbaren Punkt meldet (cell/view/EventsController.js, pdf/src/document.js). In Text und Präsentation
+ * öffnet sie das Menü selbst am Cursor oder am gewählten Objekt. Die Textfelder `others` des Frames gehören
+ * nicht zum Dokument und behalten die Tasten. Wartet noch Getipptes (`isWaiting`), wartet die Taste mit und kommt danach
+ * wieder hierher (held-input.ts): Ein Enter davor versetzt die Auswahl noch.
+ */
+export const onContextMenuKey = (
+  win: Pick<Window, "addEventListener">,
+  open: () => void,
+  others: readonly string[] = [],
+  isWaiting: () => boolean = () => false,
+): void =>
+  win.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key !== (event.shiftKey ? "F10" : "ContextMenu")) return;
+      if (others.includes((event.target as Element | null)?.id ?? "") || isWaiting()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    },
+    true,
+  );
 
 /**
  * Keys the engine leaves to its UI (word/Editor/Shortcuts.js OpenFindDialog, OpenFindAndReplaceMenu,

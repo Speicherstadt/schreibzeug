@@ -24,18 +24,25 @@ export type SigningIdentity = {
   name: string;
 };
 
-const commonName = (certificate: forge.pki.Certificate): string =>
-  String(
-    certificate.subject.getField("CN")?.value ?? certificate.subject.getField("O")?.value ?? "Unbekannt",
-  );
+/**
+ * Der Name, auf den ein Zertifikat lautet: Person oder Stelle (CN), sonst die Organisation (O). node-forge gibt
+ * UTF8String, die Kodierung für Namen mit Umlauten (RFC 5280, 4.1.2.4), Byte für Byte heraus: aus „Jörg“ würde
+ * „JÃ¶rg“. Was kein UTF-8 ist, wird zu „�“ und wirft nicht: Daran scheiterte sonst die Prüfung der ganzen Datei.
+ */
+export const nameOf = (attributes: forge.pki.Certificate["subject"]): string => {
+  const field = attributes.getField("CN") ?? attributes.getField("O");
+  if (!field) return "Unbekannt";
+  const value = String(field.value);
+  return field.valueTagClass === asn1.Type.UTF8 ? new TextDecoder().decode(fromBinary(value)) : value;
+};
 
 const sameKey = (key: forge.pki.rsa.PrivateKey, certificate: forge.pki.Certificate) => {
   const publicKey = certificate.publicKey as forge.pki.rsa.PublicKey;
   return publicKey.n?.equals(key.n) ?? false;
 };
 
-/** Woran node-forge ein falsches Passwort meldet. */
-const WRONG_PASSWORD = /mac|password|decrypt/i;
+/** Woran node-forge ein falsches Passwort meldet; „MAC iteration count“ (über 1 000 000) ist keins. */
+const WRONG_PASSWORD = /^(?!.*iteration count).*(mac|password|decrypt)/i;
 
 /**
  * So beanstandet node-forge ASN.1, das es lesen, aber nicht verwenden kann. Ein falsches Passwort trifft manchmal
@@ -210,7 +217,7 @@ const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
     key,
     certificate,
     chain: certificates.map((one) => one.asn1).filter(belongsToChain),
-    name: commonName(certificate),
+    name: nameOf(certificate.subject),
   };
 };
 

@@ -73,6 +73,9 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
   Die Statuszeile neben dem Namen ist kurz, damit er sichtbar bleibt; warum etwas nicht gespeichert, nicht offen
   oder beendet ist, steht ganz in einer umbrechenden Zeile unter der Kopfzeile (`SaveNotice`, `role="status"`).
+  Darf jemand die offene Datei nur noch ansehen, öffnet sie sich so neu, und ein Hinweis unten (`PageNotice`,
+  `role="status"`, 10 s) nennt den Grund: Die Kopfzeile entsteht dabei neu und könnte ihn nicht ansagen. Ohne
+  Zugriff bleibt das Dokument stehen, ohne Knöpfe zum Bearbeiten; das sagt `SaveNotice`.
   Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
   „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
   weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen
@@ -96,7 +99,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   hell und dunkel zugleich, weil der Umriss außen dort „gewählt“ heißt. Auch eine Notiz oder Textdatei, die man nur
   lesen darf, zeigt ihn innen um den sichtbaren Text (`editor/text-view.css`), weil dort die Schreibmarke fehlt.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
-  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
+  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Ungültig (`aria-invalid`) ist der Rand `--danger`, bei
+  erzwungenen Farben 3 px dick. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
   hoch wie die Knöpfe daneben, in der Pivot-Leiste (`xs`) 28 px. Mit `readOnly` ein Feld zum Kopieren, immer mit 12 px
   Schrift. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im Editor (geprüft in
@@ -123,6 +127,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
   Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht löschen); einen
   langen Inhalt läse er am Stück.
+  Heißt Abbrechen etwas Bestimmtes, sagt der Knopf es (`cancel`): „Bleiben“ neben „Ohne Speichern verlassen“
+  (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt.
+  Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
+  verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`).
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
@@ -149,7 +157,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   gelöscht ist;
   Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
   hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
-  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/files.md`,
+  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/internals/files-internals.md`,
   „The file list“. Liegt der Fokus darin, geht er mit zur nächsten Meldung oder in die Liste), Ordner oben. Je Zeile
   höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
@@ -177,6 +185,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
   `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
   `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
+- Jede Seite nennt sich im Tab, das Besondere zuerst: „Papierkorb – Schreibzeug“, im Editor der Dateiname
+  (`usePageTitle`, `ui/document-title.ts`). Dateiseiten bekommen das von `PageHeader`.
+  Die Gastseite zum Unterschreiben nennt nur sich, nicht die App (`useDocumentTitle`).
 - Was sich ohne Zutun ändert, steht in einer `role="status"`-Zeile, die vorher schon da ist; eine, die erst mit dem Text
   kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“, Hochladen und „Liste nicht aktualisiert“ über
   die Zeile des Rahmens (`files/page-status.tsx`), andere Fehler als `role="alert"`.

@@ -4,6 +4,7 @@ import {
   clipboardOf,
   createListeners,
   createViewCommands,
+  onContextMenuKey,
   toContextMenuRequest,
 } from "../src/view";
 import { createFakeEngine } from "./fake-engine";
@@ -188,6 +189,53 @@ describe("toContextMenuRequest", () => {
   it("tells a click in a header or footer apart", () => {
     expect(toContextMenuRequest(data(1), null, { headerFooter: 1 }).area).toBe("headerFooter");
     expect(toContextMenuRequest(data(1), null, { thumbnails: 1 }).area).toBe("thumbnails");
+  });
+});
+
+describe("onContextMenuKey", () => {
+  /** Drückt die Taste und sagt, ob das Menü aufging und ob die Engine sie noch bekam. */
+  const press = (init: Partial<KeyboardEvent>, isWaiting = false) => {
+    const done: string[] = [];
+    const win = {
+      addEventListener: (_type: string, listener: (event: KeyboardEvent) => void) =>
+        listener({
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+          preventDefault: () => done.push("not the browser"),
+          stopPropagation: () => done.push("not the engine"),
+          ...init,
+        } as KeyboardEvent),
+    };
+    onContextMenuKey(
+      win as never,
+      () => done.push("open"),
+      ["name-box"],
+      () => isWaiting,
+    );
+    return done;
+  };
+
+  it("opens the menu with Umschalt+F10 and the menu key, instead of the engine and the browser", () => {
+    const opened = ["not the browser", "not the engine", "open"];
+    expect(press({ key: "F10", shiftKey: true })).toEqual(opened);
+    expect(press({ key: "ContextMenu" })).toEqual(opened);
+  });
+
+  it("leaves other keys alone, and the text fields that are not the document", () => {
+    for (const init of [
+      { key: "F10" },
+      { key: "ContextMenu", shiftKey: true },
+      { key: "F10", shiftKey: true, ctrlKey: true },
+      { key: "a" },
+      { key: "F10", shiftKey: true, target: { id: "name-box" } as unknown as EventTarget },
+    ])
+      expect(press(init)).toEqual([]);
+  });
+
+  it("leaves the key to what holds input back while typed text still waits", () => {
+    expect(press({ key: "F10", shiftKey: true }, true)).toEqual([]);
   });
 });
 

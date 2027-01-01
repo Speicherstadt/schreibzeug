@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import {
@@ -11,54 +10,10 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { card, commentOn, selectSlides, thumbnail, vortrag } from "./slide-list";
 import { test } from "./test";
 
 /** Verschobene Folien behalten ihre Kommentare (#569); vortrag.pptx hat drei Folien. */
-
-const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
-
-const card = (page: Page, text: string) => page.getByRole("article").filter({ hasText: text });
-
-/** Die Mitte einer Miniatur in der Folienliste (slide/Drawing/DrawingDocument.js m_arrPages); nur für Tests. */
-const thumbnail = async (page: Page, slide: number) => {
-  const element = await page.getByTestId("engine-frame").elementHandle();
-  const [frame, box] = [await element?.contentFrame(), await element?.boundingBox()];
-  if (!frame || !box) throw new Error("No engine frame.");
-  const place = await frame.evaluate((index) => {
-    type Place = { left: number; right: number; top: number; bottom: number };
-    const { editor } = window as unknown as {
-      editor: { WordControl: { Thumbnails: { m_arrPages: Place[] } } };
-    };
-    const page = editor.WordControl.Thumbnails.m_arrPages[index];
-    const list = document.getElementById("id_thumbnails")?.getBoundingClientRect();
-    if (!page || !list) throw new Error("No thumbnail.");
-    const scale = window.devicePixelRatio;
-    return {
-      x: list.left + (page.left + page.right) / 2 / scale,
-      y: list.top + (page.top + page.bottom) / 2 / scale,
-      height: (page.bottom - page.top) / scale,
-    };
-  }, slide - 1);
-  return { x: box.x + place.x, y: box.y + place.y, height: place.height };
-};
-
-const selectSlides = async (page: Page, ...slides: number[]) => {
-  for (const [index, slide] of slides.entries()) {
-    const { x, y } = await thumbnail(page, slide);
-    if (index > 0) await page.keyboard.down("Control");
-    await page.mouse.click(x, y);
-    await page.keyboard.up("Control");
-  }
-};
-
-const commentOn = async (page: Page, slide: number, text: string) => {
-  await selectSlides(page, slide);
-  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Kommentar", exact: true }).click();
-  await page.getByRole("textbox", { name: "Kommentar zur Folie" }).fill(text);
-  await page.keyboard.press("Control+Enter");
-  await expect(card(page, text)).toHaveCount(1);
-};
 
 /** Folie 1 mit einem erledigten Kommentar samt Antwort, Folie 2 mit einem offenen. */
 const openCommented = async (page: Page, testInfo: TestInfo) => {

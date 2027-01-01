@@ -4,6 +4,7 @@ import { CSP_REPORTS } from "./csp-reports";
 import { E2E_DEMO_URL, E2E_DEMO_WEB_PORT } from "./demo";
 import { E2E_EMBEDDED_PORT, E2E_EMBEDDED_WEB_PORT, E2E_KONTEXT_PORT, E2E_KONTEXT_URL } from "./kontext";
 import { E2E_LOCAL_PORT as localPort, E2E_LOCAL_WEB_PORT as localWebPort } from "./local";
+import { PICTURE_LOCALE } from "./ui-text";
 
 /** Ports of their own, so a development server that is already running does not get in the way. */
 const webPort = 5174;
@@ -100,8 +101,8 @@ export default defineConfig({
       use: {
         ...chrome,
         viewport: { width: 1280, height: 800 },
-        // The English interface (the docs are English), with the German sample files.
-        locale: "en-US",
+        // The interface in the run's language (SCREENSHOT_LANG, ui-text.ts), with the German sample files.
+        locale: PICTURE_LOCALE,
         timezoneId: "Europe/Berlin",
       },
     },

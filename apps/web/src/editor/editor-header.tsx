@@ -23,12 +23,15 @@ import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
+import { LeaveDialog } from "./leave-dialog";
+import type { LeaveSource } from "./leave-source";
 import { PastingNotice } from "./pasting-notice";
 import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
+import { useReopenToView } from "./use-reopen-to-view";
 
 export type EditorHeaderProps = {
   name: string;
@@ -59,8 +62,8 @@ export type EditorHeaderProps = {
   screenReader?: ScreenReaderSwitch | null;
   /** A short message for the person, e.g. when the browser refused the clipboard. */
   notice?: string | null;
-  /** Jemand will gehen und wartet auf ein Einfügen (use-stay-while-pasting.ts). */
-  leaving?: boolean;
+  /** Was beim Verlassen noch zu speichern ist; null, solange nichts offen ist (use-leave-after-save.ts). */
+  unsaved: LeaveSource | null;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -129,6 +132,19 @@ const SaveButton = ({ onClick, ...state }: { disabled: boolean; busy: boolean; o
 );
 
 /**
+ * Was die Rückfrage beim Verlassen dazu sagt (leave-dialog.tsx). Hat sich der Zugriff geändert, rät der Fehler vom
+ * letzten Speichern falsch: Zum Ansehen öffnet die Datei neu, sobald die Person bleibt, vor jeder Kopie, und ohne
+ * Zugriff brächte Neuladen sie nicht zurück.
+ */
+const leaveReason = (
+  { onOnlyViewing, noAccess }: Pick<FileActions, "onOnlyViewing" | "noAccess">,
+  saveFailure: string | null,
+): string | null => {
+  if (onOnlyViewing) return m.edit_page_only_viewing();
+  return noAccess ? m.save_status_no_access_unsaved() : saveFailure;
+};
+
+/**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
  * what happens to it, the menus under it, the buttons on the right, then the editor's toolbar.
  * On a phone the document gets the room: one row with back, name, the editor's own buttons and
@@ -152,7 +168,7 @@ export const EditorHeader = ({
   shortcuts,
   screenReader = null,
   notice,
-  leaving = false,
+  unsaved,
   actions,
   toolbar,
 }: EditorHeaderProps) => {
@@ -164,9 +180,13 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
-  useLeaveAfterSave(saving);
+  const { noAccess = false, onOnlyViewing } = file;
+  // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
+  const editable = !readOnly && !noAccess;
+  const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
+  useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
-  const statusProps = { document, failure, saving, saveFailure, readOnly };
+  const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
@@ -195,7 +215,7 @@ export const EditorHeader = ({
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <FileTitle
               name={name}
-              onRename={readOnly ? undefined : onRename}
+              onRename={editable ? onRename : undefined}
               onError={setRenameError}
               error={renameError}
               errorId="rename-error"
@@ -220,7 +240,7 @@ export const EditorHeader = ({
               {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
             </Button>
           </div>
-          {!readOnly && !document.failed && <SaveButton disabled={!ready} busy={saving} onClick={save} />}
+          {editable && !document.failed && <SaveButton disabled={!ready} busy={saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (
@@ -233,7 +253,7 @@ export const EditorHeader = ({
       <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
       <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
-      <PastingNotice pasting={document.pasting} leaving={leaving} />
+      <PastingNotice pasting={document.pasting} leaving={leaving.isLeaving && document.pasting} />
       {/* Schon vor dem Text da, sonst sagte ein Screenreader ihn oft nicht an (WCAG 4.1.3). */}
       <div role="status" data-testid="editor-notices" className="empty:sr-only">
         {notice && (
@@ -245,11 +265,15 @@ export const EditorHeader = ({
       {document.failed ? (
         <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
       ) : (
-        !readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
+        editable && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
       )}
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
       {archive?.dialog}
+      <LeaveDialog
+        leaving={leaving}
+        reason={document.failed ? saveFailure : leaveReason(file, saveFailure)}
+      />
     </header>
   );
 };

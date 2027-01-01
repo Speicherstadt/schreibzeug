@@ -51,8 +51,8 @@ describe("stateEvents", () => {
     expect(events.asc_onZoomChange?.(87.4, 1)).toEqual({ type: "zoom", value: 87 });
   });
 
-  it("ignores a font size that is not a number (mixed selection)", () => {
-    expect(events.asc_onFontSize?.(Number.NaN)).toBeNull();
+  it.each([undefined, ""])("tells no font size when several are selected (%j)", (told) => {
+    expect(events.asc_onFontSize?.(told)).toEqual({ type: "fontSize", value: null });
   });
 
   it("reads the font name from the engine's font family object", () => {

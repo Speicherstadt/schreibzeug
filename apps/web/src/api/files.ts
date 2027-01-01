@@ -34,11 +34,15 @@ import { rememberLost, sentOnline } from "./lost";
 /** Query keys: everything about files sits under "files", so one invalidation refreshes every list. */
 export const fileKeys = {
   all: ["files"] as const,
+  /** Every folder that was read. */
+  folders: ["files", "folder"] as const,
   folder: (folderId: string | null) => ["files", "folder", folderId ?? "root"] as const,
   node: (id: string) => ["files", "node", id] as const,
   recent: ["files", "recent"] as const,
   trash: ["files", "trash"] as const,
   shared: ["files", "shared"] as const,
+  /** Every search. */
+  searches: ["files", "search"] as const,
   search: (term: string) => ["files", "search", term] as const,
   shares: (id: string) => ["files", "shares", id] as const,
   invites: (id: string) => ["files", "invites", id] as const,
@@ -153,6 +157,8 @@ export const fileCommands = (api: ApiClient) => ({
   update: (id: string, update: UpdateNode) =>
     expectJson(api.nodes[":id"].$patch({ param: { id }, json: update }), nodeSchema),
   ...trashCommands(api),
+  /** Wie die Abfrage `node`, aber ohne TanStack Query, dessen 401 zur Anmeldung führt (main.tsx). */
+  readNode: (id: string) => expectJson(api.nodes[":id"].$get({ param: { id } }), nodeSchema),
   content: (id: string, version?: number) =>
     expectBytes(
       api.files[":id"].content.$get({ param: { id }, query: version ? { version: String(version) } : {} }),

@@ -1,3 +1,5 @@
+/** Bilder einfügen und ablegen in Text, Präsentation und Tabelle, auch aus einer unzuverlässigen Zwischenablage. */
+
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";

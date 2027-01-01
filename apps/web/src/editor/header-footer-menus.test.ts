@@ -19,15 +19,23 @@ const labels = (groups: ReturnType<typeof headerFooterGroups>) => groups.flat().
 describe("header and footer entries", () => {
   it("offers to edit outside a header and to leave or remove it inside", () => {
     const { commands } = recording();
-    expect(labels(headerFooterGroups(commands, false, false))).toContain("Kopfzeile bearbeiten");
-    const inside = labels(headerFooterGroups(commands, true, false));
+    expect(labels(headerFooterGroups(commands, false, false, false))).toContain("Kopfzeile bearbeiten");
+    const inside = labels(headerFooterGroups(commands, true, false, false));
     expect(inside).toContain("Kopf- und Fußzeile schließen");
     expect(inside).not.toContain("Kopfzeile bearbeiten");
   });
 
+  it("does not offer to edit in the mobile view, which shows neither, but still puts page numbers there", () => {
+    const items = headerFooterGroups(recording().commands, false, false, true).flat();
+    expect(items.filter((item) => item.disabled).map((item) => item.label)).toEqual([
+      "Kopfzeile bearbeiten",
+      "Fußzeile bearbeiten",
+    ]);
+  });
+
   it("puts a page number in the footer", () => {
     const { calls, commands } = recording();
-    headerFooterGroups(commands, false, false)
+    headerFooterGroups(commands, false, false, false)
       .flat()
       .find((item) => item.label === "Seitenzahl unten mittig")
       ?.onSelect();

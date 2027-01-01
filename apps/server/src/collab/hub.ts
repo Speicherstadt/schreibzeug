@@ -1,9 +1,10 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import { closingOf } from "./closing";
 import { CHANGING, withUser } from "./incoming";
 import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
-import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
+import { accepts, endedOf, isFrom, isOld, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
 import {
   admitWaiting,
@@ -54,7 +55,7 @@ export type HubDeps = {
 /**
  * How long a session nobody is in keeps changes no stored version holds, for a client to restore
  * them or the next person to save them; after a restart also one with everything stored, for its
- * editors to go on in it. A client that lost its connection gives up after a few minutes
+ * editors to go on in it. A client that lost its connection gives up after some 90 seconds
  * (editor-core collab.ts); after that the changes would only hold memory.
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
@@ -86,13 +87,6 @@ const deliver = (
 export type Close = (code: number, reason: string) => void;
 
 type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; close: Close };
-
-/**
- * Whether a save comes from this session: by its version and its key, or by its version alone from
- * an editor loaded before sessions had a key (files-api SessionSave).
- */
-const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
-  session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
 
 /** Zählt um eins herunter; bei null fällt der Eintrag weg. */
 const countDown = (counts: Map<string, number>, key: string) => {
@@ -160,6 +154,8 @@ export const createHub = ({
       return void sessions.set(fileId, giveUpSave(session, from));
     }
     sessions.set(fileId, result.session);
+    // Auch ein `unLockDocument` ändert es, wenn die Engine beim Umstellen etwas zurücknimmt.
+    if (result.session.changes !== session.changes) leftSinceChange.set(fileId, []);
     if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);
     deliver(result.session, from, result.out, membersOf(fileId));
     joinWaits.follow(fileId, result.session.waitingFor);
@@ -169,7 +165,6 @@ export const createHub = ({
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
   const saving = new Map<string, number>();
-  const saveDone = (fileId: string) => countDown(saving, fileId);
 
   /** Of each session nobody is in, its wait (`waitIdle`). */
   const idle = createWaits(setTimer, idleMs);
@@ -228,8 +223,13 @@ export const createHub = ({
     awaiting.delete(fileId);
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
-    leftSinceChange.set(fileId, []);
-    return startAfter(journal, fileId, version, last);
+    const session = startAfter(journal, fileId, version, last);
+    // Die geerbten Kennungen haben die Version, an der sie beginnt.
+    leftSinceChange.set(
+      fileId,
+      session.issued.map(({ sessionId }) => sessionId),
+    );
+    return session;
   };
 
   /** A connection is gone: its locks are freed, and the session may end. */
@@ -310,13 +310,13 @@ export const createHub = ({
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
       );
-      if (data.type !== "saveChanges") return;
-      leftSinceChange.set(connection.fileId, []);
-      joinWaits.extend(connection.fileId, connectionId);
+      if (data.type === "saveChanges") joinWaits.extend(connection.fileId, connectionId);
     },
 
     /** The connection's socket closed. */
     close: leave,
+
+    ...closingOf({ connections, sessions, saving }),
 
     /**
      * Checks every open connection against the files again, after something may have changed who
@@ -369,14 +369,14 @@ export const createHub = ({
      * nobody is in waits for the next person or close.
      */
     stored: (fileId: string, version: number, save: SessionSave) => {
-      saveDone(fileId);
+      countDown(saving, fileId);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
       apply(fileId, "", (session) => markSaved(session, save));
     },
 
     /** A save begun stored nothing (it failed). */
-    abandon: (fileId: string) => saveDone(fileId),
+    abandon: (fileId: string) => countDown(saving, fileId),
 
     /**
      * The newest version the file's open session knows holds its document (`storedAt`, kept only
@@ -384,7 +384,7 @@ export const createHub = ({
      */
     storedVersion: (fileId: string): number | undefined => storedAt.get(fileId),
 
-    /** For tests and diagnostics: the session of a file, if one is open. */
+    /** The session of a file, if one is open: for thinning (app.ts `baseVersion`), tests and diagnostics. */
     session: (fileId: string): Session | undefined => sessions.get(fileId),
 
     /** Which of the file's sessions in this process is open, if one is: 1 for the first. */

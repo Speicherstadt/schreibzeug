@@ -9,6 +9,8 @@ import {
   credentialsFor,
   expectEditorReady,
   openAs,
+  openDocument,
+  openFileId,
   openOwnFolder,
   save,
   signIn,
@@ -18,6 +20,7 @@ import {
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
 import { solidPng } from "./png";
+import { goTo } from "./sheet";
 import { test } from "./test";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
@@ -153,7 +156,9 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
   // Ben's connection runs through the test, so the test can cut it.
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const links: WebSocketRoute[] = [];
+  const server = { away: false };
   await context.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (server.away) return void socket.close();
     socket.connectToServer();
     links.push(socket);
   });
@@ -165,9 +170,16 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
 
   const status = ben.getByTestId("editor-status");
   const linksBefore = links.length;
+  // Direkt vor dem Abriss getippt: Nach der Rückkehr muss es noch gespeichert werden.
+  await typeAtStart(ben, "Kurz davor. ");
+  server.away = true;
   await (links.at(-1) as WebSocketRoute).close();
   // The engine takes no edits while the others cannot see them; the status line says why.
   await expect(status).toHaveAttribute("data-connected", "false");
+  // Länger als die 3,5 Sekunden, nach denen er früher für immer aufgab (#448).
+  await ben.waitForTimeout(6_000);
+  await expect(status).toHaveAttribute("data-connected", "false");
+  server.away = false;
   await expect.poll(() => links.length, { timeout: 15_000 }).toBeGreaterThan(linksBefore);
   await expect(status).toHaveAttribute("data-connected", "true", { timeout: 15_000 });
 
@@ -180,8 +192,145 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
       },
       { timeout: 30_000, intervals: [1_000] },
     )
-    .toContain("Wieder da. Hallo Schreibzeug");
+    .toContain("Wieder da. Kurz davor. Hallo Schreibzeug");
   expect([...errors, ...benErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+/**
+ * Verliert ab `lose()` die nächste Bestätigung des Relays mit der Verbindung: Die Änderung kommt an, die
+ * Antwort nicht, und die Engine schickt sie nach der Rückkehr noch einmal.
+ */
+const loseAnswer = async (page: Page, awayMs = 0) => {
+  const answer = { due: false, lost: false, backAt: 0 };
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (Date.now() < answer.backAt) return void socket.close();
+    const link = { cut: false };
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (link.cut) return;
+      if (!answer.due || !String(message).includes('"type":"unSaveLock"')) return socket.send(message);
+      Object.assign(answer, { due: false, lost: true, backAt: Date.now() + awayMs });
+      link.cut = true;
+      void socket.close();
+    });
+  });
+  return {
+    lose: () => {
+      answer.due = true;
+    },
+    lost: () => answer.lost,
+  };
+};
+
+test("reißt die Verbindung vor der Antwort des Relays, steht das Getippte danach nur einmal da", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const answer = await loseAnswer(page);
+  answer.lose();
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await typeAtStart(page, "Einmal. ");
+  await expect.poll(answer.lost).toBe(true);
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "true");
+  await page.waitForTimeout(3_000); // die Engine schickt nach dem Beitritt noch einmal
+  await ben.page.bringToFront();
+  await typeAtStart(ben.page, "Ben. ");
+  await save(ben.page);
+  const text = paragraphTexts(await storedXml(ben.page, openFileId(ben.page))).join("|");
+  expect(text).toContain("Ben. Einmal. Hallo Schreibzeug");
+});
+
+test("geht eine Änderung unterwegs verloren, zählt sie nach der Rückkehr, auch wenn sie der letzten gleicht", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Zweimal „Entf“ im „ll“ von „Hallo“ sind zwei gleiche Änderungen; nur die zweite kommt nicht an.
+  const saves: string[] = [];
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const data = JSON.parse(String(message));
+      if (data.type === "saveChanges" && data.changes !== "[]") saves.push(data.changes);
+      if (saves.length !== 2 || data.type !== "saveChanges") return server.send(message);
+      void server.close();
+      void socket.close();
+    });
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => saves.length).toBe(1);
+  await page.waitForTimeout(1_000); // die Antwort auf das erste ist da
+  await page.keyboard.press("Delete");
+  await expect.poll(() => saves.length).toBe(3); // die Engine schickt es nach dem Beitritt noch einmal
+  expect(saves[1]).toBe(saves[0]);
+  await ben.page.bringToFront();
+  await typeAtStart(ben.page, "Ben. ");
+  await save(ben.page);
+  const text = paragraphTexts(await storedXml(ben.page, openFileId(ben.page))).join("|");
+  expect(text).toContain("Ben. Hao Schreibzeug");
+});
+
+/** Fügt über der ersten Zeile eine ein und liest die Werte der Spalte A (cell/api.js); nur für Tests. */
+const insertRowOnTop = async (page: Page) => {
+  await goTo(page, "A1");
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  await frame?.evaluate(() => {
+    const { Asc } = window as unknown as {
+      Asc: { editor: { asc_insertCells(how: number): void }; c_oAscInsertOptions: { InsertRows: number } };
+    };
+    Asc.editor.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows);
+  });
+};
+
+const columnA = async (page: Page, rows: number): Promise<string[]> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate((count) => {
+    type Sheet = { getCell2(address: string): { getValueWithFormat(): string } };
+    const { Asc } = window as unknown as {
+      Asc: { editor: { wbModel: { getWorksheet(index: number): Sheet } } };
+    };
+    const sheet = Asc.editor.wbModel.getWorksheet(0);
+    return Array.from({ length: count }, (_, row) => sheet.getCell2(`A${row + 1}`).getValueWithFormat());
+  }, rows);
+};
+
+test("reißt die Verbindung vor der Antwort des Relays, ist eine eingefügte Zeile danach nur einmal da", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const answer = await loseAnswer(page);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Kasse");
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await goTo(page, "A1");
+  await page.keyboard.type("Brot");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => columnA(ben.page, 4)).toEqual(["Brot", "", "", ""]);
+
+  answer.lose();
+  await insertRowOnTop(page);
+  await expect.poll(answer.lost).toBe(true);
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "true", {
+    timeout: 20_000,
+  });
+  await page.waitForTimeout(3_000); // die Engine schickt nach dem Beitritt noch einmal
+  const late = await openAs(browser, page.url(), testInfo);
+  for (const who of [page, ben.page, late.page]) expect(await columnA(who, 4)).toEqual(["", "Brot", "", ""]);
 });
 
 test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Statuszeile (#288)", async ({

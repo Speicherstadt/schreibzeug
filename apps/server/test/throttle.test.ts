@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createThrottle } from "../src/signing/throttle";
 
+/** Das Zeitfenster, das begrenzt, wie oft ein Link und eine Adresse fragen dürfen. */
+
 describe("a throttle", () => {
   it("lets a key through as often as allowed in its window, then says when to try again", () => {
     const throttle = createThrottle({ limit: 2, windowMs: 60_000 });

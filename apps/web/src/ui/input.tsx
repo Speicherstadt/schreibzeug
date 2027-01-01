@@ -1,8 +1,11 @@
 import type { InputHTMLAttributes, Ref, TextareaHTMLAttributes } from "react";
 import { FOCUS_RING } from "./focus-ring";
 
-/** Wie jedes Feld aussieht, ob Eingabe, mehrzeiliger Text oder Auswahl (ui/select.tsx). */
-export const FIELD = `min-w-0 rounded-md border border-[var(--input)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] aria-invalid:border-[var(--danger)] disabled:opacity-40 ${FOCUS_RING}`;
+/**
+ * Wie jedes Feld aussieht, ob Eingabe, mehrzeiliger Text oder Auswahl (ui/select.tsx). Bei erzwungenen
+ * Farben fällt die Fehlerfarbe weg; dort zeigt ein dickerer Rand das ungültige Feld.
+ */
+export const FIELD = `min-w-0 rounded-md border border-[var(--input)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] aria-invalid:border-[var(--danger)] forced-colors:aria-invalid:border-3 disabled:opacity-40 ${FOCUS_RING}`;
 
 /** Ein Feld zum Kopieren (Link, Token) statt zum Tippen. */
 const READ_ONLY = "[&[readonly]]:bg-[var(--muted)] [&[readonly]]:font-mono [&[readonly]]:text-xs";

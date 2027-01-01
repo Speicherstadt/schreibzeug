@@ -223,7 +223,6 @@ describe("ein Speichern über die Dateiroute", () => {
   }, 20_000);
 });
 
-/* Das Journal hält nicht fest, wie oft das Protokoll gekürzt wurde: Nach einem Neustart zählt es ab 0. */
 describe("Rückgängig, dann ein Neustart des Servers", () => {
   const comeBack = (anna: { id: string }) => s.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: -1 });
   /** Die neueste Version enthält noch „a2“, das nicht mehr im Protokoll steht. */
@@ -238,25 +237,53 @@ describe("Rückgängig, dann ein Neustart des Servers", () => {
     const anna = await undone(length);
     s.restart();
     const back = await comeBack(anna);
-    expect(saved(back)).toEqual({ type: SAVED, index: -1, length, cuts: 0 });
+    expect(saved(back)).toEqual({ type: SAVED, index: -1, length, cuts: 1 });
     store(7, copyOf(back, length));
-    expect(saved(back)).toEqual({ type: SAVED, index: length, length, cuts: 0 });
+    expect(saved(back)).toEqual({ type: SAVED, index: length, length, cuts: 1 });
 
     // Weiterarbeiten: Noch ein Rückgängig macht auch diese Version alt.
     s.hub.message(back.id, change(["n1"]));
     store(8, copyOf(back, length + 1));
     s.hub.message(back.id, undoTo(length));
-    expect(saved(back)).toEqual({ type: SAVED, index: -1, length, cuts: 1 });
+    expect(saved(back)).toEqual({ type: SAVED, index: -1, length, cuts: 2 });
   });
 
-  it("zählt ein Speichern von vor dem Neustart nicht als neuesten Stand; das nächste tut es", async () => {
+  it("zählt ein Speichern mit dem aktuellen Stand sofort, auch wenn es vor dem Neustart begann", async () => {
     const anna = await undone(1);
     const before = copyOf(anna, 1);
     s.restart();
     const back = await comeBack(anna);
     store(7, { ...before, member: anna.id });
-    expect(saved(back)).toMatchObject({ index: -1, length: 1 });
-    store(8, copyOf(back, 1));
-    expect(saved(back)).toMatchObject({ index: 1, length: 1 });
+    expect(saved(back)).toMatchObject({ index: 1, length: 1, cuts: 1 });
+  });
+
+  it("hält eine Kopie von vor dem Rückgängig nicht für den neuesten Stand, obwohl das Protokoll so lang ist wie sie", async () => {
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1", "a2"]));
+    const before = { baseVersion: 5, index: 2, key: anna.key, cuts: 0 };
+    s.hub.message(anna.id, undoTo(0, ["n1", "n2"]));
+    s.restart();
+    const back = await comeBack(anna);
+    store(6, { ...before, member: anna.id });
+    expect(saved(back)).toEqual({ type: SAVED, index: -1, length: 2, cuts: 1 });
+    // Erst eine Version mit n1 und n2 zählt.
+    store(7, copyOf(back, 2));
+    expect(saved(back)).toEqual({ type: SAVED, index: 2, length: 2, cuts: 1 });
+  });
+
+  it("zählt weiter, wenn die Sitzung vor dem Neustart schon beendet war", async () => {
+    const anna = await undone(1);
+    store(7, copyOf(anna, 1));
+    s.hub.close(anna.id);
+    s.fire();
+    expect(s.rows("collab_changes", file)).toBe(0);
+    s.restart();
+    const back = await comeBack(anna);
+    s.hub.message(back.id, change(["n1"]));
+    expect(saved(back)).toMatchObject({ cuts: 1 });
+    const before = copyOf(back, 1);
+    s.hub.message(back.id, undoTo(0, ["n2"]));
+    store(8, { ...before, baseVersion: 7 });
+    expect(saved(back)).toEqual({ type: SAVED, index: -1, length: 1, cuts: 2 });
   });
 });

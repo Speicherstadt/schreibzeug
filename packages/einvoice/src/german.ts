@@ -1,13 +1,15 @@
-import type { Cents, Millis } from "./types";
+import type { Cents, Micros } from "./types";
 
 /*
  * Numbers, amounts and dates as Germans write them on invoices: "1.234,56 €", "2,5", "23.10.2026",
  * "23. Oktober 2026". Each parser gives undefined for text it cannot read.
  */
 
+const NUMBER = /-?\d[\d.,\s]*/;
+
 /** "1.234,5" or "1234.50" → 1234.5 as a decimal string "1234.5"; the last , or . is the decimal mark. */
 const decimalText = (text: string): string | undefined => {
-  const match = /-?\d[\d.,\s]*/.exec(text.replace(/ /g, " "));
+  const match = NUMBER.exec(text.replace(/ /g, " "));
   if (!match) return undefined;
   const raw = match[0].replace(/\s/g, "").replace(/[.,]$/, "");
   const negative = raw.startsWith("-");
@@ -15,8 +17,9 @@ const decimalText = (text: string): string | undefined => {
   const lastComma = digits.lastIndexOf(",");
   const lastDot = digits.lastIndexOf(".");
   const mark = Math.max(lastComma, lastDot);
-  // "1.234" is a thousand in German; a dot followed by exactly three digits and no comma is a separator.
-  const isThousands = lastComma < 0 && lastDot >= 0 && /^\d{1,3}(\.\d{3})+$/.test(digits);
+  // "1.234" is a thousand in German; a dot followed by exactly three digits and no comma is a separator,
+  // except after a leading 0 ("0.250").
+  const isThousands = lastComma < 0 && lastDot >= 0 && /^[1-9]\d{0,2}(\.\d{3})+$/.test(digits);
   const [whole, fraction] =
     mark < 0 || isThousands
       ? [digits.replace(/[.,]/g, ""), ""]
@@ -41,16 +44,62 @@ export const parseMoney = (text: string): Cents | undefined => {
   return decimal === undefined ? undefined : scaled(decimal, 2);
 };
 
-/** "2,5" → 2500. */
-export const parseQuantity = (text: string): Millis | undefined => {
+/** "0,125 €" → 125000, ungerundet; was mehr als sechs Nachkommastellen hat, ist nicht zu lesen. */
+export const parseExact = (text: string): Micros | undefined => {
   const decimal = decimalText(text);
-  return decimal === undefined ? undefined : scaled(decimal, 3);
+  if (decimal === undefined || /\.\d{6}\d*[1-9]/.test(decimal)) return undefined;
+  const micros = scaled(decimal, 6);
+  return Number.isSafeInteger(micros) ? micros : undefined;
 };
 
 /** "19 %" or "7,5" → 1900, 750. */
 export const parseRate = (text: string): number | undefined => {
   const decimal = decimalText(text);
   return decimal === undefined ? undefined : scaled(decimal, 2);
+};
+
+/** Eine Zahl, deren Trenner passen: Tausender zu dritt, alle gleich, höchstens ein Dezimalzeichen. */
+const WELL_FORMED =
+  /^-?(?:\d+(?:[.,]\d*)?|[1-9]\d{0,2}(?:(?:\.\d{3})+(?:,\d*|\.)?|(?:,\d{3})+\.\d*|(?:[ \u00a0\u2009\u202f]\d{3})+(?:[.,]\d*)?))$/;
+
+/** Bindestrich, geschützter Bindestrich, Gedankenstriche, Minuszeichen: alles, was ein Minus sein kann. */
+const DASH = "[-\u2010-\u2015\u2212]";
+/** Ein Minus vor der Zahl, auch als "./." oder "abzgl.": Aus einem Rabatt darf kein Aufschlag werden. */
+const MINUS_BEFORE = new RegExp(`${DASH}|\\./\\.|⁒|(?<!\\p{L})(?:abzgl|abzüglich|minus)(?!\\p{L})`, "iu");
+const DASH_AROUND = new RegExp(`^${DASH}|${DASH}\\s*$`);
+/** Die Striche in "50,- €" stehen für null Cent. */
+const NO_CENTS = new RegExp(`^${DASH}+`);
+
+/** Cent, tausend, Millionen und fremde Währungen: Die Zahl davor sind nicht so viele Euro. */
+const NOT_EUROS =
+  /[$£¥¢]|(?<!\p{L})(?:ct|cents?|tsd|mio|mrd|[tk](?:€|eur)|usd|chf|gbp|pln|czk|dkk|nok)(?!\p{L})/iu;
+/** Nur groß geschrieben: "Sek." sind Sekunden. */
+const KRONOR = /(?<!\p{L})SEK(?!\p{L})/u;
+
+/**
+ * Liest Text, der nur eine Zahl meint ("1.234,50 €", "19 %", "50,- €", "12,50 €/m2"), mit einem der Parser oben.
+ * Die nehmen die erste Zahl, die sie finden. Offen bleibt, was eine andere meinen kann: eine zweite Zahl ("1o0",
+ * "1'234.50"), Trenner, die nicht passen ("1,234,567", zwei Absätze), ein Komma davor (",50"), ein Minus, das nicht
+ * an der Zahl steht ("- 5", "50,00 €-"), ein Bruch, eine andere Einheit als Euro, Prozent außer beim Steuersatz
+ * oder mehr Stellen, als sich rechnen lassen.
+ */
+export const soleNumber = (text: string, parse: (text: string) => number | undefined): number | undefined => {
+  const plain = text.replace(/(?<![a-z])([kcdm]?m)[23]\b/g, "$1");
+  const [before = "", after = "", ...more] = plain.split(NUMBER);
+  const found = NUMBER.exec(plain)?.[0].trimEnd() ?? "";
+  const rest = /[.,]$/.test(found) ? after.replace(NO_CENTS, "") : after;
+  const isUnclear =
+    more.length > 0 ||
+    !WELL_FORMED.test(found) ||
+    NOT_EUROS.test(plain) ||
+    KRONOR.test(plain) ||
+    (parse !== parseRate && plain.includes("%")) ||
+    MINUS_BEFORE.test(before) ||
+    /[.,]$/.test(before) ||
+    /[¼-¾⅐-⅞]/.test(after) ||
+    DASH_AROUND.test(rest);
+  const value = isUnclear ? undefined : parse(plain);
+  return Number.isSafeInteger(value) ? value : undefined;
 };
 
 const MONTHS = [

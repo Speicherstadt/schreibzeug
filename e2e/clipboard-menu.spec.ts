@@ -171,8 +171,12 @@ test("copy and cut in the menu work in a PDF's text box", async ({ page }, testI
   await chooseFromMenu(page, "Kopieren");
   await expect.poll(() => pasted(page)).toBe("Berger");
   await page.mouse.click(top.x, (top.y + box.y + box.height) / 2);
+  // Die Engine stellt einen Klick zurück, solange sie zeichnet (pdf/src/document.js OnMouseDown), Tasten nicht:
+  // Käme er erst nach ihnen an, wäre die neue Markierung wieder weg.
+  await expect.poll(() => markedText(page)).toBe("");
   await page.keyboard.press("End");
   for (const _ of "erger") await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(() => markedText(page)).toBe("erger");
   await chooseFromMenu(page, "Ausschneiden");
   await expect.poll(() => pasted(page)).toBe("erger");
 });

@@ -33,6 +33,7 @@ const fakeApi = (reader = false) => {
         mode = !mode;
         calls.push(mode ? "mobile view" : "pages");
       },
+      asc_CancelHdrFtrEditing: () => calls.push("leave header"),
       asc_SetViewRulers: (show: boolean) => calls.push(show ? "rulers" : "no rulers"),
       zoomFitToWidth: () => calls.push("fit width"),
       zoomFitToPage: () => calls.push("fit page"),
@@ -54,7 +55,8 @@ const fakeApi = (reader = false) => {
           Layout: { IsReadMode: () => false },
           Layouts: { Print: { IsReadMode: () => false } },
           GetCalculatedTextPr: () => null,
-          Controller: { GetCalculatedTextPr: () => null },
+          GetDocPosType: () => 0,
+          Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
           GetAllParagraphs: () => [],
           GetAllTables: () => [],
           UpdateFields: () => calls.push("update fields"),
@@ -81,7 +83,14 @@ describe("mobile view", () => {
     const view = createMobileViewCommands(api, () => PHONE);
     view.set(true);
     view.set(true);
-    expect(calls).toEqual(["mobile view", "no rulers", "fit width", "no rulers", "fit width"]);
+    expect(calls).toEqual([
+      "leave header",
+      "mobile view",
+      "no rulers",
+      "fit width",
+      "no rulers",
+      "fit width",
+    ]);
     view.set(false);
     expect(calls.slice(-3)).toEqual(["pages", "rulers", "fit width"]);
   });
@@ -228,7 +237,11 @@ describe("mobile view", () => {
 
   describe("the document's font size", () => {
     /** Runs keep the size they were laid out with (word/Editor/Run.js); the engine tells one only where all agree. */
-    const engine = (sizes: number[], view: "Print" | "Read" = "Read") => {
+    const engine = (
+      sizes: number[],
+      view: "Print" | "Read" = "Read",
+      selected: readonly [from: number, to: number] | null = null,
+    ) => {
       const layouts = {
         Print: { scale: 1, IsReadMode: () => false },
         Read: { scale: 1.375, IsReadMode: () => true },
@@ -251,7 +264,13 @@ describe("mobile view", () => {
         Layout: layouts[view],
         Layouts: layouts,
         GetDocPosType: () => 0,
-        Controller: { GetCalculatedTextPr: (): { FontSize?: number } => ({}) },
+        Controller: {
+          GetCalculatedTextPr: (): { FontSize?: number } => ({}),
+          GetCurrentTopDocContent: () => ({
+            Selection: { Use: selected !== null, StartPos: selected?.[0] ?? 0, EndPos: selected?.[1] ?? 0 },
+            Content: [false, true, false].map((isTable) => ({ IsTable: () => isTable })),
+          }),
+        },
         GetAllParagraphs: () => [],
         GetAllTables: () => [],
         GetCalculatedTextPr: (): { FontSize?: number } => {
@@ -298,6 +317,15 @@ describe("mobile view", () => {
       expect(() => sizeOf(15.125)).toThrow("Engine");
       expect(document.Layout).toBe(layouts.Read);
       expect(ParaRun.prototype.Get_CompiledPr).toBe(Get_CompiledPr);
+    });
+
+    it.each([
+      ["with a table, from top to bottom", [0, 2], null],
+      ["with a table, from bottom to top", [2, 0], null],
+      ["within the table", [1, 1], 11],
+      ["none", null, 11],
+    ] as const)("on the pages, selected %s", (_name, selected, expected) => {
+      expect(engine([11], "Print", selected).sizeOf(11)).toBe(expected);
     });
 
     it("is what the engine tells on the pages", () => {

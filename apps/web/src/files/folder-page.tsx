@@ -1,5 +1,5 @@
 import type { BlankFormat, FileNode } from "@schreibzeug/files-api";
-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FilePlus2, FolderPlus, Upload } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
 import { FileBadge } from "./file-badge";
+import { knownFolderName } from "./known-name";
 import { NameDialog } from "./name-dialog";
 import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
@@ -204,6 +205,17 @@ const CreateDialogs = ({
   );
 };
 
+/**
+ * Der Name des Ordners aus der neuesten Liste, die ihn zeigt, auch wenn er noch lädt oder nicht aufgeht: Seine
+ * eigene Antwort im Cache kann älter sein als ein Umbenennen. Kennt ihn keine, „Ordner“, nicht die eigenen Dateien.
+ */
+const useFolderTitle = (folderId: string | null): string => {
+  const { info } = useFiles();
+  const client = useQueryClient();
+  if (folderId === null) return rootLabel(info);
+  return knownFolderName(client, folderId) ?? m.file_badge_folder();
+};
+
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
 export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const { queries, info } = useFiles();
@@ -215,7 +227,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
 
   const uploading = useFolderStatus(listing, state.running);
 
-  const title = listing.data?.folder?.name ?? rootLabel(info);
+  const title = useFolderTitle(folderId);
   const role = listing.data?.folder?.role ?? "owner";
   // Someone who may only look adds nothing; the buttons wait for the listing to know.
   const canAdd = listing.data !== undefined && role !== "view";

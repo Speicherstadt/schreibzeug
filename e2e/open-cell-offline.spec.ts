@@ -239,11 +239,11 @@ test("a cell only looked at in the formula bar while a font loads keeps its bold
   await page.keyboard.type("漢字");
   await fonts.asked;
   await page.keyboard.press("Enter");
-  await expect(nameBox(page)).toHaveValue("A2");
   await places["the formula bar"](page);
   await page.keyboard.press("Enter");
-  await expect(nameBox(page)).toHaveValue("A3");
+  // Bis die Schrift da ist, warten das Enter und alles danach (held-formula-bar.ts).
   fonts.release();
+  await expect(nameBox(page)).toHaveValue("A3");
   await goTo(page, "A1");
   await expect(formulaBar(page)).toHaveValue("Artikel漢字");
   await save(page);

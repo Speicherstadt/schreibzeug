@@ -32,11 +32,20 @@ export const useTextEditor = (
   container: RefObject<HTMLDivElement | null>,
   {
     text,
+    stored,
     markdown,
     readOnly,
     mode,
     onSave,
-  }: { text: string; markdown: boolean; readOnly: boolean; mode: TextViewMode; onSave: () => void },
+  }: {
+    text: string;
+    /** Was in der Datei steht, wenn `text` davon abweicht. */
+    stored?: string | undefined;
+    markdown: boolean;
+    readOnly: boolean;
+    mode: TextViewMode;
+    onSave: () => void;
+  },
 ) => {
   const [editor, setEditor] = useState<TextEditor | null>(null);
   const [state, setState] = useState<TextEditorState>(INITIAL_STATE);
@@ -59,6 +68,7 @@ export const useTextEditor = (
       onSave: () => save.current(),
       texts: textEditorTexts(),
     });
+    if (stored !== undefined) created.markSaved(stored);
     setEditor(created);
     setState(created.state());
     if (!readOnly) created.focus();

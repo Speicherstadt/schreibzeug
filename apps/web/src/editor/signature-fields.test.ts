@@ -12,6 +12,8 @@ import {
   turnOf,
 } from "./signature-fields";
 
+/** Wo ein Unterschriftsfeld landet und wie es sich verschiebt. */
+
 describe("fields on a page", () => {
   it("are placed with their middle where the page was clicked", () => {
     // A4 hochkant (595 × 842): Seitenverhältnis 0,7067; Höhe 0,07 · 0,7067 = 0,04947 der Seite.
@@ -46,6 +48,12 @@ describe("the people of a request", () => {
     expect(problemOf({ name: "Anna", email: "anna@", fields: [field] })).toBe("email");
     expect(problemOf({ name: "Anna", email: "anna@example.org", fields: [] })).toBe("fields");
     expect(problemOf({ name: "Anna", email: "anna@example.org", fields: [field] })).toBeNull();
+  });
+
+  it("need no address, but one that is given has to be one (#106)", () => {
+    expect(problemOf({ name: "Anna", email: "", fields: [field] })).toBeNull();
+    expect(problemOf({ name: "Anna", email: "", fields: [] })).toBe("fields");
+    expect(problemOf({ name: "Anna", email: "anna", fields: [field] })).toBe("email");
   });
 
   it("show the fields of one page and change or remove one", () => {
