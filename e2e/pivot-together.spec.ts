@@ -146,7 +146,7 @@ test("the first value of a new pivot table has its name in German while another 
   await expect(panel.getByRole("region", { name: "Werte" })).toContainText("Summe von Betrag");
 });
 
-/** Allein behält die Engine ihre Sperren über das Speichern hinaus (sdkjs cell/model/CollaborativeEditing.js sendChanges). */
+/** Was jemand allein sperrt, bleibt über das Speichern hinaus gesperrt; das Relay muss es kennen (sdkjs cell/api.js). */
 test("two people cannot write in the same cell next to a pivot table that one of them made alone", async ({
   page: anna,
   browser,

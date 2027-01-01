@@ -199,8 +199,8 @@ it applies the others' changes. A rename then hit their new sheet, or two sheets
 For a pivot table the engine asks once more when it has the new sheet, for a lock on that sheet (`cell/api.js`
 `_changePivotWithLockExt`). With several people `src/sheet-lock.ts` grants that itself, as nobody else knows the sheet
 yet. While the engine was saving, this question also went out only afterwards; if someone else had locked a sheet by
-then, an empty sheet stayed and nobody was told. Someone alone still asks the relay: the engine keeps that lock even
-after saving, and whoever joins has to hear of it.
+then, an empty sheet stayed and nobody was told. Someone alone still asks the relay: it keeps that lock even after
+saving (`cell/api.js` `_onSaveChanges`), and whoever joins has to hear of it.
 
 It also waits while a font for someone else's change loads: the engine has changed its sheets by then, but reports them
 only once the font is there (`cell/model/Workbook.js` `DeserializeHistory`), and an index would hit another sheet. And
