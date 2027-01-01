@@ -9,8 +9,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 - **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
-  technical text such as "Failed to fetch". "Select recipients" also says when a folder does not load, when the
-  spreadsheet is damaged or when the file is gone from the computer.
+  technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
+  is gone from the computer, and offers another try when a folder does not load.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
