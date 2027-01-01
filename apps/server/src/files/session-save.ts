@@ -29,12 +29,15 @@ export const storeThroughRelay = (
   if (!file.ok) return file;
   const admitted = admit(relay, id, save, file.value.node.version ?? undefined);
   if (!admitted.ok) return admitted;
-  let version: number | null = null;
-  try {
-    const saved = store();
-    version = saved.ok ? saved.value.node.version : null;
-    return saved;
-  } finally {
-    admitted.value(version);
-  }
+  const attempt = () => {
+    try {
+      return store();
+    } catch (error) {
+      admitted.value(null);
+      throw error;
+    }
+  };
+  const saved = attempt();
+  admitted.value(saved.ok ? saved.value.node.version : null);
+  return saved;
 };

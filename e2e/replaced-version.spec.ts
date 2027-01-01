@@ -31,7 +31,7 @@ const nameIn = async (bytes: Uint8Array) =>
   (await PDFDocument.load(bytes)).getForm().getTextField("name").getText();
 const signatureNotice = (page: Page) => page.getByTestId("signature-notice");
 const expectReplaced = (page: Page) =>
-  expect(page.getByText("Diese Datei wurde ersetzt")).toBeVisible({ timeout: 60_000 });
+  expect(page.getByText("Hier siehst du die neue")).toBeVisible({ timeout: 60_000 });
 const typeName = async (page: Page, text: string) => {
   await openField(page, { name: "name", at: [240, 716] });
   await typeIntoField(page, "name", text);
@@ -99,8 +99,10 @@ test("was Ben noch in einem offenen Feld hat, bleibt bei ihm stehen, und er erf√
   await page.bringToFront();
   await signDigitally(page, "Anna Berger");
   await expect(signatureNotice(page)).toContainText("Signatur g√ºltig", { timeout: 60_000 });
-  await expect(ben.getByTestId("save-notice")).toContainText("Lade eine Kopie herunter", { timeout: 60_000 });
-  await expect(ben.getByText("Diese Datei wurde ersetzt")).toHaveCount(0);
+  await expect(ben.getByTestId("save-notice")).toContainText("Nicht gespeichert: Diese Datei wurde ersetzt", {
+    timeout: 60_000,
+  });
+  await expect(ben.getByText("Hier siehst du die neue")).toHaveCount(0);
   expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
 

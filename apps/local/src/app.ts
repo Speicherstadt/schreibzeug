@@ -219,14 +219,12 @@ export const createLocalApp = ({
           readSessionSave((name) => c.req.header(name)),
         );
         if (!admitted.ok) return respond(c, admitted);
-        let version: number | null = null;
-        try {
-          const written = await folder.write(id, bytes, over);
-          version = written.ok ? written.value.version : null;
-          return respond(c, written);
-        } finally {
-          admitted.value(version);
-        }
+        const written = await folder.write(id, bytes, over).catch((error: unknown) => {
+          admitted.value(null);
+          throw error;
+        });
+        admitted.value(written.ok ? written.value.version : null);
+        return respond(c, written);
       })
       .post("/files/:id/copy", validate("param", idParam), async (c) =>
         respond(c, await folder.copy(c.req.valid("param").id, copyMarkFor(c)), 201),

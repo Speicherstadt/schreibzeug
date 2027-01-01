@@ -157,7 +157,7 @@ export const EditorHeader = ({
   format,
   document,
   failure,
-  saving: { save, saving, failure: saveFailure },
+  saving: { save, saving, failure: lastFailure },
   ready,
   readOnly = false,
   file,
@@ -193,6 +193,8 @@ export const EditorHeader = ({
   // Was hier noch ungespeichert ist, speichert der Editor erst; lehnt der Server es ab, steht es nur noch hier.
   useReopen(onReplaced, isHeldBack || saving || (!readOnly && document.modified));
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
+  // Trat eine andere Version an ihre Stelle, nennt das den Grund: Die Antwort des Servers sagt nur, dass die Sitzung vorbei ist.
+  const saveFailure = lastFailure && onReplaced ? m.edit_page_replaced_unsaved() : lastFailure;
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (
     <MenuBar

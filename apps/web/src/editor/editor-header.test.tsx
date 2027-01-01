@@ -144,6 +144,9 @@ describe("wenn eine andere Version an die Stelle der offenen trat", () => {
 
   it("bleibt das Dokument stehen, solange etwas nur hier steht oder die Engine ausgefallen ist", async () => {
     expect(await replace({ modified: true })).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="save-notice"]')?.textContent).toBe(
+      m.edit_page_replaced_unsaved(),
+    );
     expect(await replace({ modified: false, saving: true })).not.toHaveBeenCalled();
     expect(await replace({ modified: false, failed: true })).not.toHaveBeenCalled();
   });
