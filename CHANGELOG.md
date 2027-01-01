@@ -11,6 +11,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   on a phone) and move them, download them one by one or put them into the trash together. If some fail, the message
   names them and why; the others are done. You can also drag rows onto a folder, and a right click or Shift+F10 on a row
   opens its menu ([files](https://schreibzeug.app/files.html#selection)).
+- **Desktop app on Windows**: dragging rows in the list and dropping files on a folder should now work in its window;
+  Tauri's own drop handler blocked both.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
