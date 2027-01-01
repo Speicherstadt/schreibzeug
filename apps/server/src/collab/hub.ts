@@ -1,6 +1,6 @@
 import type { SessionSave } from "@schreibzeug/files-api";
 import { closingOf } from "./closing";
-import { CHANGING, withUser } from "./incoming";
+import { isFromViewer, withUser } from "./incoming";
 import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
@@ -306,7 +306,7 @@ export const createHub = ({
     message: (connectionId: string, data: Incoming) => {
       const connection = connections.get(connectionId);
       if (!connection) return;
-      if (connection.viewer && CHANGING.has(String(data.type))) return;
+      if (isFromViewer(data, connection, connectionId, sessions.get(connection.fileId))) return;
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
       );

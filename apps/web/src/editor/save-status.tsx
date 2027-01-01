@@ -1,4 +1,4 @@
-import { type CoreState, hasUnsavedChanges } from "@schreibzeug/editor-core";
+import { type CoreState, hasUnsavedChanges, type Participant } from "@schreibzeug/editor-core";
 import { Check, Dot, Eye, LoaderCircle, TriangleAlert, WifiOff } from "lucide-react";
 import { useEffect } from "react";
 import { useReportUnsaved } from "../embed/bridge";
@@ -30,7 +30,13 @@ export type DocumentStatus = {
   failed: boolean;
   /** Bilder aus eingefügtem Inhalt sind noch unterwegs; so lange nimmt das Dokument nichts an. */
   pasting: boolean;
+  /** Wer die Datei sonst noch offen hat (participants.tsx). */
+  participants?: readonly Participant[];
 };
+
+/** Getrennt oder ausgefallen hat die Engine nur noch ihren letzten Stand und erfährt nicht, wer seitdem ging. */
+const knownParticipants = ({ document, participants }: CoreState) =>
+  document.connected && !document.ended && !document.failed ? participants : [];
 
 /** An engine editor's state as the header shows it. */
 export const documentStatusOf = (
@@ -44,6 +50,7 @@ export const documentStatusOf = (
   ended: state.document.ended,
   failed: state.document.failed,
   pasting: state.document.pasting,
+  participants: knownParticipants(state),
 });
 
 export type SaveStatusProps = {
