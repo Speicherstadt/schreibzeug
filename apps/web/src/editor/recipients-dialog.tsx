@@ -9,6 +9,7 @@ import { kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { NotLoaded } from "../ui/not-loaded";
 import { newConverter } from "./engine";
 import { isRecipientTable, type Recipients, recipientsOf, tableOf } from "./mail-merge";
 
@@ -119,8 +120,10 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
         <span className="truncate font-medium">{listing.data?.folder?.name ?? rootLabel(info)}</span>
       </div>
       <ul className="m-0 flex max-h-56 min-h-24 list-none flex-col overflow-y-auto rounded-md border border-[var(--border)] p-1">
-        {listing.isPending && (
-          <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.recipients_dialog_loading()}</li>
+        {!listing.data && (
+          <li key={folderId ?? ""} className="p-2 text-sm text-[var(--muted-foreground)]">
+            <NotLoaded query={listing}>{m.recipients_dialog_loading()}</NotLoaded>
+          </li>
         )}
         {listing.data && entries.length === 0 && (
           <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.recipients_dialog_empty()}</li>

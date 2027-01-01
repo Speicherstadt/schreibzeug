@@ -17,8 +17,9 @@ export type Prepared = { version: number; pages: ShownPage[] };
 
 export type RequestDialogProps = {
   open: boolean;
-  /** Die Vorgänge der Datei; null, solange sie laden. */
+  /** Die Vorgänge der Datei; null, solange sie nicht da sind. */
   requests: SignatureRequest[] | null;
+  loading: boolean;
   /** Gesetzt, sobald ein neuer Vorgang vorbereitet ist: dann zeigt der Dialog das Formular. */
   prepared: Prepared | null;
   preparing: boolean;
@@ -111,6 +112,7 @@ const NewRequest = ({
 
 const Requests = ({
   requests,
+  loading,
   preparing,
   failure,
   cancelling,
@@ -131,7 +133,9 @@ const Requests = ({
     <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-64">
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
       {requests === null ? (
-        <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
+        loading && (
+          <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
+        )
       ) : requests.length === 0 ? (
         <p className="m-0 text-sm">{m.signature_request_dialog_none()}</p>
       ) : (

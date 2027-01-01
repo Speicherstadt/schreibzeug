@@ -5,13 +5,37 @@ import { m } from "../paraglide/messages";
 type Asked = { data: unknown; error: Error | null; fetchStatus: "fetching" | "paused" | "idle" };
 
 /**
+ * Warum eine Abfrage gerade nichts bringt: ihr Fehler, oder dass sie auf das Netz wartet. Ohne Netz scheitert sie nicht
+ * (main.tsx, `networkMode`); nach `isPending` allein stünde für immer „Lädt …“ da.
+ */
+export const reasonFor = (
+  { data, error, fetchStatus }: Asked,
+  say: (error: unknown) => string = messageOf,
+): string | null => {
+  if (error) return say(error);
+  return data === undefined && fetchStatus === "paused" ? m.client_unreachable() : null;
+};
+
+/**
+ * `reasonFor` für etwas, das stehen bleibt: Fragt die Abfrage neu, ist ihr Fehler weg, die Daten fehlen aber noch. Der
+ * Grund bleibt so lange: Bei wackeligem Netz käme er sonst immer wieder als neue Zeile, und ein Screenreader läse ihn
+ * jedes Mal vor.
+ */
+export const useNotLoaded = (query: Asked, say?: (error: unknown) => string): string | null => {
+  const [last, setLast] = useState<string | null>(null);
+  const reason = reasonFor(query, say) ?? (query.data === undefined ? last : null);
+  if (reason !== last) setLast(reason);
+  return reason;
+};
+
+/**
  * Warum etwas nicht geladen ist: der Fehler, oder dass das Netz fehlt. `say` für Abfragen, deren Fehler schon den Satz
  * für die Person enthalten (api/account.ts); `about` sagt dazu, was fehlt, wo der Grund allein missverständlich wäre;
  * `children` steht da, solange es noch keinen Grund gibt.
  */
 export const NotLoaded = ({
-  query: { data, error, fetchStatus },
-  say = messageOf,
+  query,
+  say,
   about = ({ reason }) => reason,
   children = null,
 }: {
@@ -20,18 +44,11 @@ export const NotLoaded = ({
   about?: (inputs: { reason: string }) => string;
   children?: ReactNode;
 }) => {
-  // Ohne Netz scheitert eine Abfrage nicht, sie wartet (main.tsx, `networkMode`).
-  const waiting = data === undefined && fetchStatus === "paused";
-  const reason = error ? say(error) : waiting ? m.client_unreachable() : null;
-  // Fragt die Abfrage neu, ist ihr Fehler weg, die Daten fehlen aber noch. Der Grund bleibt so lange stehen: Bei
-  // wackeligem Netz käme er sonst immer wieder als neue Zeile, und ein Screenreader läse ihn jedes Mal vor.
-  const [last, setLast] = useState(reason);
-  if (reason && reason !== last) setLast(reason);
-  const shown = reason ?? (data === undefined ? last : null);
+  const reason = useNotLoaded(query, say);
   // Mit `key` eine neue Zeile: Sonst machte React aus der Lade-Zeile in `children` die Meldung, und die bliebe oft stumm.
-  return shown ? (
+  return reason ? (
     <p key="reason" role="alert" className="m-0 text-sm text-[var(--danger)]">
-      {about({ reason: shown })}
+      {about({ reason })}
     </p>
   ) : (
     children
