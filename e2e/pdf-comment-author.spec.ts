@@ -182,10 +182,14 @@ for (const kind of kinds)
       ]);
   });
 
-test("a deleted comment gives the highlight back the name of whoever made it", async ({ page }, testInfo) => {
-  await openForeign(page, testInfo, KINDS.highlight);
-  await comment(page, "Von Anna");
-  await card(page).getByRole("button", { name: "Kommentar löschen" }).click();
-  await expect(card(page)).toHaveCount(0);
-  expect(await stored(page)).toEqual([["Jörg Fremd", ""]]);
-});
+for (const [name, answer] of [
+  ["highlight", undefined],
+  ["highlight that had an answer", "Von Carla"],
+] as const)
+  test(`a deleted comment gives the ${name} back the name of whoever made it`, async ({ page }, testInfo) => {
+    await openForeign(page, testInfo, KINDS.highlight, answer);
+    await comment(page, "Von Anna");
+    await card(page).getByRole("button", { name: "Kommentar löschen" }).click();
+    await expect(card(page)).toHaveCount(0);
+    expect(await stored(page)).toEqual([["Jörg Fremd", ""]]);
+  });

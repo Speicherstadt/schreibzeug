@@ -179,7 +179,7 @@ export const removeTextWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscPDF
     const { prototype } = win.AscPDF[`CAnnotation${kind}`];
     const edit = prototype.EditCommentData;
     prototype.EditCommentData = function (data) {
-      if (data && this.GetContents() == null) makers.set(this, this.GetAuthor());
+      if (data && !this.GetContents()) makers.set(this, this.GetAuthor());
       edit.call(this, data);
       if (!this.IsUseContentAsComment()) return;
       unrecorded(win, () => {

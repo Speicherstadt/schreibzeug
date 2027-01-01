@@ -41,6 +41,13 @@ it.each([["Jörg"], [undefined]])("gives a shape back the name %s when its comme
   }
 });
 
+it("does so for an answered shape, whose missing text is read as an empty one (pdf-replies.ts)", () => {
+  const shape = shapeOf("Jörg", "");
+  shape.EditCommentData({ text: "Erster", author: "Anna" });
+  shape.EditCommentData(undefined);
+  expect([shape.author, shape.text]).toEqual(["Jörg", undefined]);
+});
+
 it("leaves the name when a comment from the file goes: only it is known", () => {
   const shape = shapeOf("Jörg", "Aus der Datei");
   shape.EditCommentData(undefined);
