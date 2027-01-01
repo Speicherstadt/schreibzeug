@@ -375,7 +375,7 @@ test.describe("text files", () => {
     await expect(dialog).toBeHidden();
     await page.goBack();
     // Der Text ist nirgends gespeichert, solange die Kopie nicht da ist (leave-dialog.spec.ts).
-    await page.getByRole("button", { name: "Ohne Speichern verlassen" }).click();
+    await page.getByRole("button", { name: "Ohne Speichern schließen" }).click();
     await expect(row(page, "Geteilt.md")).toBeVisible();
     await answerCopy();
     await expect(row(page, "Geteilt (Kopie).md")).toBeVisible();

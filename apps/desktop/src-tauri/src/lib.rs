@@ -14,7 +14,7 @@ mod settings;
 mod texts;
 mod windows;
 
-use asking::{save_all, Haste};
+use asking::Haste;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -92,25 +92,38 @@ fn local_config(app: &AppHandle, token: &str) -> Result<local::Config, String> {
     })
 }
 
+/// The running server's address if it shows `root`.
+fn url_for(running: &mut Option<local::Running>, root: &Path) -> Option<String> {
+    let current = running.as_mut()?;
+    (current.root == root && current.is_alive()).then(|| current.url.clone())
+}
+
 /// The local server's address, started first if it is not running or shows another folder; None if
 /// the person stays with a file that could not be saved: then the folder stays, too.
 fn ensure_local(app: &AppHandle) -> Result<Option<String>, String> {
     let state = app.state::<LocalState>();
     let config = local_config(app, &state.token)?;
-    let mut running = state.running.lock().map_err(|error| error.to_string())?;
-    if let Some(mut current) = running.take() {
-        if current.is_alive() && current.root == config.root {
-            let url = current.url.clone();
-            *running = Some(current);
+    let lock = || state.running.lock().map_err(|error| error.to_string());
+    let shown = {
+        let mut running = lock()?;
+        if let Some(url) = url_for(&mut running, &config.root) {
             return Ok(Some(url));
         }
-        // Also if it has crashed: a window can show a Schreibzeug server instead, which still saves.
-        if save_all(app, Haste::Calm).is_none() {
-            let shown = current.root.clone();
-            *running = Some(current);
+        running.as_ref().map(|current| current.root.clone())
+    };
+    if let Some(shown) = shown {
+        // Without the lock: the person may take their time, and the app must still be able to end.
+        // Also if the server has crashed: a window can show a Schreibzeug server instead.
+        if ending::save_all(app, Haste::Calm).is_err() {
             keep_folder(app, &shown)?;
             return Ok(None);
         }
+    }
+    let mut running = lock()?;
+    if let Some(url) = url_for(&mut running, &config.root) {
+        return Ok(Some(url));
+    }
+    if let Some(current) = running.take() {
         current.stop(Instant::now() + local::STOP_TIMEOUT);
         close_other_windows(app);
     }
@@ -340,7 +353,7 @@ pub fn run() {
                 app.handle()
                     .set_menu(menu(app.handle(), texts_of(app.handle()))?)?;
                 app.on_menu_event(|app, event| match event.id().as_ref() {
-                    QUIT => ending::quit(app, None),
+                    QUIT => ending::quit(app),
                     id => on_menu(app, id),
                 });
             }

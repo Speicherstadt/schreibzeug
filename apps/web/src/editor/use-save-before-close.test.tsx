@@ -203,7 +203,7 @@ describe("Schließen in der Desktop-App", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it("lässt nach „Ohne Speichern verlassen“ das Dokument los und gibt das Fenster frei (#744)", async () => {
+  it("lässt nach „Ohne Speichern schließen“ das Dokument los und gibt das Fenster frei (#744)", async () => {
     const { source, save, stored } = typedDocument();
     await show(source);
     await mayClose();

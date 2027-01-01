@@ -98,11 +98,12 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.r
    | `false` | the editor saves | waits, with a limit |
    | `"slow"` | after ten seconds the dialog asks whether to wait | waits for the person, with the limit if the app ends |
    | `"asking"` | the save failed, the dialog asks | brings the window to the front and waits for the person |
-   | `"stays"` | the person stays | closes nothing, keeps the folder |
+   | `"stays"` | the person stays, or someone else changed the text file and that dialog is open | brings the window to the front, closes nothing, keeps the folder |
 
    The limit is five seconds if the app ends, otherwise 20, because an engine can be busy that long in a large document.
-   Then it goes on without the page, also if the page no longer answers. “Leave without saving” closes the document
-   first: as long as its editor is in the session, the local server would wait for its save.
+   Then it goes on without the page, also if the page no longer answers. If the computer slept meanwhile, the limit
+   starts again. “Close without saving” closes the document first: as long as its editor is in the session, the local
+   server would wait for its save.
 
    The local server could not do this alone: it does not know of text an engine has not sent yet, nor of text files,
    which have no session. Pages of a Schreibzeug server are asked, too; an older one does not know the question, and its
@@ -115,7 +116,8 @@ answer, then it kills the server. A second later the app ends its own process, s
 waits without limit for a page whose script hangs.
 
 It ends with the last window that is not closing already. If the person stays in one of several, the app goes on with
-that window; the others someone closed are saved and close. “Quit” in the macOS menu then closes none. The waiting
+that window, and it can be closed again at once; the others someone closed are saved and close. “Quit” in the macOS
+menu then closes none. The waiting
 happens on threads of its own, so the windows stay usable.
 
 If the main window was closed while another stayed open, another folder, “On this computer” and “Connect to server…”

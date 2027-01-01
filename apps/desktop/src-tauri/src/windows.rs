@@ -9,7 +9,9 @@ use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{asking, downloads, on_menu, CHOOSE_FOLDER, CHOOSE_SERVER, MAIN_WINDOW, WORK_LOCALLY};
+use crate::{
+    asking, downloads, ending, on_menu, CHOOSE_FOLDER, CHOOSE_SERVER, MAIN_WINDOW, WORK_LOCALLY,
+};
 
 /// Where the web app sends the window for a command of the app ("Choose folder…"): never a real
 /// page (.invalid is reserved), caught before it loads. A plain navigation needs no native calls,
@@ -139,6 +141,12 @@ pub fn open_window(app: &AppHandle, label: &str, url: WebviewUrl) -> tauri::Resu
         .build()
 }
 
+/// The main window, or None if it is closed or just closing.
+fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
+    ending::wait_while_closing(app, MAIN_WINDOW);
+    app.get_webview_window(MAIN_WINDOW)
+}
+
 /// Leads the main window elsewhere once its editor has saved (asking.rs, so never on the main
 /// thread): not every webview asks the page before it goes (wry has nothing for it on macOS). If
 /// the window was closed while another stayed open, it comes back.
@@ -146,7 +154,7 @@ pub fn navigate_main(app: &AppHandle, url: &str) {
     let Ok(url) = Url::parse(url) else {
         return;
     };
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+    let Some(window) = main_window(app) else {
         let _ = open_window(app, MAIN_WINDOW, WebviewUrl::External(url));
         return;
     };
@@ -160,7 +168,7 @@ pub fn navigate_main(app: &AppHandle, url: &str) {
 /// editors have saved (asking.rs), so they go without the question of a close. If the main window
 /// is gone, it comes back first, on the start page: without any window the app would end.
 pub fn close_other_windows(app: &AppHandle) {
-    if let (None, Some(start)) = (app.get_webview_window(MAIN_WINDOW), start_page()) {
+    if let (None, Some(start)) = (main_window(app), start_page()) {
         navigate_main(app, &choice_page(start, None));
     }
     for (label, window) in app.webview_windows() {

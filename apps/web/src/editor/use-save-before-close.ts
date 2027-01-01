@@ -19,7 +19,9 @@ const ANSWERS = { free: true, saving: false, failed: "asking", slow: "slow" } as
  * Solange er offen wäre, wartete der lokale Server auf sein Speichern.
  */
 export const useSaveBeforeClose = ({ request }: Pick<Leaving, "request">): void => {
-  const { history } = useRouter();
+  const router = useRouter();
+  /** Wann die Person ohne Speichern gegangen ist. */
+  const leftAt = useRef(0);
   const ended = useRef<{ answer: MayClose; at: number } | null>(null);
 
   useEffect(() => {
@@ -28,11 +30,17 @@ export const useSaveBeforeClose = ({ request }: Pick<Leaving, "request">): void 
       ended.current = { answer, at: performance.now() };
     };
     const closing = {
-      go: () => history.push("/", undefined, { ignoreBlocker: true }),
+      go: () => {
+        leftAt.current = performance.now();
+        router.history.push("/", undefined, { ignoreBlocker: true });
+      },
       onSaved: end(true),
       onStay: end("stays"),
     };
     return answerMayClose(() => {
+      // Schon auf dem Weg hinaus, der Editor steht aber noch da: Ein neuer Versuch fragte noch einmal. Ohne Netz
+      // käme die nächste Seite nie (router.tsx `beforeLoad`), und das Fenster ließe sich nicht schließen.
+      if (router.state.status === "pending") return performance.now() - leftAt.current > ANSWER_MS;
       const last = ended.current;
       const isRecent = last !== null && performance.now() - last.at <= ANSWER_MS;
       // Das Fenster und das Ende der App können beide fragen: Beide erfahren, dass die Person bleibt.
@@ -40,5 +48,5 @@ export const useSaveBeforeClose = ({ request }: Pick<Leaving, "request">): void 
       ended.current = null;
       return isRecent ? last.answer : ANSWERS[request(closing)];
     });
-  }, [history, request]);
+  }, [router, request]);
 };

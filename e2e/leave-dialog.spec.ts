@@ -21,7 +21,7 @@ import { test } from "./test";
 
 const stay = (page: Page) => leaveDialog(page).getByRole("button", { name: "Bleiben" });
 const leaveAnyway = (page: Page) =>
-  leaveDialog(page).getByRole("button", { name: "Ohne Speichern verlassen" });
+  leaveDialog(page).getByRole("button", { name: "Ohne Speichern schließen" });
 const inFolder = (page: Page) => page.getByRole("button", { name: "Neuer Ordner" });
 
 const isUpload = (method: string) => method === "PUT";

@@ -8,17 +8,19 @@
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::WebviewWindow;
 
 /// So lange haben die Seiten, wenn die App endet, wie SAVE_GRACE_MS des Servers
 /// (apps/server/src/shutdown.ts); der Rest von local::STOP_TIMEOUT gehört dem Server.
-const SAVE_TIMEOUT: Duration = Duration::from_secs(5);
+pub const SAVE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// So lange haben sie sonst: Nichts drängt, und die Engine ist in einem großen Dokument so lange
 /// beschäftigt (docs/internals/collaboration-protocol.md, JOIN_WAIT_MS). Nach der Hälfte fragt die Seite
 /// die Person (apps/web use-leave-after-save.ts LEAVE_TIMEOUT_MS).
 const CALM_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(20);
+/// Mehr Verspätung hat kein Warten, nur ein Rechner, der geschlafen hat.
+const LAG: Duration = Duration::from_secs(1);
 
 /// Ein Wort statt eines Wahrheitswerts, den ein Webview auch als 0 übergeben könnte.
 const ASK: &str = "String(window.schreibzeugMayClose?.())";
@@ -47,7 +49,7 @@ fn answer_of(text: &str) -> Answer {
 
 /// Worauf es bei einer Seite hinausläuft; `Free` auch, wenn ihre Frist vorbei ist.
 #[derive(Debug, PartialEq)]
-enum Outcome {
+pub enum Outcome {
     Free,
     /// Frei, nachdem sie die Person gefragt hat: Das kann Minuten gedauert haben.
     FreeAfterQuestion,
@@ -61,9 +63,15 @@ pub enum Haste {
     Calm,
 }
 
+/// Ob der Rechner geschlafen hat, seit `since`, obwohl nur `planned` vergehen sollte: Auf manchen Systemen
+/// läuft die Uhr dabei weiter (Windows, QueryPerformanceCounter), und jede Frist wäre vorbei.
+fn has_slept(since: Instant, planned: Duration) -> bool {
+    since.elapsed() > planned + LAG
+}
+
 /// Fragt mit `ask`, das die Antwort weitergibt, bis die Seite frei ist, die Person bleibt oder die Seite
-/// `patience` lang nur speichert oder schweigt. Fragt sie die Person, ruft es einmal `alert` und wartet ohne
-/// Frist; auf ein langsames Speichern nicht, wenn die App endet.
+/// `patience` lang nur speichert oder schweigt. Steht dort ein Dialog, ruft es einmal `alert` und wartet
+/// ohne Frist; auf ein langsames Speichern nicht, wenn die App endet.
 fn wait_for_page(
     ask: impl Fn(mpsc::Sender<String>),
     alert: impl Fn(),
@@ -73,27 +81,42 @@ fn wait_for_page(
     let mut deadline = Instant::now() + patience;
     let mut has_asked = false;
     loop {
+        let start = Instant::now();
+        let planned = deadline.saturating_duration_since(start);
         let (answer, answered) = mpsc::channel();
         ask(answer);
         let left = deadline.saturating_duration_since(Instant::now());
         let is_question = match answered.recv_timeout(left).as_deref().map(answer_of) {
-            Ok(Answer::Stays) => return Outcome::Stays,
+            Ok(Answer::Stays) => {
+                if !has_asked {
+                    alert();
+                }
+                return Outcome::Stays;
+            }
             Ok(Answer::Asking) => true,
             Ok(Answer::Slow) => haste == Haste::Calm,
             Ok(Answer::Saving) => false,
-            Ok(Answer::Free) => break,
-            Err(_) => return Outcome::Free,
-        };
-        if is_question {
-            if !has_asked {
-                alert();
+            Err(mpsc::RecvTimeoutError::Timeout) if !has_slept(start, planned) => {
+                return Outcome::Free;
             }
+            Err(mpsc::RecvTimeoutError::Timeout) => false,
+            // Ohne offene Datei, oder das Fenster ist zu und verwirft die Frage.
+            Ok(Answer::Free) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
+        if is_question && !has_asked {
+            alert();
             has_asked = true;
+        }
+        if is_question || has_slept(start, planned) {
             deadline = Instant::now() + patience;
         } else if Instant::now() >= deadline {
             break;
         }
+        let pause = Instant::now();
         std::thread::sleep(POLL);
+        if has_slept(pause, POLL) {
+            deadline = Instant::now() + patience;
+        }
     }
     if has_asked {
         Outcome::FreeAfterQuestion
@@ -102,7 +125,8 @@ fn wait_for_page(
     }
 }
 
-fn save_in(window: &WebviewWindow, haste: Haste) -> Outcome {
+/// Lässt den Editor in diesem Fenster speichern.
+pub fn save_in(window: &WebviewWindow, haste: Haste) -> Outcome {
     let ask = |answer: mpsc::Sender<String>| {
         let _ = window.eval_with_callback(ASK, move |text| {
             let _ = answer.send(text);
@@ -123,29 +147,6 @@ fn save_in(window: &WebviewWindow, haste: Haste) -> Outcome {
 /// Lässt den Editor in diesem Fenster speichern; falsch, wenn die Person bleibt.
 pub fn save_page(window: &WebviewWindow) -> bool {
     save_in(window, Haste::Calm) != Outcome::Stays
-}
-
-/// Lässt die Editoren in allen Fenstern speichern, gleichzeitig, und ergibt, wann die letzte Runde begann;
-/// nichts, wenn die Person in einem bleibt. Hat eine Seite gefragt, folgt noch eine Runde: In den anderen
-/// Fenstern kann inzwischen jemand weitergetippt haben.
-pub fn save_all(app: &AppHandle, haste: Haste) -> Option<Instant> {
-    loop {
-        let start = Instant::now();
-        let windows = app.webview_windows();
-        let outcomes: Vec<Outcome> = std::thread::scope(|scope| {
-            let pages: Vec<_> = windows
-                .values()
-                .map(|window| scope.spawn(move || save_in(window, haste)))
-                .collect();
-            pages.into_iter().flat_map(|page| page.join()).collect()
-        });
-        if outcomes.contains(&Outcome::Stays) {
-            return None;
-        }
-        if !outcomes.contains(&Outcome::FreeAfterQuestion) {
-            return Some(start);
-        }
-    }
 }
 
 #[cfg(test)]

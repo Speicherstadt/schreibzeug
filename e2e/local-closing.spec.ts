@@ -67,7 +67,7 @@ test("scheitert das Speichern, fragt das Fenster: bleiben oder ohne Speichern ge
   await expect(dialog).toBeHidden();
 
   await expect.poll(() => mayClose(page)).toBe("asking");
-  await dialog.getByRole("button", { name: "Ohne Speichern verlassen" }).click();
+  await dialog.getByRole("button", { name: "Ohne Speichern schließen" }).click();
   await expect.poll(() => mayClose(page)).toBeUndefined();
   await expect(page.getByTestId("engine-frame")).toHaveCount(0);
   expect(await readFile(file)).toEqual(hello);

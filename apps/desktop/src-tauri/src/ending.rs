@@ -10,7 +10,7 @@ use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, CloseRequestApi, Manager, WebviewWindow};
 
-use crate::asking::{save_all, save_page, Haste};
+use crate::asking::{save_in, save_page, Haste, Outcome, SAVE_TIMEOUT};
 use crate::{local, LocalState};
 
 const POLL: Duration = Duration::from_millis(20);
@@ -51,6 +51,81 @@ impl Ending {
             closing.remove(label);
         }
     }
+
+    fn is_closing(&self, label: &str) -> bool {
+        self.closing
+            .lock()
+            .is_ok_and(|closing| closing.contains(label))
+    }
+
+    /// Was geschieht, wenn `label` zugehen soll und `open` die offenen Fenster sind.
+    fn close<'a>(&self, label: &str, open: impl Iterator<Item = &'a str>) -> Closing {
+        let Ok(mut closing) = self.closing.lock() else {
+            return Closing::Already;
+        };
+        let is_first = closing.insert(label.to_owned());
+        if ends_app(open, &closing) && self.try_quit() {
+            Closing::EndsApp
+        } else if is_first {
+            Closing::Alone
+        } else {
+            Closing::Already
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Closing {
+    EndsApp,
+    /// Das Fenster schließt für sich.
+    Alone,
+    /// Es wartet schon darauf.
+    Already,
+}
+
+/// Lässt die Editoren in allen Fenstern speichern, gleichzeitig. Scheitert, wenn die Person in einem
+/// bleibt, mit dessen Namen: Es schließt dann auch nicht mehr. Hat eine Seite gefragt, folgt noch eine
+/// Runde: In den anderen Fenstern kann inzwischen jemand weitergetippt haben.
+pub fn save_all(app: &AppHandle, haste: Haste) -> Result<(), Vec<String>> {
+    loop {
+        let windows = app.webview_windows();
+        let save = |label: &String, window: &WebviewWindow| {
+            let outcome = save_in(window, haste);
+            // Gleich, nicht erst nach den anderen: Die Person kann es inzwischen wieder schließen wollen.
+            if outcome == Outcome::Stays {
+                app.state::<Ending>().stays_open(label);
+            }
+            (label.clone(), outcome)
+        };
+        let outcomes: Vec<(String, Outcome)> = std::thread::scope(|scope| {
+            let pages: Vec<_> = windows
+                .iter()
+                .map(|(label, window)| scope.spawn(move || save(label, window)))
+                .collect();
+            pages.into_iter().flat_map(|page| page.join()).collect()
+        });
+        let has_asked = outcomes
+            .iter()
+            .any(|(_, outcome)| *outcome == Outcome::FreeAfterQuestion);
+        let staying: Vec<String> = outcomes
+            .into_iter()
+            .filter(|(_, outcome)| *outcome == Outcome::Stays)
+            .map(|(label, _)| label)
+            .collect();
+        if !staying.is_empty() {
+            return Err(staying);
+        }
+        if !has_asked {
+            return Ok(());
+        }
+    }
+}
+
+/// Wartet, falls das Fenster gerade zugeht, bis es zu ist oder die Person darin bleibt.
+pub fn wait_while_closing(app: &AppHandle, label: &str) {
+    while app.state::<Ending>().is_closing(label) {
+        std::thread::sleep(POLL);
+    }
 }
 
 /// Beendet den Server bis `deadline`. Ein anderer Thread kann ihn halten, der ihn für einen neuen
@@ -82,23 +157,34 @@ pub fn stop_local(app: &AppHandle) {
     );
 }
 
-/// Beendet die App, sobald die Editoren gespeichert haben und der lokale Server zu Ende ist. Bleibt die
-/// Person in einem Fenster, endet sie nicht; `last`, mit dem sie geendet hätte, schließt dann für sich.
-pub fn quit(app: &AppHandle, last: Option<WebviewWindow>) {
-    if !app.state::<Ending>().try_quit() {
-        return;
+/// Beendet die App über das Menü; kein Fenster hat es ausgelöst.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn quit(app: &AppHandle) {
+    if app.state::<Ending>().try_quit() {
+        end(app, None);
     }
+}
+
+/// Beendet die App, sobald die Editoren gespeichert haben und der lokale Server zu Ende ist. Bleibt die
+/// Person in einem Fenster, endet sie nicht. `last`, mit dem sie geendet hätte, schließt dann für sich,
+/// außer die Person bleibt gerade darin.
+fn end(app: &AppHandle, last: Option<WebviewWindow>) {
     let app = app.clone();
     std::thread::spawn(move || {
         let ending = app.state::<Ending>();
-        let Some(start) = save_all(&app, Haste::Ends) else {
+        let start = Instant::now();
+        if let Err(staying) = save_all(&app, Haste::Ends) {
             ending.give_up();
-            if let Some(window) = last {
+            if let Some(window) =
+                last.filter(|last| !staying.iter().any(|label| label == last.label()))
+            {
                 close(&app, &window);
             }
             return;
-        };
-        let deadline = ending.deadline_or(start + local::STOP_TIMEOUT);
+        }
+        // Nach einer Rückfrage ist die Frist ab dem Start längst vorbei; dem Server bleibt immer sein Teil.
+        let server = Instant::now() + local::STOP_TIMEOUT - SAVE_TIMEOUT;
+        let deadline = ending.deadline_or(server.max(start + local::STOP_TIMEOUT));
         stop_local(&app);
         exit_by(|| app.exit(0), deadline);
     });
@@ -132,17 +218,15 @@ pub fn on_close_requested(app: &AppHandle, label: &str, api: &CloseRequestApi) {
     let Some(window) = windows.get(label).cloned() else {
         return;
     };
-    let ending = app.state::<Ending>();
-    let Ok(mut closing) = ending.closing.lock() else {
-        return;
-    };
     api.prevent_close();
-    let is_first = closing.insert(label.to_owned());
-    if ends_app(windows.keys().map(String::as_str), &closing) {
-        quit(app, Some(window));
-    } else if is_first {
-        let app = app.clone();
-        std::thread::spawn(move || close(&app, &window));
+    let open = windows.keys().map(String::as_str);
+    match app.state::<Ending>().close(label, open) {
+        Closing::EndsApp => end(app, Some(window)),
+        Closing::Alone => {
+            let app = app.clone();
+            std::thread::spawn(move || close(&app, &window));
+        }
+        Closing::Already => {}
     }
 }
 
@@ -183,6 +267,23 @@ mod tests {
         assert!(!ending.try_quit());
         assert_eq!(ending.deadline_or(first + LATE), first);
         assert!(ending.has_begun());
+    }
+
+    /// Volle Platte, beide Fenster fragen: In dem einen bleibt die Person, schließt es aber gleich wieder.
+    #[test]
+    fn a_window_closes_alone_while_the_app_still_waits_for_another() {
+        let ending = Ending::default();
+        let open = || ["main", "window-0"].into_iter();
+        assert_eq!(ending.close("main", open()), Closing::Alone);
+        assert_eq!(ending.close("main", open()), Closing::Already);
+        assert_eq!(ending.close("window-0", open()), Closing::EndsApp);
+        ending.stays_open("main");
+        assert!(!ending.is_closing("main"));
+        assert_eq!(ending.close("main", open()), Closing::Alone);
+        // Auch in dem anderen bleibt sie: Danach geht alles wieder von vorn.
+        ending.stays_open("window-0");
+        ending.give_up();
+        assert_eq!(ending.close("window-0", open()), Closing::EndsApp);
     }
 
     #[test]
