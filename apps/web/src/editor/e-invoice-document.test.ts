@@ -107,6 +107,24 @@ describe("an invoice read from a .docx with text boxes", () => {
     expect((await draftOf(p(r(sender)), p(boxes), buyer, p())).buyer.name).toBe("Kunde AG");
   });
 
+  it.each([
+    ["with nothing below", ["Rechnung"]],
+    ["above another address", ["Leistungsort:", "Baustelle Nord", "Weg 3", "22222 Ort"]],
+  ])("finds a buyer at the seller's own address in a text box %s", async (_, below) => {
+    const field = p(box("Muster Holding GmbH", "Hauptstraße 1", "20095 Hamburg"));
+    const rest = below.map((line) => p(r(line))).join("");
+    expect((await draftOf(p(r(sender)), field, p(), rest, p())).buyer.name).toBe("Muster Holding GmbH");
+  });
+
+  it.each([
+    ["postcode", "Marktweg 5", "20095 Hamburg"],
+    ["street", "Hauptstraße 1", "80331 München"],
+  ])("finds a branch of the seller with the same %s in a text box", async (_, street, place) => {
+    const branch = p(box("Muster GmbH", street, place));
+    const { buyer: found } = await draftOf(p(r(sender)), branch, p(), p(r("Rechnung")), p());
+    expect(found).toMatchObject({ name: "Muster GmbH", street });
+  });
+
   it("keeps two text boxes in one paragraph apart", async () => {
     const both = p(details, box("Kunde AG", "Marktweg 5", "80331 München"));
     expect((await draftOf(p(r(sender)), both, p(), p(r("Rechnung")))).buyer.name).toBe("Kunde AG");
