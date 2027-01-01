@@ -167,8 +167,6 @@ it("says who can see it, how long it stays, and what stays longer", async () => 
   );
   // Den Grund einer Ablehnung zeigt Schreibzeug niemandem; in der Datenbank steht er trotzdem.
   expect(text).toContain("Deinen Grund sieht nur, wer den Server betreibt.");
-  expect(text).toContain(
-    "Alles bleibt gespeichert, bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist",
-  );
+  expect(text).toContain("Alles bleibt gespeichert, bis die ursprüngliche Datei endgültig gelöscht ist");
   expect(text).toContain("Diese Dateien können länger bleiben");
 });
