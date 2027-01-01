@@ -347,6 +347,9 @@ describe("removeTextWithComment", () => {
       time,
       EditCommentData(_data: unknown) {},
       IsUseContentAsComment: () => isComment,
+      GetContents() {
+        return this.text;
+      },
       SetContents(text: string | undefined) {
         this.text = text;
       },

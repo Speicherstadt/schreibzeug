@@ -73,6 +73,7 @@ export interface PdfAnswered extends Pick<PdfNote, "SetModDate" | "GetModDate"> 
   Id: string;
   GetContents(): string | null | undefined;
   SetContents(text: string | undefined): void;
+  GetAuthor(): string | undefined;
   SetAuthor(name: string | undefined): void;
   SetUserId(id: string | undefined): void;
   GetReplies(): PdfAnswer[];
