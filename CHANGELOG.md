@@ -45,6 +45,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   you have not changed is downloaded and saved unchanged, so its signature stays valid.
 - **PDFs, requesting signatures**: a person's email address is now optional, for example for a customer who signs
   on your device. An address you do enter still has to be a valid one.
+- **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
+  such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
+  in. Before, the sign-in page opened once more.
 
 ## 0.1.41 – 2026-12-26
 

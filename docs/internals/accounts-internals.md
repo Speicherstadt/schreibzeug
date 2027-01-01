@@ -296,7 +296,8 @@ session to `/login?redirect=…` (`src/router.tsx`).
 
 A `401` on a later query or mutation of TanStack Query does the same, and the sign-in leads back to the page that was
 open (`src/main.tsx`). It comes at once, without waiting for a query's retries; only the editor waits for them,
-because signing in in another tab lets a retry succeed.
+because signing in in another tab lets a retry succeed. After signing out or in again in the same tab, a late `401`
+to a request made before changes nothing.
 
 Unsaved text of a text file waits for the same person to sign in again ([Markdown and text files](https://schreibzeug.app/text.html#saving)). A
 save in an editor calls the API directly and only shows the error. The editor opens documents as the signed-in user;
