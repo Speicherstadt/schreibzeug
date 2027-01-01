@@ -6,17 +6,21 @@ use std::time::{Duration, Instant};
 
 use crate::asking::{Haste, Outcome, SAVE_TIMEOUT};
 
-/// Dauert eine Runde länger, folgt noch eine.
+/// Dauert eine Runde länger, folgt noch eine; so viel Zeit hat diese mindestens.
 const BRIEF: Duration = Duration::from_secs(1);
 
 /// Fragt mit `ask` alle Seiten zugleich, so lange geduldig und ohne die genannten. Scheitert mit den Namen der
-/// Fenster, in denen die Person bleibt. Hat eine Seite gefragt oder lange gespeichert, folgt noch eine Runde.
+/// Fenster, in denen die Person bleibt. Hat eine Seite gefragt oder lange gespeichert, folgt noch eine Runde,
+/// nach langem Speichern nur eine: Ein Dokument ohne Verbindung speichert in jeder neu (apps/web leave-source.ts).
+/// Endet die App, gilt ihre Frist für alle Runden seit dem Anfang oder dem letzten Dialog zusammen.
 pub fn in_rounds(
     haste: Haste,
     ask: impl Fn(Duration, &HashSet<String>) -> Vec<(String, Outcome)>,
 ) -> Result<(), Vec<String>> {
     let mut patience = haste.patience();
+    let mut since = Instant::now();
     let mut gave_up = HashSet::new();
+    let mut is_last = false;
     loop {
         let start = Instant::now();
         let outcomes = ask(patience, &gave_up);
@@ -28,25 +32,24 @@ pub fn in_rounds(
         if !staying.is_empty() {
             return Err(staying);
         }
-        if outcomes
-            .iter()
-            .any(|(_, outcome)| matches!(outcome, Outcome::FreeAfterQuestion(_)))
-        {
-            patience = haste.patience();
+        let dialogs = outcomes.iter().filter_map(|(_, outcome)| match outcome {
+            Outcome::FreeAfterQuestion(until) => Some(*until),
+            _ => None,
+        });
+        if let Some(until) = dialogs.max() {
+            since = until;
             gave_up.clear();
-        } else if start.elapsed() < BRIEF {
+            is_last = false;
+        } else if is_last || start.elapsed() < BRIEF {
             return Ok(());
         } else {
-            patience = patience_again(haste);
             gave_up.extend(labels_of(Outcome::GaveUp));
+            is_last = true;
         }
-    }
-}
-
-fn patience_again(haste: Haste) -> Duration {
-    match haste {
-        Haste::Ends => BRIEF.min(SAVE_TIMEOUT),
-        Haste::Calm => haste.patience(),
+        patience = match haste {
+            Haste::Ends => SAVE_TIMEOUT.saturating_sub(since.elapsed()).max(BRIEF),
+            Haste::Calm => haste.patience(),
+        };
     }
 }
 

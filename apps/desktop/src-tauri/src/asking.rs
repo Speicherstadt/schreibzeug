@@ -108,7 +108,7 @@ fn wait_for_page(
             Ok(Answer::Slow) => haste == Haste::Calm,
             Ok(Answer::Saving) => false,
             Err(mpsc::RecvTimeoutError::Timeout) if !has_slept(start, planned) => {
-                return Outcome::GaveUp;
+                return asked_until.map_or(Outcome::GaveUp, Outcome::FreeAfterQuestion);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => false,
             // Ohne offene Datei, oder das Fenster ist zu und verwirft die Frage.
@@ -123,7 +123,7 @@ fn wait_for_page(
         if is_question || has_slept(start, planned) {
             deadline = Instant::now() + patience;
         } else if Instant::now() >= deadline {
-            return Outcome::GaveUp;
+            return asked_until.map_or(Outcome::GaveUp, Outcome::FreeAfterQuestion);
         }
         let pause = Instant::now();
         std::thread::sleep(POLL);
