@@ -191,7 +191,11 @@ test("Eine Zahl bleibt eine Zahl, auch wenn ihr Anfang beim Speichern ein Datum 
 });
 
 /** „Strom“ steht in der offenen Zelle A2, die Verbindung bleibt weg; dann Strg+S. Gibt den Status der Antwort zurück. */
-const saveWhileAway = async (page: Page, testInfo: TestInfo, beforeSave = async () => {}) => {
+const saveWhileAway = async (
+  page: Page,
+  testInfo: TestInfo,
+  beforeSave: () => Promise<unknown> = async () => {},
+) => {
   const links: WebSocketRoute[] = [];
   const network = { up: true };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
