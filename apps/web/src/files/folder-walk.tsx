@@ -1,11 +1,10 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
-import { reasonFor } from "../ui/not-loaded";
+import { reasonFor, useNotLoaded } from "../ui/not-loaded";
 import { isGone } from "./table-notice";
 
 /** Durch die Ordner gehen, in den Dialogen „Verschieben“ und „Empfänger wählen“. */
@@ -20,18 +19,10 @@ const aboveOf = (folder: FileNode, path: readonly FileNode[]): Place =>
     .reduce<Place>((parent, { id, name }) => ({ id, name, parent }), { id: null });
 
 /** Statt der Liste, wenn der Ordner sich nicht laden lässt. */
-const Unloaded = ({
-  error,
-  offline,
-  onRetry,
-}: {
-  error: Error | null;
-  offline: string;
-  onRetry: (() => void) | undefined;
-}) => (
+const Unloaded = ({ reason, onRetry }: { reason: string; onRetry: (() => void) | undefined }) => (
   <li className="flex flex-col items-start gap-2 p-2 text-sm">
     <p role="alert" className="m-0 text-[var(--danger)]">
-      {error ? messageOf(error) : offline}
+      {reason}
     </p>
     {/* Ohne Netz wartet die Abfrage (TanStack Query, Network Mode); sie lädt von selbst, sobald es wieder da ist. */}
     {onRetry && (
@@ -42,6 +33,13 @@ const Unloaded = ({
   </li>
 );
 
+type UnloadedOptions = {
+  /** Der gezeigte Ordner: Sein Grund geht nicht zum nächsten mit. */
+  folderId: string | null;
+  /** Der Grund bleibt stehen, bis die Antwort da ist (ui/not-loaded.tsx), statt beim neuen Versuch zu gehen. */
+  keepReason: boolean;
+};
+
 /**
  * Was statt der Liste dasteht, wenn ihr Ordner sich nicht laden lässt, sonst null. Lädt er von selbst, geht „Noch
  * einmal“: Lag der Fokus darauf, geht er an die Liste statt auf die Seite.
@@ -49,10 +47,12 @@ const Unloaded = ({
 const useUnloaded = (
   listing: UseQueryResult<unknown>,
   list: RefObject<HTMLElement | null>,
-  offline: string,
+  { folderId, keepReason }: UnloadedOptions,
 ): ReactNode => {
-  const unloaded = !listing.data && reasonFor(listing) !== null;
-  const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
+  const kept = useNotLoaded(listing, undefined, folderId ?? "");
+  const now = listing.data ? null : reasonFor(listing);
+  const reason = keepReason ? !listing.data && kept : now && (listing.error ? now : m.move_dialog_offline());
+  const canRetry = now !== null && listing.error !== null && !isGone(listing.error);
   useEffect(() => {
     if (!canRetry) return;
     return () => {
@@ -63,17 +63,16 @@ const useUnloaded = (
     void listing.refetch();
     list.current?.focus();
   };
-  return unloaded ? (
-    <Unloaded error={listing.error} offline={offline} onRetry={canRetry ? retry : undefined} />
+  return reason ? (
+    <Unloaded key={folderId ?? ""} reason={reason} onRetry={canRetry ? retry : undefined} />
   ) : null;
 };
 
 /**
  * Geht vom Ordner `start` aus durch den Baum. `here` ist der Name des gezeigten Ordners, leer, solange unbekannt; `up`
- * fehlt, solange der Weg nach oben unbekannt ist; `list` ist die Liste, `unloaded` steht statt ihr da,
- * ohne Netz mit `offline`.
+ * fehlt, solange der Weg nach oben unbekannt ist; `list` ist die Liste, `unloaded` steht statt ihr da.
  */
-export const useFolderWalk = (start: string | null, offline: string = m.move_dialog_offline()) => {
+export const useFolderWalk = (start: string | null, { keepReason = false } = {}) => {
   const { queries, info } = useFiles();
   const [place, setPlace] = useState<Place>({ id: start });
   const listing = useQuery(queries.folder(place.id));
@@ -82,7 +81,7 @@ export const useFolderWalk = (start: string | null, offline: string = m.move_dia
   /** Der Ordner darüber: aus der Antwort, sonst der, aus dem man kam; leer, solange keines von beiden da ist. */
   const above = loaded?.folder ? aboveOf(loaded.folder, loaded.path) : place.parent;
   const list = useRef<HTMLUListElement>(null);
-  const unloaded = useUnloaded(listing, list, offline);
+  const unloaded = useUnloaded(listing, list, { folderId: place.id, keepReason });
   // Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt.
   // Erst wenn sie ihren neuen Namen hat, sonst läse ein Screenreader den alten vor.
   const [opened, setOpened] = useState(0);

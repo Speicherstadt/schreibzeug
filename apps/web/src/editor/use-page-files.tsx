@@ -53,13 +53,16 @@ export const usePageFiles = ({
   const extract =
     pages && onCreateFile
       ? async () => {
-          const label = pagesLabel(pages.selected());
+          const selected = pages.selected();
+          const label = pagesLabel(selected);
           try {
             const bytes = await inEditor(() => pages.extract());
             const saved = await onCreateFile(`${baseName(name)} – ${label}.pdf`, bytes, MIME.pdf);
             notify(m.pdf_view_pages_saved({ pages: label, name: saved }));
           } catch (error) {
-            notify(m.pdf_view_pages_failed({ pages: label, error: messageOf(error) }));
+            const failed =
+              selected.length === 1 ? m.pdf_view_pages_failed_one : m.pdf_view_pages_failed_other;
+            notify(failed({ pages: label, error: messageOf(error) }));
           }
         }
       : null;

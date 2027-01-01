@@ -125,7 +125,7 @@ const Preview = ({ recipients: { source, rows } }: { recipients: Recipients }) =
 
 const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogProps, "open">) => {
   const { commands } = useFiles();
-  const { folderId, listing, here, list, unloaded, up, into } = useFolderWalk(start, m.client_unreachable());
+  const { folderId, listing, here, list, unloaded, up, into } = useFolderWalk(start, { keepReason: true });
   const [chosen, setChosen] = useState<Recipients | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

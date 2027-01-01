@@ -83,13 +83,16 @@ it("a mail merge", async () => {
   expect(notify).toHaveBeenLastCalledWith(`Der Serienbrief konnte nicht erstellt werden: ${SAYS}`);
 });
 
-it("pages as a PDF of their own", async () => {
-  const pages = { selected: () => [0], extract: broken } as unknown as PageCommands;
+it.each([
+  [[0], "Seite 1 konnte"],
+  [[0, 1], "Seiten 1–2 konnten"],
+])("pages %j as a PDF of their own", async (selected, whatCould) => {
+  const pages = { selected: () => selected, extract: broken } as unknown as PageCommands;
   const files = await render(() =>
     usePageFiles({ pages, name: "a.pdf", onCreateFile: async () => "x", notify }),
   );
   await act(async () => files.now.extract?.());
-  expect(notify.mock.lastCall?.[0]).toMatch(new RegExp(`nicht gespeichert werden: ${SAYS}$`));
+  expect(notify).toHaveBeenLastCalledWith(`${whatCould} nicht gespeichert werden: ${SAYS}`);
 });
 
 it("an e-invoice, when it is read and when it is made", async () => {

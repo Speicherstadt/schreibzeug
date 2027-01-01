@@ -66,7 +66,7 @@ test("without an answer pages as a new PDF say that the server cannot be reached
   await open(page, testInfo, "formular.pdf");
   await goOffline(page);
   await choose(page, "Seiten", "Als neues PDF speichern");
-  await expect(headerNotice(page)).toHaveText(`Seite 1 konnten nicht gespeichert werden: ${UNREACHABLE}`);
+  await expect(headerNotice(page)).toHaveText(`Seite 1 konnte nicht gespeichert werden: ${UNREACHABLE}`);
 });
 
 test("without an answer a signed PDF says that the server cannot be reached", async ({ page }, testInfo) => {
