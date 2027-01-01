@@ -167,4 +167,59 @@ describe("signature requests for Kontext's server", () => {
       expect((await call(key("write"), path)).status).toBe(200);
     }
   });
+
+  /** Lehnt über den Link ab, wie die Seite zum Unterschreiben. */
+  const decline = (request: SignatureRequest, body: { reason?: string }) =>
+    server.app.request(`/api/sign/${request.signers[0]?.token}/decline`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify(body),
+    });
+
+  it("gives the reason for declining to the file's owner, as it was written, and to no one else (#730)", async () => {
+    const olga = await kontextToken("olga");
+    const request = await newRequest(olga, "Abgelehnt.pdf");
+    expect(request.signers[0]?.declineReason).toBeNull();
+    const reason = "Der Preis stimmt nicht.\n<b>§ 3</b> & „王“ bitte ändern. 🙂";
+    const declined = await decline(request, { reason });
+    expect(declined.status).toBe(200);
+    expect(await declined.json()).toEqual({ declined: true });
+
+    const path = `/api/signature-requests/${request.id}`;
+    const one = signatureRequestSchema.parse(await (await call(olga, path)).json());
+    expect(one.signers[0]?.declineReason).toBe(reason);
+    const inFile = await call(olga, `/api/files/${request.fileId}/signature-requests`);
+    expect(signatureRequestSchema.array().parse(await inFile.json())).toEqual([one]);
+    expect((await listed(olga)).find(({ id }) => id === request.id)).toEqual(one);
+
+    const shared = await call(olga, `/api/nodes/${request.fileId}/shares`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "edith@example.org", role: "edit" }),
+    });
+    expect(shared.ok).toBe(true);
+    const edith = await kontextToken("edith");
+    const answers = await Promise.all([
+      call(edith, path),
+      call(edith, `/api/files/${request.fileId}/signature-requests`),
+      call(edith, "/api/signature-requests"),
+      server.app.request(`/api/sign/${request.signers[0]?.token}`),
+      // Auch der Eigentümer liest ihn nicht im Protokoll: Dort steht, was im Prüfbericht stehen könnte.
+      call(olga, `${path}/events`),
+    ]);
+    for (const answer of answers) expect(await answer.text()).not.toContain("Preis");
+  });
+
+  it("has no reason where none was written (#730)", async () => {
+    const olga = await kontextToken("olga");
+    for (const [index, body] of [{}, { reason: "" }, { reason: " \n " }].entries()) {
+      const request = await newRequest(olga, `Ohne Grund ${index}.pdf`);
+      expect((await decline(request, body)).status).toBe(200);
+      const read = await call(olga, `/api/signature-requests/${request.id}`);
+      expect(signatureRequestSchema.parse(await read.json()).signers[0]).toMatchObject({
+        status: "declined",
+        declineReason: null,
+      });
+    }
+  });
 });

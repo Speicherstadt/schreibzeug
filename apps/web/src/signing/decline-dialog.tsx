@@ -6,7 +6,7 @@ import { Textarea } from "../ui/input";
 
 export type DeclineDialogProps = {
   open: boolean;
-  /** Wer um die Unterschrift bat: sieht, dass abgelehnt wurde. */
+  /** Wer um die Unterschrift bat: sieht, dass abgelehnt wurde, und liest den Grund. */
   requester: string;
   /** Die Ablehnung ist unterwegs; der Dialog bleibt offen, bis sie angekommen ist. */
   pending: boolean;
@@ -56,8 +56,12 @@ const DeclineForm = ({
         value={reason}
         maxLength={500}
         rows={3}
+        aria-describedby={`${id}-readers`}
         onChange={(event) => setReason(event.target.value)}
       />
+      <p id={`${id}-readers`} className="m-0 text-xs text-[var(--muted-foreground)]">
+        {m.decline_dialog_readers({ requester })}
+      </p>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}

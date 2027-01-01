@@ -1,0 +1,1 @@
+ALTER TABLE `signature_signers` ADD `decline_reason_for_owner` integer DEFAULT false NOT NULL;

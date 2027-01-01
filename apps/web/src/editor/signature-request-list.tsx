@@ -288,9 +288,20 @@ const SignerItem = ({
           {here && <SignHere signer={signer} />}
         </span>
       )}
+      {signer.declineReason && <DeclineReason reason={signer.declineReason} />}
     </li>
   );
 };
+
+/** Was jemand ohne Konto schrieb: abgesetzt in einer eigenen Fläche, damit es nicht wie ein Stand der Liste aussieht. */
+const DeclineReason = ({ reason }: { reason: string }) => (
+  <div className="flex w-full flex-col gap-1 rounded-md bg-[var(--muted)] p-2">
+    <span className="text-xs text-[var(--muted-foreground)]">{m.signature_request_list_reason()}</span>
+    <p dir="auto" className="m-0 [overflow-wrap:anywhere] whitespace-pre-wrap" data-testid="decline-reason">
+      {reason}
+    </p>
+  </div>
+);
 
 /**
  * Die Seite des Links in einem neuen Tab, um das Gerät der Person zu geben, die vor Ort unterschreibt

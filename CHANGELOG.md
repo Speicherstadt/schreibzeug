@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
+  requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
+  version stay hidden, because the dialog did not say so then.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the

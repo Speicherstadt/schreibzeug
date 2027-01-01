@@ -81,6 +81,8 @@ export const signatureSigners = sqliteTable(
     signedAt: timestamp("signed_at"),
     declinedAt: timestamp("declined_at"),
     declineReason: text("decline_reason"),
+    /** Der Dialog sagte beim Ablehnen, dass der Eigentümer den Grund liest (#730); ältere Gründe zeigt niemand. */
+    declineReasonForOwner: integer("decline_reason_for_owner", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
     uniqueIndex("signature_signers_token").on(table.token),
