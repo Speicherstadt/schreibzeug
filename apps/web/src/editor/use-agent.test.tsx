@@ -1,7 +1,7 @@
 import { type CoreState, initialCoreState } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserProvider } from "../account/context";
 import { type Files, FilesProvider } from "../api/context";
 import { type AgentDeps, useAgent } from "./use-agent";
@@ -141,6 +141,11 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
+/**
+ * Der letzte Auftrag setzt noch 50 ms nach seiner Antwort den Zustand (agent-jobs.ts READING_MS). Endete die Datei
+ * vorher, fehlte React dann das `window`, und der ganze Lauf wäre rot.
+ */
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 100)));
 
 describe("a job whose save fails", () => {
   it("is no failure when it changed nothing and nothing was open", async () => {
