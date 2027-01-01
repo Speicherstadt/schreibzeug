@@ -138,8 +138,11 @@ export type PdfCommentWindow = {
  * anderen Text und schreibt ihn am Textfeld in die erste Antwort, die sie findet (pdf/src/annotations/base.js
  * EditCommentData).
  */
-const replaceFirst = (annotation: PdfAnswered, data: PdfCommentData): void => {
+const replaceFirst = (annotation: PdfAnswered, from: CommentData, data: PdfCommentData): void => {
   if (annotation.IsUseContentAsComment()) {
+    // Einen leeren Text ersetzt sie samt Person und Zeit; bis dahin steht hier noch, wer die Form angelegt hat
+    // (pdf-notes.ts removeTextWithComment).
+    if (!read(from, TEXT)) return;
     annotation.SetModDate(data.m_sOOTime);
     annotation.SetAuthor(data.m_sUserName);
     annotation.SetUserId(data.m_sUserId);
@@ -175,7 +178,7 @@ export const mergePdfCommentChanges = (win: PdfCommentWindow & Pick<PdfWindow, "
       const annotation = comment as PdfAnswered;
       const { Id } = annotation;
       if (from && to && secondId(from, Id) !== secondId(to, Id))
-        unrecorded(win, () => replaceFirst(annotation, to as PdfCommentData));
+        unrecorded(win, () => replaceFirst(annotation, from, to as PdfCommentData));
       run();
       if (!to) return;
       // Eine Antwort für ganz vorn hängt die Engine hinten an (pdf/src/annotations/base.js AddReplyByCommentData).

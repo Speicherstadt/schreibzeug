@@ -107,6 +107,10 @@ stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinar
 else has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts`
 checks it.
 
+An annotation has one author: whoever writes the first comment on it takes the place of whoever made it. When that
+comment is undone or deleted before the file is opened again, the marker or shape gets the earlier name back
+(`src/pdf-notes.ts` `removeTextWithComment`, `e2e/pdf-comment-author.spec.ts`).
+
 <a id="commenting-not-designing"></a>
 
 ## Annotating, not designing
