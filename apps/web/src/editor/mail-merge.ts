@@ -1,5 +1,6 @@
 import { type Convert, decodeCsv } from "@schreibzeug/editor-core";
 import { xlsxRows } from "@schreibzeug/ooxml";
+import { ownFailure } from "../api/client";
 import { extensionOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 
@@ -22,7 +23,7 @@ export const tableOf = async (name: string, bytes: Uint8Array, convert: Convert)
   if (extension === "xlsx") return xlsxRows(bytes);
   if (extension === "ods" || extension === "xls")
     return xlsxRows((await convert(bytes, extension, "xlsx")).bytes);
-  throw new Error(m.mail_merge_not_a_table());
+  throw ownFailure(m.mail_merge_not_a_table());
 };
 
 export type RecipientCheck = { ok: true; recipients: Recipients } | { ok: false; error: string };

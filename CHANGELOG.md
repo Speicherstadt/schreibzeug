@@ -7,14 +7,24 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
+  say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
+  technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
+  is gone from the computer, and offers another try when a folder does not load.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
+  the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
+  last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
+  The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
+  down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
   when and over which state of the PDF; only the owner sees it. It stores IP addresses only if you turn that on
-  (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email addresses. A PDF that was digitally signed before is left as
-  it is and gets the report as a second file. Open requests go on and get theirs as a second file too.
+  (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
+  addresses. A PDF that was digitally signed before is left as it is and gets the report as a second file. Open
+  requests go on and get theirs as a second file too.
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
   a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links
@@ -47,6 +57,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
   text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
   deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+- **PDFs, comments on empty notes**: a comment on a note that has no text yet, for example from another program, or on
+  a shape or highlight that has only answers, now reaches the others with its text, and stays after their reply.
+  Before, they saw it empty, and replying deleted the text, also in the file. When two people comment on such a note
+  at the same moment, both comments stay.
 - **PDFs, saving a signed one**: a signed PDF can be changed and saved again, also one with a signature field nobody
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF

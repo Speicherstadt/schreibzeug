@@ -63,6 +63,25 @@ are not critical do not set this state; that the relay sends an engine away for 
 - The warning before closing the tab stays while something is not saved.
 - The sheet tabs still switch between the sheets; adding, renaming and deleting them is off.
 
+## What a failed step says
+
+Saving, a PDF, a mail merge and the like first run here in the browser (engine, converter, PDF code) and then send
+something. The app keeps the two apart, so a message never blames the server for the editor or the other way round:
+
+- **What runs here** goes through `failureHere` (`apps/web/src/api/client.ts`), mostly by way of `inEditor` or
+  `editorFailure` (`apps/web/src/editor/in-editor.ts`). If it fails, the person reads “Something went wrong in the
+  editor.”, or a text of the step's own such as “The spreadsheet could not be read.”; the technical error goes to the
+  browser's console.
+- **What is sent or loaded** goes through `messageOf` (same file as `failureHere`): what the server said, else “The
+  server cannot be reached.” A step here that loads something on the way (fonts, pictures, the converter, the text recognition)
+  keeps that message too; `UNANSWERED` there knows the browsers' words for it. If the server answers with an error
+  instead of the converter or a language of the text recognition, the person reads its status.
+- **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
+  they are. Every other error it throws is technical.
+
+`e2e/editor-failures.spec.ts` checks what it says without an answer, and for a broken spreadsheet, a file that is gone
+and a folder that does not load; `apps/web/src/editor/failures-here.test.tsx` lets the engine fail.
+
 ## Builder scripts
 
 `OpenedDocument.runBuilder` runs a script against the engine's Builder API (`word/apiBuilder.js`,
