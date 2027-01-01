@@ -95,6 +95,11 @@ export type JoinOptions = {
   setTimer?: (run: () => void, ms: number) => void;
   /** The session went on at another version before the engine listened: join again, nothing is lost. */
   onOutdated?: () => void;
+  /**
+   * The same once the engine listens, while connected: someone stored `version` in place of the session's. The
+   * engine is told too (`restarted`), and its editor first saves what is left.
+   */
+  onReplaced?: (version: number) => void;
 };
 
 /**
@@ -108,6 +113,7 @@ export const joinSession = (
     maxAttempts = RECONNECT_ATTEMPTS,
     setTimer = (run, ms) => setTimeout(run, ms),
     onOutdated,
+    onReplaced,
   }: JoinOptions = {},
 ): Promise<CollabChannel> =>
   new Promise((resolve, reject) => {
@@ -173,6 +179,7 @@ export const joinSession = (
         if (typeof data !== "string") return;
         const start = sessionStart(data);
         if (start !== null) {
+          const wasOpen = open;
           attempt = 0;
           open = true;
           if (baseVersion === null) {
@@ -181,6 +188,7 @@ export const joinSession = (
           } else if (start.baseVersion !== baseVersion) {
             end();
             if (!listener) onOutdated?.();
+            else if (wasOpen) onReplaced?.(start.baseVersion);
           } else {
             listener?.open();
           }

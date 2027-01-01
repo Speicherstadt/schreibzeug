@@ -1,14 +1,14 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { useReopenToView } from "./use-reopen-to-view";
+import { useReopen } from "./use-reopen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Props = { reopen?: () => void; failed?: boolean; isLeaving?: boolean };
+type Props = { reopen?: () => void; isHeldBack?: boolean };
 
-const Editor = ({ reopen, failed = false, isLeaving = false }: Props) => {
-  useReopenToView(reopen, { failed, isLeaving });
+const Editor = ({ reopen, isHeldBack = false }: Props) => {
+  useReopen(reopen, isHeldBack);
   return null;
 };
 
@@ -19,8 +19,8 @@ const openEditor = async (first: Props) => {
   return show;
 };
 
-describe("Zum Ansehen neu öffnen", () => {
-  it("öffnet einmal neu, sobald die Person nur noch ansehen darf", async () => {
+describe("Neu öffnen", () => {
+  it("öffnet einmal neu, sobald es nötig ist", async () => {
     const reopen = vi.fn();
     const show = await openEditor({});
     await show({ reopen });
@@ -28,18 +28,12 @@ describe("Zum Ansehen neu öffnen", () => {
     expect(reopen).toHaveBeenCalledTimes(1);
   });
 
-  it("wartet, solange jemand gehen will, und öffnet neu, wenn die Person bleibt", async () => {
+  it("wartet, solange etwas dagegen spricht, und öffnet danach neu", async () => {
     const reopen = vi.fn();
-    const show = await openEditor({ isLeaving: true });
-    await show({ reopen, isLeaving: true });
+    const show = await openEditor({ isHeldBack: true });
+    await show({ reopen, isHeldBack: true });
     expect(reopen).not.toHaveBeenCalled();
     await show({ reopen });
     expect(reopen).toHaveBeenCalledTimes(1);
-  });
-
-  it("öffnet nach einem Ausfall der Engine nicht von selbst neu", async () => {
-    const reopen = vi.fn();
-    await openEditor({ reopen, failed: true });
-    expect(reopen).not.toHaveBeenCalled();
   });
 });

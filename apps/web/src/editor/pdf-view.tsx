@@ -89,7 +89,6 @@ const useStoredSignatures = (
   const changed = seen > 0 || (stored ? stored !== opened : saved < 0);
   return {
     store,
-    changed,
     checks: changed ? checks.map((check) => ({ ...check, coversWholeFile: false })) : checks,
   };
 };
@@ -163,6 +162,7 @@ export const PdfView = ({
   onRename,
   onCreateFile,
   onReplace,
+  loadNewest,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const { editor, state, failure, readOnly, locked } = useEngineEditor(
@@ -172,7 +172,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const { store, changed, checks } = useStoredSignatures(file.bytes, onSave, state.session);
+  const { store, checks } = useStoredSignatures(file.bytes, onSave, state.session);
   const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
@@ -190,8 +190,9 @@ export const PdfView = ({
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
-    modified: state.document.modified || changed,
     readOnly,
+    save: saving.save,
+    loadNewest,
     onReplace: replace,
   });
   const invoice = useEmbeddedInvoice(file.bytes);

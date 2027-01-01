@@ -103,7 +103,7 @@ export const useFileActions = ({
 }: {
   node: FileNode | undefined;
   onClose: () => void;
-  onRestored: () => void;
+  onRestored: (stored?: FileNode) => void;
 }): FileActionsHandle => {
   const { info } = useFiles();
   // Files on this computer have no one to share with and no versions to go back to.
@@ -122,7 +122,7 @@ export const useFileActions = ({
     onShare: server && node?.role === "owner" ? () => setDialog("share") : undefined,
     onShowVersions: server && node ? () => setDialog("versions") : undefined,
     // As after a restored version: the newest state, in a session of its own.
-    onReopen: onRestored,
+    onReopen: () => onRestored(),
     onClose,
   };
 

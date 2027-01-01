@@ -2,6 +2,15 @@ import type { SessionSave } from "@schreibzeug/files-api";
 import type { FileActions } from "./file-menu";
 import type { OpenedFile } from "./opened-file";
 
+/**
+ * Woraus die Datei gemacht ist, die an die Stelle der offenen kommt. Fehlt ihr etwas, scheitert das Speichern mit
+ * `changed_since`: eine Änderung der Sitzung (`session`), oder eine Version, die neuer ist als die mit diesem
+ * SHA-256 (`over`).
+ */
+export type MadeFrom = { session?: SessionSave | undefined; over?: string | undefined };
+
+export type OnReplace = (bytes: Uint8Array, from: MadeFrom) => Promise<void>;
+
 /** What the edit page hands every editor view. */
 export type EditorViewProps = {
   file: OpenedFile;
@@ -25,10 +34,11 @@ export type EditorViewProps = {
   onCreateFile?: ((name: string, bytes: Uint8Array, type: string) => Promise<string>) | undefined;
   /**
    * Stores the bytes as the newest version and opens that version in place of what the editor
-   * shows, e.g. a PDF once it is digitally signed. With `over`, a SHA-256, only while the newest
-   * version is still the one with that content; otherwise it fails with `changed_since`.
+   * shows, e.g. a PDF once it is digitally signed.
    */
-  onReplace?: ((bytes: Uint8Array, over?: string) => Promise<void>) | undefined;
+  onReplace?: OnReplace | undefined;
+  /** Lädt die neueste gespeicherte Version. */
+  loadNewest?: (() => Promise<Uint8Array>) | undefined;
   /** The folder the file is in, where pickers start; null for the top of the user's files. */
   folderId?: string | null | undefined;
 };

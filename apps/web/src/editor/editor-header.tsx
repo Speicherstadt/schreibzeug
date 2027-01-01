@@ -32,7 +32,7 @@ import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
-import { useReopenToView } from "./use-reopen-to-view";
+import { useReopen } from "./use-reopen";
 import { useSaveBeforeClose } from "./use-save-before-close";
 
 export type EditorHeaderProps = {
@@ -182,13 +182,16 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
-  const { noAccess = false, onOnlyViewing } = file;
+  const { noAccess = false, onOnlyViewing, onReplaced } = file;
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
   const source = readOnly ? null : unsaved;
   const leaving = useLeaveAfterSave(source, saving);
   useSaveBeforeClose(source, saving);
-  useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
+  const isHeldBack = document.failed || leaving.isLeaving;
+  useReopen(onOnlyViewing, isHeldBack);
+  // Was hier noch ungespeichert ist, speichert der Editor erst; lehnt der Server es ab, steht es nur noch hier.
+  useReopen(onReplaced, isHeldBack || saving || (!readOnly && document.modified));
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (

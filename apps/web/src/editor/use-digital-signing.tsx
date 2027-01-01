@@ -1,53 +1,61 @@
-import type { PdfEditor } from "@schreibzeug/editor-core";
-import { useRef, useState } from "react";
-import { isApiFailure, messageOf } from "../api/client";
+import { hasUnsavedChanges, type PdfEditor } from "@schreibzeug/editor-core";
+import { useState } from "react";
+import { isChangedSince, messageOf } from "../api/client";
 import { sayRefusal } from "../api/errors";
 import { m } from "../paraglide/messages";
 import { DigitalSignatureDialog, loadPdfSign, type SigningRequest } from "./digital-signature";
 import { inEditor } from "./in-editor";
+import type { EditorViewProps, MadeFrom, OnReplace } from "./props";
 
 type UseDigitalSigning = {
   editor: PdfEditor | null;
   /** Das PDF, wie es geöffnet wurde. */
   bytes: Uint8Array;
-  /** Das PDF ist gegenüber `bytes` geändert, von wem auch immer, gespeichert oder nicht. */
-  modified: boolean;
   readOnly: boolean;
+  /** Speichert das offene PDF; false, wenn es nicht gelang. */
+  save: () => Promise<unknown>;
+  loadNewest: EditorViewProps["loadNewest"];
   /** Speichert das PDF als neueste Version und öffnet sie (die Bearbeiten-Seite). */
-  onReplace: ((bytes: Uint8Array, over?: string) => Promise<void>) | undefined;
+  onReplace: OnReplace | undefined;
 };
 
-/** `over`: der Hash des signierten PDFs, über das allein die neue Version gespeichert werden darf; fehlt ohne Signatur. */
-type SignedHere = { ok: true; value: Uint8Array; over: string | undefined } | { ok: false; problem: string };
+type SignedHere = { ok: true; value: Uint8Array; from: MadeFrom } | { ok: false; problem: string };
 
 /** „Digital signieren …“: der Dialog und was er tut, signieren mit dem Zertifikat der Person. */
-export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace }: UseDigitalSigning) => {
+export const useDigitalSigning = (props: UseDigitalSigning) => {
+  const { editor, bytes, readOnly, save, loadNewest, onReplace } = props;
   const [open, setOpen] = useState(false);
-  // Signieren dauert: Was währenddessen jemand ändert, zählt auch.
-  const modifiedNow = useRef(modified);
-  modifiedNow.current = modified;
 
   /**
-   * Signiert den gespeicherten Stand. Ein signiertes PDF wird signiert, wie es geöffnet wurde: Die Engine
-   * hängte ihre Änderungen an, und die Signaturen deckten die nicht ab; signPdf hängt die nächste als
-   * inkrementelles Update an.
+   * Was signiert wird. Ein schon signiertes PDF, wie es gespeichert ist: Die Engine schriebe es neu oder hängte ihre
+   * Änderungen an, und die nächste Signatur kommt als eigenes inkrementelles Update dahinter (signPdf). Was andere
+   * speichern, weiß dieser Tab ohne Verbindung und während des Hochladens nicht: Das prüft der Server mit `from`.
    */
+  const contentOf = async (pdfEditor: PdfEditor): Promise<SignedHere> => {
+    const { checkSignatures, sha256Hex } = await loadPdfSign();
+    if (!loadNewest || checkSignatures(bytes).length === 0) {
+      const { bytes: value, session } = await pdfEditor.save();
+      return { ok: true, value, from: { session } };
+    }
+    if (hasUnsavedChanges(pdfEditor.store.get())) await save();
+    const { session } = await pdfEditor.save();
+    if (hasUnsavedChanges(pdfEditor.store.get())) return { ok: false, problem: m.errors_not_all_saved() };
+    const value = await loadNewest();
+    return { ok: true, value, from: { session, over: await sha256Hex(value) } };
+  };
+
   const signHere = async (pdfEditor: PdfEditor, request: SigningRequest): Promise<SignedHere> => {
-    const { checkSignatures, readIdentity, sha256Hex, signPdf } = await loadPdfSign();
-    const alreadySigned = checkSignatures(bytes).length > 0;
-    if (alreadySigned && modifiedNow.current)
-      return { ok: false, problem: m.use_digital_signing_signed_changed() };
+    const { readIdentity, signPdf } = await loadPdfSign();
     const identity = await readIdentity(request.certificate, request.password);
     if (!identity.ok) return { ok: false, problem: sayRefusal(identity) };
-    const pdf = alreadySigned ? bytes : (await pdfEditor.save()).bytes;
-    const signed = await signPdf(pdf, identity.value, {
+    const content = await contentOf(pdfEditor);
+    if (!content.ok) return content;
+    const signed = await signPdf(content.value, identity.value, {
       date: new Date(),
       ...(request.reason ? { reason: request.reason } : {}),
       ...(request.location ? { location: request.location } : {}),
     });
-    if (!signed.ok) return { ok: false, problem: sayRefusal(signed) };
-    // Was andere speichern, weiß dieser Tab ohne Verbindung und während des Hochladens nicht: Das prüft der Server.
-    return { ok: true, value: signed.value, over: alreadySigned ? await sha256Hex(bytes) : undefined };
+    return signed.ok ? { ...content, value: signed.value } : { ok: false, problem: sayRefusal(signed) };
   };
 
   /** Speichert das signierte PDF als neueste Version und öffnet sie. */
@@ -59,13 +67,10 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
     }));
     if (!signed.ok) return signed.problem;
     try {
-      // Direkt vor dem Speichern: Signieren dauert.
-      if (signed.over !== undefined && modifiedNow.current) return m.use_digital_signing_signed_changed();
-      await onReplace(signed.value, signed.over);
+      await onReplace(signed.value, signed.from);
       return null;
     } catch (error) {
-      if (isApiFailure(error) && error.error.code === "changed_since")
-        return m.use_digital_signing_signed_changed();
+      if (isChangedSince(error)) return m.use_digital_signing_changed();
       return m.use_digital_signing_save_failed({ error: messageOf(error) });
     }
   };

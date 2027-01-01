@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SESSION_SAVE_HEADER } from "@schreibzeug/files-api";
+import { SESSION_SAVE_HEADER, sessionSaveHeaders } from "@schreibzeug/files-api";
 import { createBlobStore } from "@schreibzeug/server/blobs";
 import { createHub } from "@schreibzeug/server/collab/hub";
 import { ok } from "@schreibzeug/server/result";
@@ -88,5 +88,38 @@ describe("the kept base of an earlier session", () => {
     hub.message(c, { type: "auth", user: { id: "local" } });
     expect(hub.session(id)?.baseVersion).toBe(1);
     expect((await content(1)).bytes).toEqual([0xb]);
+  });
+});
+
+describe("a version made from the document in one of two windows, such as a signed one (#743)", () => {
+  it("ends their session: the other window's next save does not replace it, and it opens the new version", async () => {
+    const { app, hub, headers } = await start();
+    const created = await app.request("/api/files/blank", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ parentId: null, name: "Bericht", format: "docx" }),
+    });
+    const { id } = (await created.json()) as { id: string };
+    const messages: Array<Record<string, unknown>> = [];
+    const other = (await hub.open(id, { id: "local", name: "T" }, (m) => messages.push(m))) as string;
+    hub.message(other, { type: "auth", user: { id: "local" } });
+    const change = { type: "saveChanges", changes: '["b1"]', startSaveChanges: true, endSaveChanges: true };
+    hub.message(other, change);
+    const put = async (byte: number, index: number, replaces: boolean) => {
+      const save = { baseVersion: 1, index, key: String(messages[0]?.key), cuts: 0, replaces };
+      const reply = await app.request(`/api/files/${id}/content`, {
+        method: "PUT",
+        headers: { ...headers, ...sessionSaveHeaders(save) },
+        body: new Uint8Array([byte]),
+      });
+      const { version, error } = (await reply.json()) as { version?: number; error?: { code: string } };
+      return version ?? error?.code;
+    };
+    expect(await put(1, 0, true)).toBe("changed_since");
+    expect(await put(2, 1, true)).toBe(2);
+    expect(messages.at(-1)).toMatchObject({ type: "schreibzeug:session", baseVersion: 2 });
+    expect(await put(3, 1, false)).toBe("session_gone");
+    const content = await app.request(`/api/files/${id}/content?version=2`, { headers });
+    expect([...new Uint8Array(await content.arrayBuffer())]).toEqual([2]);
   });
 });

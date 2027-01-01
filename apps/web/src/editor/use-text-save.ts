@@ -6,7 +6,7 @@ import {
   type TextForm,
 } from "@schreibzeug/text-editor";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isApiFailure, isLost, messageOf } from "../api/client";
+import { isChangedSince, isLost, messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import type { DocumentSave } from "./use-document-save";
 
@@ -51,9 +51,6 @@ export const textBytes = (
         }),
       };
 };
-
-const isChangedSince = (error: unknown) =>
-  isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";
 
 type StoreText = (bytes: Uint8Array, over: string) => Promise<unknown>;
 

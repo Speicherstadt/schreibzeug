@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isLost, messageOf, ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 import { inEditor } from "./in-editor";
+import type { MadeFrom, OnReplace } from "./props";
 import { useServerClosing } from "./use-server-closing";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
@@ -22,12 +23,12 @@ const BUSY_RETRY_MS = 1_000;
  */
 export const replaceUnlessFailed = (
   editor: { store: { get: () => CoreState } } | null,
-  onReplace: ((bytes: Uint8Array, over?: string) => Promise<void>) | undefined,
+  onReplace: OnReplace | undefined,
 ) =>
   onReplace &&
-  (async (bytes: Uint8Array, over?: string): Promise<void> => {
+  (async (bytes: Uint8Array, from: MadeFrom): Promise<void> => {
     if (editor?.store.get().document.failed) throw ownFailure(m.use_document_save_engine_failed());
-    await onReplace(bytes, over);
+    await onReplace(bytes, from);
   });
 
 /** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */

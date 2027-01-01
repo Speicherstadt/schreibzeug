@@ -35,6 +35,10 @@ export const isApiFailure = (value: unknown): value is ApiFailure =>
 export const isLost = (error: Error): boolean =>
   !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
 
+/** Jemand anderes hat gespeichert, seit entstand, was hier gespeichert werden sollte. */
+export const isChangedSince = (error: unknown): boolean =>
+  isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";
+
 type Reply = {
   ok: boolean;
   status: number;

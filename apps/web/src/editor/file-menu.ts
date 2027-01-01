@@ -23,6 +23,8 @@ export type FileActions = {
   noAccess?: boolean;
   /** Gesetzt, sobald die Person die offene Datei nur noch ansehen darf: öffnet sie so neu. */
   onOnlyViewing?: (() => void) | undefined;
+  /** Gesetzt, sobald eine andere Version an der Stelle der offenen steht: öffnet sie. */
+  onReplaced?: (() => void) | undefined;
   onShare?: (() => void) | undefined;
   onShowVersions?: (() => void) | undefined;
   /** Opens the file again in place, after the engine failed; not in the menu. */

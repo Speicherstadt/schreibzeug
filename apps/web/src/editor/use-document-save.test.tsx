@@ -97,9 +97,9 @@ describe("replaceUnlessFailed", () => {
     const { editor, fail } = editorOf();
     const onReplace = vi.fn(async () => {});
     const replace = replaceUnlessFailed(editor, onReplace);
-    await replace?.(new Uint8Array([1]));
+    await replace?.(new Uint8Array([1]), {});
     fail();
-    const said = await replace?.(new Uint8Array([2])).then(() => null, messageOf);
+    const said = await replace?.(new Uint8Array([2]), {}).then(() => null, messageOf);
     expect(said).toBe("Im Editor ist ein Fehler aufgetreten. Lade die Datei neu, dann geht es wieder.");
     expect(onReplace).toHaveBeenCalledTimes(1);
   });

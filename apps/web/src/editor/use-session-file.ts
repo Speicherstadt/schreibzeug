@@ -21,6 +21,8 @@ export type SessionFile =
       file: OpenedFile & { parentId: string | null; owned: boolean };
       /** Seit sie offen ist, darf die Person die Datei nicht mehr öffnen, oder es gibt sie nicht mehr. */
       noAccess: boolean;
+      /** Jemand hat diese Version an die Stelle der offenen gesetzt, etwa signiert oder wiederhergestellt. */
+      replacedBy: number | undefined;
     };
 
 type CreateSocket = NonNullable<JoinOptions["createSocket"]>;
@@ -87,6 +89,8 @@ export const useSessionFile = (fileId: string, generation: number): SessionFile 
         maxAttempts: 3,
         createSocket,
         onOutdated: () => cancelled || setAgain((count) => count + 1),
+        onReplaced: (replacedBy) =>
+          setState((current) => (current.status === "ready" ? { ...current, replacedBy } : current)),
       });
       close = channel.close;
       if (cancelled) return close();
@@ -98,6 +102,7 @@ export const useSessionFile = (fileId: string, generation: number): SessionFile 
       setState({
         status: "ready",
         noAccess: false,
+        replacedBy: undefined,
         file: {
           name: node.name,
           parentId: node.parentId,

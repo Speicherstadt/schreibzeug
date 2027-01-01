@@ -13,6 +13,7 @@ import {
 } from "@schreibzeug/files-api";
 import { blankDocx, blankPptx, blankXlsx } from "@schreibzeug/ooxml";
 import type { BlobStore } from "@schreibzeug/server/blobs";
+import { admit } from "@schreibzeug/server/collab/admission";
 import type { Hub, HubDeps } from "@schreibzeug/server/collab/hub";
 import { collabRoutes } from "@schreibzeug/server/collab/routes";
 import type { Disk } from "@schreibzeug/server/disk";
@@ -212,19 +213,20 @@ export const createLocalApp = ({
         const { id } = c.req.valid("param");
         const over = ifMatchOf(c.req.header("if-match"));
         if (over === undefined) return respond(c, fail("invalid", "bad_if_match"));
-        const sessionSave = readSessionSave((name) => c.req.header(name));
-        const relay = sessionSave ? collab?.hub : undefined;
-        if (sessionSave && relay && !relay.begin(id, sessionSave))
-          return respond(c, fail("conflict", "session_gone"));
-        // Until the save is stored or abandoned, its session does not end (saves.ts `begin`).
-        const written = await folder.write(id, bytes, over).catch((error: unknown) => {
-          if (sessionSave) relay?.abandon(id);
-          throw error;
-        });
-        const version = written.ok ? written.value.version : null;
-        if (sessionSave && version !== null) relay?.stored(id, version, sessionSave);
-        else if (sessionSave) relay?.abandon(id);
-        return respond(c, written);
+        const admitted = admit(
+          collab?.hub,
+          id,
+          readSessionSave((name) => c.req.header(name)),
+        );
+        if (!admitted.ok) return respond(c, admitted);
+        let version: number | null = null;
+        try {
+          const written = await folder.write(id, bytes, over);
+          version = written.ok ? written.value.version : null;
+          return respond(c, written);
+        } finally {
+          admitted.value(version);
+        }
       })
       .post("/files/:id/copy", validate("param", idParam), async (c) =>
         respond(c, await folder.copy(c.req.valid("param").id, copyMarkFor(c)), 201),

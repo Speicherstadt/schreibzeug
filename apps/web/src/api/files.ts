@@ -207,8 +207,33 @@ export const fileCommands = (api: ApiClient) => ({
       nodeSchema,
     ),
   /**
+   * Speichert eine aus dem offenen Dokument gemachte Datei an seiner Stelle (files-api `SessionSave.replaces`):
+   * 409 „changed_since“, wenn ihr eine Änderung fehlt, oder mit `over`, wenn inzwischen jemand gespeichert hat.
+   */
+  replace: (
+    id: string,
+    bytes: Uint8Array,
+    { session, over }: { session?: SessionSave | undefined; over?: string | undefined },
+  ) =>
+    expectJson(
+      api.files[":id"].content.$put(
+        { param: { id } },
+        {
+          init: {
+            body: bytes as BodyInit,
+            headers: {
+              "content-type": "application/octet-stream",
+              ...(session ? sessionSaveHeaders({ ...session, replaces: true }) : {}),
+              ...(over ? { "if-match": ifMatchHeader(over) } : {}),
+            },
+          },
+        },
+      ),
+      nodeSchema,
+    ),
+  /**
    * Saves only over the version whose content has that SHA-256: a conflict (409, code "changed_since")
-   * when someone saved in between (the text editor, signing a signed PDF; files-api ifMatchOf).
+   * when someone saved in between (the text editor; files-api ifMatchOf).
    */
   saveOver: (id: string, bytes: Uint8Array, sha256: string) =>
     expectJson(
