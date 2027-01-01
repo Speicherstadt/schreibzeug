@@ -10,6 +10,14 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.
+- **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
+  connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
+  else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
+  newest version or has changed the file since, or if it has been opened for editing elsewhere since; then download your
+  copy.
+- **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
+  open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
+  view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
@@ -18,6 +26,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
+  still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
+  longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
+  protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
   last save was lost without a warning. If saving hangs, the app still ends within ten seconds.

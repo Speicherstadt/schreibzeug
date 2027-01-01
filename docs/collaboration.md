@@ -30,6 +30,11 @@ and at most 45 seconds.
 
 ## What you see of the others { #names-over-the-cursors }
 
+The top of the editor shows who else has the file open: a circle with initials for each person, in the color
+of their cursor. “+2” stands for two more people. Click the circles for the list of names. An eye marks
+people who can only view. Someone with the file open twice appears once, and you are not in the list
+yourself. Without a connection, or after the editor has stopped, nobody is shown.
+
 In a text document, each person's name stays above their cursor, in their color. Presentations show
 no name labels.
 
@@ -63,6 +68,14 @@ that were still waiting.
 The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
 long enough for a server update.
 
+What you typed just before the break is saved once you are connected again. It can be refused if
+
+- someone else, or another tab of yours, saved the newest version, even before the break;
+- someone else has changed the file since;
+- someone else who may edit has opened the file since, or you have it open in another tab.
+
+Then the editor says so, and you can download your copy.
+
 Before the server restarts, for an update for example, the open editors save at once. Then the status line says
 “Server restarting…” until you are connected again.
 
@@ -71,9 +84,11 @@ Before the server restarts, for an update for example, the open editors save at 
     only in this tab, and what you typed last may be missing. Use **Download copy** in the notice or *File → Download* ([when the editor stops](editors.md#when-the-editor-stops)).
 
 ??? note "Why a document sometimes has to be reopened"
-    Someone else changed the document while you were away, your right to edit was withdrawn, or the
-    editor stopped after an error. The others go on as usual. What had reached the server is there again after
-    **Reload**.
+    Someone else changed the document while you were away, you were alone in it and everything was saved when the
+    connection broke, your right to edit was withdrawn, or the editor stopped after an error. If you only view it,
+    also when someone's last words from before a break arrive.
+
+    The others go on as usual. What had reached the server is there again after **Reload**.
 
 ## Limits { #limits }
 
@@ -83,7 +98,8 @@ Before the server restarts, for an update for example, the open editors save at 
 
 - **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and have everyone close the file.
 - **Cut and paste** are dropped while the editor makes you wait, and in a paragraph someone else is changing. So are bold and other commands.
-- **Same paragraph, same moment:** if two people start typing there at once, or add sheets to a spreadsheet at once, the copies can differ until the page is reloaded.
+- **Same paragraph, same moment:** if two people start typing there at once, the copies can differ until the page is reloaded.
+- **Sheets in a spreadsheet:** while someone else adds, renames or deletes one, or writes in the sheet you rename or delete, your change waits for up to ten seconds. If it did not work, the editor says so.
 - **A very fast cell entry** can, in rare cases, leave two people with different values in one cell.
 - **A broken connection at the wrong moment** can, rarely, leave copies that differ, or insert a change twice. Nobody is told.
 - **Track changes:** text you type while the editor waits for someone else's paragraph can get lost. It can also be deleted with a paragraph someone removes.

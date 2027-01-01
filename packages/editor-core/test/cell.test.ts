@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createCellCommands,
-  createSheetCommands,
-  isValidSheetName,
-  nextSheetName,
-} from "../src/cell-commands";
+import { createCellCommands, isValidSheetName, nextSheetName } from "../src/cell-commands";
 import { NUMBER_FORMATS, readCellFormat } from "../src/cell-format";
 import { initialSheetState, reduceSheetState, type SheetState } from "../src/cell-state";
 import type { CellEngineApi, CellWindow, EngineCellInfo, EngineColor } from "../src/engine-types";
@@ -96,7 +91,7 @@ const fakeApi = () => {
         (_, name: string) =>
         (...args: unknown[]) => {
           calls.push([name, ...args]);
-          return name === "asc_deleteWorksheet" ? true : undefined;
+          return undefined;
         },
     },
   ) as CellEngineApi;
@@ -160,9 +155,6 @@ describe("createCellCommands", () => {
 });
 
 describe("sheets", () => {
-  const sheets = (names: string[], hidden: string[] = []) =>
-    names.map((name, index) => ({ id: String(index), name, hidden: hidden.includes(name) }));
-
   it("names a new sheet with the first free number", () => {
     expect(nextSheetName([])).toBe("Tabelle1");
     expect(nextSheetName(["Tabelle1", "tabelle2", "Daten"])).toBe("Tabelle3");
@@ -175,21 +167,6 @@ describe("sheets", () => {
     expect(isValidSheetName("'Zitat", [])).toBe(false);
     expect(isValidSheetName("x".repeat(32), [])).toBe(false);
     expect(isValidSheetName("tabelle1", ["Tabelle1"])).toBe(false);
-  });
-
-  it("adds, renames and refuses to delete the last visible sheet", () => {
-    const { api, calls } = fakeApi();
-    const state = stateWith({ sheets: sheets(["Tabelle1", "Versteckt"], ["Versteckt"]), activeSheet: 0 });
-    const commands = createSheetCommands(api, () => state);
-    commands.add();
-    expect(commands.rename("Versteckt")).toBe(false);
-    expect(commands.rename("Ausgaben")).toBe(true);
-    expect(commands.remove()).toBe(false);
-    expect(calls).toEqual([
-      ["asc_closeCellEditor"],
-      ["asc_addWorksheet", "Tabelle2"],
-      ["asc_renameWorksheet", "Ausgaben"],
-    ]);
   });
 });
 

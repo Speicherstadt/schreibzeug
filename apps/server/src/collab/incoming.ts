@@ -1,5 +1,5 @@
 /** Was der Hub an den Nachrichten einer Verbindung ändert oder verwirft, bevor session.ts sie sieht. */
-import type { Incoming } from "./session";
+import type { Incoming, Session } from "./session";
 
 /**
  * sdkjs announces its user in `auth` (docscoapi.js getAuthCommand). The relay replaces id and name
@@ -27,4 +27,17 @@ export const withUser = (
  * viewer and drops the connection (DocsCoServer.js, "access deny"); a viewer's engine sends none of
  * them, so the relay just ignores them, with the messages that would end a save or mark one.
  */
-export const CHANGING = new Set(["getLock", "saveChanges", "isSaveLock", "unSaveLock", "unLockDocument"]);
+const CHANGING = new Set(["getLock", "saveChanges", "isSaveLock", "unSaveLock", "unLockDocument"]);
+
+/**
+ * Ob eine Nachricht etwas ändern will und von jemandem kommt, der nur ansieht: nach seiner Rolle oder weil er so
+ * in der Sitzung steht. Was die anderen im Kopf des Editors sehen, gilt damit auch hier.
+ */
+export const isFromViewer = (
+  data: Incoming,
+  { viewer }: { viewer: boolean },
+  id: string,
+  session: Pick<Session, "participants"> | undefined,
+): boolean =>
+  CHANGING.has(String(data.type)) &&
+  (viewer || (session?.participants.some(({ connectionId, view }) => view && connectionId === id) ?? false));
