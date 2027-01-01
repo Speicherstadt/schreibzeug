@@ -121,16 +121,18 @@ const ParticipantsButton = ({ people }: { people: readonly Participant[] }) => {
         </span>
       </Button>
       {open && (
-        <ul
+        // Die Liste wächst, während sie offen ist; `keepInWindow` merkt das an der Größe der `<ul>` in seinem Panel.
+        <div
           ref={keepInWindow}
           data-panel
-          aria-label={m.participants_list()}
-          className={`${popoverPanel} right-0 left-auto list-none text-sm max-sm:top-12`}
+          className={`${popoverPanel} right-0 left-auto text-sm max-sm:top-12`}
         >
-          {people.map((person) => (
-            <PersonRow key={person.id} person={person} />
-          ))}
-        </ul>
+          <ul aria-label={m.participants_list()} className="m-0 flex list-none flex-col gap-2 p-0">
+            {people.map((person) => (
+              <PersonRow key={person.id} person={person} />
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
