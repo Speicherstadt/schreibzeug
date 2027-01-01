@@ -161,12 +161,17 @@ keeps it even after saving and gives it back only once a second person has joine
 
 So `src/sheet-lock.ts` watches the engine's own question (`lock`) and runs the command again every 100 ms until it is
 granted. It checks the name and the sheet anew each time, because the other person's change may have arrived
-meanwhile. A granted lock counts only once no lock of others is left here, or the command would act on sheets that are
-out of date.
+meanwhile. A granted lock counts only once none of the locks named above is left here, or the command would act on
+sheets that are out of date.
+
+Nor does it count if the sheets have changed since the question. The engine settles on the sheet's place and name when
+it asks, but while it is saving, the question goes out only afterwards (`common/docscoapi.js` `askLock`), and in between
+it applies the others' changes. A rename then hit their new sheet, or two sheets got the same name.
 
 It also waits while a font for someone else's change loads: the engine has changed its sheets by then, but reports them
 only once the font is there (`cell/model/Workbook.js` `DeserializeHistory`), and an index would hit another sheet. And
-it waits while a cell is open, or a new sheet would appear in the middle of typing.
+it waits while a cell is open, or a new sheet would appear in the middle of typing; only a cell that a wrong formula
+keeps open does not hold it up.
 
 After 10 seconds at most it gives up. The interface says so, and the name stays in the dialog. An answer that arrives
 after that, or after “Cancel”, changes nothing.
