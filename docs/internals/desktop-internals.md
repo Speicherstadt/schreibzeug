@@ -89,10 +89,10 @@ Only the open editor can save a document, and no runtime lets the page's `before
 window goes elsewhere, the app asks the pages concerned (`src-tauri/src/ending.rs`):
 
 1. It evaluates `window.schreibzeugMayClose?.()` in the page, again and again until the answer is not `false`, for five
-   seconds at most; for 20 if other windows stay open, because an engine can be busy that long in a large document. On
-   the first question the editor saves as when [leaving the document](collaboration-saving.md#leaving-the-document),
-   but without a dialog (`apps/web/src/editor/use-save-before-close.ts`). If the save fails, the window closes all the
-   same.
+   seconds at most. Only a window someone closes while others stay open gets 20, because an engine can be busy that long
+   in a large document. On the first question the editor saves as when
+   [leaving the document](collaboration-saving.md#leaving-the-document), but without a dialog
+   (`apps/web/src/editor/use-save-before-close.ts`). If the save fails, the window closes all the same.
 
    The local server could not do this alone: it does not know of text an engine has not sent yet, nor of text files,
    which have no session. Pages of a Schreibzeug server are asked, too; an older one does not know the question, and its
