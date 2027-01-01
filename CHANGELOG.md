@@ -8,8 +8,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 ## Unreleased
 
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
-  connection is back, if nobody else has saved or opened the file since. Before, that save was always refused if
-  everything typed earlier had already been saved, and the text was only in the open tab.
+  connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
+  else was in the file, and the text was only in the open tab. It still refuses it if someone else saved the newest
+  version or has changed the file since, or if the file is open for editing elsewhere; then download your copy.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the

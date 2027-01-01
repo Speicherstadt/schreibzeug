@@ -66,15 +66,15 @@ If the relay has started a new session at a different version, or the channel ha
 tells the engine that the reconnection failed. If the engine is still loading, the app opens the new version by itself
 (`use-session-file.ts`), as nothing is lost yet; after giving up, the engine is told once it listens.
 
-In all these cases, and whenever the relay sends an engine away with `drop`, the engine stays in view mode for good
+Otherwise, and whenever the relay sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`).
 
 Its editor saves what is left once, right away. If that fails, the person can save by hand; once it is stored, nothing
 more is saved.
 
-The relay refuses the save with 409 if it knows the copy to be old ([Saving](#saving)): mostly because someone has gone
-on in a new session at a different version, or because it lacks a change of the others or still holds one that was
-undone before the previous session ended.
+The relay refuses the save with 409 if it knows the copy to be old ([Saving](#saving)): mostly because someone else
+stored the newest version or has gone on in a new session, or because it lacks a change of the others or still holds
+one that was undone before the previous session ended.
 
 Once nothing is left to save, the status line says that the page has to be reloaded, and the line under the header
 that editing (for a viewer: the connection) has ended; until then the status line shows the unsaved changes.
@@ -200,15 +200,17 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
   After a server restart the relay knows the open and the ended sessions from the database (an ended
   one if it ended at most an hour before). Otherwise a save from a session it no longer knows is
   stored: the editor's copy may be the only one of its changes.
-- One copy counts although its session has ended: that of the person who stored the newest version
+- One copy counts although its session has ended: that of the editor that stored the newest version,
+  under any ID it had in that session and with the same account; another tab of the same person does not count
   (`src/collab/last-saver.ts`). If the connection breaks before the engine has sent the last keys, the session ends
-  with its log saved, and only the copy in the tab holds the rest. As it follows the person's own version, it takes
+  with its log saved, and only the copy in the tab holds the rest. As it follows that editor's own version, it takes
   nothing away from anyone.
 
-  It is still refused while someone else who may edit has the file open or is just opening it, while the person edits
-  it in another tab, or while a later session holds unsaved changes: the next save there would replace it. So is a copy
-  that still holds a change undone since. After a server restart the relay no longer knows who stored the newest version
-  and refuses it too; the desktop app's own relay never knows.
+  It is still refused while someone else who may edit has the file open or is just opening it, while the person has
+  it open in another tab (one still loading opens the new version instead), or while a later session holds unsaved
+  changes: the next save there would replace it. So is a copy that still holds a change undone since. After a server
+  restart the relay no longer knows who stored the newest version and refuses it too; the desktop app's own relay
+  never knows.
 
   The next session starts at the version stored this way. Whoever is only viewing the version before has to open the
   file again.

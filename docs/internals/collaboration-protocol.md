@@ -26,7 +26,8 @@ the name the others see is that of the signed-in user ([Accounts](https://schrei
    file version the session started from and the session's key ([Saving](collaboration-saving.md#saving)).
 
    The first person to open a file starts the session at the file's newest version; everyone after them gets the same
-   version.
+   version. If a late copy starts the session over ([Saving](collaboration-saving.md#saving)), everyone connected gets
+   the message again, with the new version.
 3. The page loads the bytes of this version (`GET /api/files/:id/content?version=n`), converts
    them and starts the engine in online mode. The engine then authenticates, gets all
    changes since the session started (`authChanges`) and plays them on top.
