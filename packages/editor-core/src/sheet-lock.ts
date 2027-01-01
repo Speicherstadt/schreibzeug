@@ -71,6 +71,16 @@ const sheetsIn = (api: CellEngineApi): string =>
     ]),
   );
 
+type WaitOptions = {
+  /** Die Person will nicht länger warten. */
+  signal?: AbortSignal | undefined;
+  /**
+   * Der Befehl wechselt das Blatt nicht und geht auch neben einer Zelle, die eine falsche Formel offen hält. Sonst
+   * vergäße die Engine deren Blatt (cell/view/WorkbookView.js updateWorksheetByModel) und stürzte ab, wenn sie schließt.
+   */
+  staysOnSheet?: boolean;
+};
+
 /**
  * Führt `run` aus, sobald kein Blatt gesperrt ist, und hinter allem, was davor getippt wurde. `run` läuft bei jedem
  * Versuch neu, denn inzwischen können die Blätter andere sein; gibt es etwas zurück, ist es ohne die Engine entschieden.
@@ -78,10 +88,10 @@ const sheetsIn = (api: CellEngineApi): string =>
 export const withSheetLock = (
   api: CellEngineApi,
   run: () => SheetOutcome | undefined,
-  signal?: AbortSignal,
+  { signal, staysOnSheet = false }: WaitOptions = {},
 ): Promise<SheetOutcome> =>
   new Promise((resolve) => {
-    /** `isStuck`: Eine falsche Formel hält die Zelle offen, die es beim Klick schon war. */
+    /** `isStuck`: Die Zelle war beim Klick schon offen, schließt nicht, und der Befehl geht trotzdem. */
     const state = { isDone: false, isStuck: false };
     const finish = (outcome: SheetOutcome) => {
       state.isDone = true;
@@ -119,7 +129,7 @@ export const withSheetLock = (
     };
     afterHeldInput(api, () => {
       // Solange eine Zelle offen ist, übernimmt die Engine nichts von anderen (cell/api.js _autoSaveInner).
-      if (!state.isDone) state.isStuck = api.asc_closeCellEditor() === false;
+      if (!state.isDone) state.isStuck = api.asc_closeCellEditor() === false && staysOnSheet;
       attempt();
     });
   });

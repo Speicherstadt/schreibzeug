@@ -139,7 +139,7 @@ export const createSheetCommands = (api: CellEngineApi, getState: () => SheetSta
           api.asc_renameWorksheet(trimmed, id);
           return undefined;
         },
-        signal,
+        { signal, staysOnSheet: true },
       );
     },
     remove: () => {

@@ -170,8 +170,9 @@ it applies the others' changes. A rename then hit their new sheet, or two sheets
 
 It also waits while a font for someone else's change loads: the engine has changed its sheets by then, but reports them
 only once the font is there (`cell/model/Workbook.js` `DeserializeHistory`), and an index would hit another sheet. And
-it waits while a cell is open, or a new sheet would appear in the middle of typing; only a cell that a wrong formula
-keeps open does not hold it up.
+it waits while a cell is open, or a new sheet would appear in the middle of typing. Only a rename goes past a cell the
+engine refuses to close, such as one with a wrong formula. Adding or deleting changes the sheet shown, and the engine
+would fail once that cell closes.
 
 After 10 seconds at most it gives up. The interface says so, and the name stays in the dialog. An answer that arrives
 after that, or after “Cancel”, changes nothing.
