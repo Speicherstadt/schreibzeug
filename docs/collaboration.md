@@ -63,8 +63,8 @@ that were still waiting.
 The status line says “Reconnecting…” and the editor accepts no edits. It retries for about 90 seconds,
 long enough for a server update.
 
-What you typed just before the break is saved once you are connected again. It is not if someone else has saved
-or opened the file since: then the editor says so, and you can download your copy.
+What you typed just before the break is saved once you are connected again, unless the file has been saved by someone
+else or opened elsewhere since, also in another tab of yours. Then the editor says so, and you can download your copy.
 
 Before the server restarts, for an update for example, the open editors save at once. Then the status line says
 “Server restarting…” until you are connected again.

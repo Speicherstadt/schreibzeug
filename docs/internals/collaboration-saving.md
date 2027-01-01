@@ -206,9 +206,9 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
   nothing away from anyone.
 
   It is still refused while someone else who may edit has the file open or is just opening it, while the person edits
-  it in another tab, or while a later session holds unsaved changes: the next save there would replace it. After a
-  server restart the relay no longer knows who stored the newest version and refuses it too, and in the desktop app it
-  never knows.
+  it in another tab, or while a later session holds unsaved changes: the next save there would replace it. So is a copy
+  that still holds a change undone since. After a server restart the relay no longer knows who stored the newest version
+  and refuses it too; the desktop app's own relay never knows.
 
   The next session starts at the version stored this way. Whoever is only viewing the version before has to open the
   file again.

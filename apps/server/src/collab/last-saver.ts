@@ -12,6 +12,8 @@ export type LastSaver = {
   version: number;
   baseVersion: number;
   key: string | undefined;
+  /** Wie viele Änderungen der Sitzung sie hält (SessionSave `index`). */
+  index: number;
   /** Sein Konto und die Kennungen, unter denen er in der Sitzung war (session.ts `issued`). */
   account?: string;
   ids: readonly string[];
@@ -22,8 +24,15 @@ export type LastSaver = {
 const isFromSessionOf = (saver: LastSaver, { baseVersion, key }: Pick<SessionSave, "baseVersion" | "key">) =>
   saver.baseVersion === baseVersion && saver.key === key;
 
+/**
+ * Ob die Kopie von ihm ist und auf seiner Version beruht. Hielt die das ganze Protokoll, hält die Kopie genau so
+ * viele Änderungen: Eine mehr hat seither jemand zurückgenommen (restart.ts `endedOf`).
+ */
 export const isSaver = (saver: LastSaver, save: SessionSave): boolean =>
-  isFromSessionOf(saver, save) && save.member !== undefined && saver.ids.includes(save.member);
+  isFromSessionOf(saver, save) &&
+  save.member !== undefined &&
+  saver.ids.includes(save.member) &&
+  (!saver.isWhole || save.index === saver.index);
 
 /**
  * Ob die Kopie älter ist als die neueste Version, wenn die Datei gerade niemand offen hat: Die kam aus einer
@@ -59,12 +68,20 @@ export const createLastSavers = () => {
       return saver?.version === newest ? saver : undefined;
     },
     stored: (fileId: string, version: number, session: Session | undefined, save: SessionSave): void => {
-      const { baseVersion, key, member } = save;
+      const { baseVersion, key, index, member } = save;
       const before = savers.get(fileId);
-      if (before && isSaver(before, save)) return void savers.set(fileId, { ...before, version });
+      if (before && isSaver(before, save)) return void savers.set(fileId, { ...before, version, index });
       const account = session?.issued.find(({ sessionId }) => sessionId === member)?.account;
       const ids = member === undefined ? [] : [member];
-      savers.set(fileId, { version, baseVersion, key, ids, isWhole: false, ...(account ? { account } : {}) });
+      savers.set(fileId, {
+        version,
+        baseVersion,
+        key,
+        index,
+        ids,
+        isWhole: false,
+        ...(account ? { account } : {}),
+      });
     },
     /** Die Sitzung endet: Seine übrigen Kennungen (nach einem Abriss bekommt er eine neue) gelten auch. */
     ended: (fileId: string, session: Session | undefined, isWhole: boolean): void => {
