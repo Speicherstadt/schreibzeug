@@ -124,15 +124,26 @@ const UNANSWERED = new RegExp(
  */
 const isUnanswered = (error: unknown): boolean => UNANSWERED.test(reasonOf(error));
 
+/** Der Status, wenn der Server x2t oder Tesseract statt einer Datei etwas anderes schickte; er steht nur im Text. */
+const ANSWERED =
+  /^(?:\w*Error: )?(?:x2t\.wasm could not be loaded from \S+ \(|Network error while fetching \S+ Response code: )(\d+)/;
+
+/** Darüber antwortete ein Proxy, der den Server nicht erreicht, wie in `isLost`. */
+const refusedStatus = (error: unknown): string | undefined => {
+  const status = ANSWERED.exec(reasonOf(error))?.[1];
+  return Number(status) <= 500 ? status : undefined;
+};
+
 /**
  * Für einen Schritt in der App, der unterwegs selbst etwas lädt, etwa Schriften für ein PDF: Was der Server
  * sagte oder nicht beantwortete, bleibt, wie es ist; alles andere heißt `text`, und der technische Fehler steht in
  * der Konsole.
  */
 export const failureHere = (error: unknown, text: string): unknown => {
-  if (isApiFailure(error) || isOwnFailure(error) || isUnanswered(error)) return error;
+  const status = refusedStatus(error);
+  if (isApiFailure(error) || isOwnFailure(error) || (!status && isUnanswered(error))) return error;
   console.error(error);
-  return ownFailure(text, error);
+  return ownFailure(status ? m.client_unexpected_reply({ status }) : text, error);
 };
 
 /**
