@@ -94,7 +94,9 @@ export const useSignatureRequests = ({
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
   // Der Fehler der Liste gehört nicht ins Formular und pausiert, solange ein Schritt läuft: Scheitert auch
   // der, wird die Meldung neu eingehängt und angesagt, obwohl ihr Text derselbe ist.
-  const listError = prepared || steps.some((step) => step.isPending) ? null : requests.error;
+  // Nur neben einer Liste von vorhin; fehlt sie ganz, steht der Grund an ihrer Stelle.
+  const showsListError = !prepared && requests.data && !steps.some((step) => step.isPending);
+  const listError = showsListError ? requests.error : null;
   // Im Formular steht nur, was es selbst betrifft; der Rest steht in der Liste, sobald man zurück ist.
   const failure = prepared
     ? create.failure
@@ -116,7 +118,7 @@ export const useSignatureRequests = ({
     dialog: (
       <RequestDialog
         open={opened}
-        requests={requests.data ?? null}
+        requests={requests}
         prepared={prepared}
         preparing={prepare.isPending}
         creating={create.sending}

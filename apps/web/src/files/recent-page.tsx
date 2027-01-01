@@ -3,7 +3,7 @@ import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { ListFailure, PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader } from "./page";
 import { useListStatus } from "./page-status";
 
 /** Files by their last change, wherever they are. */
@@ -14,8 +14,7 @@ export const RecentPage = () => {
   return (
     <section className="flex flex-col gap-4" aria-label={m.recent_page_title()}>
       <PageHeader title={m.recent_page_title()} />
-      {recent.isPending && <PageMessage>{m.recent_page_loading()}</PageMessage>}
-      <ListFailure query={recent} />
+      <ListFailure query={recent} loading={m.recent_page_loading()} />
       {recent.data && (
         <NodeTable
           nodes={recent.data}

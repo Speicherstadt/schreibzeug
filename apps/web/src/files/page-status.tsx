@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useNotLoaded } from "../ui/not-loaded";
 import { useNotice } from "../ui/use-notice";
 
 type Status = { text: string; id: number };
@@ -45,9 +46,9 @@ export const usePageStatus = (text: string) => {
 type Listing = {
   isPending: boolean;
   isFetching: boolean;
-  /** Ohne Netz wartet die Anfrage; die Liste ist dann die von vorher. */
-  isPaused: boolean;
-  isError: boolean;
+  /** `paused`: Ohne Netz wartet die Anfrage; die Liste ist dann die von vorher, oder die Seite sagt, warum keine da ist. */
+  fetchStatus: "fetching" | "paused" | "idle";
+  error: Error | null;
   data: { length: number } | undefined;
 };
 
@@ -59,14 +60,16 @@ type Listing = {
  * ist nur noch nicht neu geladen.
  */
 export const useListStatus = (
-  { isPending, isFetching, isPaused, isError, data }: Listing,
+  { isPending, isFetching, fetchStatus, error, data }: Listing,
   { loading, empty, busy = "" }: { loading: string; empty: string; busy?: string },
 ) => {
   const [opened, setOpened] = useState<"empty" | "filled" | null>(null);
-  const answered = data !== undefined && !isFetching && !isPaused && !isError;
+  const answered = data !== undefined && !isFetching && fetchStatus !== "paused" && !error;
   const isFilled = busy !== "" || (data !== undefined && data.length > 0 && (answered || opened === "empty"));
   if (opened !== "filled" && isFilled) setOpened("filled");
   else if (opened === null && answered) setOpened("empty");
-  const idle = isPending ? loading : opened === "empty" && data?.length === 0 ? empty : "";
+  // Steht da, warum nichts kommt, widerspräche „Lädt …“ dem.
+  const reason = useNotLoaded({ data, error, fetchStatus });
+  const idle = isPending && !reason ? loading : opened === "empty" && data?.length === 0 ? empty : "";
   usePageStatus(busy || idle);
 };

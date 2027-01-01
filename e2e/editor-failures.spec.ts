@@ -206,9 +206,7 @@ test("a folder of recipients says that it waits for the network", async ({ page 
   const dialog = await openRecipients(page);
   await goOffline(page);
   await dialog.getByRole("button", { name: "Ordner Kunden öffnen" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "Keine Verbindung. Der Ordner lädt, sobald sie wieder da ist.",
-  );
+  await expect(dialog.getByRole("alert")).toHaveText(UNREACHABLE);
   await goOnline(page);
   await expect(dialog.getByText("Keine Tabellen in diesem Ordner")).toBeVisible();
 });
