@@ -180,9 +180,8 @@ export const EditorHeader = ({
   const { noAccess = false, onOnlyViewing } = file;
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
-  const source = readOnly ? null : unsaved;
-  const leaving = useLeaveAfterSave(source, saving);
-  useSaveBeforeClose(source, saving);
+  const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
+  useSaveBeforeClose(leaving);
   useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };

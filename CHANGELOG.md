@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
+  requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
+  version stay hidden, because the dialog did not say so then.
 - **Several files at once**: in a folder you can select several entries (boxes, Shift and a click, Ctrl+A, a long press
   on a phone) and move them, download them one by one or put them into the trash together. If some fail, the message
   names them and why; the others are done. You can also drag rows onto a folder, and a right click or Shift+F10 on a row
@@ -35,9 +38,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
-  last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
-  The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
+  last save was lost without a warning. If saving fails, the window asks whether you want to stay. If nothing answers,
+  the app still ends within about ten seconds.
+  The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
+  "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
   when and over which state of the PDF; only the owner sees it. It stores IP addresses only if you turn that on
   (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
@@ -79,6 +85,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   a shape or highlight that has only answers, now reaches the others with its text, and stays after their reply.
   Before, they saw it empty, and replying deleted the text, also in the file. When two people comment on such a note
   at the same moment, both comments stay.
+- **PDFs, names on comments**: the first comment on a note, highlight or shape that someone made in another program is
+  now saved under the name of whoever wrote it. Before, the file kept the other person's name on it. A PDF has room for
+  one name per note or shape, so the earlier one is replaced; comments already saved keep the name they have.
 - **PDFs, saving a signed one**: a signed PDF can be changed and saved again, also one with a signature field nobody
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
@@ -95,7 +104,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 **Upgrading:**
 
 - Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
-  of signature requests (migration 0013), and never goes back.
+  of signature requests (migration 0013) and a column that says whether the owner may read a reason for declining
+  (migration 0014), and never goes back.
 - The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only

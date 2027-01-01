@@ -62,6 +62,7 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
     token: signer.token,
     status: signer.status,
     signedAt: signer.signedAt?.toISOString() ?? null,
+    declineReason: signer.declineReasonForOwner ? signer.declineReason : null,
     fields: signer.fields,
   })),
 });

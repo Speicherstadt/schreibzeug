@@ -61,6 +61,8 @@ pub struct Texts {
     pub documents: &'static str,
     pub file_unopenable: &'static str,
     pub local_not_started: &'static str,
+    /// Another folder would have closed a window whose file could not be saved, and the person stayed.
+    pub folder_kept: &'static str,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub menu: MenuTexts,
 }
@@ -70,6 +72,7 @@ const GERMAN: Texts = Texts {
     documents: "Dokumente",
     file_unopenable: "Diese Datei lässt sich nicht öffnen.",
     local_not_started: "Der lokale Server ist nicht gestartet.",
+    folder_kept: "Der Ordner wurde nicht gewechselt: In einem anderen Fenster ist noch etwas nicht gespeichert. Speichere oder schließe es und wähle den Ordner dann noch einmal.",
     menu: MenuTexts {
         work_locally: "Auf diesem Computer",
         choose_folder: "Ordner wählen …",
@@ -90,6 +93,7 @@ const ENGLISH: Texts = Texts {
     documents: "Documents",
     file_unopenable: "This file cannot be opened.",
     local_not_started: "The local server did not start.",
+    folder_kept: "The folder was not changed: another window has changes that are not saved. Save or close them, then choose the folder again.",
     menu: MenuTexts {
         work_locally: "On this computer",
         choose_folder: "Choose folder…",

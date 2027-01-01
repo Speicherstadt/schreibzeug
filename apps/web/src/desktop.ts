@@ -18,11 +18,18 @@ export const runDesktopCommand = (command: DesktopCommand): void =>
   window.location.assign(desktopCommandUrl(command));
 
 /**
- * Die Frage der App an die Seite, bevor sie das Fenster schließt, immer wieder, solange die Antwort `false`
- * ist (src-tauri/src/ending.rs). Ergibt, was das Antworten beendet; ohne Antwort schließt das Fenster.
+ * Ob das Fenster zugehen darf: ja oder noch nicht, weil der Editor speichert (`slow`: schon lange, er fragt die
+ * Person). Ist das Speichern gescheitert, fragt er sie (`asking`), bis sie geht oder bleibt (`stays`). Eine App,
+ * die nur ja und nein kennt, schließt bei allem außer `false`.
  */
-export const answerMayClose = (mayClose: () => boolean): (() => void) => {
-  const page = window as { schreibzeugMayClose?: () => boolean };
+export type MayClose = boolean | "slow" | "asking" | "stays";
+
+/**
+ * Die Frage der App an die Seite, bevor sie das Fenster schließt, immer wieder, bis die Antwort feststeht
+ * (src-tauri/src/asking.rs). Ergibt, was das Antworten beendet; ohne Antwort schließt das Fenster.
+ */
+export const answerMayClose = (mayClose: () => MayClose): (() => void) => {
+  const page = window as { schreibzeugMayClose?: () => MayClose };
   page.schreibzeugMayClose = mayClose;
   return () => {
     if (page.schreibzeugMayClose === mayClose) delete page.schreibzeugMayClose;
