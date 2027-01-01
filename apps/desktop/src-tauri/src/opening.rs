@@ -34,7 +34,7 @@ fn opened_file_url(app: &AppHandle, path: &Path) -> Result<String, String> {
         texts::unreadable_folder(locale, &target.folder, &error)
     })?;
     keep_folder(app, &target.folder)?;
-    let base = ensure_local(app)?;
+    let base = ensure_local(app)?.ok_or(texts_of(app).folder_kept)?;
     let token = &app.state::<LocalState>().token;
     Ok(local::unlock_url_to(
         &base,
@@ -74,6 +74,8 @@ pub fn open(app: &AppHandle, path: PathBuf) {
     std::thread::spawn(move || match take(&app) {
         Ok(Some(url)) => crate::windows::navigate_main(&app, &url),
         Ok(None) => {}
-        Err(error) => crate::windows::navigate_main(&app, &crate::start_page(start, Some(&error))),
+        Err(error) => {
+            crate::windows::navigate_main(&app, &crate::windows::choice_page(start, Some(&error)))
+        }
     });
 }

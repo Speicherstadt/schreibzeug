@@ -25,7 +25,7 @@ const shown: { leaving?: Leaving } = {};
 const Editor = () => {
   const { source, saving } = useContext(OpenedContext);
   const leaving = useLeaveAfterSave(source, saving);
-  useSaveBeforeClose(source, saving);
+  useSaveBeforeClose(leaving);
   shown.leaving = leaving;
   return null;
 };
@@ -52,7 +52,7 @@ const show = async (source: LeaveSource | null, saving = false) => {
 };
 const path = () => pages.state.location.pathname;
 
-/** Die Frage der Desktop-App (ending.rs), auch nachdem ein Speichern angekommen ist. */
+/** Die Frage der Desktop-App (asking.rs), auch nachdem ein Speichern angekommen ist. */
 const mayClose = async () => {
   await act(async () => {});
   return desktop.schreibzeugMayClose?.();
@@ -181,13 +181,14 @@ describe("Schließen in der Desktop-App", () => {
   });
 
   it.each([
-    ["scheitert", ({ resolve }: PromiseWithResolvers<boolean>) => resolve(false)],
-    ["wirft", ({ reject }: PromiseWithResolvers<boolean>) => reject(new Error("Die Engine antwortet nicht."))],
+    ["scheitert", ({ stored }: ReturnType<typeof typedDocument>) => stored.resolve(false)],
+    ["wirft", ({ stored }: ReturnType<typeof typedDocument>) => stored.reject(new Error("Keine Antwort."))],
   ])("fragt, wenn das Speichern %s, und hält das Fenster solange auf (#744)", async (_how, fail) => {
-    const { source, save, stored } = typedDocument();
+    const document = typedDocument();
+    const { source, save } = document;
     await show(source);
     expect(await mayClose()).toBe(false);
-    fail(stored);
+    fail(document);
     expect(await mayClose()).toBe("asking");
     expect(await mayClose()).toBe("asking");
     expect(shown.leaving?.question).toBe("failed");
@@ -223,6 +224,7 @@ describe("Schließen in der Desktop-App", () => {
       expect(shown.leaving?.question).toBeNull();
       vi.advanceTimersByTime(5_000);
       expect(await mayClose()).toBe(false);
+      expect(await mayClose()).toBe("asking");
       expect(save).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();

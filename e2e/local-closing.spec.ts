@@ -7,7 +7,7 @@ import { E2E_LOCAL_ROOT, E2E_LOCAL_TOKEN, E2E_LOCAL_URL } from "./local";
 
 /**
  * Was die Desktop-App tut, bevor sie ein Fenster schließt, endet oder einen anderen Ordner zeigt
- * (apps/desktop src-tauri/src/ending.rs): Sie fragt die Seite, bis das Fenster zugehen darf.
+ * (apps/desktop src-tauri/src/asking.rs): Sie fragt die Seite, bis das Fenster zugehen darf.
  */
 test.use({ baseURL: E2E_LOCAL_URL });
 

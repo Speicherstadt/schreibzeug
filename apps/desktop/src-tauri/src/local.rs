@@ -43,7 +43,7 @@ impl Running {
 
     /// Asks the server to end, waits until it has and kills it at `deadline`. A closed stdin asks on
     /// every system, a signal would not on Windows. Its windows stay open until then: it has their
-    /// editors save what was typed since they were asked (ending.rs).
+    /// editors save what was typed since they were asked (asking.rs).
     pub fn stop(mut self, deadline: Instant) {
         drop(self.stdin.take());
         while self.is_alive() && Instant::now() < deadline {

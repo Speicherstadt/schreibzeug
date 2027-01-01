@@ -42,9 +42,10 @@ server, your browser can [install it as an app](installation.md#install-as-an-ap
 
 AI assistants can use the folder too: see [MCP on this computer](mcp.md#on-this-computer).
 
-Closing a window, quitting and choosing another folder save what is open first. If that fails or takes too long, the
-window closes anyway, without a message. On macOS, quit with Cmd+Q: if you quit from the Dock, or the computer shuts
-down, what you typed last can be missing.
+Closing a window, quitting and choosing another folder save what is open first. If that fails, the window asks whether
+you want to stay or leave without saving. If nothing answers when you quit, the app ends after about ten seconds and
+what you typed last can be missing. On macOS, quit with Cmd+Q: if you quit from the Dock, or the computer shuts down,
+the app cannot ask.
 
 Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system
 and does not update itself: install a new release yourself. It switches off Chromium's own calls to Google.
