@@ -354,11 +354,17 @@ It does not prove who the person was, and the certificate is the server's, not t
 ### The log and the audit report
 
 The table `signature_events` (`apps/server/src/signing/events.ts`) records per request: created, a link opened, signed,
-declined, cancelled; each with the time, the client's IP address (as for the
-[rate limit](accounts-internals.md#sign-up): behind a proxy missing from `SCHREIBZEUG_TRUSTED_PROXIES` it is the
-proxy's; empty if unknown) and the SHA-256 of the PDF as it was then, for a
+declined, cancelled; each with the time and the SHA-256 of the PDF as it was then, for a
 signature the state it was put onto (if someone else signed at the same moment, one with their signature, and the time
 is taken anew). That a request ran out follows from its deadline and is no row.
+
+- **IP addresses** only with `SCHREIBZEUG_SIGNING_LOG_IP` (off by default; `loggedIp` in `routes.ts`,
+  `apps/server/test/signing-ip.test.ts`): the client's address as for the [rate limit](accounts-internals.md#sign-up),
+  behind a proxy missing from `SCHREIBZEUG_TRUSTED_PROXIES` the proxy's.
+
+  Off again, the API gives `null` for stored ones too (`logOf`). They stay in the database, since the person was told how
+  long, and since a setting lost by mistake would otherwise destroy evidence; the server says on start how many there
+  are (`hiddenIpsNote`). [How to delete them](https://schreibzeug.app/server-setup.html#signing-log-ip).
 
 - **Opened** is recorded for the first `GET /sign/:token` or `/content` per person, and separately for the first one in the
   requester's browser: an owner who tries a link does not hide when the person opened it.
@@ -372,8 +378,9 @@ is taken anew). That a request ran out follows from its deadline and is no row.
   session nothing is said, which proves nothing: the owner can open a link in another browser. After a transfer the
   report names the new account, so it says “the requester at the time”.
 - **Who sees it:** the owner of the file (`GET /signature-requests/:id/events`, “Log” in the dialog), not a read-only
-  token, because it holds IP addresses. A link shows its person nothing of it; the page says what is stored, that
-  name and times end up in the PDF, and that the owner and whoever runs the server can see the IP address.
+  token, because it can hold IP addresses. A link shows its person nothing of it; the page says what is stored and how
+  long (Art. 13(2)(a) GDPR), that name and times end up in the PDF or the report and can stay there longer, and with
+  the setting (`logsIp`) that the owner and whoever runs the server can see the IP address.
 - **How long:** as long as the request, so until the file is deleted for good. In the trash it stays, and with a
   transferred file it moves on.
 - **Requests from before the log** got what the tables knew (migration 0013): created, signed, declined, cancelled,

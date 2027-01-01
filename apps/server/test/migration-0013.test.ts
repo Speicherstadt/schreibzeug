@@ -135,7 +135,7 @@ it("migrates requests in every state, keeps foreign keys whole, and lets the ope
     const listed = listRequests(db, "o", "f", new Date());
     if (!listed.ok) throw new Error();
     const expired = listed.value.find(({ id }) => id === "abgelaufen");
-    expect(expired && logOf(db, expired).at(-1)).toMatchObject({
+    expect(expired && logOf(db, expired, false).at(-1)).toMatchObject({
       kind: "expired",
       at: new Date(1000).toISOString(),
     });

@@ -25,7 +25,8 @@ import { databaseUpTo } from "./migration-harness";
 
 /**
  * Protokoll und Prüfbericht eines Vorgangs (#81, Schritt 3): wer was wann tat, für den Eigentümer mit
- * IP-Adresse, im fertigen PDF ohne sie, und alle Signaturen bleiben gültig.
+ * IP-Adresse, wenn der Betreiber sie will (signing-ip.test.ts), im fertigen PDF nie, und alle Signaturen
+ * bleiben gültig.
  */
 
 const SELF = "http://localhost";
@@ -45,7 +46,7 @@ let server: TestServer;
 let owner: string;
 let stranger: string;
 beforeAll(async () => {
-  server = await startServer();
+  server = await startServer({ logSigningIp: true });
   owner = await server.signUp("Olga");
   stranger = await server.signUp("Fremd");
 });

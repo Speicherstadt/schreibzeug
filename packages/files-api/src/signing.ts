@@ -93,7 +93,7 @@ export const signatureRequestSchema = z.object({
 /**
  * Ein Ereignis im Protokoll des Vorgangs, nur für den Eigentümer der Datei. `signerName`: die Person, deren
  * Link es war; `byRequester`: Der Browser war als die anfordernde Person angemeldet. `ip` und `sha256` (das
- * PDF, wie es bei dem Ereignis vorlag) sind null, wo sie niemand kennt.
+ * PDF, wie es bei dem Ereignis vorlag) sind null, wo sie niemand kennt, `ip` auch, wo der Server sie nicht speichert.
  */
 export const signatureEventSchema = z.object({
   kind: z.enum(["created", "opened", "signed", "declined", "cancelled", "expired"]),
@@ -113,6 +113,8 @@ export const signingSchema = z.object({
   fields: z.array(signatureFieldSchema),
   /** Wie viele vor der Person noch unterschreiben müssen (der Reihe nach); 0: Sie ist dran. Ohne Namen. */
   waitingFor: z.number().int().min(0),
+  /** Ob der Server die IP-Adresse der Person im Protokoll speichert; die Seite sagt es ihr. */
+  logsIp: z.boolean(),
 });
 
 /** Höchstens so viele Striche und Punkte: eine Unterschrift hat einige Dutzend Striche. */

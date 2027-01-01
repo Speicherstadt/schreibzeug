@@ -124,6 +124,7 @@ export const signatureEvents = sqliteTable(
     signerId: text("signer_id").references(() => signatureSigners.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: SIGNATURE_EVENTS }).notNull(),
     at: timestamp("at").notNull(),
+    /** Nur mit SCHREIBZEUG_SIGNING_LOG_IP, sonst null. */
     ip: text("ip"),
     /** Das PDF, wie es bei dem Ereignis vorlag; null bei Ereignissen von vor dem Protokoll. */
     sha256: text("sha256"),

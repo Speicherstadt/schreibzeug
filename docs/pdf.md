@@ -141,15 +141,15 @@ a minute.
 
 ### Who did what: log and audit report { #audit-report }
 
-**Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with IP
-addresses and checksums (SHA-256). In the app only the owner of the file sees it; whoever runs the server can read
+**Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with checksums
+(SHA-256), and with IP addresses if whoever runs the server [turned that on](server-setup.md#signing-log-ip). In the app only the owner of the file sees it; whoever runs the server can read
 it in the database.
 
 The **audit report** at the end of the signed PDF lists the same in German and English, without IP or email
 addresses, because everyone who gets the PDF can read it; an account without a name shows its address there.
 Signers see its pages from the start, with a note that the report follows.
 
-- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign says what is stored, what ends up in the PDF, and who can see the IP address.
+- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign says what is stored, for how long, and what ends up in the PDF; if IP addresses are stored, also who can see them.
 - **“In the browser of the requester at the time”** means the browser was signed in to the account that then owned the request, as when someone signs on your device.
 - **The PDF was digitally signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
 - **Letters the report cannot show**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.

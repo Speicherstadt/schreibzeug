@@ -297,6 +297,7 @@ describe("signing with a link, without an account", () => {
       expiresAt: request.expiresAt,
       fields: SIGNERS[1]?.fields,
       waitingFor: 0,
+      logsIp: false,
     });
     expect(JSON.stringify(body)).not.toMatch(/anna|example\.org|token/i);
     const content = await call(`/api/sign/${tokenOf(request, 1)}/content`);

@@ -116,6 +116,25 @@ SCHREIBZEUG_SIGNING_PASSWORD='…'
 
   A name and password for it go into the address (`https://name:password@…`); the address never appears in the log.
 
+## IP addresses in the signature log { #signing-log-ip }
+
+The [log of a signature request](pdf.md#audit-report) stores no IP addresses. With `SCHREIBZEUG_SIGNING_LOG_IP=true`
+(with Compose in `deploy/.env`) it stores the address of everyone who opens a link, signs or declines, and of the owner
+who requests or cancels. Only the owner of the file sees them, never the signed PDF.
+
+- **The page to sign says so:** with the setting, that the address is stored, how long, and who can see it; without it,
+  nothing about addresses. Check whether your privacy notice covers it.
+- **How long:** until the file is deleted for good, like the rest of the log.
+- **Behind your own proxy,** set `SCHREIBZEUG_TRUSTED_PROXIES`, or every entry has the proxy's address.
+- **Turning it on** does not fill in earlier entries; those stay without an address.
+- **Turning it off** stops storing and showing addresses at once. Those already stored stay in the database, go with
+  their files, and show again if you turn the setting back on. On each start, the server's output says how many there are.
+
+  To delete them now, stop the server, make a [backup](backups.md#backing-up) and run
+  `sqlite3 schreibzeug.db "UPDATE signature_events SET ip = NULL"` in the data folder. Older backups still hold them.
+
+Either way, the server counts requests per address for a minute to slow down guessing, in memory only.
+
 ## Hardening { #hardening }
 
 `deploy/compose.yaml` starts the server hardened, and so do the `docker run` commands in
