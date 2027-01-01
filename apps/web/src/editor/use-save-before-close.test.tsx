@@ -36,9 +36,11 @@ const typedDocument = () => {
     if (isStored) store.set((state) => ({ ...state, document: { ...state.document, modified: false } }));
     return isStored;
   });
-  const source = engineLeaving({ store, leave: vi.fn(), stay: vi.fn() }, { finished: false, save });
+  const leave = vi.fn();
+  const stay = vi.fn();
+  const source = engineLeaving({ store, leave, stay }, { finished: false, save });
   const type = () => store.set((state) => ({ ...state, document: { ...state.document, modified: true } }));
-  return { source, save, stored, type };
+  return { source, save, stored, type, leave, stay };
 };
 
 /** Die Desktop-App schließt Fenster ohne `beforeunload`: Vorher fragt sie die Seite (#728). */
@@ -120,6 +122,33 @@ describe("Schließen in der Desktop-App", () => {
     await show(null, true);
     expect(await mayClose()).toBe(false);
     await show(null, false);
+    expect(await mayClose()).toBe(true);
+  });
+
+  it("wartet auf ein laufendes Speichern, bis es ankommt, auch wenn sonst nichts offen ist", async () => {
+    await show(null, true);
+    expect(await mayClose()).toBe(false);
+    expect(await mayClose()).toBe(false);
+    await show(null, false);
+    expect(await mayClose()).toBe(true);
+  });
+
+  it("sagt dem Editor, dass jemand geht, und danach, dass er vielleicht doch bleibt", async () => {
+    const { source, stored, leave, stay } = typedDocument();
+    await show(source);
+    expect(await mayClose()).toBe(false);
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(stay).not.toHaveBeenCalled();
+    stored.resolve(true);
+    expect(await mayClose()).toBe(true);
+    expect(stay).toHaveBeenCalledTimes(1);
+  });
+
+  it("hält das Fenster auch nicht auf, wenn das Speichern wirft", async () => {
+    const { source, stored } = typedDocument();
+    await show(source);
+    expect(await mayClose()).toBe(false);
+    stored.reject(new Error("Die Engine antwortet nicht."));
     expect(await mayClose()).toBe(true);
   });
 
