@@ -182,6 +182,8 @@ describe("failureHere", () => {
         "WorkerGlobalScope.importScripts: Failed to load worker script at /x2t.js (nsresult = 0x804b000d)",
       ),
       new Error("x2t.wasm could not be loaded from /x2t/x2t.wasm (503 text/plain)"),
+      // Reißt die Verbindung mitten in den 35 MB ab (gemessen in Chromium).
+      new Error("WebAssembly compilation aborted: Network error: Response body loading was aborted"),
       "Error: Network error while fetching /ocr/deu.traineddata.gz. Response code: 503",
     ];
     for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text)), ...fromWorkers])
