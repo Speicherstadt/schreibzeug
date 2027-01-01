@@ -28,6 +28,8 @@ const shown = (name: string): string => {
     // „evil.example“ und „http://“ verlinken Mailprogramme von selbst; mit einem Leerzeichen nicht mehr.
     .replace(/:\/\//g, ": / /")
     .replace(/([.。｡])(?=\p{L})/gu, "$1 ")
+    // Android verlinkt auch eine bloße IP-Adresse (android/util/Patterns.java, `WEB_URL_WITHOUT_PROTOCOL`).
+    .replace(/\d+(?:\.\d+){3}/g, (address) => address.replaceAll(".", ". "))
     .trim();
   const characters = Array.from(line);
   return characters.length > MAX_NAME ? `${characters.slice(0, MAX_NAME).join("")}…` : line;
