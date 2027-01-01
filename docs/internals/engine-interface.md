@@ -78,7 +78,8 @@ something. The app keeps the two apart, so a message never blames the server for
 - **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
   they are. Every other error it throws is technical.
 
-`e2e/editor-failures.spec.ts` goes through them without a network.
+`e2e/editor-failures.spec.ts` checks what it says without an answer, and for a broken spreadsheet, a file that is gone
+and a folder that does not load; `apps/web/src/editor/failures-here.test.tsx` lets the engine fail.
 
 ## Builder scripts
 
