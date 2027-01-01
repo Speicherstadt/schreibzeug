@@ -181,6 +181,19 @@ mod tests {
     }
 
     #[test]
+    fn begins_to_end_once_and_keeps_the_first_deadline() {
+        let ending = Ending::default();
+        assert!(!ending.has_begun());
+        assert!(ending.begin());
+        let first = ending.deadline();
+        // Cmd+Q und gleich darauf das letzte Fenster: Das zweite Ende verlängert nichts.
+        std::thread::sleep(POLL);
+        assert!(!ending.begin());
+        assert_eq!(ending.deadline(), first);
+        assert!(ending.has_begun());
+    }
+
+    #[test]
     fn asks_until_the_page_has_saved() {
         let asked = Cell::new(0);
         let ask = |answer: mpsc::Sender<String>| {
