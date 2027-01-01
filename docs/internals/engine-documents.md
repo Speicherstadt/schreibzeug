@@ -38,6 +38,8 @@ letter as “<Name> – Mail merge.docx” (`apps/web/src/editor/use-mail-merge.
 saved letters; a second test takes a Windows-1252 CSV from the computer and checks the warning for
 fields the spreadsheet lacks.
 Two more let a spreadsheet fail to load and check that the dialog says why and takes another try.
+`e2e/editor-failures.spec.ts` does the same for a broken spreadsheet, a file gone from the computer and a folder that does
+not load.
 
 ## Comments
 
@@ -108,8 +110,11 @@ field and says so. Two cases need a look of their own:
 - A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
   changed.
 
-  For an annotation with an empty text the engine does not report the change (`pdf/src/annotations/base.js`
-  `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported.
+  The engine does not report the text that fills an empty one, neither when it is written
+  (`pdf/src/annotations/base.js` `SetContents`) nor on redo and for the others (`pdf/src/history/annotsChanges.js`
+  `CChangesPDFAnnotContents`). A note can have an empty text, and so does a shape or highlight that has answers but no
+  text (`src/pdf-replies.ts`). `pdfCommentApi` in `src/pdf-comments.ts` sends the comment in one step, like the first
+  one on a shape.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true

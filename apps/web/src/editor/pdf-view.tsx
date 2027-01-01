@@ -58,14 +58,22 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
 };
 
 /**
- * Die Signaturen der gespeicherten Fassung, und `store`, das sie speichert. Ist sie noch die geöffnete, gibt
- * `savePdf` dieselben Bytes zurück (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die
- * ganze Datei (#726).
+ * Die Signaturen des geöffneten PDFs, `store`, das es speichert, und `changed`, ob es seither geändert ist:
+ * Im Protokoll der Sitzung steht etwas (`seen`, von allen), auch wenn es noch keine Version hält, oder die
+ * gespeicherte Fassung ist nicht mehr die geöffnete; hält sie nur noch Zurückgenommenes von jemand anderem,
+ * meldet das Relay `saved` -1 (editor-core session-progress.ts). Ohne Änderung gibt `savePdf` dieselben Bytes
+ * zurück (pdf-saving.ts dort), und nur dann gilt eine Signatur noch für die ganze Datei (#726).
  */
-const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave"]) => {
+const useStoredSignatures = (
+  opened: Uint8Array,
+  onSave: EditorViewProps["onSave"],
+  { seen, saved }: PdfState["session"],
+) => {
   const checks = useSignatureChecks(opened);
-  const [stored, setStored] = useState(opened);
-  useEffect(() => setStored(opened), [opened]);
+  // Was hier zuletzt gespeichert wurde: Das weiß dieser Tab auch, wenn das Relay nichts mehr meldet.
+  const [stored, setStored] = useState<Uint8Array>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: eine neue Version beginnt ungespeichert
+  useEffect(() => setStored(undefined), [opened]);
   const store = useCallback<EditorViewProps["onSave"]>(
     async (bytes, session) => {
       // Kam nur die Antwort nicht an, kann die Änderung gespeichert sein: Gültig heißt die Signatur dann nicht mehr.
@@ -78,9 +86,11 @@ const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave
     },
     [onSave, opened],
   );
+  const changed = seen > 0 || (stored ? stored !== opened : saved < 0);
   return {
     store,
-    checks: stored === opened ? checks : checks.map((check) => ({ ...check, coversWholeFile: false })),
+    changed,
+    checks: changed ? checks.map((check) => ({ ...check, coversWholeFile: false })) : checks,
   };
 };
 
@@ -162,7 +172,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const { store, checks } = useStoredSignatures(file.bytes, onSave);
+  const { store, changed, checks } = useStoredSignatures(file.bytes, onSave, state.session);
   const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
@@ -180,7 +190,7 @@ export const PdfView = ({
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
-    modified: state.document.modified,
+    modified: state.document.modified || changed,
     readOnly,
     onReplace: replace,
   });

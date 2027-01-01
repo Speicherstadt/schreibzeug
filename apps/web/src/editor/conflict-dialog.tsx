@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -60,9 +61,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
           onClick={async () => {
             setBusy(true);
             setFailure(null);
-            await onSaveCopy().catch((error: unknown) =>
-              setFailure(error instanceof Error ? error.message : String(error)),
-            );
+            await onSaveCopy().catch((error: unknown) => setFailure(messageOf(error)));
             setBusy(false);
           }}
         >

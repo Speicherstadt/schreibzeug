@@ -304,7 +304,8 @@ they save it.
 
   If a slow save arrives while the dialog is open, the person leaves without answering.
 - The way to the sign-in page is always free: without a session nothing could be saved.
-- Closing the tab cannot wait for a save; there the browser asks (`save-status.tsx`).
+- Closing the tab cannot wait for a save; there the browser asks (`save-status.tsx`). The desktop app can: it has the
+  editor save first ([The desktop app, inside](desktop-internals.md#closing-windows)).
 - If the relay has not answered within the two seconds a save waits for it (above), the version holds text the relay
   does not have.
 
@@ -418,8 +419,8 @@ nothing.
 An editor from before this message skips it, saves at its usual pace and says “Reconnecting…”.
 
 The desktop app's local server ends the same way on a signal and when its stdin closes, but has no log in a database.
-When the app quits normally or shows another folder, it kills that server at once
-(`apps/desktop/src-tauri/src/local.rs`).
+So before the app stops it, it has every open editor save
+([The desktop app, inside](desktop-internals.md#closing-windows)).
 
 ## Restarting the server
 
