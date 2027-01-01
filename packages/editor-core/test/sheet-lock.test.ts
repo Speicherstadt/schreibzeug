@@ -205,22 +205,21 @@ describe("the commands for sheets", () => {
     expect(changes()).toEqual([["add", "Tabelle1"]]);
   });
 
-  it("does not wait for a cell that a wrong formula keeps open", async () => {
+  // Hinzufügen und Löschen wechseln das Blatt; ist die Zelle dabei offen, stürzt die Engine ab, wenn sie danach schließt
+  // (e2e/open-cell.spec.ts).
+  it("renames next to a cell that a wrong formula keeps open, but neither adds nor deletes", async () => {
     const { changes, commands, state } = together();
     Object.assign(state, { cellOpen: true, wrongFormula: true });
-    const outcomes = Promise.all([commands.rename("Ausgaben"), commands.add()]);
+    const outcomes = Promise.all([commands.rename("Ausgaben"), commands.add(), commands.remove()]);
     await vi.advanceTimersByTimeAsync(10_000);
-    await expect(outcomes).resolves.toEqual(["done", "done"]);
-    expect(changes()).toEqual([
-      ["rename", "Ausgaben", "Preise"],
-      ["add", "Tabelle1"],
-    ]);
+    await expect(outcomes).resolves.toEqual(["done", "locked", "locked"]);
+    expect(changes()).toEqual([["rename", "Ausgaben", "Preise"]]);
   });
 
   it("waits for a cell opened after the one with the wrong formula", async () => {
     const { changes, commands, state } = together();
     Object.assign(state, { cellOpen: true, wrongFormula: true, locked: true });
-    const added = commands.add();
+    const renamed = commands.rename("Ausgaben");
     await vi.advanceTimersByTimeAsync(500);
     state.cellOpen = false;
     await vi.advanceTimersByTimeAsync(100);
@@ -229,7 +228,7 @@ describe("the commands for sheets", () => {
     expect(changes()).toEqual([]);
     state.cellOpen = false;
     await vi.advanceTimersByTimeAsync(100);
-    await expect(added).resolves.toBe("done");
+    await expect(renamed).resolves.toBe("done");
   });
 
   it("neither renames nor deletes another sheet when the other person has deleted this one", async () => {
