@@ -250,8 +250,9 @@ archive, which first ask the server for the current state (`askNow` in `apps/web
 not go through TanStack Query (`use-upload.ts`).
 
 A list of shares, links, tokens, accounts or versions that cannot be loaded again stays and says that it was not
-updated; a section of the settings that could not load yet gives the reason (`apps/web/src/ui/not-loaded.tsx`);
-“Accounts” is missing until the app knows that the person is an admin.
+updated. What has not loaded yet gives the reason instead of “Loading…”: a list of files, the search, the versions, a
+dialog or a section of the settings (`apps/web/src/ui/not-loaded.tsx`); “Accounts” is missing until the app knows that
+the person is an admin.
 
 On this computer and in the demo the list needs no network.
 
