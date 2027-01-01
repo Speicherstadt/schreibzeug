@@ -506,3 +506,36 @@ test("what someone else saves while the signed PDF is being uploaded stays in th
   expect(await rotation()).toBe(90);
   await expect(dialog.getByRole("alert")).toContainText("Das signierte PDF wurde geändert");
 });
+
+test("someone only viewing sees no valid signature while the stored version still holds a change that was undone", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openPdf(page, testInfo, await signed(formular, "Auftrag"));
+  const own = credentialsFor(testInfo);
+  const email = own.email.replace("@", "-ben@");
+  const viewer = await (await browser.newContext()).newPage();
+  await signUp(viewer, { ...own, name: "Ben Krämer", email });
+  const id = openFileId(page);
+  const shared = await page.request.put(`/api/nodes/${id}/shares`, { data: { email, role: "view" } });
+  expect(shared.ok(), await shared.text()).toBe(true);
+  await viewer.goto(page.url());
+  await expectEditorReady(viewer, collectErrors(viewer));
+  const notice = viewer.getByTestId("signature-notice");
+  await expect(notice).toContainText("Signatur gültig");
+
+  await page.bringToFront();
+  await rotate(page);
+  await save(page);
+  // Das Zurücknehmen kommt an, gespeichert wird es nicht mehr.
+  await page.route("**/content", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.continue(),
+  );
+  const refused = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await refused;
+  await page.close();
+  expect(checkSignatures(await storedDocx(viewer, id))).toMatchObject([extended]);
+  await expect(notice).toContainText(EXTENDED);
+  await expect(notice).not.toContainText("Signatur gültig");
+});
