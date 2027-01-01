@@ -46,25 +46,23 @@ const letterOf = (db: Queryable, publicUrl: string, id: number) => {
   );
 };
 
-const deliver = async (deps: DeliveryDeps, ids: number[]): Promise<void> => {
-  const { db, mail } = deps;
-  for (const id of ids) {
-    const letter = mail && letterOf(db, mail.publicUrl, id);
-    const sent = letter ? await mail.send(letter) : { ok: false as const, reason: null };
-    if (!sent.ok && sent.reason) deps.log(`[signing] An email with a link did not go out: ${sent.reason}`);
-    db.update(signatureMails)
-      .set({ status: sent.ok ? "sent" : "failed", ...(sent.ok ? { at: new Date() } : {}) })
-      .where(eq(signatureMails.id, id))
-      .run();
-  }
+const deliver = async ({ db, mail, log }: DeliveryDeps, id: number): Promise<void> => {
+  const letter = mail && letterOf(db, mail.publicUrl, id);
+  const sent = letter ? await mail.send(letter) : { ok: false as const, reason: null };
+  if (!sent.ok && sent.reason) log(`[signing] An email with a link did not go out: ${sent.reason}`);
+  db.update(signatureMails)
+    .set(sent.ok ? { status: "sent", at: new Date() } : { status: "failed" })
+    .where(eq(signatureMails.id, id))
+    .run();
 };
 
 /**
- * Übergibt E-Mails nacheinander dem Mailserver und hält fest, wie es ausging. Darauf wartet keine Antwort, und
- * nichts scheitert daran.
+ * Übergibt E-Mails nacheinander dem Mailserver und hält fest, wie es ausging. Darauf wartet keine Antwort; ein
+ * Fehler bei einer, etwa der Datenbank, hält die anderen nicht auf.
  */
-export const startDelivery = (deps: DeliveryDeps, ids: number[]): void => {
-  deliver(deps, ids).catch((error) => deps.log("[signing] Sending the links failed:", error));
+export const startDelivery = async (deps: DeliveryDeps, ids: number[]): Promise<void> => {
+  for (const id of ids)
+    await deliver(deps, id).catch((error) => deps.log("[signing] Sending a link failed:", error));
 };
 
 /** Ein Vorgang und die E-Mails, die für ihn noch zu verschicken sind (`startDelivery`). */

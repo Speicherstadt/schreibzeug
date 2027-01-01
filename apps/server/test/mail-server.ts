@@ -54,12 +54,13 @@ export const startMailServer = async (options: SMTPServerOptions = {}, port = 0)
   };
 };
 
-/** Ein Server, der nur sagt, was `answer` zu einer Zeile sagt; merkt sich, was kam. */
+/** Ein Server, der nur sagt, was `answer` zu einer Zeile sagt; merkt sich, was kam; `open`: wie viele Verbindungen noch stehen, `say`: etwas ungefragt sagen. */
 export const startRawServer = async (greeting: string, answer: (line: string) => string) => {
   const lines: string[] = [];
   const sockets = new Set<Socket>();
   const server = createServer((socket) => {
     sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => {});
     if (greeting) socket.write(`${greeting}\r\n`);
     socket.on("data", (chunk) => {
@@ -72,11 +73,20 @@ export const startRawServer = async (greeting: string, answer: (line: string) =>
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
+  const say = (line: string) => {
+    for (const socket of sockets) socket.write(`${line}\r\n`);
+  };
   const stop = async () => {
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   };
-  return { port: typeof address === "object" && address ? address.port : 0, lines, stop };
+  return {
+    port: typeof address === "object" && address ? address.port : 0,
+    lines,
+    open: () => sockets.size,
+    say,
+    stop,
+  };
 };
 
 /** Betreff und Text einer Mail, lesbar: RFC 2047 im Betreff, quoted-printable oder Base64 im Text. */

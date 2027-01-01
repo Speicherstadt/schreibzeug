@@ -324,6 +324,25 @@ describe("an email that does not go out", () => {
     expect(Date.parse(mailed?.at ?? "")).toBeGreaterThanOrEqual(taken);
   });
 
+  it("does not hold up the next one when something breaks", async () => {
+    await server.stop();
+    const log: string[] = [];
+    server = await startServer({
+      log: (message) => void log.push(message),
+      mail: {
+        publicUrl: PUBLIC_URL,
+        send: async ({ to }) => {
+          if (to === CLARA.email) throw new Error("kaputt");
+          return { ok: true };
+        },
+      },
+    });
+    owner = await server.signUp("Olga");
+    const request = await created([CLARA, DORA]);
+    await vi.waitFor(async () => expect(mailStates(await read(request))[1]).toBe("sent"));
+    expect(log).toEqual(["[signing] Sending a link failed:"]);
+  });
+
   it("is not sent once the request is cancelled", async () => {
     await server.stop();
     const first = Promise.withResolvers<{ ok: true }>();

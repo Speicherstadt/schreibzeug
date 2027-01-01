@@ -222,8 +222,11 @@ completed `resultFileId` and, if the audit report is a [file of its own](pdf.md#
 The link to pass on is `<SCHREIBZEUG_URL>/sign/<token>`.
 
 `mail` is `null` unless the server [sends this person's link](server-setup.md#email). Then it is `planned` (in a request in
-order, until it is their turn), `sending`, `sent` (the mail server accepted it) or `failed`, and `token` is `null`: no route gives that link out. Sending goes on after the
-answer, so read the request again for the outcome.
+order, until it is their turn), `sending`, `sent` (the mail server accepted it) or `failed`, and `token` is `null`: no
+route gives that link out. Sending goes on after the answer, so read the request again for the outcome.
+
+Sending again answers `409` unless the person's email was sent or failed and they can still sign, `429` above the
+[limit](server-setup.md#email), and `400` without a mail server.
 
 `declineReason` is the text the person wrote when declining, up to 500 characters with line breaks; `null` without one.
 It is someone else's plain text: escape it before you put it into HTML. It is also `null` for a reason from before the

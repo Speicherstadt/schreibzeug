@@ -67,7 +67,7 @@ export const API_MESSAGES = {
   signing_request_not_found: "Diesen Vorgang gibt es nicht.",
   signing_mail_not_set_up: "Dieser Server kann keine E-Mails verschicken.",
   signing_mail_limit:
-    "So viele E-Mails verschickt der Server für ein Konto in 24 Stunden nicht. Versuche es später noch einmal oder gib die Links selbst weiter.",
+    "So viele E-Mails verschickt der Server für ein Konto in 24 Stunden nicht. Versuche es später noch einmal oder fordere die Unterschriften ohne Versand an.",
   signing_mail_not_now: "An diese Person lässt sich gerade keine E-Mail verschicken.",
   signing_changed_meanwhile: "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.",
   signing_certificate_expired:

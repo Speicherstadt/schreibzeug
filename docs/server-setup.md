@@ -145,7 +145,8 @@ SCHREIBZEUG_SMTP_FROM='Schreibzeug <noreply@example.org>'
   restart does not reset it. It is per account: with `SCHREIBZEUG_OPEN_SIGNUP=true` anyone can create more accounts and
   send from your address, so better leave that off.
 - **What is in it:** who asks, the name of the document, the link and the deadline, as text, in the language that person
-  uses, without “du” or “Sie”. They cannot add text of their own.
+  uses, without “du” or “Sie”. Apart from their own name and
+  the document's, at most 80 characters each, they cannot add text.
 
 The mail provider learns the address, both names and the link. Name it in your [privacy notice](#signing-privacy).
 

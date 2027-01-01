@@ -109,13 +109,13 @@ const pdfHeaders = (name: string) => ({
 /**
  * Nur für den Eigentümer der Datei. Was die Links enthält, ist nichts für einen Schlüssel, der nur lesen
  * darf (wie `GET /nodes/:id/invites`): Mit einem Link unterschreibt man. Eine Sitzung, ein Schlüssel zum
- * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links
- * dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
+ * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links,
+ * die der Server nicht selbst verschickt, dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
  */
 export const signatureRequestRoutes = (deps: RequestDeps & LogDeps & Pick<DeliveryDeps, "log">) => {
   /** Antwortet mit dem Vorgang, ohne auf den Mailserver zu warten; wie es ausging, steht danach an der Person. */
   const respondAndDeliver = (c: Context, planned: Result<WithMails>, status: 200 | 201) => {
-    if (planned.ok) startDelivery(deps, planned.value.mails);
+    if (planned.ok) void startDelivery(deps, planned.value.mails);
     return respond(c, planned, ({ request }) => toSignatureRequest(request), status);
   };
   return new Hono<AuthEnv>()
@@ -297,7 +297,7 @@ export const signingRoutes = (deps: GuestDeps) => {
           await visitorOf(c),
           () => new Date(),
         );
-        if (signed.ok) startDelivery(deps, signed.value.mails);
+        if (signed.ok) void startDelivery(deps, signed.value.mails);
         return respond(c, signed, ({ completed }) => ({ completed }));
       },
     )

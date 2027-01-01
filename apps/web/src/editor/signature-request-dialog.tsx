@@ -142,6 +142,8 @@ const Requests = ({
 }: RequestDialogProps & { focusNew: boolean }) => {
   const requests = query.data;
   const canMail = useCanMail();
+  // In Kontexts Frame kann ein Vorgang stehen, der außerhalb davon per E-Mail verschickt wurde.
+  const mails = canMail || requests?.some(({ signers }) => signers.some(({ mail }) => mail !== null));
   const start = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Zurückkommen aus dem Formular.
   useEffect(() => {
@@ -151,7 +153,7 @@ const Requests = ({
     // Der Abstand hält, was den Fokus bekommt, über der festgehaltenen Zeile, auch mit einer langen Meldung.
     <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-64">
       <p className="m-0 text-sm text-[var(--muted-foreground)]">
-        {canMail ? m.signature_request_dialog_intro_mail() : m.signature_request_dialog_intro()}
+        {mails ? m.signature_request_dialog_intro_mail() : m.signature_request_dialog_intro()}
       </p>
       {requests === undefined ? (
         <NotLoaded query={query} about={m.signature_request_dialog_not_loaded}>

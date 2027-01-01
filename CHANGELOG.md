@@ -12,7 +12,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   sees it. The list says whether the mail server took each email, and can send it again. Without these settings
   nothing changes, and inside Kontext neither
   ([how to set it up](https://schreibzeug.app/server-setup.html#email)). In the API, `token` is `null` for a link sent this way.
-- **Signature requests with large text**: with text at 200 % nothing sticks out of the dialog on a phone any more.
+- **Signature requests on a phone**: with text at 200 % nothing sticks out of the dialog any more, and long names
+  without a space wrap on the page to sign.
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.
@@ -87,11 +88,13 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 - Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
   of signature requests (migration 0013) and a column that says whether the owner may read a reason for declining
-  (migration 0014), and never goes back.
+  (migration 0014) and a table for the emails with links (migration 0015), and never goes back.
 - The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). IP addresses are stored only with
   `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
+- Links to sign go out by email only once you set the three `SCHREIBZEUG_SMTP_*` settings. With `deploy/`, take the new
+  `compose.yaml`, or they do not reach the server. Then name the mail provider in your privacy notice.
 
 ## 0.1.41 – 2026-12-26
 

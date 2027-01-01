@@ -155,8 +155,8 @@ export const MAIL_STATUSES = ["planned", "sending", "sent", "failed"] as const;
 
 /**
  * Die E-Mails mit den Links zum Unterschreiben (signing/mails.ts), eine Zeile je Versand. Hat eine Person eine,
- * zeigt der Server ihren Link niemandem sonst. Geht der Vorgang, bleibt die Zeile einen Tag ohne ihn stehen, nur mit
- * Konto und Zeit: Sie zählt für die Grenze je Tag.
+ * zeigt der Server ihren Link niemandem sonst. Geht der Vorgang, bleibt die Zeile ohne ihn stehen, nur mit
+ * Konto und Zeit: Sie zählt für die Grenze je Tag. Ist sie älter, geht sie mit der nächsten E-Mail dieses Servers.
  */
 export const signatureMails = sqliteTable(
   "signature_mails",

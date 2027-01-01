@@ -165,6 +165,15 @@ describe("the choice in the form", () => {
 });
 
 describe("the list", () => {
+  it("does not say inside Kontext that Schreibzeug sends no email, above one it sent outside", async () => {
+    Object.assign(place, { embedded: true });
+    await openList([request(person("Anna", "sent"))]);
+    const text = document.querySelector("dialog")?.textContent;
+    expect(text).toContain("E-Mail verschickt");
+    expect(text).not.toContain("verschickt keine Mails");
+    expect(buttonNamed("Erneut senden")).toBeUndefined();
+  });
+
   it("asks again until the mail server has answered, and says how it ended", async () => {
     await openList([request(person("Anna", "sending"), person("Bernd", "sending"))]);
     expect(document.querySelector("dialog")?.textContent).toContain("E-Mail wird verschickt …");

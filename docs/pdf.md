@@ -131,22 +131,6 @@ form fields or notes. If the file was saved from outside meanwhile, open it agai
 If the server cannot sign, for example because its certificate has expired, nothing is recorded: the
 person can try again later with the same link.
 
-### Links by email { #links-by-email }
-
-If whoever runs the server [set up a mail server](server-setup.md#email), **Send the links by email** is switched on for
-a new request. Everyone with an address gets their link from Schreibzeug, with your name, the file name and the deadline.
-You never see that link, so nobody can say you signed with it.
-
-- **Email sent** means the mail server accepted it, not that it arrived. **Email not sent:** try **Send again**.
-- **Send again** sends the same link, for example as a reminder.
-- **In order,** each person gets the email only when it is their turn.
-- **If sending keeps failing** or an address is wrong, cancel the request and create a new one, without sending if need be.
-- **Without an address,** you get the person's link to pass on as before.
-- **Switch it off** to pass on all links yourself or to have someone [sign on your device](#signing-on-this-device).
-
-The server sends at most 50 emails per account in 24 hours. Inside [Kontext](kontext.md#signature-requests) the choice is
-not there.
-
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
@@ -157,6 +141,22 @@ attempts a minute.
 
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+
+### Links by email { #links-by-email }
+
+If whoever runs the server [set up a mail server](server-setup.md#email), **Send the links by email** is switched on for
+a new request. Everyone with an address gets their link from Schreibzeug, with your name, the file name and the deadline.
+You do not see that link.
+
+- **Email sent** means the mail server accepted it, not that it arrived. **Email not sent:** try **Send again**.
+- **Send again** sends the same link, for example as a reminder.
+- **In order,** each person gets the email only when it is their turn.
+- **If sending keeps failing** or an address is wrong, cancel the request and create a new one, without sending if need be.
+- **Without an address,** you get the person's link to pass on as before.
+- **Switch it off** to pass on all links yourself or to have someone [sign on your device](#signing-on-this-device).
+
+The server sends at most 50 emails per account in 24 hours. Inside [Kontext](kontext.md#signature-requests) the choice is
+not there.
 
 ### Who did what: log and audit report { #audit-report }
 

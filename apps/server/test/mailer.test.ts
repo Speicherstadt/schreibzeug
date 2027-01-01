@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readConfig } from "../src/config";
 import { createMailer } from "../src/mail/mailer";
 import { MAIL_CA, MAIL_PASSWORD, MAIL_USER, readMail, startMailServer, startRawServer } from "./mail-server";
@@ -100,6 +100,37 @@ describe("sending an email", () => {
     const wrong = await mailerFor(at, "falsches-wort")(LETTER);
     expect(wrong).toMatchObject({ ok: false, reason: expect.stringMatching(/Invalid/) });
     expect(JSON.stringify(wrong)).not.toMatch(/falsches|geheim/);
+  });
+
+  it("keeps the link out of the reason, also without its scheme and where the reason is cut", async () => {
+    const token = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+    const text = `Hier:\n${URL_OF_SERVER}/sign/${token}\n`;
+    for (const said of [
+      `blocked URL ${new URL(URL_OF_SERVER).host}/sign/${token}`,
+      `${"x".repeat(240)} ${URL_OF_SERVER}/sign/${token}`,
+    ]) {
+      const server = await startRawServer("220 mail", (line) =>
+        line.startsWith("MAIL") ? `450 ${said}` : "250 ok",
+      );
+      const sent = await mailerFor(`smtp://localhost:${server.port}?tls=no`, "")({ ...LETTER, text });
+      await server.stop();
+      expect(sent).toMatchObject({ ok: false, reason: expect.stringContaining("450") });
+      expect(JSON.stringify(sent)).not.toContain(token.slice(0, 8));
+    }
+  });
+
+  it("does not deliver after all once it has given up", async () => {
+    const server = await startRawServer("220 mail", (line) => (line.startsWith("RCPT") ? "" : "250 ok"));
+    // Er redet weiter, also greift keine Frist für eine stille Verbindung.
+    const talking = setInterval(
+      () => server.lines.at(-1)?.startsWith("RCPT") && server.say("250-moment"),
+      100,
+    );
+    const sent = await mailerFor(`smtp://localhost:${server.port}?tls=no`, "")(LETTER);
+    expect(sent).toEqual({ ok: false, reason: "The mail server took too long." });
+    await vi.waitFor(() => expect(server.open()).toBe(0));
+    clearInterval(talking);
+    await server.stop();
   });
 
   it("gives up on a server that hangs, also one that keeps talking without getting anywhere", async () => {

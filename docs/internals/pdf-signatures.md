@@ -378,8 +378,8 @@ server sends the links ([issue #751](https://github.com/Speicherstadt/schreibzeu
 - **In order** only the first person's email goes out at once; the others are `planned`. The transaction that records a
   signature makes the next person's one due (`nextMail`), and it is sent after the answer to the signer, so a failure
   cannot undo the signature. The language is that of the person who asked, kept in the row.
-- **The limit** of 50 per account in 24 hours counts rows, also of files deleted since: their rows lose the person and go
-  once they are older than a day. There is none per recipient or for the whole server.
+- **The limit** of 50 per account in 24 hours counts rows, also of files deleted since: their rows lose the person, and
+  those older than a day go when the server sends its next email. There is none per recipient or for the whole server.
 - **The address in the link** is `SCHREIBZEUG_URL`, never the `Host` of a request.
 - **The text** (`letter.ts`) is the only place for what others typed: two names in quotation marks, in one line, at most 80
   characters, without control and invisible characters, and with a space after each dot before a letter and in `://`, so

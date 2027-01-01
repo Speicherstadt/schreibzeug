@@ -24,9 +24,21 @@ type Options = {
   totalMs?: number;
 };
 
-/** Ein Mailserver kann in seiner Antwort wiederholen, was er bekam: Adresse, Link oder Passwort. */
-const withoutSecrets = (reason: string, secrets: (string | undefined)[]): string =>
-  secrets.reduce<string>((text, secret) => (secret ? text.replaceAll(secret, "…") : text), reason);
+/**
+ * Warum es nicht ging, fürs Log. Ein Mailserver kann in seiner Antwort wiederholen, was er bekam: Adresse, Passwort
+ * oder den Link, auch ohne „https://“. Erst ersetzen, dann kürzen (`errorText`): Sonst bliebe ein Anfang stehen.
+ */
+const reasonOf = (error: unknown, { to, text }: Letter, password: string | undefined): string => {
+  const links = text.match(/https?:\/\/\S+/g) ?? [];
+  const tokens = links.map((link) => link.slice(link.lastIndexOf("/") + 1));
+  const message = error instanceof Error ? error.message : String(error);
+  return errorText(
+    [...links, ...tokens, to, password].reduce<string>(
+      (said, secret) => (secret ? said.replaceAll(secret, "…") : said),
+      message,
+    ),
+  );
+};
 
 export const createMailer = (
   { access, from, publicUrl }: MailConfig,
@@ -40,27 +52,28 @@ export const createMailer = (
     disableUrlAccess: true,
     ...(ca ? { tls: { ca } } : {}),
   };
-  return async ({ to, subject, text }) => {
+  return async (letter) => {
     const transport = nodemailer.createTransport(options);
-    const deadline = Promise.withResolvers<never>();
-    const timer = setTimeout(() => deadline.reject(new Error("The mail server took too long.")), totalMs);
+    const signal = AbortSignal.timeout(totalMs);
     try {
-      const sending = transport.sendMail({
+      await transport.sendMail({
         from,
         // Als Objekt: nodemailer liest daraus keine Liste von Adressen.
-        to: { name: "", address: to },
-        subject,
-        text,
+        to: { name: "", address: letter.to },
+        subject: letter.subject,
+        text: letter.text,
         xMailer: false,
         headers: { "Auto-Submitted": "auto-generated" },
+        // Schließt die Verbindung: Was als gescheitert gilt, geht nicht doch noch hinaus.
+        signal,
       });
-      await Promise.race([sending, deadline.promise]);
       return { ok: true };
     } catch (error) {
-      const links = text.match(/https?:\/\/\S+/g) ?? [];
-      return { ok: false, reason: withoutSecrets(errorText(error), [...links, to, access.password]) };
+      return {
+        ok: false,
+        reason: signal.aborted ? "The mail server took too long." : reasonOf(error, letter, access.password),
+      };
     } finally {
-      clearTimeout(timer);
       transport.close();
     }
   };
