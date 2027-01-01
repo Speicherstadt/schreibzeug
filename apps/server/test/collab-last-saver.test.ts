@@ -8,7 +8,14 @@ beforeEach(async () => {
 });
 afterEach(() => s.stop());
 
-type Save = { baseVersion: number; index: number; key: string; cuts: number; member: string };
+type Save = {
+  baseVersion: number;
+  index: number;
+  key: string;
+  cuts: number;
+  member: string;
+  account: string;
+};
 
 /** Speichert `save` als `version`; das ist danach die neueste. */
 const store = (file: string, version: number, save: Save) => {
@@ -22,7 +29,7 @@ const annaBrokenOff = async () => {
   const file = s.addFile();
   const anna = await s.join(file, ANNA);
   s.hub.message(anna.id, change(["a1"]));
-  const save: Save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+  const save: Save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id, account: ANNA.id };
   store(file, 6, save);
   s.hub.close(anna.id);
   return { file, save };
@@ -35,10 +42,14 @@ const bensVersion = async () => {
   const ben = await s.join(file, BEN);
   s.hub.message(ben.id, change(["b1"]));
   const from = { baseVersion: 5, index: 1, key: anna.key, cuts: 0 };
-  store(file, 6, { ...from, member: ben.id });
+  store(file, 6, { ...from, member: ben.id, account: BEN.id });
   s.hub.close(ben.id);
   s.hub.close(anna.id);
-  return { file, annas: { ...from, member: anna.id }, bens: { ...from, member: ben.id } };
+  return {
+    file,
+    annas: { ...from, member: anna.id, account: ANNA.id },
+    bens: { ...from, member: ben.id, account: BEN.id },
+  };
 };
 
 describe("wer die neueste Version gespeichert hat, bringt seinen Rest nach einem Abriss noch hinein (#595)", () => {
@@ -75,7 +86,7 @@ describe("wer die neueste Version gespeichert hat, bringt seinen Rest nach einem
     s.setAccess(() => ({ version: 5, role: "edit" }));
     const anna = await s.join(other, ANNA);
     s.hub.message(anna.id, change(["a1"]));
-    store(other, 6, { ...save, key: anna.key, member: anna.id });
+    store(other, 6, { ...save, key: anna.key, member: anna.id, account: ANNA.id });
     s.setAccess(() => ({ version: 5, role: "edit" }));
     const ben = await s.join(other, BEN); // hält die Sitzung offen
     s.hub.close(anna.id);
@@ -83,7 +94,7 @@ describe("wer die neueste Version gespeichert hat, bringt seinen Rest nach einem
     expect(last(back.messages, "auth")).toMatchObject({ result: 1 });
     s.hub.close(ben.id);
     s.hub.close(back.id);
-    expect(s.hub.begin(other, { ...save, key: anna.key, member: back.id }, 6)).toBe(true);
+    expect(s.hub.begin(other, { ...save, key: anna.key, member: back.id, account: ANNA.id }, 6)).toBe(true);
   });
 
   it("auch wenn jemand die Datei inzwischen nur geöffnet und geschlossen hat oder nur ansieht", async () => {
@@ -103,7 +114,7 @@ describe("wer die neueste Version gespeichert hat, bringt seinen Rest nach einem
     const { file, save } = await annaBrokenOff();
     const anna = await s.join(file, ANNA);
     s.hub.message(anna.id, change(["a2"]));
-    const hers = { ...save, baseVersion: 6, key: anna.key, member: anna.id };
+    const hers = { ...save, baseVersion: 6, key: anna.key, member: anna.id, account: ANNA.id };
     store(file, 7, hers);
     s.hub.message(anna.id, change(["a3"]));
     s.hub.close(anna.id);
@@ -132,6 +143,24 @@ describe("eine Kopie, die den Text anderer verdrängen könnte, bleibt draußen"
     expect(s.hub.begin(file, annas, 6)).toBe(false);
   });
 
+  it("wenn jemand anderes die neueste Version unter seiner Kennung gespeichert hat", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    const annas: Save = {
+      baseVersion: 5,
+      index: 0,
+      key: anna.key,
+      cuts: 0,
+      member: anna.id,
+      account: ANNA.id,
+    };
+    store(file, 6, { ...annas, account: BEN.id }); // Annas Kennung steht in `participants`
+    s.hub.close(ben.id);
+    s.hub.close(anna.id);
+    expect(s.hub.begin(file, annas, 6)).toBe(false);
+  });
+
   it("wenn sie abgelehnt wurde und ihr eine Änderung fehlt, die sie mitzählt", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
@@ -141,12 +170,12 @@ describe("eine Kopie, die den Text anderer verdrängen könnte, bleibt draußen"
     s.advance(SAVE_LOCK_MS);
     s.hub.message(ben.id, { type: "isSaveLock" });
     s.hub.message(ben.id, change(["ben"]));
-    const bens: Save = { baseVersion: 5, index: 1, key: ben.key, cuts: 0, member: ben.id };
+    const bens: Save = { baseVersion: 5, index: 1, key: ben.key, cuts: 0, member: ben.id, account: BEN.id };
     store(file, 6, bens);
     s.hub.message(anna.id, change(["anna"]));
     s.hub.close(ben.id);
     s.hub.close(anna.id);
-    expect(s.hub.begin(file, { ...bens, member: anna.id }, 6)).toBe(false);
+    expect(s.hub.begin(file, { ...bens, member: anna.id, account: ANNA.id }, 6)).toBe(false);
   });
 
   it("wenn jemand anderes die Datei gerade lädt oder bearbeitet", async () => {
@@ -170,7 +199,14 @@ describe("eine Kopie, die den Text anderer verdrängen könnte, bleibt draußen"
     const { file, save } = await annaBrokenOff();
     const carla = await s.join(file, CARLA);
     s.hub.message(carla.id, change(["c1"]));
-    store(file, 7, { baseVersion: 6, index: 1, key: carla.key, cuts: 0, member: carla.id });
+    store(file, 7, {
+      baseVersion: 6,
+      index: 1,
+      key: carla.key,
+      cuts: 0,
+      member: carla.id,
+      account: CARLA.id,
+    });
     s.hub.close(carla.id);
     expect(s.hub.session(file)).toBeUndefined();
     expect(s.hub.begin(file, save, 7)).toBe(false);
@@ -203,7 +239,7 @@ it("ein gescheitertes Speichern lässt die nächste Sitzung in Ruhe", async () =
   s.hub.abandon(file);
   const carla = await s.join(file, CARLA);
   s.hub.message(carla.id, change(["c1"]));
-  store(file, 7, { baseVersion: 6, index: 1, key: carla.key, cuts: 0, member: carla.id });
+  store(file, 7, { baseVersion: 6, index: 1, key: carla.key, cuts: 0, member: carla.id, account: CARLA.id });
   expect(s.hub.session(file)).toMatchObject({ baseVersion: 6, savedIndex: 1 });
 });
 
@@ -211,9 +247,13 @@ it("wer noch nichts gespeichert hat, macht nach einem Abriss in seiner Sitzung w
   const file = s.addFile();
   const anna = await s.join(file, ANNA);
   s.hub.close(anna.id);
-  expect(s.hub.begin(file, { baseVersion: 5, index: 0, key: anna.key, cuts: 0, member: anna.id }, 5)).toBe(
-    false,
-  );
+  expect(
+    s.hub.begin(
+      file,
+      { baseVersion: 5, index: 0, key: anna.key, cuts: 0, member: anna.id, account: ANNA.id },
+      5,
+    ),
+  ).toBe(false);
   const back = await s.comeBack(file, ANNA, anna.id);
   expect(last(back.messages, "auth")).toMatchObject({ result: 1 });
 });
@@ -239,7 +279,7 @@ describe("ein Rest, der nachträglich ankam", () => {
     expect(tryToStore(file, 6, save)).toBe(7);
     s.hub.close(back.id);
     // Bens Netz ist wieder da, er drückt Speichern: Seine Kopie beruht auf Version 6, Annas Rest fehlt ihr.
-    const bens = { baseVersion: 6, index: 0, key: ben.key, cuts: 0, member: ben.id };
+    const bens = { baseVersion: 6, index: 0, key: ben.key, cuts: 0, member: ben.id, account: BEN.id };
     expect(s.hub.begin(file, bens, 7)).toBe(false);
   });
 
@@ -249,9 +289,13 @@ describe("ein Rest, der nachträglich ankam", () => {
     s.hub.close(ben.id);
     expect(tryToStore(file, 6, save)).toBe(7);
     s.hub.close((await s.join(file, CARLA)).id);
-    expect(s.hub.begin(file, { baseVersion: 6, index: 0, key: ben.key, cuts: 0, member: ben.id }, 7)).toBe(
-      false,
-    );
+    expect(
+      s.hub.begin(
+        file,
+        { baseVersion: 6, index: 0, key: ben.key, cuts: 0, member: ben.id, account: BEN.id },
+        7,
+      ),
+    ).toBe(false);
   });
 
   it("ist auch nach einem Neustart die Version, die alle öffnen", async () => {
@@ -270,7 +314,14 @@ describe("nimmt jemand etwas zurück, nachdem die neueste Version alles hielt", 
     const anna = await s.join(file, ANNA);
     const ben = await s.join(file, BEN);
     s.hub.message(anna.id, change(["a1"]));
-    const save: Save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+    const save: Save = {
+      baseVersion: 5,
+      index: 1,
+      key: anna.key,
+      cuts: 0,
+      member: anna.id,
+      account: ANNA.id,
+    };
     store(file, 6, save);
     return { file, anna, ben, save };
   };
@@ -310,7 +361,14 @@ describe("die Regeln im Einzelnen", () => {
     const anna = await s.join(file, ANNA);
     s.hub.message(anna.id, change(["a1"]));
     s.hub.message(anna.id, change(["a2"]));
-    const save: Save = { baseVersion: 5, index: 2, key: anna.key, cuts: 0, member: anna.id };
+    const save: Save = {
+      baseVersion: 5,
+      index: 2,
+      key: anna.key,
+      cuts: 0,
+      member: anna.id,
+      account: ANNA.id,
+    };
     store(file, 6, save);
     s.hub.close(anna.id);
     expect(s.hub.begin(file, { ...save, index: 1 }, 6)).toBe(false);
@@ -322,28 +380,32 @@ describe("die Regeln im Einzelnen", () => {
     const ben = await s.join(file, BEN);
     s.hub.message(anna.id, change(["a1"]));
     const from = { baseVersion: 5, key: anna.key, cuts: 0 };
-    store(file, 6, { ...from, index: 1, member: anna.id });
+    store(file, 6, { ...from, index: 1, member: anna.id, account: ANNA.id });
     s.hub.message(ben.id, change(["b1"]));
     s.hub.close(anna.id);
     s.hub.close(ben.id);
     s.fire();
     expect(s.hub.session(file)).toBeUndefined();
-    expect(s.hub.begin(file, { ...from, index: 2, member: ben.id }, 6)).toBe(true);
+    expect(s.hub.begin(file, { ...from, index: 2, member: ben.id, account: BEN.id }, 6)).toBe(true);
   });
 
   it("dasselbe, wenn sie auf der neuesten Version beruht, die jemand in der Sitzung davor gespeichert hat", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
     s.hub.message(anna.id, change(["a1"]));
-    store(file, 6, { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id });
+    store(file, 6, { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id, account: ANNA.id });
     s.hub.close(anna.id);
     const ben = await s.join(file, BEN);
     s.hub.message(ben.id, change(["b1"]));
     s.hub.close(ben.id);
     s.fire();
-    expect(s.hub.begin(file, { baseVersion: 6, index: 1, key: ben.key, cuts: 0, member: ben.id }, 6)).toBe(
-      true,
-    );
+    expect(
+      s.hub.begin(
+        file,
+        { baseVersion: 6, index: 1, key: ben.key, cuts: 0, member: ben.id, account: BEN.id },
+        6,
+      ),
+    ).toBe(true);
   });
 
   it("verfällt die nächste Sitzung mit Ungespeichertem, bleibt eine Kopie aus der davor trotzdem draußen", async () => {
@@ -352,21 +414,28 @@ describe("die Regeln im Einzelnen", () => {
     const ben = await s.join(file, BEN);
     s.hub.message(ben.id, change(["b1"]));
     const from = { baseVersion: 5, index: 1, key: anna.key, cuts: 0 };
-    store(file, 6, { ...from, member: ben.id });
+    store(file, 6, { ...from, member: ben.id, account: BEN.id });
     s.hub.close(ben.id);
     s.hub.close(anna.id);
     const carla = await s.join(file, CARLA);
     s.hub.message(carla.id, change(["c1"]));
     s.hub.close(carla.id);
     s.fire();
-    expect(s.hub.begin(file, { ...from, member: anna.id }, 6)).toBe(false);
+    expect(s.hub.begin(file, { ...from, member: anna.id, account: ANNA.id }, 6)).toBe(false);
   });
 
   it("kommt ein Speichern aus der noch offenen Sitzung an, kann sein Editor in sie zurück", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
     s.hub.message(anna.id, change(["a1"]));
-    const save: Save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+    const save: Save = {
+      baseVersion: 5,
+      index: 1,
+      key: anna.key,
+      cuts: 0,
+      member: anna.id,
+      account: ANNA.id,
+    };
     store(file, 6, save);
     // Anna nimmt alles zurück (Protokoll leer, gekürzt); beim Hochladen ist ihre Verbindung kurz weg.
     s.hub.message(anna.id, { ...change([]), deleteIndex: 0 });
@@ -382,7 +451,14 @@ describe("die Regeln im Einzelnen", () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
     s.hub.message(anna.id, change(["a1"]));
-    const save: Save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+    const save: Save = {
+      baseVersion: 5,
+      index: 1,
+      key: anna.key,
+      cuts: 0,
+      member: anna.id,
+      account: ANNA.id,
+    };
     store(file, 6, save);
     s.hub.close(anna.id);
     store(file, 7, save);

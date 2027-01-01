@@ -39,7 +39,7 @@ const setup = async () => {
     );
   expect((await put(bytesOf("a1"), headers)).status).toBe(200);
   hub.close(anna);
-  return { server, cookie, headers, put };
+  return { server, cookie, headers, put, id };
 };
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -66,4 +66,17 @@ it("sieht eine Version von außen auch, wenn sie während des Hochladens kam", a
   expect((await s.put(bytesOf("von außen"), { cookie: s.cookie })).status).toBe(200);
   upload.resolve();
   expect((await slow).status).toBe(409);
+});
+
+it("wer die Kennung von jemand anderem nennt, speichert nicht an dessen Stelle", async () => {
+  const ben = await s.server.signUp("Ben");
+  const shared = await s.server.app.request(`/api/nodes/${s.id}/shares`, {
+    method: "PUT",
+    headers: { cookie: s.cookie, "content-type": "application/json" },
+    body: JSON.stringify({ email: "ben@example.org", role: "edit" }),
+  });
+  expect(shared.ok).toBe(true);
+  // Annas Kennung steht in `participants`, das jeder in der Sitzung bekommt.
+  expect((await s.put(bytesOf("a1 und Bens Text"), { ...s.headers, cookie: ben })).status).toBe(409);
+  expect((await s.put(bytesOf("a1 mit Rest"), s.headers)).status).toBe(200);
 });
