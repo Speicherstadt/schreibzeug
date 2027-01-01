@@ -149,7 +149,7 @@ The **audit report** at the end of the signed PDF lists the same in German and E
 addresses, because everyone who gets the PDF can read it; an account without a name shows its address there.
 Signers see its pages from the start, with a note that the report follows.
 
-- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign says what is stored, for how long, and what ends up in the PDF; if IP addresses are stored, also who can see them.
+- **Opened** counts the first time per person, and separately the first time in your own browser. The page to sign lists what is stored, who can see it, for how long, and what ends up in the PDF.
 - **“In the browser of the requester at the time”** means the browser was signed in to the account that then owned the request, as when someone signs on your device.
 - **The PDF was digitally signed before you asked?** It stays as it is, and the report is a file of its own beside it, “\<Name> (Prüfbericht).pdf”.
 - **Letters the report cannot show**, such as Chinese or Hebrew, appear as their code, such as `[U+738B]`.

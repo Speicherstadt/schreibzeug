@@ -113,7 +113,9 @@ export const signingSchema = z.object({
   fields: z.array(signatureFieldSchema),
   /** Wie viele vor der Person noch unterschreiben müssen (der Reihe nach); 0: Sie ist dran. Ohne Namen. */
   waitingFor: z.number().int().min(0),
-  /** Ob der Server die IP-Adresse der Person im Protokoll speichert; die Seite sagt es ihr. */
+  /** Ob die anfordernde Person eine E-Mail-Adresse zu ihr eingetragen hat; welche, steht hier nicht. */
+  hasEmail: z.boolean(),
+  /** Ob der Server die IP-Adresse der Person im Protokoll speichert. Beides sagt ihr die Seite. */
   logsIp: z.boolean(),
 });
 

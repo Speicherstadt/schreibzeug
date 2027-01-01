@@ -116,6 +116,19 @@ SCHREIBZEUG_SIGNING_PASSWORD='…'
 
   A name and password for it go into the address (`https://name:password@…`); the address never appears in the log.
 
+## Signature requests and privacy { #signing-privacy }
+
+Whoever gets a [link to sign](pdf.md#signatures-from-others) needs no account, and the page lists what the server stores
+about them. **Your privacy notice should name:** name, email address if the requester entered one, when the link was
+first opened, whether and when they signed or declined, a reason for declining, the drawn signature in the PDF, IP
+addresses if you turn them on, the purpose (evidence), and how long it stays.
+
+- **It stays** until the file is deleted for good. The signed PDF and a separate audit report are files of their own, so
+  name, times and signature stay there longer, also with everyone who got them.
+- **Backups outlast the deletion.** The page does not say so; name how long you keep yours.
+- **The first opening is stored before the page can say so,** because loading the page is the opening. Whoever sends
+  the link can say it beforehand.
+
 ## IP addresses in the signature log { #signing-log-ip }
 
 The [log of a signature request](pdf.md#audit-report) stores no IP addresses. With `SCHREIBZEUG_SIGNING_LOG_IP=true`
@@ -123,7 +136,7 @@ The [log of a signature request](pdf.md#audit-report) stores no IP addresses. Wi
 who requests or cancels. Only the owner of the file sees them, never the signed PDF.
 
 - **The page to sign says so:** with the setting, that the address is stored, how long, and who can see it; without it,
-  nothing about addresses. Check whether your privacy notice covers it.
+  nothing about addresses. Name it in your [privacy notice](#signing-privacy).
 - **How long:** until the file is deleted for good, like the rest of the log.
 - **Behind your own proxy,** set `SCHREIBZEUG_TRUSTED_PROXIES`, or every entry has the proxy's address.
 - **Turning it on** does not fill in earlier entries; those stay without an address.

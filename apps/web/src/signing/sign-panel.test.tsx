@@ -28,6 +28,7 @@ const signing: Signing = {
   signerName: "Anna Berger",
   fields: [],
   waitingFor: 0,
+  hasEmail: false,
   logsIp: false,
   expiresAt: "2027-01-24T10:00:00Z",
 };
@@ -140,16 +141,34 @@ it("says in the dialog that a lost answer leaves it open, and then what the serv
   );
 });
 
-it("says what is stored and for how long, and speaks of the IP address only where the server stores it", async () => {
+it("lists what is stored: the email address only where there is one, the IP address only where it is logged", async () => {
+  const stored = async (shown: Partial<Signing>) => {
+    await showPanel({ ...signing, ...shown });
+    return [...host.querySelectorAll("[data-testid=signing-stored] li")].map((item) => item.textContent);
+  };
+  const rest = [
+    "wann du den Link zum ersten Mal geöffnet hast",
+    "ob und wann du unterschreibst oder ablehnst, und deinen Grund, wenn du einen nennst",
+  ];
+  expect(await stored({})).toEqual(["deinen Namen", ...rest]);
+  expect(await stored({ hasEmail: true })).toEqual(["deinen Namen, deine E-Mail-Adresse", ...rest]);
+  expect(await stored({ logsIp: true })).toEqual(["deinen Namen, deine IP-Adresse", ...rest]);
+  expect(await stored({ hasEmail: true, logsIp: true })).toEqual([
+    "deinen Namen, deine E-Mail-Adresse, deine IP-Adresse",
+    ...rest,
+  ]);
+});
+
+it("says who can see it, how long it stays, and what stays longer", async () => {
   await showPanel();
-  expect(host.textContent).toContain("bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist");
-  expect(host.textContent).toContain("Diese Dateien können länger bleiben");
-  expect(host.textContent).not.toContain("IP-Adresse");
-  await showPanel({ ...signing, logsIp: true });
-  expect(host.textContent).toContain("bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist");
-  expect(host.textContent).toContain("Diese Dateien können länger bleiben");
-  expect(host.textContent).toContain("speichert der Server deinen Namen, deine IP-Adresse, wann du");
-  expect(host.textContent).toContain(
-    "Die IP-Adresse sieht nur die Person, der die Datei gehört, und wer diesen Server betreibt.",
+  const text = host.querySelector("[data-testid=signing-stored]")?.textContent;
+  expect(text).toContain(
+    "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );
+  // Den Grund einer Ablehnung zeigt Schreibzeug niemandem; in der Datenbank steht er trotzdem.
+  expect(text).toContain("Deinen Grund sieht nur, wer den Server betreibt.");
+  expect(text).toContain(
+    "Alles bleibt gespeichert, bis die ursprüngliche Datei auf diesem Server endgültig gelöscht ist",
+  );
+  expect(text).toContain("Diese Dateien können länger bleiben");
 });
