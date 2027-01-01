@@ -1,9 +1,10 @@
 import type { Participant } from "@schreibzeug/editor-core";
 import { Eye } from "lucide-react";
-import { useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { initialsOf } from "../account/initials";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { hasLostFocus, useLeaveToDocument } from "../ui/return-focus";
 import { keepInWindow, popoverPanel, usePopover } from "../ui/use-popover";
 
 /** Plätze für Kreise im Kopf; sind es mehr Personen, steht auf dem letzten „+n“ (#151). */
@@ -15,7 +16,7 @@ const PHONE_PLACES = 2;
 export const circlesFor = (count: number, places: number): { shown: number; more: number } =>
   count <= places ? { shown: count, more: 0 } : { shown: places - 1, more: count - (places - 1) };
 
-const nameOf = (person: Participant) => person.name || m.cursor_labels_guest();
+const nameOf = (person: Participant) => person.name.trim() || m.cursor_labels_guest();
 
 const describe = (person: Participant) =>
   person.viewer ? m.participants_as_viewer({ name: nameOf(person) }) : nameOf(person);
@@ -73,9 +74,25 @@ const PersonRow = ({ person }: { person: Participant }) => (
   </li>
 );
 
+/** Geht die letzte Person, verschwindet der Knopf; hatte er den Fokus, bekommt ihn das Dokument. */
+const useFocusAfterwards = (trigger: RefObject<HTMLButtonElement | null>) => {
+  const leaveToDocument = useLeaveToDocument();
+  // Läuft auch bei jeder Änderung der Liste; ob der Knopf wirklich weg ist, zeigt sich erst danach.
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    return () => {
+      if (document.activeElement !== button) return;
+      setTimeout(() => {
+        if (!button?.isConnected && hasLostFocus()) leaveToDocument();
+      });
+    };
+  });
+};
+
 const ParticipantsButton = ({ people }: { people: readonly Participant[] }) => {
   const trigger = useRef<HTMLButtonElement>(null);
   const { open, toggle, ref } = usePopover(trigger);
+  useFocusAfterwards(trigger);
   const wide = circlesFor(people.length, PLACES);
   const phone = circlesFor(people.length, PHONE_PLACES);
   return (
@@ -83,11 +100,13 @@ const ParticipantsButton = ({ people }: { people: readonly Participant[] }) => {
       <Button
         ref={trigger}
         variant="ghost"
-        aria-label={m.participants_button({ names: people.map(describe).join(", ") })}
         aria-expanded={open}
-        className={TOUCH_SIZE}
+        // Am Handy höher als die Knöpfe daneben; die Kopfzeile wächst dafür nicht, sonst rückte das Dokument.
+        className={`${TOUCH_SIZE} max-sm:-my-1`}
         onClick={toggle}
       >
+        {/* Kein `aria-label`: Der Name des Knopfs muss enthalten, was darauf steht (WCAG 2.5.3). */}
+        <span className="sr-only">{m.participants_button({ names: people.map(describe).join(", ") })}</span>
         <span className="flex -space-x-0.5">
           {people.slice(0, wide.shown).map((person, index) => (
             <Circle

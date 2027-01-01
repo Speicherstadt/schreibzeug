@@ -66,7 +66,7 @@ export type CoreState = {
   spelling: SpellingState;
   /** Whether the engine reads the document out to a screen reader (screen-reader.ts). */
   screenReader: boolean;
-  /** Wer die Datei sonst noch offen hat (participants.ts). Ohne Verbindung der letzte bekannte Stand. */
+  /** Wer die Datei sonst noch offen hat (participants.ts). Getrennt oder ausgefallen der letzte Stand. */
   participants: readonly Participant[];
 };
 

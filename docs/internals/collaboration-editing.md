@@ -44,8 +44,9 @@ and passes them on with `asc_onAuthParticipantsChanged` and `asc_onParticipantsC
   account's ID, dark.
 - The name is the account's, as over the cursor. The relay sends this list to everyone in the session, viewers
   included, and it holds no email address.
-- While the connection is lost, the engine keeps its last list, so the header shows nobody. The next `auth` brings a
-  new one.
+- Once the connection is lost, the session has ended or the engine has failed, the engine keeps its last list and
+  does not learn who leaves. So the header shows nobody (`documentStatusOf` in `apps/web/src/editor/save-status.tsx`)
+  until the next `auth` brings a new list.
 
 ## Comments
 

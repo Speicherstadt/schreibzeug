@@ -141,7 +141,6 @@ export const SheetView = ({
         name={name}
         format="xlsx"
         document={documentStatusOf(state, saving)}
-        participants={state.participants}
         failure={failure}
         saving={saving}
         unsaved={engineLeaving(editor, saving)}

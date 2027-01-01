@@ -1,4 +1,3 @@
-import type { Participant } from "@schreibzeug/editor-core";
 import {
   ArrowLeft,
   Download,
@@ -66,8 +65,6 @@ export type EditorHeaderProps = {
   notice?: string | null;
   /** Was beim Verlassen noch zu speichern ist; null, solange nichts offen ist (use-leave-after-save.ts). */
   unsaved: LeaveSource | null;
-  /** Wer die Datei sonst noch offen hat (editor-core participants.ts). */
-  participants?: readonly Participant[];
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -173,7 +170,6 @@ export const EditorHeader = ({
   screenReader = null,
   notice,
   unsaved,
-  participants = [],
   actions,
   toolbar,
 }: EditorHeaderProps) => {
@@ -230,8 +226,7 @@ export const EditorHeader = ({
           <div className="hidden sm:block">{menuBar}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-          {/* Ohne Verbindung weiß niemand, wer noch da ist. */}
-          <Participants people={document.connected && !document.ended ? participants : []} />
+          <Participants people={document.participants ?? []} />
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
             <FileButtons ready={ready} file={file} onDownload={downloading.download} />

@@ -63,7 +63,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), den anderen in der Datei (`Participants`: je
   Person ein Kreis mit Initialen in der Farbe ihres Cursors, vier Plätze, unter `sm` zwei, bei mehr Personen auf dem
-  letzten „+n“; der Knopf öffnet die Liste mit Namen und fehlt, solange niemand da ist), Editor-Aktionen (Kommentare,
+  letzten „+n“; der Knopf öffnet die Liste mit Namen und fehlt, solange niemand da ist; wer kommt oder geht,
+  wird nicht angesagt, das störte beim Schreiben), Editor-Aktionen (Kommentare,
   Versionen, Download, Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste
   und Datei-Aktionen über „Werkzeuge“ ein-/ausklappbar; zugeklappt führt F6 auf diesen Knopf). Eine ältere Version
   (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt unter der Versionsleiste (`editor/version-bar.tsx`,

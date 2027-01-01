@@ -7,6 +7,11 @@ import { circlesFor, Participants } from "./participants";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const Editor = ({ people, focusDocument }: { people: Participant[]; focusDocument: () => void }) => {
+  useDocumentFocus(focusDocument);
+  return <Participants people={people} />;
+};
+
 describe("circlesFor", () => {
   it("zeigt alle, solange die Plätze reichen", () => {
     expect(circlesFor(1, 4)).toEqual({ shown: 1, more: 0 });
@@ -67,15 +72,11 @@ describe("Participants", () => {
   it("gibt den Fokus ins Dokument, wenn der Knopf mit ihm verschwindet", async () => {
     const field = document.body.appendChild(document.createElement("textarea"));
     const focusDocument = () => field.focus();
-    const Editor = ({ people }: { people: Participant[] }) => {
-      useDocumentFocus(focusDocument);
-      return <Participants people={people} />;
-    };
     const open = (people: Participant[]) =>
       act(async () =>
         rendered.root?.render(
           <DocumentFocusProvider>
-            <Editor people={people} />
+            <Editor people={people} focusDocument={focusDocument} />
           </DocumentFocusProvider>,
         ),
       );

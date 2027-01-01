@@ -89,7 +89,6 @@ export const SlideView = ({
         name={name}
         format="pptx"
         document={documentStatusOf(state, saving)}
-        participants={state.participants}
         failure={failure}
         saving={saving}
         unsaved={engineLeaving(editor, saving)}

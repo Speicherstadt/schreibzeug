@@ -343,6 +343,20 @@ const subscribe = <Events extends CommonEventArgs, Out>(
   }
 };
 
+/** Was jede Engine meldet: die Verbindung und wer sonst in der Datei ist. */
+const subscribeShared = (
+  win: EngineWindow,
+  api: EngineApiBase<CommonEventArgs>,
+  user: DocumentUser,
+  dispatch: (event: CoreEvent) => void,
+): void => {
+  subscribe(api, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
+  // Die Farbe, in der die Engine den Cursor zeichnet (word/api.js onCursor mit `useridoriginal`,
+  // common/CollaborativeEditingBase.js Show_ForeignCursorLabel).
+  const cursorColor = (id: string) => colorOf(win.AscCommon.getUserColorById(id, null, true));
+  subscribe(api, participantEvents(user.id, cursorColor), dispatch);
+};
+
 const createDocInfo = (win: EngineWindow, options: OpenOptions, format: DocumentFormat, url: string) => {
   const user = new win.Asc.asc_CUserInfo();
   user.put_Id(options.user.id);
@@ -729,11 +743,7 @@ export const openDocument = <
       const withMedia = withMediaOf(urls, win, options.expectReply, () => themePictures(base));
       endSilentFontRequests(win, isOpen(store));
       const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
-      subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
-      // Die Farbe, in der die Engine den Cursor zeichnet (word/api.js onCursor mit `useridoriginal`,
-      // common/CollaborativeEditingBase.js Show_ForeignCursorLabel).
-      const cursorColor = (id: string) => colorOf(win.AscCommon.getUserColorById(id, null, true));
-      subscribe(base, participantEvents(options.user.id, cursorColor), dispatch);
+      subscribeShared(win, base, options.user, dispatch);
       subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);

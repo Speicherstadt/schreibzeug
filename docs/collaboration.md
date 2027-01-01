@@ -32,8 +32,8 @@ and at most 45 seconds.
 
 The top of the editor shows who else has the file open: a circle with initials for each person, in the color
 of their cursor. Click the circles for the list of names. An eye marks people who can only view. Someone
-with the file open twice appears once, and you are not in the list yourself. Without a connection
-nobody is shown.
+with the file open twice appears once, and you are not in the list yourself. Without a connection, or
+after the editor has stopped, nobody is shown.
 
 In a text document, each person's name stays above their cursor, in their color. Presentations show
 no name labels.
