@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -10,12 +11,19 @@ let root: Root;
 beforeEach(() => {
   root = createRoot(host);
 });
-afterEach(() => act(() => root.unmount()));
+afterEach(() => {
+  act(() => root.unmount());
+  onlineManager.setOnline(true);
+});
 
 type Asked = Parameters<typeof useNotLoaded>[0];
 const Reason = ({ query, of }: { query: Asked; of: string }) => useNotLoaded(query, undefined, of);
-const shown = (query: Asked, of = "") => {
-  act(() => root.render(<Reason query={query} of={of} />));
+/** Wartet die Abfrage, fehlt das Netz, außer es ist ausdrücklich da. */
+const shown = (query: Asked, of = "", online = query.fetchStatus !== "paused") => {
+  act(() => {
+    onlineManager.setOnline(online);
+    root.render(<Reason query={query} of={of} />);
+  });
   return host.textContent;
 };
 
@@ -43,4 +51,10 @@ it("does not bring an old reason back once there was an answer", () => {
 it("does not take the reason along to the next question, such as another search term", () => {
   expect(shown(waiting, "rechnung")).toBe("Der Server ist nicht erreichbar.");
   expect(shown(loading, "angebot")).toBe("");
+});
+
+it("does not blame the network while a query only rests in a hidden tab, until the network goes too", () => {
+  expect(shown(waiting, "", true)).toBe("");
+  act(() => onlineManager.setOnline(false));
+  expect(host.textContent).toBe("Der Server ist nicht erreichbar.");
 });
