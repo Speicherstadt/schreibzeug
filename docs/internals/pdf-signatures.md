@@ -379,11 +379,13 @@ server sends the links ([issue #751](https://github.com/Speicherstadt/schreibzeu
   signature makes the next person's one due (`nextMail`), and it is sent after the answer to the signer, so a failure
   cannot undo the signature. The language is that of the person who asked, kept in the row.
 - **The limit** of 50 per account in 24 hours counts rows, also of files deleted since: their rows lose the person, and
-  those older than a day go when the server sends its next email. There is none per recipient or for the whole server.
+  those older than a day go when the server sends its next email. An email in order counts on the day it was planned
+  and again on the day it goes out; above the limit it is then `failed` and can be sent again later. There is no limit per
+  recipient or for the whole server.
 - **The address in the link** is `SCHREIBZEUG_URL`, never the `Host` of a request.
 - **The text** (`letter.ts`) is the only place for what others typed: two names in quotation marks, in one line, at most 80
-  characters, without control and invisible characters, and with a space after each dot before a letter and in `://`, so
-  that mail programs make no link of them. The subject is fixed. The email says that the person asking chose the names.
+  characters, without control and invisible characters, and with a space after each dot before a letter, in an IP address and
+  in `://`, so that mail programs make no link of them. The subject is fixed. The email says that the person asking chose the names.
 - **The log of the server** gets the reason of a failure without the address, the link and the password, since a mail server can
   repeat what it was sent.
 

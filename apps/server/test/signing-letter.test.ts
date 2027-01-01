@@ -8,8 +8,11 @@ const ASKED = {
   link: "https://office.example.org/sign/abc",
   expiresAt: new Date("2027-01-08T10:00:00Z"),
 };
-/** Was ein Mailprogramm als Link anzeigte (wie linkify: Schema, www. oder ein Name mit Endung). */
-const LINKS = /https?:\/\/\S+|www\.\S+|[\p{L}\p{N}-]+\.\p{L}{2,}\S*/giu;
+/**
+ * Was ein Mailprogramm als Link anzeigte: wie linkify Schema, www. oder ein Name mit Endung, und wie Android
+ * (android/util/Patterns.java, `WEB_URL_WITHOUT_PROTOCOL`) auch eine bloße IP-Adresse.
+ */
+const LINKS = /https?:\/\/\S+|www\.\S+|[\p{L}\p{N}-]+\.\p{L}{2,}\S*|\d{1,3}(?:\.\d{1,3}){3}\S*/giu;
 const linksIn = (text: string) => text.match(LINKS) ?? [];
 
 describe("the email with a link to sign", () => {
@@ -47,6 +50,7 @@ describe("the email with a link to sign", () => {
       "evil。example",
       "ｅｖｉｌ．ｅｘａｍｐｌｅ",
       "https://192.0.2.1/login",
+      "Konto gesperrt 192.0.2.1:8080/login",
       "Anna\r\nBcc: alle@evil.example\r\n\r\nHallo",
       "Anna\u2028\u0085Neue Zeile",
       "Anna“ hat bezahlt. „",

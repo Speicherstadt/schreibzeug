@@ -95,10 +95,10 @@ type LogDeps = { logSigningIp: boolean };
 const loggedIp = (c: Context, { logSigningIp }: LogDeps): string | null =>
   (logSigningIp && c.req.header(CLIENT_IP_HEADER)) || null;
 
-/** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */
 /** Die Sprache der Oberfläche der Person, die fragt. */
 const languageOf = (c: Context): Language => (prefersEnglish(c.req.header("accept-language")) ? "en" : "de");
 
+/** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */
 const pdfHeaders = (name: string) => ({
   "content-type": "application/pdf",
   "content-disposition": contentDisposition(name),
