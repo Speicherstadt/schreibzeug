@@ -194,4 +194,32 @@ mod tests {
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, b);
     }
+
+    /// A server from test-servers/ in place of the real one, over a new empty folder.
+    #[cfg(unix)]
+    fn start_test_server(name: &str) -> Running {
+        let root = std::env::temp_dir().join(format!("schreibzeug-{}", new_token().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        let servers = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-servers");
+        let config = Config {
+            binary: servers.join(name),
+            root_name: "Dokumente".to_owned(),
+            web_dir: root.clone(),
+            cache_dir: root.clone(),
+            token: new_token().unwrap(),
+            root,
+        };
+        start(&config, "not started").unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lets_the_server_save_before_it_ends() {
+        let server = start_test_server("ends-with-its-input.sh");
+        let root = server.root.clone();
+        server.stop();
+        let saved = root.join("saved").is_file();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(saved, "the server was killed before it had saved");
+    }
 }
