@@ -18,7 +18,8 @@ import type { PdfWindow } from "./pdf-types";
  * Änderungen an einem Kommentar im PDF. Anders als sonst hängt er an einer Anmerkung, die es schon gibt: Zwei können
  * sie im selben Moment zum ersten Mal kommentieren, und sie hat nur Platz für einen Text (#635). Der zweite in der
  * Reihenfolge des Relays wird deshalb zur Antwort auf den ersten. Nimmt jemand den ersten zurück oder löscht ihn,
- * ohne den zweiten zu kennen, rückt der zweite an seine Stelle.
+ * ohne den zweiten zu kennen, rückt der zweite an seine Stelle. Nur wo schon ein leerer Text war (#542), bleibt er
+ * nach dem „Rückgängig“ des ersten eine Antwort darunter.
  */
 
 const { id: ID, replies: REPLIES, userId: USER, text: TEXT } = DOCUMENT_FIELDS;
@@ -33,17 +34,26 @@ const hashOf = (text: string): number =>
   Array.from(text).reduce((hash, char) => (hash * 31 + (char.codePointAt(0) ?? 0)) | 0, 0);
 
 /**
+ * Wer ihn geschrieben hat. Fehlt das, wie in Dateien aus anderen Programmen, nennt die Engine undefined, überträgt
+ * „undefined“ (common/Drawings/Metafile.js WriteString2), und die Liste nennt "".
+ */
+const personOf = (data: CommentData): unknown => {
+  const person = read(data, USER);
+  return person === "undefined" ? undefined : person || undefined;
+};
+/** Mit einer fehlenden Person immer gleich: Sonst gälte sie als geändert und stünde als „undefined“ in der Datei. */
+const withPerson = (data: State): State => data && copyWith(data, { [USER]: personOf(data) });
+
+/**
  * Die Kennung, die ein Kommentar als Antwort hat, bei allen dieselbe. An einer Form heißt er sonst wie sie, dort
  * unterscheiden ihn Person, Zeit und Text, denn dieselbe Person kann zwei Fenster offen haben; am Textfeld hat er
- * eine eigene. Fehlt die Person, wie in Dateien aus anderen Programmen, steht hier „undefined“, wie es die Engine
- * auch überträgt (common/Drawings/Metafile.js WriteString2). Eine fehlende Zeit ist "" oder, nach der ersten
- * Antwort, "0" (comments.ts writeEntry).
+ * eine eigene. Eine fehlende Zeit ist "" oder, nach der ersten Antwort, "0" (comments.ts writeEntry).
  */
 const secondId = (data: CommentData, annotationId: string): string => {
   const id = idOf(data);
   if (id.startsWith(SECOND)) return id;
   if (id !== annotationId) return SECOND + id;
-  return `${SECOND}${read(data, USER)}-${Number(read(data, TIME)) || 0}-${hashOf(String(read(data, TEXT)))}`;
+  return `${SECOND}${personOf(data)}-${Number(read(data, TIME)) || 0}-${hashOf(String(read(data, TEXT)))}`;
 };
 
 const without = (replies: CommentData[], gone: string[]) => {
@@ -79,11 +89,36 @@ const removed = (current: State, comment: CommentData, annotationId: string): St
   );
 };
 
+/**
+ * Ob jemand den leeren Text mit allen Antworten gelöscht hat, zu dem jemand den ersten Kommentar schrieb. Nur an einer
+ * Form: Eine Notiz verschwindet dabei ganz (pdf/src/document.js RemoveComment).
+ */
+const isThreadGone = (current: CommentData, empty: CommentData): boolean => {
+  const now = new Set(repliesOf(current, DOCUMENT_FIELDS).map(idOf));
+  const answers = repliesOf(empty, DOCUMENT_FIELDS);
+  return answers.length > 0 && !answers.some((answer) => now.has(idOf(answer)));
+};
+
 /** Wendet einen Schritt auf den Kommentar dieser Anmerkung an. */
 export const applyToAnnotation =
-  (annotationId: string): ApplyStep<State> =>
-  (current, { from, to }) => {
+  (annotationId: string, isNote = false): ApplyStep<State> =>
+  (current, step) => {
+    const [from, to] = [withPerson(step.from), withPerson(step.to)];
     if (from && to) {
+      // Der erste Kommentar an einem leeren Text (#542) ändert ihn; neben einem gleichzeitigen kommt er wie an einer
+      // Form als Antwort dazu und geht beim „Rückgängig“ wieder. Hat jemand das Gespräch inzwischen gelöscht, entsteht
+      // er neu. Antworten, die er schon vorfand, bringt er nicht noch einmal.
+      const [hadText, hasText] = [read(from, TEXT), read(to, TEXT)];
+      if (!hadText && hasText && (!current || read(current, TEXT))) {
+        const found = repliesOf(from, DOCUMENT_FIELDS).map(idOf);
+        const own = without(repliesOf(to, DOCUMENT_FIELDS), found);
+        return added(current, copyWith(to, { [REPLIES]: own }), annotationId);
+      }
+      if (hadText && !hasText && current) {
+        const isOther = secondId(current, annotationId) !== secondId(from, annotationId);
+        if (isOther || (!isNote && isThreadGone(current, to)))
+          return removed(current, copyWith(from, { [REPLIES]: [] }), annotationId);
+      }
       // Eine Antwort schreibt eine fehlende Zeit als "0"; am heutigen Kommentar, vielleicht einem anderen, gilt seine.
       const isSame = secondId(from, annotationId) === secondId(to, annotationId);
       const after = isSame ? copyWith(to, { [TIME]: read(from, TIME) }) : to;
@@ -131,7 +166,10 @@ export const mergePdfCommentChanges = (win: PdfCommentWindow & Pick<PdfWindow, "
       current.Read_FromAscCommentData(data);
       return current;
     },
-    applyTo: (annotation) => applyToAnnotation((annotation as PdfAnswered).Id),
+    applyTo: (annotation) => {
+      const { Id } = annotation as PdfAnswered;
+      return applyToAnnotation(Id, (annotation as PdfAnswered).IsComment());
+    },
     takes: () => true,
     set: (comment, { from, to }, run) => {
       const annotation = comment as PdfAnswered;

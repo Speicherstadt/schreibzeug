@@ -3,6 +3,7 @@ import type { AppType } from "@schreibzeug/server";
 import { hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
+import { reasonOf } from "../lib/reason";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
 import { sayError } from "./errors";
@@ -88,7 +89,10 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** Was in der App selbst scheiterte, nicht am Server, in Worten für die Person (`messageOf`). */
+/**
+ * Was in der App selbst scheiterte, nicht am Server, in Worten für die Person (`messageOf`). So kennzeichnet auch
+ * editor-core seine Texte für die Person (engine-texts.ts `errorForPerson`).
+ */
 type OwnFailure = Error & { own: true };
 
 /** `cause`: der technische Fehler dahinter, nicht für die Person. */
@@ -97,24 +101,51 @@ export const ownFailure = (text: string, cause?: unknown): OwnFailure =>
 
 const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
-/** So beginnt es in Chromium, Firefox und Safari, wenn `fetch` oder ein Modul keine Antwort bekommt. */
-const UNANSWERED = /^(Failed to fetch|NetworkError|Load failed|error loading|Importing a module)/;
+/**
+ * So beginnt es in Chromium, Firefox und Safari, wenn `fetch`, ein Modul oder das Skript eines Workers keine Antwort
+ * bekommt, und so sagen es x2t (engine/frame/x2t/worker.js) und Tesseract, wenn ihnen eine Datei fehlt.
+ */
+const UNANSWERED = new RegExp(
+  `^(\\w*Error: )?(${[
+    "Failed to (fetch|execute 'importScripts')",
+    "WorkerGlobalScope\\.importScripts",
+    "NetworkError",
+    "Network error while fetching",
+    "Load failed",
+    "error loading",
+    "Importing a module",
+    "x2t\\.wasm could not be loaded",
+    "WebAssembly compilation aborted: Network error",
+  ].join("|")})`,
+);
 
 /**
- * Eine Anfrage ohne Antwort, kein Programmfehler; beide sind ein TypeError. Am Namen erkannt: Lädt der Rahmen
- * der Engine etwas nach, ist sein TypeError hier keine Instanz von `TypeError`.
+ * Eine Anfrage ohne Antwort, kein Programmfehler. Nur am Text erkannt: Ein Fehler aus dem Rahmen der Engine ist hier
+ * keine Instanz von `TypeError`, und aus einem Worker (x2t, Tesseract) kommt nur der Text.
  */
-const isUnanswered = (error: unknown): boolean => {
-  const { name, message } = (error ?? {}) as Partial<Error>;
-  return name === "TypeError" && UNANSWERED.test(message ?? "");
+const isUnanswered = (error: unknown): boolean => UNANSWERED.test(reasonOf(error));
+
+/** Der Status, wenn der Server x2t oder Tesseract statt einer Datei etwas anderes schickte; er steht nur im Text. */
+const ANSWERED =
+  /^(?:\w*Error: )?(?:x2t\.wasm could not be loaded from \S+ \(|Network error while fetching \S+ Response code: )(\d+)/;
+
+/** Darüber antwortete ein Proxy, der den Server nicht erreicht, wie in `isLost`. */
+const refusedStatus = (error: unknown): string | undefined => {
+  const status = ANSWERED.exec(reasonOf(error))?.[1];
+  return Number(status) <= 500 ? status : undefined;
 };
 
 /**
  * Für einen Schritt in der App, der unterwegs selbst etwas lädt, etwa Schriften für ein PDF: Was der Server
- * sagte oder nicht beantwortete, bleibt, wie es ist; alles andere heißt `text`.
+ * sagte oder nicht beantwortete, bleibt, wie es ist; alles andere heißt `text`, und der technische Fehler steht in
+ * der Konsole.
  */
-export const failureHere = (error: unknown, text: string): unknown =>
-  isApiFailure(error) || isOwnFailure(error) || isUnanswered(error) ? error : ownFailure(text);
+export const failureHere = (error: unknown, text: string): unknown => {
+  const status = refusedStatus(error);
+  if (isApiFailure(error) || isOwnFailure(error) || (!status && isUnanswered(error))) return error;
+  console.error(error);
+  return ownFailure(status ? m.client_unexpected_reply({ status }) : text, error);
+};
 
 /**
  * Die Meldung zu allem, was eine Anfrage oder ein Schritt darum herum wirft: der Fehler des Servers in der

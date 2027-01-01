@@ -2,6 +2,7 @@ import type { CoreState, OpenedDocument, SavedDocument } from "@schreibzeug/edit
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { messageOf } from "../api/client";
 import { replaceUnlessFailed, useDocumentSave } from "./use-document-save";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,7 +99,8 @@ describe("replaceUnlessFailed", () => {
     const replace = replaceUnlessFailed(editor, onReplace);
     await replace?.(new Uint8Array([1]));
     fail();
-    await expect(replace?.(new Uint8Array([2]))).rejects.toThrow("Fehler");
+    const said = await replace?.(new Uint8Array([2])).then(() => null, messageOf);
+    expect(said).toBe("Im Editor ist ein Fehler aufgetreten. Lade die Datei neu, dann geht es wieder.");
     expect(onReplace).toHaveBeenCalledTimes(1);
   });
 

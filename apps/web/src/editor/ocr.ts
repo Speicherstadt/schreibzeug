@@ -1,5 +1,6 @@
 import type { RecognizedLine } from "@schreibzeug/pdf-ocr";
-import type { Block } from "tesseract.js";
+import type { Block, Worker } from "tesseract.js";
+import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** The code that lays text over a PDF (pdf-lib) loads when it is needed, not with the app. */
@@ -28,7 +29,10 @@ export const linesOf = (blocks: Block[] | null): RecognizedLine[] =>
  */
 const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(m.ocr_page_unreadable()))), "image/png"),
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(ownFailure(m.ocr_page_unreadable()))),
+      "image/png",
+    ),
   );
 
 export type Recognizer = {
@@ -44,14 +48,21 @@ export type Recognizer = {
 export const createRecognizer = async (onProgress: (fraction: number) => void): Promise<Recognizer> => {
   const { createWorker, OEM } = await import("tesseract.js");
   const base = new URL(`${import.meta.env.BASE_URL}ocr/`, window.location.href).href;
-  const worker = await createWorker(["deu", "eng"], OEM.LSTM_ONLY, {
-    workerPath: `${base}worker.min.js`,
-    corePath: base,
-    langPath: base,
-    workerBlobURL: false,
-    logger: (message) => {
-      if (message.status === "recognizing text") onProgress(message.progress);
-    },
+  const worker = await new Promise<Worker>((resolve, reject) => {
+    // Lädt das Skript des Workers nicht, kommt ein Fehler ohne Text.
+    const fail = (error: unknown) => reject(error ?? new TypeError("Failed to fetch the text recognition."));
+    createWorker(["deu", "eng"], OEM.LSTM_ONLY, {
+      workerPath: `${base}worker.min.js`,
+      corePath: base,
+      langPath: base,
+      workerBlobURL: false,
+      logger: (message) => {
+        if (message.status === "recognizing text") onProgress(message.progress);
+      },
+      // Lädt eine Sprache nicht, erfährt es nur dieser: createWorker antwortet dann nie (tesseract.js createWorker.js).
+      // Beenden lässt sich der Worker danach nicht, er bleibt bis zum Neuladen: createWorker gibt ihn nicht heraus.
+      errorHandler: fail,
+    }).then(resolve, fail);
   });
   await worker.setParameters({ user_defined_dpi: String(OCR_DPI) });
   return {

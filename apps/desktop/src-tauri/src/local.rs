@@ -1,18 +1,23 @@
 //! The local server (apps/local) beside the window, for files on this computer. It is a program of
 //! its own, compiled with `bun build --compile` and shipped next to the app (Tauri's externalBin).
 //! The app starts it when the user first works locally, gives it a random key, reads the address it
-//! prints, and stops it with the app: it also ends itself when its stdin closes, so it never
+//! prints, and stops it with the app: the server ends itself when its stdin closes, so it never
 //! outlives a crashed app.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What the server prints once it listens (apps/local/src/main.ts).
 const READY: &str = "SCHREIBZEUG_LOCAL_READY ";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long the server may take to end before it is killed. It lets the open editors save and
+/// running requests finish, seven seconds at most (apps/server/src/shutdown.ts).
+pub const STOP_TIMEOUT: Duration = Duration::from_secs(8);
+const STOP_POLL: Duration = Duration::from_millis(20);
 
 pub struct Config {
     pub binary: PathBuf,
@@ -26,7 +31,7 @@ pub struct Config {
 pub struct Running {
     child: Child,
     /// Held so the server's stdin stays open; dropping it tells the server to end.
-    _stdin: Option<ChildStdin>,
+    stdin: Option<ChildStdin>,
     pub url: String,
     pub root: PathBuf,
 }
@@ -36,7 +41,14 @@ impl Running {
         matches!(self.child.try_wait(), Ok(None))
     }
 
-    pub fn stop(mut self) {
+    /// Asks the server to end, waits until it has and kills it at `deadline`. A closed stdin asks on
+    /// every system, a signal would not on Windows. Its windows stay open until then: it has their
+    /// editors save what was typed since they were asked (ending.rs).
+    pub fn stop(mut self, deadline: Instant) {
+        drop(self.stdin.take());
+        while self.is_alive() && Instant::now() < deadline {
+            std::thread::sleep(STOP_POLL);
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -113,7 +125,7 @@ pub fn start(config: &Config, not_started: &str) -> Result<Running, String> {
     });
     match receiver.recv_timeout(START_TIMEOUT) {
         Ok(url) => Ok(Running {
-            _stdin: child.stdin.take(),
+            stdin: child.stdin.take(),
             child,
             url,
             root: config.root.clone(),
@@ -144,7 +156,7 @@ pub fn server_binary(exe: &Path, exists: impl Fn(&Path) -> bool) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -193,5 +205,33 @@ mod tests {
         assert_eq!(a.len(), 48);
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, b);
+    }
+
+    /// A server from test-servers/ in place of the real one, over a new empty folder.
+    #[cfg(unix)]
+    pub(crate) fn start_test_server(name: &str) -> Running {
+        let root = std::env::temp_dir().join(format!("schreibzeug-{}", new_token().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        let servers = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-servers");
+        let config = Config {
+            binary: servers.join(name),
+            root_name: "Dokumente".to_owned(),
+            web_dir: root.clone(),
+            cache_dir: root.clone(),
+            token: new_token().unwrap(),
+            root,
+        };
+        start(&config, "not started").unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lets_the_server_save_before_it_ends() {
+        let server = start_test_server("ends-with-its-input.sh");
+        let root = server.root.clone();
+        server.stop(Instant::now() + STOP_TIMEOUT);
+        let saved = root.join("saved").is_file();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(saved, "the server was killed before it had saved");
     }
 }

@@ -5,6 +5,7 @@
 //! this computer and a server; only macOS keeps a menu bar of its own, at the top of the screen.
 
 mod downloads;
+mod ending;
 mod local;
 mod opened;
 mod opening;
@@ -14,15 +15,19 @@ mod windows;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Instant;
 #[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use windows::navigate_main;
 
 const MAIN_WINDOW: &str = "main";
 const WORK_LOCALLY: &str = "work-locally";
 const CHOOSE_FOLDER: &str = "choose-folder";
 const CHOOSE_SERVER: &str = "choose-server";
+#[cfg(target_os = "macos")]
+const QUIT: &str = "quit";
 
 /// The local server, once started, and the key it was given.
 struct LocalState {
@@ -96,8 +101,14 @@ fn ensure_local(app: &AppHandle) -> Result<String, String> {
             *running = Some(current);
             return Ok(url);
         }
-        current.stop();
+        let deadline = Instant::now() + local::STOP_TIMEOUT;
+        // Also if it has crashed: a window can show a Schreibzeug server instead, which still saves.
+        ending::save_pages(app);
+        current.stop(deadline);
         close_other_windows(app);
+    }
+    if app.state::<ending::Ending>().has_begun() {
+        return Err(texts_of(app).local_not_started.to_owned());
     }
     let started = local::start(&config, texts_of(app).local_not_started)?;
     let url = started.url.clone();
@@ -105,11 +116,12 @@ fn ensure_local(app: &AppHandle) -> Result<String, String> {
     Ok(url)
 }
 
-/// Windows on a server that was stopped show nothing any more; only the main window stays.
+/// Windows on a server that was stopped show nothing any more; only the main window stays. Their
+/// editors have saved (ending.rs), so they go without the question of a close.
 fn close_other_windows(app: &AppHandle) {
     for (label, window) in app.webview_windows() {
         if label != MAIN_WINDOW {
-            let _ = window.close();
+            let _ = window.destroy();
         }
     }
 }
@@ -140,13 +152,6 @@ fn keep_folder(app: &AppHandle, folder: &Path) -> Result<(), String> {
         folder: Some(folder.to_path_buf()),
     };
     settings::write(&settings_file(app)?, &settings).map_err(|error| error.to_string())
-}
-
-fn navigate_main(app: &AppHandle, url: &str) {
-    if let (Some(window), Ok(url)) = (app.get_webview_window(MAIN_WINDOW), Url::parse(url)) {
-        let _ = window.navigate(url);
-        let _ = window.set_focus();
-    }
 }
 
 /// From the start page: the address to open for working on this computer.
@@ -193,6 +198,8 @@ fn menu(app: &AppHandle, texts: &texts::Texts) -> tauri::Result<Menu<tauri::DynR
     let locally = MenuItem::with_id(app, WORK_LOCALLY, words.work_locally, true, None::<&str>)?;
     let folder = MenuItem::with_id(app, CHOOSE_FOLDER, words.choose_folder, true, None::<&str>)?;
     let server = MenuItem::with_id(app, CHOOSE_SERVER, words.choose_server, true, None::<&str>)?;
+    // Not the predefined item: it ends the app at once (muda, `terminate:`), before editors can save.
+    let quit = MenuItem::with_id(app, QUIT, words.quit, true, Some("Cmd+Q"))?;
     let file = Submenu::with_items(
         app,
         "Schreibzeug",
@@ -202,7 +209,7 @@ fn menu(app: &AppHandle, texts: &texts::Texts) -> tauri::Result<Menu<tauri::DynR
             &folder,
             &server,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, Some(words.quit))?,
+            &quit,
         ],
     )?;
     let edit = Submenu::with_items(
@@ -239,8 +246,10 @@ fn on_menu(app: &AppHandle, id: &str) {
     };
     let app = app.clone();
     match id {
-        CHOOSE_SERVER => navigate_main(&app, &start_page(start, None)),
-        // Starting the server and the folder dialog wait; the menu does not.
+        // Saving, starting the server and the folder dialog wait; the menu does not.
+        CHOOSE_SERVER => {
+            std::thread::spawn(move || navigate_main(&app, &start_page(start, None)));
+        }
         WORK_LOCALLY => {
             let start = start.clone();
             std::thread::spawn(move || match local_start_url(&app) {
@@ -318,6 +327,7 @@ pub fn run() {
             token,
             running: Mutex::new(None),
         })
+        .manage(ending::Ending::default())
         .manage(opening::Pending::default())
         .manage(texts::Current::default())
         .invoke_handler(tauri::generate_handler![
@@ -337,7 +347,10 @@ pub fn run() {
             {
                 app.handle()
                     .set_menu(menu(app.handle(), texts_of(app.handle()))?)?;
-                app.on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
+                app.on_menu_event(|app, event| match event.id().as_ref() {
+                    QUIT => ending::quit(app),
+                    id => on_menu(app, id),
+                });
             }
             opening::from_arguments(app.handle());
             Ok(())
@@ -351,16 +364,14 @@ pub fn run() {
                 opening::open(app, file);
             }
         }
-        if let RunEvent::Exit = event {
-            let state = app.state::<LocalState>();
-            if let Some(running) = state
-                .running
-                .lock()
-                .ok()
-                .and_then(|mut running| running.take())
-            {
-                running.stop();
-            }
+        match event {
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::CloseRequested { api, .. },
+                ..
+            } => ending::on_close_requested(app, &label, &api),
+            RunEvent::Exit => ending::stop_local(app),
+            _ => {}
         }
     });
 }
