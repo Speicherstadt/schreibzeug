@@ -7,10 +7,19 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
+  say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
+  technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
+  is gone from the computer, and offers another try when a folder does not load.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
+  the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
+  last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
+  The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
+  down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
   a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links
@@ -23,6 +32,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   at [schreibzeug.app/de/](https://schreibzeug.app/de/).
 - **Opening a folder**: its name stands above the list at once when you open it from a list, the path or the
   search. Before, "Ordner" stood there for a moment until the folder had loaded.
+- **Files without a network**: a folder, *Recent*, *Shared with me*, the trash, the search, the versions and the
+  dialogs for sharing, deleting an account, choosing mail merge recipients and requesting signatures now say that the
+  server cannot be reached, and load by themselves once the network is back. Before, most of them stayed at "Lädt …",
+  and sharing looked as if nothing was shared. The search no longer shows the hits of the term before.
 - **SVG pictures**: icons and other SVG pictures of an opened document, sheet or presentation now show in the
   editor, in the PDF and in print. Before, they were missing in the editor and a black area in the PDF. You see the
   PNG that Office stores beside the SVG; both stay in the file unchanged.
@@ -39,10 +52,17 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, comments with several people**: when two people write the first comment on the same shape, highlight or
   text box at the same moment, both stay for everyone and in the file, the later one as a reply. Undoing or
   deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
+- **PDFs, comments on empty notes**: a comment on a note that has no text yet, for example from another program, or on
+  a shape or highlight that has only answers, now reaches the others with its text, and stays after their reply.
+  Before, they saw it empty, and replying deleted the text, also in the file. When two people comment on such a note
+  at the same moment, both comments stay.
 - **PDFs, saving a signed one**: a signed PDF can be changed and saved again, also one with a signature field nobody
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
   you have not changed is downloaded and saved unchanged, so its signature stays valid.
+- **PDFs, a signed one open for several people**: when someone else changes it, the notice above the pages says so for
+  everyone right away. "Digital signieren" no longer signs it without their change; the message says how to sign the
+  new state.
 - **PDFs, requesting signatures**: a person's email address is now optional, for example for a customer who signs
   on your device. An address you do enter still has to be a valid one.
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,

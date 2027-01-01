@@ -91,6 +91,16 @@ describe("useListStatus", () => {
     expect(said()).toEqual([]);
   });
 
+  it("does not say that a list loads while the page shows why it is not there", async () => {
+    onlineManager.setOnline(false);
+    await show("a", () => new Promise(() => {}));
+    await settled();
+    await act(async () => onlineManager.setOnline(true));
+    await settled();
+    expect(client.getQueryState(["a"])?.fetchStatus).toBe("fetching");
+    expect(said()).toEqual([]);
+  });
+
   it.each(["offline", "error"])(
     "calls a list that was filled before empty once the server says so (%s)",
     async (how) => {

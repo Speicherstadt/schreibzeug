@@ -1,8 +1,10 @@
 import type { Stroke } from "@schreibzeug/editor-core";
 import { type PointerEvent, useEffect, useId, useRef, useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { editorFailure } from "./in-editor";
 
 /** The drawing area in CSS pixels; drawn at the screen's pixel density so the strokes stay sharp. */
 const WIDTH = 440;
@@ -179,9 +181,7 @@ const SignaturePad = ({
       if (remember) storeSignature(signature);
       if (!waits) onClose();
     } catch (error) {
-      setFailure(
-        m.signature_dialog_failed({ error: error instanceof Error ? error.message : String(error) }),
-      );
+      setFailure(m.signature_dialog_failed({ error: messageOf(editorFailure(error)) }));
     }
   };
 

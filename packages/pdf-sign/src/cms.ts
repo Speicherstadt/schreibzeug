@@ -54,6 +54,10 @@ const digestOf = async (data: Uint8Array): Promise<string> =>
     ? toBinary(new Uint8Array(await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>)))
     : sha256(toBinary(data)).digest().getBytes();
 
+/** Der SHA-256 eines PDFs in Hex: Damit nennt ein Speichern die Fassung, auf der es aufbaut (files-api ifMatchHeader). */
+export const sha256Hex = async (pdf: Uint8Array): Promise<string> =>
+  forge.util.bytesToHex(await digestOf(pdf));
+
 const attribute = (type: string, value: Asn1): Asn1 => sequence(objectId(type), setOf([value]));
 
 /** SHA-256 ohne Parameter (RFC 5754, 2: „MUST generate … with absent parameters“). */

@@ -1,5 +1,7 @@
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import type { PdfActions } from "./file-menu";
+import { inEditor } from "./in-editor";
 import { downloadPdf, pdfaNameFor, printPdf } from "./pdf";
 
 type PdfSource = { exportPdf: ((pdfa?: boolean) => Promise<Uint8Array>) | null };
@@ -20,9 +22,9 @@ export const usePdf = (
     if (!exportPdf) return;
     notify(pdfa ? m.use_pdf_making_pdfa() : m.use_pdf_making_pdf());
     try {
-      await use(await exportPdf(pdfa));
+      await inEditor(async () => use(await exportPdf(pdfa)));
     } catch (error) {
-      notify(m.use_pdf_failed({ error: error instanceof Error ? error.message : String(error) }));
+      notify(m.use_pdf_failed({ error: messageOf(error) }));
     }
   };
   return {

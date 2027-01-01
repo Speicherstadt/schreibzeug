@@ -22,6 +22,7 @@ import {
   withoutPreviewKeys,
   withSectionHeaders,
 } from "@schreibzeug/ooxml";
+import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 import { withoutBitmaps } from "./bitmaps";
 
@@ -57,7 +58,7 @@ const restored = (restore: (file: Uint8Array) => Uint8Array, bytes: Uint8Array):
   try {
     return restore(bytes);
   } catch (error) {
-    throw isPictureLost(error) ? new Error(m.engine_picture_lost(), { cause: error }) : error;
+    throw isPictureLost(error) ? ownFailure(m.engine_picture_lost(), error) : error;
   }
 };
 

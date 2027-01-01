@@ -1,6 +1,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 import { ConflictDialog } from "./conflict-dialog";
 
@@ -20,7 +21,7 @@ const Page = () => {
       onReload={() => {}}
       onSaveCopy={() =>
         new Promise((_, reject) => {
-          failCopy = (message) => reject(new Error(message));
+          failCopy = (message) => reject(ownFailure(message));
         })
       }
       onClose={() => setOpen(false)}

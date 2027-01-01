@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, inkPaths, SIGNATURE_HEIGHT, SIGNATURE_WIDTH, signaturePlace } from "../src/pdf-signature";
+import { ENGLISH_TEXTS } from "../src/engine-texts";
+import {
+  addInkSignature,
+  boundsOf,
+  inkPaths,
+  SIGNATURE_HEIGHT,
+  SIGNATURE_WIDTH,
+  signaturePlace,
+} from "../src/pdf-signature";
+import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
 
 const zigzag = [
   [
@@ -89,5 +98,17 @@ describe("inkPaths", () => {
     expect(path?.[0]).toBeCloseTo(297.5);
     expect(path?.[1]).toBeCloseTo(place.y1);
     expect(path?.[3]).toBeCloseTo(place.y2);
+  });
+});
+
+describe("addInkSignature", () => {
+  it.each([
+    ["nothing is drawn", [[]], ENGLISH_TEXTS.signatureEmpty],
+    ["there is no page", zigzag, ENGLISH_TEXTS.signatureNoPage],
+  ])("says in a text for the person that %s", (_what, strokes, message) => {
+    const api = { getPDFDoc: () => ({ Viewer: { currentPage: 0, file: { pages: [] } } }) };
+    const sign = () =>
+      addInkSignature({} as PdfWindow, api as unknown as PdfEngineApi, strokes, "#000000", ENGLISH_TEXTS);
+    expect(sign).toThrow(expect.objectContaining({ own: true, message }));
   });
 });
