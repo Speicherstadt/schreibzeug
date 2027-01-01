@@ -24,9 +24,12 @@ const shown = (name: string): string => {
     .normalize("NFKC")
     // Zeilenumbrüche, Steuer- und unsichtbare Zeichen, auch solche, die die Schreibrichtung drehen.
     .replace(/[\p{C}\p{Z}]+/gu, " ")
-    .replace(/[„“”«»"]/g, "'")
-    // „evil.example“ und „http://“ verlinken Mailprogramme von selbst; mit einem Leerzeichen nicht mehr.
+    // Spitze Klammern auch: Darin entfernt Thunderbird die Leerzeichen wieder (mozTXTToHTMLConv.cpp, `FindURLEnd`).
+    .replace(/[„“”«»"<>]/g, "'")
+    // „evil.example“, „http://“, „http:“, „www.“ und „@“ verlinken Mailprogramme von selbst; mit einem Leerzeichen
+    // dahinter nicht mehr.
     .replace(/:\/\//g, ": / /")
+    .replace(/(\p{L}:|www\.|@)(?=\S)/giu, "$1 ")
     .replace(/([.。｡])(?=\p{L})/gu, "$1 ")
     // Android verlinkt auch eine bloße IP-Adresse (android/util/Patterns.java, `WEB_URL_WITHOUT_PROTOCOL`).
     .replace(/\d+(?:\.\d+){3}/g, (address) => address.replaceAll(".", ". "))

@@ -15,6 +15,39 @@ const ASKED = {
 const LINKS = /https?:\/\/\S+|www\.\S+|[\p{L}\p{N}-]+\.\p{L}{2,}\S*|\d{1,3}(?:\.\d{1,3}){3}\S*/giu;
 const linksIn = (text: string) => text.match(LINKS) ?? [];
 
+/**
+ * Die Links, die Thunderbird in einer Text-E-Mail macht: ScanTXT und FindURL aus Mozillas mozTXTToHTMLConv.cpp, nur
+ * http(s) und mailto. In spitzen Klammern entfernt es Leerzeichen, und „http:“ und „www.“ genügen ihm.
+ */
+const thunderbirdLinks = (text: string): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    const sign = text[at] as string;
+    if (!":@.".includes(sign) || text[at - 1] === " " || text[at + 1] === " ") continue;
+    const [before, after] = [text.slice(0, at), text.slice(at + 1)];
+    const open = /[<"]([^<>"]+)$/.exec(before)?.[1];
+    const close = /^([^<>"]+)>/.exec(after)?.[1];
+    const ending = (/^[^\s<>"`{})\]]+/.exec(after)?.[0] ?? "").replace(/[.,;!?\-:']+$/, "");
+    const freeStart = /(?<![a-z\d+.-])[a-z][a-z\d+.-]*$/i.exec(before)?.[0];
+    const shortStart = /(?:^|[\s<>"'`,{[(|\\])([a-z\d][^\s<>"'`,{[(|\\]*)$/i.exec(before)?.[1];
+    const complete = (url: string) => {
+      if (sign === "@") return /@.*\./.test(url) ? `mailto:${url}` : "";
+      return /^www\./i.test(url) ? `http://${url}` : "";
+    };
+    const bracketed = open && close && sign !== "." ? `${open}${sign}${close}`.replace(/\s/g, "") : "";
+    const candidates = [
+      sign === ":" ? bracketed : bracketed && complete(bracketed),
+      sign === ":" && freeStart && ending ? `${freeStart}:${ending}` : "",
+      sign !== ":" && shortStart && ending ? complete(`${shortStart}${sign}${ending}`) : "",
+    ];
+    const link = candidates.find((url) => url && /^(https?|mailto):/i.test(url) && URL.canParse(url));
+    if (!link) continue;
+    found.push(link);
+    at += (link === candidates[0] ? close : ending)?.length ?? 0;
+  }
+  return found;
+};
+
 describe("the email with a link to sign", () => {
   it("says who asks, for which document, with the link and until when, in both languages", () => {
     const german = signingLetter(ASKED, "de");
@@ -63,6 +96,32 @@ describe("the email with a link to sign", () => {
       expect(text).not.toMatch(/[\p{Cf}\u2028\u2029\u0085]/u);
     }
   });
+
+  it.each([
+    "http://evil.example/login",
+    "Konto <http://evil.example/login>",
+    "Konto <http:evil.example/login>",
+    "Konto <hilfe@evil.example>",
+    "Konto http:3221225985/login",
+    "Konto http:evil%2Eexample/login",
+    "Konto www.1@3221225985/login",
+    "Konto www.%65vil%2Eexample/login",
+    "Konto hilfe@evil.example",
+    "Konto hilfe@1.2.xn--example",
+    "mailto:hilfe@evil.example",
+  ])("lets Thunderbird make no link of %s", (requester) => {
+    for (const language of ["de", "en"] as const) {
+      const { text } = signingLetter({ ...ASKED, requester }, language);
+      expect(thunderbirdLinks(text).map((url) => new URL(url).href)).toEqual([ASKED.link]);
+    }
+  });
+
+  it.each(["Dr. A. Müller", "Vertrag 1.2.2027", "Termin 12:30", "Müller & Söhne GmbH"])(
+    "leaves %s as it is",
+    (requester) => {
+      expect(signingLetter({ ...ASKED, requester }, "de").text).toContain(`„${requester}“`);
+    },
+  );
 
   it("keeps long names short", () => {
     const { text } = signingLetter(
