@@ -144,7 +144,12 @@ describe("signing in order", () => {
     const previous = found.value.request.currentSha256;
     const recorded = recordSignature(
       server.db,
-      { signing: { ...found.value, waitingFor: 0 }, previous, next: previous },
+      {
+        signing: { ...found.value, waitingFor: 0 },
+        previous,
+        next: previous,
+        visitor: { ip: null, userId: null },
+      },
       new Date(),
     );
     expect(recorded).toMatchObject({ ok: false, error: { kind: "conflict" } });

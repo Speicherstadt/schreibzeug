@@ -1,10 +1,13 @@
 import type { CreateSignatureRequest, Decline, Sign } from "@schreibzeug/files-api";
 import { addInkSignature } from "@schreibzeug/pdf-sign";
+import { sha256Of } from "../blobs";
 import type { Queryable } from "../db/database";
 import type { UserId } from "../files/access";
 import * as repository from "../files/repository";
 import { createNumberedFile, MAX_NAME_ATTEMPTS, type StoreDeps } from "../files/store";
 import { fail, failWith, ok, type Result } from "../result";
+import { eventsOf, recordEvent, type Visitor } from "./events";
+import { enterReport, type Report, separateReport, withReportPages } from "./report";
 import {
   createRequest,
   findSigning,
@@ -13,7 +16,7 @@ import {
   recordSignature,
   resultPlace,
   type Signing,
-  setResultFile,
+  setResultFiles,
 } from "./requests";
 import type { ServerSignature } from "./server-signature";
 
@@ -65,6 +68,7 @@ export const startRequest = async (
   owner: UserId,
   fileId: string,
   input: CreateSignatureRequest,
+  visitor: Visitor,
   now: Date,
 ): Promise<Result<RequestView>> => {
   const { db, blobs } = deps;
@@ -76,14 +80,20 @@ export const startRequest = async (
   const found = repository.findVersion(db, owner, fileId, input.version);
   if (!found.ok) return found;
   const { sha256 } = found.value.version;
+  const frozen = await blobs.get(sha256);
   const probe = await addInkSignature(
-    await blobs.get(sha256),
+    frozen,
     input.signers.flatMap((signer) => signer.fields),
     { strokes: PROBE, author: "", date: now },
   );
   if (!probe.ok) return failWith("invalid", { message: probe.error, code: probe.code });
-  const rehearsed = await deps.serverSignature.rehearse(probe.value, now);
+  const names = input.signers.map((signer) => signer.name);
+  const prepared = await withReportPages(frozen, names);
+  if (!prepared.ok) return failWith("invalid", { message: prepared.error, code: prepared.code });
+  const { pdf, pages } = prepared.value;
+  const rehearsed = await deps.serverSignature.rehearse(pdf, now);
   if (!rehearsed.ok) return rehearsed;
+  const currentSha256 = pages > 0 ? await blobs.put(pdf) : sha256;
   // Nach dem Warten noch einmal: Inzwischen kann eine neuere Version gespeichert sein.
   const still = repository.requireFile(db, owner, fileId, "owner");
   if (!still.ok) return still;
@@ -97,11 +107,14 @@ export const startRequest = async (
         {
           fileId,
           version: input.version,
-          sha256,
+          baseSha256: sha256,
+          currentSha256,
+          reportPages: pages,
           days: input.days,
           ordered: input.ordered,
           signers: input.signers,
         },
+        visitor,
         now,
       ),
     ),
@@ -109,39 +122,91 @@ export const startRequest = async (
 };
 
 /** „Vertrag.pdf“ → „Vertrag (unterschrieben).pdf“. */
-export const signedNameOf = (name: string): string => `${name.replace(/\.pdf$/i, "")} (unterschrieben).pdf`;
+export const signedNameOf = (name: string, suffix = "unterschrieben"): string =>
+  `${name.replace(/\.pdf$/i, "")} (${suffix}).pdf`;
+
+/** Was am Ende einer Unterschrift steht: das PDF und, wenn er nicht darin steht, der Prüfbericht. */
+type SignedPdfs = { signed: Uint8Array; report: Uint8Array | null };
+type Stored = { size: number; sha256: string };
 
 /**
  * Das fertige PDF als neue Datei neben dem Original, mit Nummer, wenn der Name vergeben ist; liegt
- * der Ordner nicht mehr bereit, in den eigenen Dateien. In der Transaktion der letzten Unterschrift:
- * Ohne die Datei ist auch die Unterschrift nicht festgehalten.
+ * der Ordner nicht mehr bereit, in den eigenen Dateien. Ein eigener Prüfbericht kommt dazu. In der
+ * Transaktion der letzten Unterschrift: Ohne die Dateien ist auch die Unterschrift nicht festgehalten.
  */
-const storeResult = (db: Queryable, { request }: Signing, content: { size: number; sha256: string }) => {
+const storeResult = (db: Queryable, { request }: Signing, signed: Stored, report: Stored | null) => {
   const { owner, name, parentId } = resultPlace(db, request.id);
-  const input = { name: signedNameOf(name), ...content };
-  const beside = createNumberedFile(db, owner, { ...input, parentId }, MAX_NAME_ATTEMPTS);
-  const stored = beside.ok
-    ? beside
-    : createNumberedFile(db, owner, { ...input, parentId: null }, MAX_NAME_ATTEMPTS);
-  if (!stored.ok) throw new Error(`Das unterschriebene PDF ließ sich nicht ablegen: ${stored.error.message}`);
-  setResultFile(db, request.id, stored.value.node.id);
+  const store = (input: { name: string } & Stored): string => {
+    const beside = createNumberedFile(db, owner, { ...input, parentId }, MAX_NAME_ATTEMPTS);
+    const stored = beside.ok
+      ? beside
+      : createNumberedFile(db, owner, { ...input, parentId: null }, MAX_NAME_ATTEMPTS);
+    if (!stored.ok)
+      throw new Error(`Das unterschriebene PDF ließ sich nicht ablegen: ${stored.error.message}`);
+    return stored.value.node.id;
+  };
+  setResultFiles(db, request.id, {
+    resultFileId: store({ name: signedNameOf(name), ...signed }),
+    reportFileId: report && store({ name: signedNameOf(name, "Prüfbericht"), ...report }),
+  });
 };
 
-/** Das PDF mit den Strichen in allen Feldern der Person, vom Server signiert. */
-const signedPdf = async (
-  { blobs, serverSignature }: SigningDeps,
-  { request, signer, fields }: Signing,
-  strokes: Sign["strokes"],
+/** Der Bericht mit dem Protokoll bis hierher und der Unterschrift, die gerade ins PDF kommt. */
+const reportOf = (
+  { db }: SigningDeps,
+  { request, signer, node, requesterName }: Signing,
+  visitor: Visitor,
   now: Date,
-): Promise<Result<Uint8Array>> => {
+): Report => ({
+  document: node.name,
+  requester: requesterName,
+  // Nach der Zeit wie das Protokoll: Inzwischen kann jemand einen Link geöffnet haben.
+  events: [
+    ...eventsOf(db, request.id),
+    {
+      kind: "signed" as const,
+      at: now,
+      sha256: request.currentSha256,
+      byRequester: visitor.userId === request.createdBy,
+      signerName: signer.name,
+    },
+  ].sort((a, b) => a.at.getTime() - b.at.getTime()),
+});
+
+/**
+ * Das PDF mit den Strichen in allen Feldern der Person, vom Server signiert. Unterschreibt sie als Letzte,
+ * kommt vor dieser Signatur der Prüfbericht hinein, oder er liegt als eigenes, signiertes PDF daneben.
+ */
+const signedPdfs = async (
+  deps: SigningDeps,
+  signing: Signing,
+  { strokes, visitor }: { strokes: Sign["strokes"]; visitor: Visitor },
+  now: Date,
+): Promise<Result<SignedPdfs>> => {
+  const { blobs, serverSignature } = deps;
+  const { request, signer, fields } = signing;
   const inked = await addInkSignature(await blobs.get(request.currentSha256), fields, {
     strokes,
     author: signer.name,
     date: now,
   });
   if (!inked.ok) return failWith("invalid", { message: inked.error, code: inked.code });
-  return serverSignature.sign(inked.value, { reason: `Nach der Unterschrift von ${signer.name}`, date: now });
+  const report = signing.othersPending === 0 ? reportOf(deps, signing, visitor, now) : null;
+  const entered = report && (await enterReport(inked.value, request.reportPages, report, now));
+  if (entered && !entered.ok) return failWith("invalid", { message: entered.error, code: entered.code });
+  const reason = `Nach der Unterschrift von ${signer.name}`;
+  const signed = await serverSignature.sign(entered ? entered.value : inked.value, { reason, date: now });
+  if (!signed.ok) return signed;
+  if (!report || entered) return ok({ signed: signed.value, report: null });
+  const separate = await separateReport({ ...report, signedSha256: sha256Of(signed.value) });
+  const sealed = await serverSignature.sign(separate, { reason: "Prüfbericht", date: now });
+  return sealed.ok ? ok({ signed: signed.value, report: sealed.value }) : sealed;
 };
+
+const stored = async ({ blobs }: SigningDeps, bytes: Uint8Array): Promise<Stored> => ({
+  size: bytes.byteLength,
+  sha256: await blobs.put(bytes),
+});
 
 /** So oft wird eine Unterschrift neu gesetzt, wenn eine andere Person gerade zugleich unterschrieb. */
 const ATTEMPTS = 3;
@@ -155,22 +220,25 @@ export const signWithLink = async (
   deps: SigningDeps,
   token: string,
   { strokes }: Sign,
-  now: Date,
+  visitor: Visitor,
+  clock: () => Date,
 ): Promise<Result<{ completed: boolean }>> => {
   for (let attempt = 1; ; attempt += 1) {
+    // Je Versuch die Zeit von jetzt: Sonst stünde eine neu gesetzte Unterschrift vor der, auf die sie kam.
+    const now = clock();
     const found = findSigning(deps.db, token, now);
     if (!found.ok) return found;
     const signing = found.value;
     // Früh und mit eigener Meldung; verbindlich prüft es `recordSignature` in der Transaktion.
     if (signing.waitingFor > 0) return fail("conflict", "signing_not_your_turn");
     const previous = signing.request.currentSha256;
-    const signed = await signedPdf(deps, signing, strokes, now);
-    if (!signed.ok) return signed;
-    const next = await deps.blobs.put(signed.value);
+    const made = await signedPdfs(deps, signing, { strokes, visitor }, now);
+    if (!made.ok) return made;
+    const signed = await stored(deps, made.value.signed);
+    const report = made.value.report && (await stored(deps, made.value.report));
     const recorded = deps.db.transaction((tx) => {
-      const result = recordSignature(tx, { signing, previous, next }, now);
-      if (result.ok && result.value.completed)
-        storeResult(tx, signing, { size: signed.value.byteLength, sha256: next });
+      const result = recordSignature(tx, { signing, previous, next: signed.sha256, visitor }, now);
+      if (result.ok && result.value.completed) storeResult(tx, signing, signed, report);
       return result;
     });
     if (recorded.ok || attempt >= ATTEMPTS) return recorded;
@@ -181,17 +249,31 @@ export const declineWithLink = (
   deps: StoreDeps,
   token: string,
   { reason }: Decline,
+  visitor: Visitor,
   now: Date,
 ): Result<null> => {
   const found = findSigning(deps.db, token, now);
   if (!found.ok) return found;
-  deps.db.transaction((tx) => recordDecline(tx, found.value, reason, now));
+  deps.db.transaction((tx) => recordDecline(tx, found.value, { reason, visitor }, now));
   return ok(null);
 };
 
-/** Der Stand des Vorgangs als PDF, für die Person mit dem Link. */
-export const signingContent = async (deps: StoreDeps, token: string, now: Date) => {
-  const found = findSigning(deps.db, token, now);
+/** Was der Link öffnet; das erste Mal je Person steht im Protokoll. */
+export const openWithLink = ({ db }: StoreDeps, token: string, visitor: Visitor, now: Date) => {
+  const found = findSigning(db, token, now);
+  if (!found.ok) return found;
+  const { request, signer } = found.value;
+  recordEvent(
+    db,
+    { request, signerId: signer.id, kind: "opened", sha256: request.currentSha256, visitor },
+    now,
+  );
+  return found;
+};
+
+/** Der Stand des Vorgangs als PDF, für die Person mit dem Link; auch das heißt, dass sie ihn öffnete. */
+export const signingContent = async (deps: StoreDeps, token: string, visitor: Visitor, now: Date) => {
+  const found = openWithLink(deps, token, visitor, now);
   if (!found.ok) return found;
   return ok({ name: found.value.node.name, bytes: await deps.blobs.get(found.value.request.currentSha256) });
 };

@@ -12,6 +12,7 @@ import { m } from "../paraglide/messages";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
+import { requestsKey } from "./signature-request-log";
 import { pagesOf } from "./signed-pages";
 
 export type SignatureRequestsHandle = {
@@ -24,8 +25,6 @@ export type SignatureRequestsHandle = {
 type Creation = { input: RequestInput; prepared: Prepared };
 
 const CREATE_KEY = ["files", "signature-requests", "create"];
-
-const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
 
 /**
  * Unterschriften für das offene PDF anfordern (docs/internals/pdf-signatures.md, „Signatures from others“): nur auf einem

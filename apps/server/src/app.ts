@@ -4,7 +4,7 @@ import type { UpgradeWebSocket } from "hono/ws";
 import { type AccountDeps, accountRoutes } from "./accounts/routes";
 import { type AgentHub, createAgentHub } from "./agent/hub";
 import { agentRoutes, agentSocketRoutes } from "./agent/routes";
-import type { Auth } from "./auth/auth";
+import { type Auth, sessionUser } from "./auth/auth";
 import type { Bearer } from "./auth/bearer";
 import { bearerToken, requireUser } from "./auth/middleware";
 import { requireTrustedOrigin } from "./auth/origin";
@@ -28,6 +28,8 @@ export type AppDeps = FilesDeps & {
   dataDir: string;
   /** Signiert ein PDF nach jeder Unterschrift einer Person (signing/server-signature.ts). */
   serverSignature: ServerSignature;
+  /** Ob das Protokoll der Vorgänge IP-Adressen speichert und zeigt (SCHREIBZEUG_SIGNING_LOG_IP). */
+  logSigningIp: boolean;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;
   /** Requests from Kontext on someone's behalf (auth/bearer.ts); absent: sessions only. */
@@ -106,7 +108,14 @@ export const createApp = ({
     .on(["GET", "POST"], "/auth/*", authBodyLimit, (c) => auth.handler(c.req.raw))
     .use(defaultBodyLimit)
     .route("/", invitationRoutes(deps))
-    .route("/", signingRoutes({ ...deps, trustedOrigins }))
+    .route(
+      "/",
+      signingRoutes({
+        ...deps,
+        trustedOrigins,
+        signedInUser: async (headers) => (await sessionUser(auth, headers))?.id ?? null,
+      }),
+    )
     .delete("/sessions", async (c) => {
       const token = bearerToken(c.req.raw.headers);
       const result = bearer && token ? await bearer.endSessions(token) : "refused";

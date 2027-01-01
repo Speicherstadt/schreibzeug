@@ -21,6 +21,7 @@ import { expireTrash } from "./files/trash";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
 import { shutDown, stopSignal } from "./shutdown";
+import { hiddenIpsNote } from "./signing/events";
 import { loadSigningIdentity } from "./signing/identity";
 import { createServerSignature, describeIdentity } from "./signing/server-signature";
 import { createTimestamp } from "./signing/timestamp";
@@ -52,6 +53,7 @@ const {
   archive,
   signing,
   tsaUrl,
+  logSigningIp,
 } = config.value;
 const dataDir = resolve(configuredDataDir);
 const signingIdentity = await loadSigningIdentity(signing, dataDir, new Date());
@@ -63,6 +65,8 @@ console.log(`Signing PDFs with the certificate ${describeIdentity(signingIdentit
 // SQLite-Datei und Blobs liegen für die Datensicherung im selben Ordner.
 const { db, close } = connect(join(dataDir, "schreibzeug.db"));
 migrateDatabase(db);
+const hiddenIps = logSigningIp ? null : hiddenIpsNote(db);
+if (hiddenIps) console.log(hiddenIps);
 
 const blobs = createBlobStore(join(dataDir, "blobs"));
 // Erst der abgelaufene Papierkorb (SCHREIBZEUG_TRASH_DAYS), dann die Bytes, auf die nichts mehr zeigt:
@@ -129,6 +133,7 @@ const app = createApp({
     timestamp: tsaUrl ? createTimestamp({ url: tsaUrl, log: console.error }) : undefined,
     log: console.error,
   }),
+  logSigningIp,
   disk: diskSpace(dataDir),
   pendingShares: Boolean(oidc),
   collab: { hub, upgradeWebSocket },

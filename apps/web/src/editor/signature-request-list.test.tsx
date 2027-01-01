@@ -23,6 +23,7 @@ const request: SignatureRequest = {
   createdAt: "2026-12-30T10:00:00Z",
   expiresAt: "2027-01-06T10:00:00Z",
   resultFileId: null,
+  reportFileId: null,
   ordered: false,
   signers: [person("Anna Berger", "anna@example.org"), person("Bernd Krause", "")],
 };

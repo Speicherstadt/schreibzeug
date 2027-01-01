@@ -38,11 +38,12 @@ describe("Neu öffnen", () => {
   });
 });
 
+const Page = ({ reopen }: { reopen: () => void }) => {
+  useReopenUnused(reopen, false);
+  return null;
+};
+
 describe("Neu öffnen, wenn neben dem Dokument nichts Angefangenes steht", () => {
-  const Page = ({ reopen }: { reopen: () => void }) => {
-    useReopenUnused(reopen, false);
-    return null;
-  };
   beforeEach(() => {
     vi.useFakeTimers();
   });
