@@ -15,7 +15,6 @@ const Asc = {
       MaxDataSeriesError: -91,
       MoreOneTypeDataValidate: -96,
       DataRangeError: -75,
-      PivotLabledColumns: NO_HEADINGS,
     },
   },
   CT_DataField: function FakeDataField() {

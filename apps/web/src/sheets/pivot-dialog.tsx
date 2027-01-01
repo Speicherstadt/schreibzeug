@@ -44,6 +44,8 @@ export const PivotDialog = ({ pivots, onClose }: PivotDialogProps) => {
               reset();
             }}
             {...fieldProps(error, "pivot-source-error")}
+            spellCheck={false}
+            autoCapitalize="off"
             className="font-mono"
           />
         </label>

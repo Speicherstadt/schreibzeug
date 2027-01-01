@@ -179,12 +179,12 @@ gets none, not even for another sheet, so that two people cannot delete all shee
 (`cell/model/CollaborativeEditing.js` `getLockIntersection`; the relay keeps the same rule). A rename or deletion is
 also refused while someone else is changing cells on that sheet.
 
-After a refusal the engine does nothing and does not tell the caller; only a rename reports `LockedWorksheetRename`
-through `asc_onError`. The lock lasts until the other person's change is saved and applied here. Someone who was alone
+After a refusal the engine does nothing and does not tell the caller; only a rename (`LockedWorksheetRename`) and a new
+pivot table (`LockedCellPivot`) report it through `asc_onError`. The lock lasts until the other person's change is saved and applied here. Someone who was alone
 keeps it even after saving and gives it back only once a second person has joined (`cell/api.js` `_onSaveChanges`).
 
-A new pivot table takes the same way, as it goes on a new sheet. Whether its range has headings the engine says before it
-asks for the lock, through `asc_onError` (`PivotLabledColumns`); what it returns is empty with several people.
+A new pivot table takes the same way, as it goes on a new sheet. With several people
+`asc_insertPivotNewWorksheet` always returns nothing, since it makes the table only with the answer.
 
 So `src/sheet-lock.ts` watches the engine's own question (`lock`) and runs the command again every 100 ms until it is
 granted. It checks the name and the sheet anew each time, because the other person's change may have arrived

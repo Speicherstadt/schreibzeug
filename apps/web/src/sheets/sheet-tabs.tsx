@@ -245,19 +245,32 @@ const RenameDialog = ({ id, sheets, commands, onClose }: RenameDialogProps) => {
       {sheet && commands ? (
         <RenameForm sheet={sheet} commands={commands} onClose={onClose} />
       ) : (
-        <>
-          <p role="alert" className="m-0 text-sm">
-            {m.sheet_tabs_rename_gone()}
-          </p>
-          <div className="flex justify-end">
-            {/* Der Fokus war im Feld, das es nicht mehr gibt. */}
-            <Button variant="primary" autoFocus onClick={onClose}>
-              {m.common_close()}
-            </Button>
-          </div>
-        </>
+        <SheetGone onClose={onClose} />
       )}
     </Dialog>
+  );
+};
+
+/**
+ * Anstelle des Formulars, vielleicht mitten im Tippen: Der Fokus geht auf die Meldung, denn auf dem Knopf schlösse die
+ * nächste Leertaste sie ungelesen.
+ */
+const SheetGone = ({ onClose }: { onClose: () => void }) => {
+  const message = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!isHostPageFocused()) message.current?.focus();
+  }, []);
+  return (
+    <>
+      <p ref={message} role="status" tabIndex={-1} className="m-0 text-sm outline-none">
+        {m.sheet_tabs_rename_gone()}
+      </p>
+      <div className="flex justify-end">
+        <Button variant="primary" onClick={onClose}>
+          {m.common_close()}
+        </Button>
+      </div>
+    </>
   );
 };
 

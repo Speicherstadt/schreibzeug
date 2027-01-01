@@ -134,12 +134,6 @@ export const createPivotCommands = (
   changed: () => void,
   valueName: EngineTexts["pivotValueName"],
 ): PivotCommands => {
-  const state = { hasHeadings: true };
-  // So lehnt die Engine einen Bereich ohne Überschriften ab, noch bevor sie nach der Sperre fragt (cell/api.js
-  // asc_insertPivotNewWorksheet). Ihre Rückgabe sagt es nicht: Zu zweit ist sie immer leer.
-  api.asc_registerCallback("asc_onError", (id) => {
-    if (id === Asc.c_oAscError.ID.PivotLabledColumns) state.hasHeadings = false;
-  });
   const current = () => api.asc_getCellInfo().asc_getPivotTableInfo();
   const withPivot = (change: (pivot: EnginePivotTable) => void) => {
     const pivot = current();
@@ -167,11 +161,12 @@ export const createPivotCommands = (
       const outcome = await withSheetLock(
         api,
         () => {
-          const check = api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.PivotTableData, source, false);
-          if (check === Asc.c_oAscError.ID.DataRangeError) return "invalid";
-          state.hasHeadings = true;
+          // Die volle Prüfung sieht auch nach den Überschriften, wie die Engine gleich selbst; sie sagte es nur über
+          // `asc_onError` (common/editorscommon.js checkDataRange, cell/api.js asc_insertPivotNewWorksheet).
+          const check = api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.PivotTableData, source, true);
+          if (check !== Asc.c_oAscError.ID.No) return "invalid";
           api.asc_insertPivotNewWorksheet(source, newSheetName(sheetNames()));
-          return state.hasHeadings ? undefined : "invalid";
+          return undefined;
         },
         { signal },
       );

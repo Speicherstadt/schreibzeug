@@ -1160,13 +1160,7 @@ export interface CellWindow extends EngineWindow {
     };
     c_oAscSelectionDialogType: { Chart: number; PivotTableData: number };
     c_oAscError: {
-      ID: {
-        No: number;
-        MaxDataSeriesError: number;
-        MoreOneTypeDataValidate: number;
-        DataRangeError: number;
-        PivotLabledColumns: number;
-      };
+      ID: { No: number; MaxDataSeriesError: number; MoreOneTypeDataValidate: number; DataRangeError: number };
     };
     /** cell/model/PivotTables.js */
     c_oAscDataConsolidateFunction: { Sum: number; Count: number; Average: number; Max: number; Min: number };
