@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
+import type { Page } from "@playwright/test";
 import type { EmbeddedInvoice } from "@schreibzeug/einvoice";
+
+/** „Datei → Als E-Rechnung (ZUGFeRD) …“ im offenen Textdokument. */
+export const openDialog = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Als E-Rechnung (ZUGFeRD) …" }).click();
+  return page.getByRole("dialog", { name: "Als E-Rechnung (ZUGFeRD)" });
+};
 
 /**
  * Runs `readEmbeddedInvoice` in Bun: Playwright executes specs under Node.js, whose native

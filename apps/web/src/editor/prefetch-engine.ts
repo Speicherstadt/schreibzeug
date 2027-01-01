@@ -46,7 +46,7 @@ const whenIdle = (run: () => void): (() => void) => {
 /**
  * Loads the engine while the file list is shown, so the first document opens without waiting for
  * it to download: on a phone over a mobile network that is most of the time to the first open
- * (docs/engine.md, "Opening fast, on a phone too"). Leaving the list lets the file on its way
+ * (docs/internals/engine.md, "Opening fast, on a phone too"). Leaving the list lets the file on its way
  * finish and fetches no other, so the editor has the line to itself.
  */
 export const usePrefetchEngine = (local: boolean): void => {

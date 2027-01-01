@@ -1,11 +1,13 @@
 import { UNITS as UNIT_LABELS, type UnitCode } from "@schreibzeug/einvoice/draft";
 import { Plus, Trash2 } from "lucide-react";
-import type { FocusEvent } from "react";
+import { type FocusEvent, useRef } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import type { LineForm } from "./e-invoice";
+import { Amount } from "./e-invoice-parts";
+import { useFieldProblems } from "./e-invoice-problems";
 
 /** Eine Auswahlliste rollt Chromium bei Tastaturfokus nicht von selbst ins Bild. */
 const showFocused = ({ currentTarget }: FocusEvent<HTMLSelectElement>) => {
@@ -15,7 +17,7 @@ const showFocused = ({ currentTarget }: FocusEvent<HTMLSelectElement>) => {
 
 type LinesProps = {
   lines: LineForm[];
-  /** The net amount of each line, formatted; "" for one that does not compute. */
+  /** The net amount of each line, formatted. */
   totals: string[];
   showRate: boolean;
   onChange: (lines: LineForm[]) => void;
@@ -24,9 +26,15 @@ type LinesProps = {
 
 /** The invoice's lines: description, quantity and unit, net unit price, VAT rate, net total. */
 export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesProps) => {
+  const problemsOf = useFieldProblems();
   const update = (index: number, patch: Partial<LineForm>) =>
     onChange(lines.map((line, at) => (at === index ? { ...line, ...patch } : line)));
-  const remove = (index: number) => onChange(lines.filter((_, at) => at !== index));
+  const add = useRef<HTMLButtonElement>(null);
+  const remove = (index: number) => {
+    // Sonst rückt die nächste Position an diese Stelle und behält den Fokus; nach der letzten kommt keine.
+    if (index === lines.length - 1) add.current?.focus();
+    onChange(lines.filter((_, at) => at !== index));
+  };
   const cell = "px-1 py-1 align-top";
 
   return (
@@ -61,6 +69,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       className="w-full min-w-36"
                       value={line.description}
                       onChange={(event) => update(index, { description: event.target.value })}
+                      {...problemsOf(`lines.${index}.description`)}
                     />
                   </td>
                   <td className={cell}>
@@ -71,6 +80,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       inputMode="decimal"
                       value={line.quantity}
                       onChange={(event) => update(index, { quantity: event.target.value })}
+                      {...problemsOf(`lines.${index}.quantity`)}
                     />
                   </td>
                   <td className={cell}>
@@ -97,6 +107,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       inputMode="decimal"
                       value={line.unitPrice}
                       onChange={(event) => update(index, { unitPrice: event.target.value })}
+                      {...problemsOf(`lines.${index}.unitPrice`)}
                     />
                   </td>
                   {showRate && (
@@ -108,10 +119,13 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                         inputMode="decimal"
                         value={line.taxRate}
                         onChange={(event) => update(index, { taxRate: event.target.value })}
+                        {...problemsOf(`lines.${index}.taxRate`)}
                       />
                     </td>
                   )}
-                  <td className={`${cell} pt-2 text-right tabular-nums`}>{totals[index]}</td>
+                  <td className={`${cell} pt-2 text-right tabular-nums`}>
+                    <Amount text={totals[index] ?? ""} />
+                  </td>
                   <td className={cell}>
                     <Button
                       variant="ghost"
@@ -128,7 +142,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
         </table>
       </div>
       <div>
-        <Button variant="ghost" onClick={onAdd}>
+        <Button ref={add} variant="ghost" onClick={onAdd}>
           <Plus size={14} />
           {m.e_invoice_lines_add()}
         </Button>

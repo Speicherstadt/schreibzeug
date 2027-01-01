@@ -1,9 +1,8 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { managedAccountSchema, meSchema, nodeSchema, resetLinkSchema } from "@schreibzeug/files-api";
 import { and, eq, sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setLocked as lockAs, makeFirstAdmin, setRole as setRoleAs } from "../src/accounts/status";
@@ -12,9 +11,10 @@ import { SOCKET_CLOSE } from "../src/collab/limits";
 import { connect, migrateDatabase } from "../src/db/database";
 import { account, accountStatus, session, user, verification } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
+import { databaseUpTo } from "./migration-harness";
 
 /**
- * Konten verwalten (#153, docs/accounts.md „Managing accounts“): die Admin-Rolle, Sperren und der
+ * Konten verwalten (#153, docs/internals/accounts-internals.md „Managing accounts“): die Admin-Rolle, Sperren und der
  * Link zum Zurücksetzen. Jeder Angriff hier muss scheitern: ein Nicht-Admin auf Admin-Routen, ein
  * Admin mit Zugangsschlüssel oder Kontext-Token statt Sitzung, ein gesperrtes Konto auf jedem Weg
  * hinein, der letzte Admin, der sich selbst die Rolle nimmt, ein Link, der zweimal oder zu spät kommt.
@@ -458,20 +458,6 @@ describe("an admin who was locked or lost the role meanwhile", () => {
 });
 
 describe("migration 0010", () => {
-  /** Die Migrationen bis `before` (ohne sie), wie sie eine Installation schon angewandt hat. */
-  const databaseUpTo = async (dir: string, before: number) => {
-    const folder = join(dir, "drizzle");
-    await cp(join(import.meta.dirname, "../drizzle"), folder, { recursive: true });
-    const journalPath = join(folder, "meta/_journal.json");
-    const journal = JSON.parse(await readFile(journalPath, "utf8"));
-    await writeFile(
-      journalPath,
-      JSON.stringify({ ...journal, entries: journal.entries.filter((e: { idx: number }) => e.idx < before) }),
-    );
-    const connection = connect(join(dir, "alt.db"));
-    migrate(connection.db, { migrationsFolder: folder });
-    return connection;
-  };
   const tables = (db: ReturnType<typeof connect>["db"]) =>
     db.all<{ name: string }>(sql`select name from sqlite_master where type = 'table'`).map((row) => row.name);
 

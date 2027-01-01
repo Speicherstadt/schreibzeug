@@ -4,10 +4,19 @@ import { CSP_REPORTS } from "./csp-reports";
 import { E2E_DEMO_URL, E2E_DEMO_WEB_PORT } from "./demo";
 import { E2E_EMBEDDED_PORT, E2E_EMBEDDED_WEB_PORT, E2E_KONTEXT_PORT, E2E_KONTEXT_URL } from "./kontext";
 import { E2E_LOCAL_PORT as localPort, E2E_LOCAL_WEB_PORT as localWebPort } from "./local";
+import { PICTURE_LOCALE } from "./ui-text";
 
 /** Ports of their own, so a development server that is already running does not get in the way. */
 const webPort = 5174;
 const serverPort = 3100;
+
+/**
+ * Vite für die Tests, ohne V8s schnelle Aufrufe in C++: Mit ihnen stürzte Node in der CI ab („Lazy deopt after a
+ * fast API call with return value is unsupported“, in `Buffer.byteLength` zu einer großen Antwort), und jeder Test
+ * danach schlug fehl. Als Argument, denn in NODE_OPTIONS lehnt Node die Option ab. Ab Node 26.14.0 ist der Fehler
+ * behoben (nodejs/node#67136); hat das Playwright-Image der CI diese Version, kann die Option weg.
+ */
+const vite = "node --no-turbo-fast-api-calls node_modules/vite/bin/vite.js";
 
 /**
  * Chromium, oder ein schon installiertes statt Playwrights eigenem Download, etwa in einer Sandbox
@@ -27,11 +36,14 @@ const chrome = {
 const otherBrowserSpecs = [
   "word-roundtrip.spec.ts",
   "spreadsheet.spec.ts",
+  "formula-bar.spec.ts",
   "presentation.spec.ts",
   "pdf.spec.ts",
   "text.spec.ts",
   "collaboration.spec.ts",
   "files.spec.ts",
+  "pdf-copy-browsers.spec.ts",
+  "clipboard-menu.spec.ts",
 ];
 
 export default defineConfig({
@@ -46,7 +58,9 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${webPort}`,
-    trace: "retain-on-failure",
+    // In der CI erst bei der Wiederholung nach einem Fehlschlag: Jeden Test aufzuzeichnen kostet Rechenzeit, und
+    // was gelingt, wird verworfen.
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
     // The specs read the German interface; the browser's language decides it (project.inlang).
     locale: "de-DE",
     acceptDownloads: true,
@@ -87,8 +101,8 @@ export default defineConfig({
       use: {
         ...chrome,
         viewport: { width: 1280, height: 800 },
-        // The English interface (the docs are English), with the German sample files.
-        locale: "en-US",
+        // The interface in the run's language (SCREENSHOT_LANG, ui-text.ts), with the German sample files.
+        locale: PICTURE_LOCALE,
         timezoneId: "Europe/Berlin",
       },
     },
@@ -104,7 +118,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `bunx vite --port ${webPort} --strictPort --bypass-lock`,
+      command: `${vite} --port ${webPort} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${webPort}`,
       env: { SCHREIBZEUG_API_URL: `http://localhost:${serverPort}`, SCHREIBZEUG_CSP_REPORTS: CSP_REPORTS },
@@ -121,7 +135,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `bunx vite --port ${localWebPort} --strictPort --bypass-lock`,
+      command: `${vite} --port ${localWebPort} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${localWebPort}`,
       env: { SCHREIBZEUG_API_URL: `http://localhost:${localPort}`, SCHREIBZEUG_CSP_REPORTS: CSP_REPORTS },
@@ -155,7 +169,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `bunx vite --port ${E2E_EMBEDDED_WEB_PORT} --strictPort --bypass-lock`,
+      command: `${vite} --port ${E2E_EMBEDDED_WEB_PORT} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${E2E_EMBEDDED_WEB_PORT}`,
       env: {
@@ -169,7 +183,7 @@ export default defineConfig({
     },
     {
       // The demo: the app with its server in the page, under the path GitHub Pages serves it at (demo.spec.ts).
-      command: `bunx vite --mode demo --port ${E2E_DEMO_WEB_PORT} --strictPort --bypass-lock`,
+      command: `${vite} --mode demo --port ${E2E_DEMO_WEB_PORT} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: E2E_DEMO_URL,
       env: { SCHREIBZEUG_CSP_REPORTS: CSP_REPORTS },

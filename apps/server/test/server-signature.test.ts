@@ -297,6 +297,7 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
   let asked = 0;
   let service: ReturnType<typeof Bun.serve>;
   let stamping: ServerSignature;
+  let impatient: ServerSignature;
 
   const granted = async (request: Request) => {
     const reply = tsa.reply(new Uint8Array(await request.arrayBuffer()));
@@ -316,11 +317,12 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
       },
     });
     const url = `http://ich:geheimes-passwort@127.0.0.1:${service.port}/tsr?key=geheimer-schluessel`;
-    stamping = createServerSignature({
-      identity: await identityFrom("Mit Zeitstempel"),
-      timestamp: createTimestamp({ url, timeoutMs: 300, log }),
-      log,
-    });
+    const identity = await identityFrom("Mit Zeitstempel");
+    const stampingWith = (limit: { timeoutMs?: number }) =>
+      createServerSignature({ identity, timestamp: createTimestamp({ url, log, ...limit }), log });
+    stamping = stampingWith({});
+    // Nur für den Dienst, der nicht antwortet: Eine gültige Antwort braucht auf einem langsamen Rechner länger.
+    impatient = stampingWith({ timeoutMs: 300 });
   }, 60_000);
   afterAll(() => service?.stop(true));
 
@@ -364,6 +366,7 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
       ];
       for (const [reason, failing] of failures) {
         answer = failing;
+        current = reason === "TimeoutError" ? impatient : stamping;
         const refused = await sign(request, 0);
         expect(refused.status, reason).toBe(502);
         expect(await refused.json()).toMatchObject({
@@ -374,6 +377,7 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
       }
       expect(logged.join("\n")).not.toMatch(/geheim|127\.0\.0\.1/);
       answer = granted;
+      current = stamping;
       expect((await sign(request, 0)).status).toBe(200);
     });
   });

@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/client";
 import { m } from "../paraglide/messages";
+import { ownFailure } from "./client";
 
 /**
  * Die Grenzen des Servers für ein neues Passwort (@speicherstadt/auth-baseline PASSWORD_MIN,
@@ -51,6 +52,11 @@ export const accountMessage = (error: AuthError): string =>
 /** Wirft bei einer gescheiterten Konto-Anfrage die Meldung zum Anzeigen, Better Auths Code als `cause`. */
 const fail = (error: AuthError): never => {
   throw new Error(accountMessage(error), { cause: error.code });
+};
+
+/** Better Auths Client wirft den TypeError von `fetch`, wenn keine Antwort kommt; hier in den Worten der App. */
+const unreachable = (failure: unknown): never => {
+  throw failure instanceof TypeError ? new Error(m.client_unreachable()) : failure;
 };
 
 /** `cause` eines Fehlers, bei dem das neue Passwort trotzdem schon gelten kann. */
@@ -117,7 +123,7 @@ export const createAccount = (baseUrl: string) => {
     queryKey: ["account", "has-password"] as const,
     queryFn: async (): Promise<boolean> => {
       const { data, error } = await client.listAccounts();
-      if (error) throw new Error(accountMessage(error));
+      if (error) throw ownFailure(accountMessage(error));
       // Better Auths Provider-ID für E-Mail und Passwort (api/routes/sign-up.mjs).
       return data.some((linked) => linked.providerId === "credential");
     },
@@ -127,14 +133,14 @@ export const createAccount = (baseUrl: string) => {
     session,
     hasPassword,
     signIn: async (input: { email: string; password: string }) => {
-      const { error } = await client.signIn.email(input);
+      const { error } = await client.signIn.email(input).catch(unreachable);
       if (error) fail(error);
     },
     /** `invite`: the token of a link, which lets someone in when sign-up is otherwise closed. */
     signUp: async (input: { name: string; email: string; password: string }, invite?: string) => {
       // apps/server src/auth/auth.ts INVITE_HEADER
       const headers = invite ? { "x-schreibzeug-invite": invite } : undefined;
-      const { error } = await client.signUp.email(input, headers ? { headers } : {});
+      const { error } = await client.signUp.email(input, headers ? { headers } : {}).catch(unreachable);
       if (error) fail(error);
     },
     /**
@@ -147,13 +153,15 @@ export const createAccount = (baseUrl: string) => {
       errorCallbackURL: string;
       silent?: boolean;
     }) => {
-      const { error } = await client.signIn.social({
-        // apps/server src/auth/auth.ts OIDC_PROVIDER
-        provider: "oidc",
-        callbackURL: input.callbackURL,
-        errorCallbackURL: input.errorCallbackURL,
-        ...(input.silent ? { additionalParams: { prompt: "none" } } : {}),
-      });
+      const { error } = await client.signIn
+        .social({
+          // apps/server src/auth/auth.ts OIDC_PROVIDER
+          provider: "oidc",
+          callbackURL: input.callbackURL,
+          errorCallbackURL: input.errorCallbackURL,
+          ...(input.silent ? { additionalParams: { prompt: "none" } } : {}),
+        })
+        .catch(unreachable);
       if (error) fail(error);
     },
     /**
@@ -163,12 +171,14 @@ export const createAccount = (baseUrl: string) => {
      * confirmed: the password proves the account, the provider the address.
      */
     linkProvider: async (input: { callbackURL: string; errorCallbackURL: string }) => {
-      const { error } = await client.linkSocial({
-        // apps/server src/auth/auth.ts OIDC_PROVIDER
-        provider: "oidc",
-        callbackURL: input.callbackURL,
-        errorCallbackURL: input.errorCallbackURL,
-      });
+      const { error } = await client
+        .linkSocial({
+          // apps/server src/auth/auth.ts OIDC_PROVIDER
+          provider: "oidc",
+          callbackURL: input.callbackURL,
+          errorCallbackURL: input.errorCallbackURL,
+        })
+        .catch(unreachable);
       if (error) fail(error);
     },
     /**
@@ -186,7 +196,7 @@ export const createAccount = (baseUrl: string) => {
       await setPassword(() => client.resetPassword(input), m.account_reset_unsure);
     },
     signOut: async () => {
-      const { error } = await client.signOut();
+      const { error } = await client.signOut().catch(unreachable);
       if (error) fail(error);
     },
   };

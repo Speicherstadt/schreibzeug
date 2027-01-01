@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import {
   collectErrors,
@@ -12,9 +12,10 @@ import {
 } from "./app";
 import { violations } from "./axe";
 import { drawAndFinish, openRequests } from "./signing";
+import { test } from "./test";
 
 /**
- * Unterschriften anfordern im PDF-Editor (docs/pdf.md, „Signatures from others“): Personen eintragen,
+ * Unterschriften anfordern im PDF-Editor (docs/internals/pdf-signatures.md, „Signatures from others“): Personen eintragen,
  * Felder auf die Seiten setzen, die Links weitergeben; danach unterschreiben die Personen über ihre
  * Links, und das fertige PDF liegt als neue Datei neben dem Original.
  */
@@ -234,7 +235,9 @@ test("says at each person what is missing, and focuses the first gap", async ({ 
   await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
   await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@");
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
-  await expect(dialog.getByText("Person 1: Die E-Mail-Adresse fehlt oder ist nicht gültig.")).toBeVisible();
+  await expect(
+    dialog.getByText("Person 1: Die E-Mail-Adresse ist nicht gültig. Ohne Adresse lass das Feld leer."),
+  ).toBeVisible();
   await expect(dialog.getByLabel("E-Mail-Adresse von Person 1")).toBeFocused();
   await expect(dialog.getByLabel("E-Mail-Adresse von Person 1")).toHaveAttribute("aria-invalid", "true");
   await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");

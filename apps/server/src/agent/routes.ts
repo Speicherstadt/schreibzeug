@@ -37,7 +37,7 @@ export const agentRoutes = ({ db, hub }: { db: Database; hub: AgentHub }) =>
         const { command } = c.req.valid("json");
         const access = requireFile(db, c.var.user.id, id, command.type === "outline" ? "view" : "edit");
         if (!access.ok) return c.json({ error: access.error }, statusOf(access.error.kind));
-        const result = await hub.dispatch(c.var.user.id, id, command);
+        const result = await hub.dispatch(c.var.user.id, id, command, c.req.raw.signal);
         return result.ok
           ? c.json({ text: result.value })
           : c.json({ error: result.error }, statusOf(result.error.kind));
@@ -82,9 +82,16 @@ export const agentSocketRoutes = ({
       const fileId = c.req.param("fileId") ?? "";
       const userId = c.var.user.id;
       const session = c.var.signInSession;
+      // Der Tab verbindet sich mit dem Cookie, das der Browser gerade hat; die Zustimmung darin gab die
+      // Person, die das Dokument öffnete.
+      const openedBy = c.req.query("user");
       let tabId: string | null = null;
       return {
         onOpen: (_event, ws) => {
+          if (openedBy !== undefined && openedBy !== userId) {
+            ws.close(SOCKET_CLOSE.signedOut, "Someone else is signed in");
+            return;
+          }
           const valid = nodeIdSchema.safeParse(fileId).success;
           if (!valid || !requireFile(db, userId, fileId, "edit").ok) {
             ws.close(SOCKET_CLOSE.notFound, "Unknown file");

@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { diskOf } from "../src/disk";
 import { MAX_UPLOAD_BYTES, startServer, type TestServer } from "./harness";
 
+/** Was /storage zählt. */
+
 let server: TestServer;
 let cookie: string;
 let api: ReturnType<typeof testClient<TestServer["app"]>>["api"];

@@ -53,6 +53,7 @@ export const createMcpServer = ({ canWrite, version = "0.0.0", ...context }: Mcp
  */
 export const handleMcpRequest = (request: Request, options: McpOptions): Promise<Response> =>
   createMcpEndpoint({
-    server: () => createMcpServer(options),
+    // Ab 2026-07-28 („modern“) sagt über HTTP allein das Ende der Anfrage ab (basic/transports/streamable-http).
+    server: ({ era }) => createMcpServer(era === "modern" ? { ...options, calls: undefined } : options),
     allowedOrigins: options.allowedOrigins ?? [options.origin],
   })(request);

@@ -5,7 +5,7 @@
  * checkDeviceScale → common/browser.js checkZoom → AscBrowser.retinaPixelRatio). A phone at 3 or
  * 3.5 makes the page canvas more than twice the pixels of 2, and redrawing it while a finger
  * scrolls does not keep up with the screen. At 2 the text is a little less sharp and scrolling is
- * smooth (docs/engine.md, "Scrollen auf dem Touch-Bildschirm"). Only where a finger is the main
+ * smooth (docs/internals/engine-interface.md, "Scrollen auf dem Touch-Bildschirm"). Only where a finger is the main
  * pointer, as packages/editor-core/src/paint-loop.ts decides; the browser's own value stays the
  * source, so a zoom still counts.
  */

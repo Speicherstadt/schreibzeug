@@ -3,6 +3,7 @@ import { TRANSITION_KINDS } from "@schreibzeug/editor-core";
 import { m } from "../paraglide/messages";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
+import { choiceOf } from "../ui/menu-choice";
 
 const SHAPES: Array<{ kind: ShapeKind; label: string }> = [
   { kind: "textBox", label: m.slide_design_menus_text_box() },
@@ -79,12 +80,15 @@ export const designMenus = (state: SlideState, design: DesignCommands | null, of
     {
       label: m.slide_design_menus_transitions(),
       groups: [
-        TRANSITION_KINDS.map((kind) => ({
-          label: TRANSITION_LABELS[kind],
-          checked: state.transition === kind,
-          disabled: disabled || state.transition === null,
-          onSelect: () => design?.setTransition(kind),
-        })),
+        choiceOf(
+          m.slide_design_menus_transitions(),
+          TRANSITION_KINDS.map((kind) => ({
+            label: TRANSITION_LABELS[kind],
+            checked: state.transition === kind,
+            disabled: disabled || state.transition === null,
+            onSelect: () => design?.setTransition(kind),
+          })),
+        ),
         [
           {
             label: m.slide_design_menus_apply_to_all(),

@@ -9,6 +9,7 @@ import {
   receive,
   type Session,
 } from "../src/collab/session";
+import { letIn, switchAll } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const NOW = 1_800_000_000_000;
@@ -20,11 +21,16 @@ const auth = (user: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const viewer = (user: string) => auth(user, { mode: "view" });
+
 /** A save that stored the first `index` changes, as its upload tells the hub (hub.ts `stored`). */
 const STORED = "test:stored";
 const stored = (index: number): [string, Record<string, unknown>] => ["", { type: STORED, index }];
 
-/** Runs messages through the session like the hub, keeping what each step sent. */
+/**
+ * Runs messages through the session like the hub, keeping what each step sent. Nach einer Anmeldung
+ * stellen die um, die das müssen (switching.ts); was dabei gesendet wird, zählt zum selben Schritt.
+ */
 const run = (
   steps: Array<[string, Record<string, unknown>]>,
   start: Session = createSession(FILE, 3, "key-1"),
@@ -35,7 +41,8 @@ const run = (
         data.type === STORED
           ? markSaved(session, { index: Number(data.index) })
           : receive(session, connection, data as { type: string }, NOW + index * 1000);
-      return { session: step.session, log: [...log, { connection, out: step.out }] };
+      const all = data.type === "auth" ? switchAll(step, NOW + index * 1000) : step;
+      return { session: all.session, log: [...log, { connection, out: all.out }] };
     },
     { session: start, log: [] as Array<{ connection: string; out: Outgoing[] }> },
   );
@@ -130,7 +137,7 @@ describe("collaboration session", () => {
   });
 
   it("tells someone joining later how much is stored", () => {
-    const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", auth("ben")]]);
+    const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", viewer("ben")]]);
     expect(log[3]?.out.at(-1)?.message).toEqual({
       type: "schreibzeug:saved",
       index: 1,
@@ -190,7 +197,7 @@ describe("collaboration session", () => {
     ]);
   });
 
-  it("tells the others what an undo took back when someone else joins before it was sent", () => {
+  it("tells everyone what an undo took back when someone else joins before it was sent", () => {
     const { log } = run([
       ["a", auth("anna")],
       ["b", auth("ben", { mode: "view" })],
@@ -198,7 +205,7 @@ describe("collaboration session", () => {
       ["a", { type: "unLockDocument", deleteIndex: 1 }],
     ]);
     expect(log[3]?.out).toMatchObject([
-      { to: "others", message: { type: "saveChanges", changes: [], changesIndex: 1, endSaveChanges: true } },
+      { to: "all", message: { type: "saveChanges", changes: [], changesIndex: 1, endSaveChanges: true } },
       { to: "all", message: { type: "schreibzeug:saved", index: 0, length: 1, cuts: 1 } },
     ]);
   });
@@ -249,10 +256,45 @@ describe("collaboration session", () => {
     const { log } = run([
       ["a", auth("anna")],
       ["a", { type: "saveChanges", changes: '["c1"]', startSaveChanges: true, endSaveChanges: true }],
-      ["b", auth("ben")],
+      ["b", viewer("ben")],
     ]);
     expect(log[2]?.out[0]?.message).toMatchObject({ type: "authChanges", changes: [{ change: '"c1"' }] });
     expect(log[2]?.out[1]?.message).toMatchObject({ indexUser: 2 });
+  });
+
+  it("takes changes only once that an engine sends again after it missed the answer", () => {
+    // sdkjs common/docscoapi.js: Riss die Verbindung während `saveChanges`, schickt sie dieselben Änderungen
+    // nach dem Beitritt noch einmal (_onServerClose, _reSaveChanges), ohne zu wissen, ob sie ankamen. Zu
+    // zweit nennt sie dabei keinen `deleteIndex` (word/Editor/CollaborativeEditing.js Send_Changes).
+    const { session: two } = run([
+      ["c1", auth("anna")],
+      ["c2", auth("ben")],
+    ]);
+    const batch = (changes: string[]) => ({
+      type: "saveChanges",
+      changes: JSON.stringify(changes),
+      startSaveChanges: true,
+      endSaveChanges: true,
+      deleteIndex: null,
+      releaseLocks: true,
+    });
+    const first = receive(two, "c1", batch(["a", "b"]), NOW).session;
+    const arrived = receive(first, "c1", batch(["c", "d"]), NOW).session;
+    // Vor dem Senden fragt sie und nennt die Länge, die sie zuletzt hörte (askSaveChanges).
+    const back = receive(arrived, "c3", auth("anna", { sessionId: "c1" }), NOW).session;
+    const resent = receive(back, "c3", { type: "isSaveLock", syncChangesIndex: 2 }, NOW).session;
+    const twice = receive(resent, "c3", { ...batch(["c", "d"]), reSave: 2 }, NOW);
+    expect(twice.session.changes.map(({ change }) => change)).toEqual(['"a"', '"b"', '"c"', '"d"']);
+    expect(twice.out.filter(({ message }) => message.type === "saveChanges")).toEqual([]);
+    expect(twice.out).toContainEqual({
+      to: "self",
+      message: { type: "unSaveLock", index: 2, time: NOW, syncChangesIndex: 4 },
+    });
+    // Dieselbe Änderung von jemand anderem, oder ohne `reSave`, ist eine neue.
+    expect(
+      receive(twice.session, "c2", { ...batch(["c", "d"]), reSave: 2 }, NOW).session.changes,
+    ).toHaveLength(6);
+    expect(receive(twice.session, "c3", batch(["c", "d"]), NOW).session.changes).toHaveLength(6);
   });
 
   it("answers a partial save without releasing anything", () => {
@@ -275,6 +317,19 @@ describe("collaboration session", () => {
     });
     expect(log[2]?.out[0]?.message).toMatchObject({ locks: [{ block: "p1" }, { block: { guid: "p2" } }] });
     expect(session.locks).toEqual({});
+  });
+
+  it("gives a saved lock back to its holder too, before the save ends", () => {
+    // Ben's question carried Anna's lock to her after her save had dropped it (docscoapi.js saveChanges).
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben")],
+      ["a", { type: "getLock", block: ["p1"] }],
+      ["b", { type: "getLock", block: ["p2"] }],
+      ["a", { type: "saveChanges", changes: '["c1"]', endSaveChanges: true, releaseLocks: true }],
+    ]);
+    expect(types(log[4]?.out ?? [])).toEqual(["others:saveChanges", "self:releaseLock", "self:unSaveLock"]);
+    expect(log[4]?.out[1]?.message).toMatchObject({ locks: [{ block: "p1", user: "anna1" }] });
   });
 
   it("passes cursors on to the others", () => {
@@ -308,8 +363,9 @@ describe("collaboration session", () => {
         }),
       ],
     ]);
-    expect(types(log[3]?.out ?? [])).toEqual([
+    expect(types(log[3]?.out ?? []).slice(0, 5)).toEqual([
       "self:auth",
+      "self:connectState", // damit ihre Engine umstellt (collab-join.test.ts)
       "others:connectState",
       "others:getLock",
       "self:schreibzeug:saved",
@@ -357,7 +413,9 @@ describe("collaboration session", () => {
       ["c", auth("carl")],
     ]);
     expect(log[2]?.out[0]?.message).toMatchObject({ type: "auth", indexUser: 2 });
-    expect(log[3]?.out[1]?.message).toMatchObject({ type: "auth", indexUser: 3 });
+    expect(log[3]?.out.map(({ message }) => message)).toContainEqual(
+      expect.objectContaining({ type: "auth", indexUser: 3 }),
+    );
     expect(session.participants.map((p) => p.id)).toEqual(["anna1", "ben2", "carl3"]);
     expect(session.nextIndexUser).toBe(4);
   });
@@ -451,7 +509,12 @@ describe("collaboration hub", () => {
       const id = await hub.open(FILE, user, (message) => messages.push(message));
       return { id: id as string, messages };
     };
-    return { hub, join };
+    // Die Engines stellen um, sobald sich jemand anmeldet; ums Warten geht es in collab-join.test.ts.
+    const message: typeof hub.message = (id, data) => {
+      hub.message(id, data);
+      if (data.type === "auth") letIn(hub, FILE);
+    };
+    return { hub: { ...hub, message }, join };
   };
 
   it("tells a new connection which version to open, then sends the license", async () => {
@@ -524,6 +587,7 @@ describe("collaboration hub", () => {
 
     const b = await join(BEN);
     hub.message(b.id, auth("ben"));
+    hub.message(back.id, { type: "unLockDocument", unlock: true }); // Annas Engine stellt um
     expect(b.messages.find((m) => m.type === "authChanges")?.changes).toMatchObject([{ change: '"c1"' }]);
   });
 

@@ -47,10 +47,17 @@ const onRequestError = (error: unknown) => {
   queryClient.setQueryData(account.session.queryKey, null);
   void router.navigate({ to: "/login", search: { redirect: router.state.location.href } });
 };
-// Auf diesem Computer und in der Demo antwortet die App auch ohne Netz: Nichts wartet darauf.
-const networkMode = info.mode === "local" ? "always" : "online";
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 10_000, networkMode }, mutations: { networkMode } },
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      // Auf diesem Computer und in der Demo antwortet die App auch ohne Netz: Die Listen warten nicht darauf.
+      networkMode: info.mode === "local" ? "always" : "online",
+    },
+    // Ohne Netz scheitert jede Änderung gleich: Sonst wartete sie ohne ein Wort und ginge von selbst hinaus, sobald
+    // das Netz wieder da ist, auch nach „Abbrechen“ (TanStack Query, Network Mode).
+    mutations: { networkMode: "always" },
+  },
   queryCache: new QueryCache({ onError: onRequestError }),
   mutationCache: new MutationCache({
     // Abbrechen lässt sich eine Änderung nicht. Das Abmelden und das Anmelden nehmen die alten aus dem
@@ -62,8 +69,8 @@ const queryClient = new QueryClient({
 });
 // `onError` of a query comes only after its last retry, seven seconds later: the first refusal is enough.
 // The retries stay as they are: a default `retry` would also repeat what `fetchQuery` asks for once
-// (query-core queryClient.ts fetchQuery). The editor waits for the last one: leaving it drops what is
-// not saved yet, and a sign-in in another tab lets a retry succeed.
+// (query-core queryClient.ts fetchQuery). The editor waits for the last one: a sign-in in another
+// tab lets a retry succeed, and the person stays where they are.
 queryClient.getQueryCache().subscribe((event) => {
   if (event.type !== "updated" || event.action.type !== "failed") return;
   if (!router.state.location.pathname.startsWith("/edit/")) onRequestError(event.action.error);

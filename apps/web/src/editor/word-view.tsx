@@ -13,6 +13,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { WORD_SHORTCUTS } from "./help-dialogs";
+import { engineLeaving } from "./leave-source";
 import { LinkDialog } from "./link-dialog";
 import { MailMergeBar } from "./mail-merge-bar";
 import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
@@ -62,14 +63,14 @@ export const WordView = ({
   folderId = null,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure, readOnly } = useEngineEditor(
+  const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "word",
     openWordDocument,
     initialEditorState,
   );
-  const saving = useDocumentSave(editor, state, onSave, readOnly);
+  const saving = useDocumentSave(editor, state, onSave, { readOnly, file });
   const archive = useArchive({
     fileId,
     name,
@@ -89,8 +90,8 @@ export const WordView = ({
     name,
   });
   const cursorLabels = useCursorLabels(editor);
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed);
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
+  const comments = useCommentsPanel(editor, state, file.readOnly, locked);
   const mobileView = useMobileView(editor?.mobileView ?? null);
   const [tableDialog, setTableDialog] = useState(false);
   const links = useLinks(editor, readOnly, chrome.notify);
@@ -146,6 +147,7 @@ export const WordView = ({
         document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
+        unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
         file={fileActions}
@@ -157,7 +159,7 @@ export const WordView = ({
         menus={readOnly ? [] : wordMenus(context)}
         shortcuts={WORD_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <Toolbar
@@ -202,8 +204,7 @@ export const WordView = ({
       )}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.word_view_context_menu()}
           groups={wordContextMenu(context)}
           onClose={chrome.closeMenu}

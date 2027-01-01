@@ -10,6 +10,8 @@ import { createToken, hashToken } from "../src/auth/tokens";
 import { accessTokens, user } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
+/** Zugriffstoken: nur einmal gezeigt, als Hash gespeichert, read liest nur; widerrufene, abgelaufene und falsche werden abgelehnt. */
+
 let server: TestServer;
 let anna: string;
 beforeAll(async () => {

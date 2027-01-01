@@ -1,5 +1,5 @@
 import type { FindApi, SearchApi, SearchSettings } from "./engine-types";
-import type { PdfRenderer } from "./pdf-types";
+import type { PdfRenderer } from "./pdf-renderer-types";
 
 /** What to look for. */
 export type SearchQuery = { text: string; matchCase: boolean; wholeWords: boolean };
@@ -19,7 +19,7 @@ export type SearchCommands = FindCommands & {
   replaceAll: (query: SearchQuery, replacement: string) => void;
 };
 
-const settingsMaker =
+export const settingsMaker =
   (newSettings: () => SearchSettings) =>
   ({ text, matchCase, wholeWords }: SearchQuery): SearchSettings => {
     const settings = newSettings();

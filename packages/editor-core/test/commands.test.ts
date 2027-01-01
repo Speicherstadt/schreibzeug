@@ -83,10 +83,27 @@ describe("createTextCommands", () => {
     expect(calls.slice(-2)).toEqual([["Undo"], ["Redo"]]);
   });
 
-  it("clamps the font size to what the engine accepts", () => {
-    const { commands, calls } = setup();
-    commands.setFontSize(999);
-    expect(lastCall(calls)).toEqual(["put_TextPrFontSize", 300]);
+  it.each([
+    [11, "larger", 12],
+    [11, "smaller", 10],
+    [300, "larger", 300],
+    [1, "smaller", 1],
+  ] as const)("changes one font size by 1 pt, up to what the engine accepts: %d %s", (size, to, expected) => {
+    const { commands, calls } = setup(
+      reduceEditorState(initialEditorState, { type: "fontSize", value: size }),
+    );
+    commands.changeFontSize(to);
+    expect(lastCall(calls)).toEqual(["put_TextPrFontSize", expected]);
+  });
+
+  it("leaves the step to the engine when several font sizes are selected", () => {
+    const { commands, calls } = setup(
+      reduceEditorState(initialEditorState, { type: "fontSize", value: null }),
+    );
+    commands.changeFontSize("larger");
+    expect(lastCall(calls)).toEqual(["FontSizeIn"]);
+    commands.changeFontSize("smaller");
+    expect(lastCall(calls)).toEqual(["FontSizeOut"]);
   });
 });
 

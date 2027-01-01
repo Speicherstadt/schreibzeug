@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -20,6 +20,7 @@ import { documentXml, paragraphTexts, partXml } from "./docx";
 import { countSaves, engineFrame, expectFailed, failEngine, notice } from "./engine-failure";
 import { callTool, writeToken } from "./mcp";
 import { formulaBar, goTo } from "./sheet";
+import { test } from "./test";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");

@@ -5,6 +5,8 @@ import {
   holdsUnsent,
   initialProgress,
   isAhead,
+  isOwnAhead,
+  ownSaveStored,
   readProgress,
   type SessionProgress,
 } from "../src/session-progress";
@@ -54,7 +56,7 @@ describe("readProgress", () => {
   });
 
   it("weiß auch nach einem Neustart des Servers noch von Ungesendetem in der neuesten Version", () => {
-    // Das Relay zählt die Kürzungen dann wieder ab 0, das Protokoll ist dasselbe (docs/collaboration.md).
+    // Das Relay zählt die Kürzungen dann wieder ab 0, das Protokoll ist dasselbe (docs/internals/collaboration-saving.md).
     const at = { seen: 3, cuts: 2 };
     const progress = { ...initialProgress, ...at, saved: 3, unsentAt: at };
     const back = read([{ type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 }], progress);
@@ -84,7 +86,7 @@ describe("readProgress", () => {
 /*
  * Rückgängig streicht schon gesendete Änderungen aus dem Protokoll. Die Nachrichten sind die des
  * Relays, mitgelesen beim Tippen, Speichern und Rückgängig (#303); `schreibzeug:saved` mit `index: -1`
- * heißt: Die neueste Version enthält Gestrichenes (docs/collaboration.md, „Undo after a save“).
+ * heißt: Die neueste Version enthält Gestrichenes (docs/internals/collaboration-saving.md, „Undo after a save“).
  */
 describe("a log that gets shorter", () => {
   const typedAndSaved = read([
@@ -101,7 +103,7 @@ describe("a log that gets shorter", () => {
       ],
       typedAndSaved,
     );
-    expect(undone).toEqual({ seen: 0, saved: -1, cuts: 1, lastAuthor: "me" });
+    expect(undone).toEqual({ seen: 0, saved: -1, cuts: 1, ownUpTo: 0, lastAuthor: "me" });
     expect(autosaveDelay(undone, false)).toBe(AUTOSAVE_DELAY.author);
     const stored = read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 }], undone);
     expect(autosaveDelay(stored, false)).toBeNull();
@@ -177,6 +179,48 @@ describe("a copy the relay has sent away", () => {
   });
 });
 
+/*
+ * Eine Kopie enthält schon, was die Engine erst eine Sekunde nach der letzten Taste sendet. Das Relay
+ * zählt für die Version nur, was es bis dahin hatte: hier nichts, obwohl der Text darin steht.
+ */
+describe("a version with changes that were sent only after it", () => {
+  const storedUnsent = ownSaveStored(read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 0 }]), {
+    seen: 0,
+    unsentAt: { seen: 0, cuts: 0 },
+  });
+  const sent = read([{ type: "unSaveLock", index: 0, syncChangesIndex: 4 }], storedUnsent);
+  const undone = read(
+    [
+      { type: "unSaveLock", index: -1, syncChangesIndex: 0 },
+      { type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 },
+    ],
+    sent,
+  );
+
+  it("is out of date once an undo has cut them again, though the count fits", () => {
+    expect(isAhead(sent)).toBe(true);
+    expect(isAhead(undone)).toBe(true);
+    expect(autosaveDelay(undone, false)).toBe(AUTOSAVE_DELAY.author);
+  });
+
+  it("stays to be saved when the server restarts meanwhile and counts the cuts from 0 again", () => {
+    const { seen, saved } = undone;
+    const restarted = read([{ type: "schreibzeug:saved", index: saved, length: seen, cuts: 0 }], undone);
+    expect(isAhead(restarted)).toBe(true);
+    expect(isAhead(ownSaveStored(restarted, { seen: 0 }))).toBe(false);
+  });
+
+  it("is not out of date when the log was cut elsewhere", () => {
+    const longer = read([{ type: "schreibzeug:saved", index: 5, length: 5, cuts: 1 }], storedUnsent);
+    expect(isAhead(longer)).toBe(false);
+  });
+
+  it("is replaced by the next save from here, and nothing is left to do", () => {
+    const again = ownSaveStored(undone, { seen: 0 });
+    expect(isAhead(again)).toBe(false);
+  });
+});
+
 describe("autosaveDelay", () => {
   const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({
     ...initialProgress,
@@ -199,5 +243,23 @@ describe("autosaveDelay", () => {
 
   it("saves own changes the engine has not handed over yet, also when editing alone", () => {
     expect(autosaveDelay(initialProgress, true)).toBe(AUTOSAVE_DELAY.author);
+  });
+});
+
+describe("isOwnAhead", () => {
+  const saved = { type: "schreibzeug:saved", index: 2 };
+  const own = { type: "unSaveLock", index: 2, syncChangesIndex: 3 };
+  const others = { type: "saveChanges", changes: [], syncChangesIndex: 5 };
+
+  it("is about this person's changes, also with later ones by others, not about others' alone", () => {
+    expect(isOwnAhead(read([saved, others]))).toBe(false);
+    expect(isOwnAhead(read([saved, own, others]))).toBe(true);
+    expect(isOwnAhead(read([saved, own, { type: "schreibzeug:saved", index: 3 }, others]))).toBe(false);
+  });
+
+  it("counts an own undo of what the newest version holds", () => {
+    const undone = { type: "unSaveLock", index: -1, syncChangesIndex: 0 };
+    const relay = { type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 };
+    expect(isOwnAhead(read([saved, undone, relay]))).toBe(true);
   });
 });

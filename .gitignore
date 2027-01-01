@@ -24,11 +24,10 @@ e2e/.kontext/
 
 # Server data (database and blobs) in development
 apps/server/data/
-site/
 
 # The settings of a deployment (deploy/.env for Compose)
 deploy/.env
 **/project.inlang/cache/
 
-# MkDocs Material privacy plugin: external assets downloaded at build time
-.cache/
+# Website from docs/ (website/)
+website/.astro/

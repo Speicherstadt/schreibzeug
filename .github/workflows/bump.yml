@@ -2,7 +2,8 @@ name: Bump version
 
 # Actions → Bump version → Run workflow: raises the version in package.json and the desktop app,
 # commits "Release vX.Y.Z", tags it and starts release.yml on the tag (firsttris/workflows
-# bump-version.yml). This keeps package.json and the desktop app's files at the same version.
+# bump-version.yml). This keeps package.json and the desktop app's files at the same version; a
+# final version then goes into deploy/.env.example too.
 on:
   workflow_dispatch:
     inputs:
@@ -23,3 +24,33 @@ jobs:
     permissions:
       contents: write
       actions: write
+
+  # Nicht über extra-files: bump-version.yml liest nur .json, .toml und .xml und bricht sonst ab.
+  # Deshalb ein zweiter Commit nach dem Tag; tested-on-main.yml zählt ihn zu den Commits, die nur
+  # Versionen ändern. Ein Release Candidate bleibt außen vor: .env.example nennt fertige Versionen.
+  env-example:
+    needs: bump
+    if: ${{ !contains(needs.bump.outputs.version, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # Der Branch, nicht github.sha: dort fehlt der Release-Commit.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+      - name: SCHREIBZEUG_VERSION in deploy/.env.example
+        env:
+          VERSION: ${{ needs.bump.outputs.version }}
+        run: |
+          # Nie zurück: Der Job eines älteren Laufs lässt sich nach einem neueren Release neu starten.
+          current=$(sed -n 's/^SCHREIBZEUG_VERSION=//p' deploy/.env.example)
+          [ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n1)" = "$VERSION" ] || exit 0
+          sed -i "s/^SCHREIBZEUG_VERSION=.*/SCHREIBZEUG_VERSION=$VERSION/" deploy/.env.example
+          grep -qx "SCHREIBZEUG_VERSION=$VERSION" deploy/.env.example
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release v$VERSION: deploy/.env.example" deploy/.env.example
+          git push origin "HEAD:$GITHUB_REF"

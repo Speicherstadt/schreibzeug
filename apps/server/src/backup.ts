@@ -1,5 +1,5 @@
 /**
- * Backup im laufenden Betrieb (docs/installation.md#backups), im Container:
+ * Backup im laufenden Betrieb (docs/backups.md#backing-up), im Container:
  *
  *   bun apps/server/src/backup.ts /data/backup
  *

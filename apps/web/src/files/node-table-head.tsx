@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { TOUCH_SIZE } from "../ui/button";
 import { MenuButton } from "../ui/menu";
+import { choiceOf } from "../ui/menu-choice";
 import { ariaSortOf, nextSort, SORT_COLUMNS, type Sort, type SortColumn } from "./sort";
 
 export const COLUMN_LABELS: Record<SortColumn, () => string> = {
@@ -69,18 +70,24 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
       touch
       align="right"
       groups={[
-        SORT_COLUMNS.map((each) => ({
-          label: COLUMN_LABELS[each](),
-          checked: sort?.column === each,
-          onSelect: () => {
-            if (sort?.column !== each) onSort(nextSort(sort, each));
-          },
-        })),
-        (["asc", "desc"] as const).map((direction) => ({
-          label: direction === "asc" ? m.node_table_ascending() : m.node_table_descending(),
-          checked: sort?.direction === direction,
-          onSelect: () => onSort({ column, direction }),
-        })),
+        choiceOf(
+          m.node_table_sort_by(),
+          SORT_COLUMNS.map((each) => ({
+            label: COLUMN_LABELS[each](),
+            checked: sort?.column === each,
+            onSelect: () => {
+              if (sort?.column !== each) onSort(nextSort(sort, each));
+            },
+          })),
+        ),
+        choiceOf(
+          m.node_table_direction(),
+          (["asc", "desc"] as const).map((direction) => ({
+            label: direction === "asc" ? m.node_table_ascending() : m.node_table_descending(),
+            checked: sort?.direction === direction,
+            onSelect: () => onSort({ column, direction }),
+          })),
+        ),
       ]}
     >
       {sort ? (

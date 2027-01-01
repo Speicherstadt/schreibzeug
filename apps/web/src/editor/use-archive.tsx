@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useFiles } from "../api/context";
-import { fileKeys } from "../api/files";
+import { askNow, fileKeys } from "../api/files";
 import type { MenuItem } from "../ui/menu";
 import { archiveDocument, archiveTexts } from "./archive";
 import { ArchiveDialog } from "./archive-dialog";
@@ -38,7 +38,10 @@ export const useArchive = ({
   const [open, setOpen] = useState(false);
   const archive = info.mode === "server" ? info.archive : undefined;
   const exportPdf = editor?.exportPdf;
-  if (!archive || !fileId || readOnly || !exportPdf) return { item: null, dialog: null };
+  if (!archive || !fileId || readOnly) return { item: null, dialog: null };
+  const item = { label: archiveTexts(archive.name).menu, onSelect: () => setOpen(true) };
+  // Solange das Dokument lädt, steht der Eintrag schon im Menü, ausgegraut (file-menu.ts).
+  if (!exportPdf) return { item: editor ? null : item, dialog: null };
 
   const onArchive: Parameters<typeof ArchiveDialog>[0]["onArchive"] = async (choice, onStep) => {
     const archived = await archiveDocument(
@@ -46,7 +49,7 @@ export const useArchive = ({
         unsaved: () => unsaved,
         save,
         newestVersion: async () => {
-          const node = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
+          const node = await askNow(queryClient, queries.node(fileId));
           return node.version ?? 1;
         },
         exportPdfA: () => exportPdf(true),
@@ -61,7 +64,7 @@ export const useArchive = ({
   };
 
   return {
-    item: { label: archiveTexts(archive.name).menu, onSelect: () => setOpen(true) },
+    item,
     dialog: (
       <ArchiveDialog
         open={open}
