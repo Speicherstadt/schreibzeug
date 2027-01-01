@@ -82,6 +82,34 @@ describe("an invoice read from a .docx with text boxes", () => {
     expect((await draftOf(top, buyer, p())).buyer).toMatchObject({ name: "Kunde AG", city: "München" });
   });
 
+  it.each([
+    ["a space", '<w:r><w:t xml:space="preserve"> </w:t></w:r>'],
+    ["a page break", '<w:r><w:br w:type="page"/></w:r>'],
+  ])("does not take a box for the buyer when its paragraph has only %s", async (_, blank) => {
+    const project = p(blank, box("Projekthalle Nord"));
+    expect((await draftOf(p(r(sender)), project, buyer, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  it.each([
+    ["right after the sender's line", ""],
+    ["after a box with the details", p(details)],
+  ])("finds the buyer in a text box of their own %s", async (_, before) => {
+    const own = p(box("Kunde AG", "Marktweg 5", "80331 München"));
+    const site = ["Baustelle Nord", "Weg 3", "22222 Ort"].map((line) => p(r(line))).join("");
+    expect((await draftOf(p(r(sender)), before, own, site, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  it("does not look past the first block of text for the buyer", async () => {
+    const site = ["Leistungsort:", "Baustelle Nord", "Weg 3", "22222 Ort"].map((line) => p(r(line))).join("");
+    const { name } = (await draftOf(p(r(sender), details), p(r("Betreff")), p(), site)).buyer;
+    expect(name).toBe("");
+  });
+
+  it("does not take the seller for the buyer when there is no sender's line", async () => {
+    const seller = ["Muster GmbH", "Hauptstraße 1", "20095 Hamburg"].map((line) => p(r(line))).join("");
+    expect((await draftOf(p(details), seller, p(), buyer, p())).buyer.name).toBe("");
+  });
+
   it("finds the seller in the third line of a letterhead", async () => {
     const top = p(box("Muster GmbH", "Ihr Partner am Bau", sender));
     const { seller } = await draftOf(top, p(), buyer, "<w:p/>".repeat(9));
