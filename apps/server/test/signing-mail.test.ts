@@ -494,6 +494,13 @@ describe("the limit per account and day", () => {
     expect(mailStates(await settled(second))).toEqual([null, "sent"]);
   });
 
+  it("counts an email in order only once when it goes out on the day it was planned", async () => {
+    const request = await created([EMIL, CLARA], { mail: true, ordered: true });
+    pretend(MAILS_PER_DAY - 1);
+    expect((await guest(`${request.signers[0]?.token}/sign`, { strokes: STROKES })).status).toBe(200);
+    expect(mailStates(await settled(request))).toEqual([null, "sent"]);
+  });
+
   it("starts anew after a day, and then forgets what belongs to no request", async () => {
     await settled(await created([CLARA]));
     pretend(MAILS_PER_DAY, new Date(Date.now() - 25 * 60 * 60 * 1000));
