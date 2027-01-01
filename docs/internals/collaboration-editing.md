@@ -180,11 +180,12 @@ gets none, not even for another sheet, so that two people cannot delete all shee
 also refused while someone else is changing cells on that sheet.
 
 After a refusal the engine does nothing and does not tell the caller; only a rename (`LockedWorksheetRename`) and a new
-pivot table (`LockedCellPivot`) report it through `asc_onError`. The lock lasts until the other person's change is saved and applied here. Someone who was alone
-keeps it even after saving and gives it back only once a second person has joined (`cell/api.js` `_onSaveChanges`).
+pivot table (`LockedCellPivot`) report it through `asc_onError`. The lock lasts until the other person's change is saved
+and applied here. Someone who was alone keeps it even after saving and gives it back only once a second person has
+joined (`cell/api.js` `_onSaveChanges`).
 
-A new pivot table takes the same way, as it goes on a new sheet. With several people
-`asc_insertPivotNewWorksheet` always returns nothing, since it makes the table only with the answer.
+A new pivot table takes the same way, as it goes on a new sheet. With several people `asc_insertPivotNewWorksheet`
+usually returns before the answer and so without the table.
 
 So `src/sheet-lock.ts` watches the engine's own question (`lock`) and runs the command again every 100 ms until it is
 granted. It checks the name and the sheet anew each time, because the other person's change may have arrived
@@ -194,6 +195,11 @@ sheets that are out of date.
 Nor does it count if the sheets have changed since the question. The engine settles on the sheet's place and name when
 it asks, but while it is saving, the question goes out only afterwards (`common/docscoapi.js` `askLock`), and in between
 it applies the others' changes. A rename then hit their new sheet, or two sheets got the same name.
+
+For a pivot table the engine asks once more when it has the new sheet, for a lock on that sheet (`cell/api.js`
+`_changePivotWithLockExt`). `src/sheet-lock.ts` grants that itself, as nobody else knows the sheet yet. While the engine
+was saving, this question also went out only afterwards; if someone else had locked a sheet by then, an empty sheet
+stayed and nobody was told.
 
 It also waits while a font for someone else's change loads: the engine has changed its sheets by then, but reports them
 only once the font is there (`cell/model/Workbook.js` `DeserializeHistory`), and an index would hit another sheet. And
