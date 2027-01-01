@@ -9,7 +9,6 @@ import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { skipFontsForControlCharacters, skipFontsForMeasuring } from "./fallback-fonts";
-import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { savePdfA } from "./pdf-a";
 import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
@@ -32,6 +31,7 @@ import { followClicks } from "./pdf-paint";
 import { pasteTextIntoFields } from "./pdf-paste";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
+import { copyPdf, savePdf } from "./pdf-saving";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { repairShapes } from "./pdf-shapes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
@@ -52,7 +52,7 @@ import { keepTyped } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping, prepareTyping, textArrived } from "./pdf-typing";
 import { undoOwnAppend } from "./pdf-undo-append";
-import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
+import { keepSignatureFields, readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
@@ -250,35 +250,9 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
 };
 
 /**
- * Saves the PDF: the editor's changes since it was opened (pdf/src/viewer.js Save, relative to the
- * file it opened), written by x2t into that same file. Without changes the file stays as it is.
- */
-export const savePdf = async (
-  api: PdfEngineApi,
-  options: OpenOptions,
-  withMedia: WithMedia,
-): Promise<Uint8Array> => copyPdf(api, options, withMedia)();
-
-/** Nimmt die Änderungen sofort auf; ins PDF schreibt sie erst der Aufruf des Ergebnisses. */
-const copyPdf = (
-  api: PdfEngineApi,
-  options: OpenOptions,
-  withMedia: WithMedia,
-): (() => Promise<Uint8Array>) => {
-  const changes = api.getDocumentRenderer().Save();
-  return async () => {
-    if (!changes) return options.bytes;
-    const { applyPdfChanges } = options;
-    if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
-    // The images the changes refer to go beside them into "media/", where x2t reads them.
-    return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
-  };
-};
-
-/**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
- * changes into the original (savePdf).
+ * changes into the original (pdf-saving.ts).
  */
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
@@ -298,6 +272,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       finishFailedActions(win, api);
       resetKnownFields(win);
       keepFormValuesEqual(win);
+      keepSignatureFields(win);
       keepWholeText(win);
     });
   },

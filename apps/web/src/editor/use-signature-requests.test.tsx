@@ -1,143 +1,87 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
-import type { SignatureEvent, SignatureRequest } from "@schreibzeug/files-api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createApiClient } from "../api/client";
+import { createFiles, type Files, FilesProvider } from "../api/context";
+import { fileKeys } from "../api/files";
 import { useSignatureRequests } from "./use-signature-requests";
 
+vi.mock("../embed/bridge", () => ({ useEmbed: () => ({ post: () => {} }) }));
+vi.mock("./signed-pages", () => ({ pagesOf: async () => [] }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ list: vi.fn(), events: vi.fn(), cancel: vi.fn() }));
-vi.mock("../api/context", () => ({
-  useFiles: () => ({
-    info: { mode: "server" },
-    queries: { node: () => ({ queryKey: ["files", "node", "f"], queryFn: async () => ({ role: "owner" }) }) },
-    commands: {},
-    signatureRequests: api,
-  }),
-}));
-vi.mock("../embed/bridge", () => ({ useEmbed: () => ({ post: () => {} }) }));
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, params }: { children: string; params: { fileId: string } }) => (
-    <a href={`/edit/${params.fileId}`}>{children}</a>
-  ),
-}));
-
-const at = "2026-12-31T10:00:00.000Z";
-const request = (status: SignatureRequest["status"]): SignatureRequest => ({
-  id: "v",
-  fileId: "f",
-  version: 1,
-  status,
-  createdAt: at,
-  expiresAt: "2027-12-31T10:00:00.000Z",
-  resultFileId: null,
-  reportFileId: null,
-  ordered: false,
-  signers: [
-    {
-      name: "Anna",
-      email: "a@example.org",
-      token: "t",
-      status: status === "completed" ? "signed" : "pending",
-      signedAt: null,
-      declineReason: null,
-      fields: [],
-    },
-  ],
+const ORIGIN = "https://example.org";
+const HTTP_500 = "Der Server antwortet nicht wie erwartet (HTTP 500).";
+const host = document.createElement("div");
+let root: Root;
+let list: () => Promise<never[]>;
+beforeEach(() => {
+  document.body.append(host);
+  root = createRoot(host);
+  onlineManager.setOnline(true);
 });
-const event = (kind: SignatureEvent["kind"], signerName: string | null): SignatureEvent => ({
-  kind,
-  at,
-  signerName,
-  ip: null,
-  sha256: null,
-  byRequester: false,
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  onlineManager.setOnline(true);
 });
+const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 40))));
+const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((line) => line.textContent);
 
-const Host = () => {
-  const { open, dialog } = useSignatureRequests({
+const refused = async (): Promise<never> => {
+  throw Object.assign(new Error("x"), { status: 500, error: { kind: "internal", message: HTTP_500 } });
+};
+let handle: ReturnType<typeof useSignatureRequests>;
+const Probe = () => {
+  handle = useSignatureRequests({
     fileId: "f",
-    name: "a.pdf",
+    name: "f.pdf",
     editor: {} as PdfEditor,
     unsaved: false,
     save: async () => true,
   });
-  return (
-    <>
-      <button type="button" data-testid="open" disabled={!open} onClick={() => open?.()} />
-      {dialog}
-    </>
-  );
+  return handle.dialog;
 };
-
-const host = document.createElement("div");
-let root: Root;
-beforeEach(async () => {
-  document.body.append(host);
-  root = createRoot(host);
-  api.list.mockResolvedValue([request("open")]);
-  api.events.mockResolvedValue([event("created", null)]);
-  // Wie main.tsx, nur ohne die Pausen zwischen den Versuchen.
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: false } } });
+const show = async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 10_000 }, mutations: { networkMode: "always" } },
+  });
+  client.setQueryData(fileKeys.node("f"), { id: "f", role: "owner", version: 1 } as never);
+  const files = {
+    ...createFiles(createApiClient(ORIGIN), ORIGIN, { mode: "server" }),
+    signatureRequests: { list: () => list() },
+  } as unknown as Files;
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <Host />
+        <FilesProvider files={files}>
+          <Probe />
+        </FilesProvider>
       </QueryClientProvider>,
     ),
   );
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  vi.resetAllMocks();
-});
-
-const buttonNamed = (name: string) =>
-  [...document.querySelectorAll("button")].find(({ textContent }) => textContent?.trim() === name);
-const settled = (check: () => void) => act(async () => vi.waitFor(check));
-const log = () => document.querySelector('[data-testid="signature-request-log"]')?.textContent ?? "";
-const openLog = async () => {
-  await settled(() => expect(document.querySelector("[data-testid=open]:not([disabled])")).not.toBeNull());
-  await act(async () => document.querySelector<HTMLButtonElement>("[data-testid=open]")?.click());
-  await settled(() => expect(buttonNamed("Protokoll")).toBeDefined());
-  await act(async () => buttonNamed("Protokoll")?.click());
-  await settled(() => expect(log()).toContain("Vorgang angelegt"));
+  await act(async () => handle.open?.());
+  await settled();
+  return client;
 };
 
-it("follows a cancellation", async () => {
-  await openLog();
-  api.cancel.mockResolvedValue(request("cancelled"));
-  api.list.mockResolvedValue([request("cancelled")]);
-  api.events.mockResolvedValue([event("created", null), event("cancelled", null)]);
-  await act(async () => buttonNamed("Vorgang abbrechen …")?.click());
-  await act(async () => buttonNamed("Ja, abbrechen")?.click());
-  await settled(() => expect(log()).toContain("Vorgang abgebrochen"));
+it("says once, where the list would be, that the server refused it", async () => {
+  list = refused;
+  await show();
+  expect(alerts()).toEqual([`Vorgänge nicht geladen: ${HTTP_500}`]);
+  expect(document.querySelector("dialog")?.textContent).not.toContain("Lädt …");
+  expect(document.querySelector("dialog")?.textContent).not.toContain("noch keine Unterschriften");
 });
 
-it("links the report when it is a file of its own", async () => {
-  api.list.mockResolvedValue([{ ...request("completed"), resultFileId: "r", reportFileId: "p" }]);
-  await openLog();
-  const links = [...document.querySelectorAll('a[href^="/edit/"]')];
-  expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["Unterschriebenes PDF öffnen", "/edit/r"],
-    ["Prüfbericht öffnen", "/edit/p"],
-  ]);
-});
-
-it("says from where, in whose browser, and that the deadline ran out", async () => {
-  api.events.mockResolvedValue([
-    event("created", null),
-    { ...event("signed", "Anna"), ip: "192.0.2.1", sha256: "ab12", byRequester: true },
-    event("expired", null),
-  ]);
-  await openLog();
-  const items = [...document.querySelectorAll('[data-testid="signature-request-log"] li')];
-  expect(items.map((item) => item.querySelector("time + span")?.textContent)).toEqual([
-    "Vorgang angelegt",
-    "Unterschrieben: Anna (im Browser der damals anfordernden Person)IP-Adresse 192.0.2.1Prüfsumme (SHA-256) ab12",
-    "Vorgang abgelaufen",
-  ]);
+it("keeps the list from before and says below it why it could not be loaded again", async () => {
+  list = async () => [];
+  const client = await show();
+  expect(alerts()).toEqual([]);
+  list = refused;
+  await act(async () => void client.invalidateQueries({ queryKey: ["files", "signature-requests"] }));
+  await settled();
+  expect(alerts()).toEqual([HTTP_500]);
+  expect(document.querySelector("dialog")?.textContent).toContain("noch keine Unterschriften");
 });

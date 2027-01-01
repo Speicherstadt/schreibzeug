@@ -90,8 +90,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 
 3. The PDF view saves the signed PDF as the newest version and opens it.
 
-   An unsigned PDF is signed as the engine saves it; a signed one as it was opened, because the engine would write it
-   anew and break its signatures.
+   An unsigned PDF is signed as the engine saves it; a signed one as it was opened, because the engine would add
+   its changes, and the signatures would not cover those.
 
    If a signed PDF was changed since it was opened, it is not signed again.
 
@@ -109,7 +109,11 @@ the gap; the signing time comes from the signed attributes, else from /M.
 
 The view shows the result above the pages, with who signed, when and why; a self-signed certificate is called that,
 and the chain of trust of other certificates is not checked. As soon as a signed PDF is changed, the view warns that
-saving breaks the signature: the engine rewrites the file.
+saving makes the signature invalid. What the save does to it: x2t appends the changes to the file, so the signature is
+intact but no longer covers the whole file (“The PDF was extended after signing”); after a redaction, or in a PDF made
+of selected pages, x2t writes everything anew, and the signature no longer matches (“Signature invalid”). A PDF/A is
+drawn anew, without signatures. After a save that changed the file, the open view says “extended” without checking
+again; only opening the file tells an invalid signature. `e2e/pdf-signed-save.spec.ts` checks it.
 
 A PDF can be signed several times, one person after another; every earlier signature stays valid, and Poppler's
 `pdfsig` agrees (“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not cover

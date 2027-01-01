@@ -7,6 +7,7 @@ import { useFiles } from "../api/context";
 import { formatEventTime } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { NotLoaded } from "../ui/not-loaded";
 
 /** Der Schlüssel der Vorgänge einer Datei; das Protokoll hängt darunter und lädt mit ihnen neu. */
 export const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
@@ -62,9 +63,11 @@ const LogPanel = ({ id, request }: { id: string; request: SignatureRequest }) =>
       className="flex flex-col gap-2 text-sm outline-none"
     >
       {events.isPending && (
-        <p role="status" className="m-0 text-[var(--muted-foreground)]">
-          {m.signature_request_dialog_loading()}
-        </p>
+        <NotLoaded query={events}>
+          <p role="status" className="m-0 text-[var(--muted-foreground)]">
+            {m.signature_request_dialog_loading()}
+          </p>
+        </NotLoaded>
       )}
       {events.isError && (
         <div className="flex flex-wrap items-center gap-2">
