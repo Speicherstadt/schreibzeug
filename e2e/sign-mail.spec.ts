@@ -69,7 +69,9 @@ test("each person with an address gets their link by email, and the requester ne
 
   const guest = await (await browser.newContext({ locale: "de-DE" })).newPage();
   await guest.goto(link?.[0] ?? "");
-  await expect(guest.getByTestId("signing-stored")).toContainText("ging dafür auch an den Mailserver");
+  await expect(guest.getByTestId("signing-stored")).toContainText(
+    "ging deine E-Mail-Adresse auch an den Mailserver",
+  );
   await drawAndFinish(guest);
   await page.bringToFront();
   await dialog.getByRole("button", { name: "Protokoll" }).click();

@@ -8,7 +8,9 @@ const sticksOut = (page: Page) =>
   page.evaluate(() => {
     const dialog = document.querySelector("dialog[open]");
     const edge = dialog?.getBoundingClientRect().right ?? 0;
-    return [...(dialog?.querySelectorAll("*") ?? [])]
+    // Ein langes Wort ragt aus seinem Element, ohne es breiter zu machen; dann scrollt der Dialog quer.
+    const sideways = (dialog?.scrollWidth ?? 0) - (dialog?.clientWidth ?? 0);
+    const wide = [...(dialog?.querySelectorAll("*") ?? [])]
       .filter(
         (element) =>
           element.getBoundingClientRect().right > edge ||
@@ -17,6 +19,7 @@ const sticksOut = (page: Page) =>
             element.scrollHeight > element.clientHeight + 1),
       )
       .map((element) => `${element.tagName} ${element.textContent?.trim().slice(0, 40)}`);
+    return sideways > 0 ? [`scrolls sideways by ${sideways} px`, ...wide] : wide;
   });
 
 for (const width of [320, 390])
@@ -35,6 +38,8 @@ for (const width of [320, 390])
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
+    expect(await sticksOut(page)).toEqual([]);
+    await dialog.getByLabel("Der Reihe nach unterschreiben").check();
     expect(await sticksOut(page)).toEqual([]);
     await submit.click();
     await expect(dialog.getByTestId("signature-request")).toBeVisible();

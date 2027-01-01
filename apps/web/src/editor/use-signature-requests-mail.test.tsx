@@ -186,6 +186,17 @@ describe("the list", () => {
     expect(api.list).toHaveBeenCalledTimes(asked);
   });
 
+  it("counts the emails that went out, and names only those that did not", async () => {
+    const people = ["Anna", "Bernd", "Clara", "Dora"];
+    await openList([request(...people.map((name) => person(name, "sending")))]);
+    api.list.mockResolvedValue([
+      request(...people.map((name) => person(name, name < "C" ? "sent" : "failed"))),
+    ]);
+    await settled(() =>
+      expect(notice()).toBe("2 E-Mails verschickt. E-Mail an Clara, Dora nicht verschickt."),
+    );
+  });
+
   it("sends an email again and says so, or why not", async () => {
     await openList([request(person("Bernd", null), person("Anna", "failed"))]);
     api.mailAgain.mockResolvedValueOnce(request());

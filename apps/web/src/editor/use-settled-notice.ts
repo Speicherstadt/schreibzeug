@@ -1,4 +1,4 @@
-import type { SignatureRequest } from "@schreibzeug/files-api";
+import type { SignatureRequest, SignerMail } from "@schreibzeug/files-api";
 import { useEffect, useRef } from "react";
 import { m } from "../paraglide/messages";
 
@@ -19,21 +19,37 @@ export const useSettledNotice = (
     );
     const before = seen.current;
     seen.current = signers;
-    const news = [...signers].flatMap(([key, signer]) => {
+    const changed = [...signers].flatMap(([key, now]) => {
       const was = before?.get(key);
-      return (was && newsOf(was, signer)) ?? [];
+      return was ? [{ was, now }] : [];
     });
+    const news = [...changed.flatMap(answered), ...mailed(changed)];
     if (news.length > 0) announce(news.join(" "));
   }, [requests, announce]);
 };
 
 type Signer = SignatureRequest["signers"][number];
+type Change = { was: Signer; now: Signer };
 
-/** Was sich an einer Person geändert hat, als Satz; null, wenn nichts davon eine Ansage wert ist. */
-const newsOf = (was: Signer, { name, status, mail }: Signer): string | null => {
-  if (was.status === "pending" && status === "signed") return m.signature_request_dialog_signed({ name });
-  if (was.status === "pending" && status === "declined") return m.signature_request_dialog_declined({ name });
-  if (was.mail === mail) return null;
-  if (mail === "sent") return m.signature_request_dialog_mail_sent({ name });
-  return mail === "failed" ? m.signature_request_dialog_mail_not_sent({ name }) : null;
+/** Ob die Person inzwischen unterschrieben oder abgelehnt hat, als Satz. */
+const answered = ({ was, now: { name, status } }: Change): string[] => {
+  if (was.status !== "pending" || status === "pending") return [];
+  return [
+    status === "signed"
+      ? m.signature_request_dialog_signed({ name })
+      : m.signature_request_dialog_declined({ name }),
+  ];
+};
+
+/** Wie E-Mails ausgingen: mehrere verschickte als Zahl, gescheiterte mit Namen, denn da ist noch etwas zu tun. */
+const mailed = (changed: Change[]): string[] => {
+  const became = (status: SignerMail) =>
+    changed.filter(({ was, now }) => was.mail !== now.mail && now.mail === status).map(({ now }) => now.name);
+  const [sent, failed] = [became("sent"), became("failed")];
+  const [name = ""] = sent;
+  return [
+    ...(sent.length === 1 ? [m.signature_request_dialog_mail_sent({ name })] : []),
+    ...(sent.length > 1 ? [m.signature_request_dialog_mails_sent({ count: String(sent.length) })] : []),
+    ...(failed.length > 0 ? [m.signature_request_dialog_mail_not_sent({ name: failed.join(", ") })] : []),
+  ];
 };

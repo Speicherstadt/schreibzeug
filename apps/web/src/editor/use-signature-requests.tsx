@@ -9,6 +9,7 @@ import { sentOnline } from "../api/lost";
 import { useEmbed } from "../embed/bridge";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
+import { shownFor } from "../ui/use-notice";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
@@ -358,7 +359,7 @@ const useCreate = ({
 };
 
 /**
- * Eine Ansage für die Live-Region: Sie läuft nach ein paar Sekunden ab (sonst stünde ein alter Stand
+ * Eine Ansage für die Live-Region: Sie läuft ab, sobald man sie lesen konnte (sonst stünde ein alter Stand
  * über dem Formular), lässt sich leeren, und jede neue hat einen eigenen Schlüssel, damit derselbe
  * Text ein zweites Mal angesagt wird.
  */
@@ -367,7 +368,7 @@ const useAnnouncement = (durationMs = 6000) => {
   const count = useRef(0);
   useEffect(() => {
     if (notice === null) return;
-    const timer = setTimeout(() => setNotice(null), durationMs);
+    const timer = setTimeout(() => setNotice(null), shownFor(notice.text, durationMs));
     return () => clearTimeout(timer);
   }, [notice, durationMs]);
   const announce = useCallback((text: string | null) => {

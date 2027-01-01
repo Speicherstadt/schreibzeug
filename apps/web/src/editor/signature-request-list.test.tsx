@@ -139,6 +139,7 @@ it("sends the email to a person again, but not while one is on its way (#751)", 
   ] as const) {
     show(shown, more);
     expect(againButton()?.getAttribute("aria-disabled")).toBe("true");
+    expect(mailStatus()).toBe("E-Mail wird verschickt …");
     act(() => againButton()?.click());
   }
   expect(onMailAgain).toHaveBeenCalledTimes(1);

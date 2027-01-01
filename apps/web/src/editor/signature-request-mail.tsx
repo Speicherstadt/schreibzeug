@@ -26,7 +26,7 @@ export const MailStatus = ({
 }) => (
   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto">
     <span data-testid="signer-mail" className={mail === "failed" ? "text-[var(--danger)]" : ""}>
-      {MAIL_STATUS[mail]()}
+      {MAIL_STATUS[mailing ? "sending" : mail]()}
     </span>
     {onAgain && mail !== "planned" && (
       <Button variant="outline" className={WRAPPING} busy={mailing || mail === "sending"} onClick={onAgain}>

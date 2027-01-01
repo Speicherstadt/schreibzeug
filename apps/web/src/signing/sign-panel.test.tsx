@@ -160,7 +160,7 @@ it("lists what is stored: the email address only where there is one, the IP addr
     ...rest,
   ]);
   expect(host.querySelector("[data-testid=signing-stored]")?.textContent).toContain(
-    "Deine E-Mail-Adresse ging dafür auch an den Mailserver",
+    "ging deine E-Mail-Adresse auch an den Mailserver",
   );
   expect(await stored({ hasEmail: true, logsIp: true })).toEqual([
     "deinen Namen, deine E-Mail-Adresse, deine IP-Adresse",

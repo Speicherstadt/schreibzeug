@@ -233,7 +233,7 @@ export const OrderChoice = ({
   onOrdered: (ordered: boolean) => void;
 }) => (
   <div className="flex flex-col gap-1">
-    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm hyphens-auto [overflow-wrap:anywhere]">
       <input
         type="checkbox"
         checked={ordered}
@@ -259,7 +259,7 @@ export const MailChoice = ({
   onMail: (mail: boolean) => void;
 }) => (
   <div className="flex flex-col gap-1">
-    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm hyphens-auto [overflow-wrap:anywhere]">
       <input
         type="checkbox"
         checked={mail}
