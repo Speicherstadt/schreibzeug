@@ -128,9 +128,10 @@ const isReadable = (xml: string): boolean =>
   READABLE.test(xml) || (xml.match(/<w:sym\s[^<>]*>/g) ?? []).some((tag) => symbolText(tag) !== "");
 
 /**
- * Behält von jedem <mc:AlternateContent> (ECMA-376 Part 3, 9.3) den ersten Zweig, den diese Datei lesen kann.
- * Ein Textfeld steht im <mc:Choice> und noch einmal im <mc:Fallback>, ein Emoji als Text nur im <mc:Fallback>
- * (das <mc:Choice> hat ein <w16se:symEx>, [MS-DOCX] 2.7.1.1).
+ * Behält von jedem <mc:AlternateContent> (ECMA-376 Part 3) den ersten Zweig, den diese Datei lesen kann; die Norm
+ * (9.3) wählt nach den Namensräumen in „Requires“. Ein Textfeld steht im <mc:Choice> und noch einmal im
+ * <mc:Fallback>. Ein Emoji im <mc:Choice> ist ein <w16se:symEx> ohne Text ([MS-DOCX] 2.7.1.1), lesbar ist es nur im
+ * <mc:Fallback>.
  */
 const withoutAlternatives = (xml: string): string => {
   /** `outer`: ob schon das Element darum wegfällt; `taken`: ob ein Zweig gelesen ist. */
