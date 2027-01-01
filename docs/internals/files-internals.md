@@ -252,7 +252,7 @@ not go through TanStack Query (`use-upload.ts`).
 
 A list of shares, links, tokens, accounts or versions that cannot be loaded again stays and says that it was not
 updated. If it could not load yet, it gives the reason, as do a section of the settings, the number of files before
-deleting an account, the choice of mail merge recipients and the signature requests
+deleting an account and the signature requests
 (`apps/web/src/ui/not-loaded.tsx`); “Accounts” is missing until the app knows that the person is an admin.
 
 On this computer and in the demo the list needs no network.
