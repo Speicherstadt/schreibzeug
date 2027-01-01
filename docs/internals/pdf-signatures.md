@@ -384,8 +384,8 @@ server sends the links ([issue #751](https://github.com/Speicherstadt/schreibzeu
   recipient or for the whole server.
 - **The address in the link** is `SCHREIBZEUG_URL`, never the `Host` of a request.
 - **The text** (`letter.ts`) is the only place for what others typed: two names in quotation marks, in one line, at most 80
-  characters, without control and invisible characters, and with a space after each dot before a letter or in an IP address and in `://`, so
-  that mail programs make no link of them. The subject is fixed. The email says that the person asking chose the names.
+  characters, without control and invisible characters, and with a space after each dot before a letter, in an IP address and
+  in `://`, so that mail programs make no link of them. The subject is fixed. The email says that the person asking chose the names.
 - **The log of the server** gets the reason of a failure without the address, the link and the password, since a mail server can
   repeat what it was sent.
 
