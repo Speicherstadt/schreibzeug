@@ -1,28 +1,14 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { sayRefusal } from "../api/errors";
 import { m } from "../paraglide/messages";
 import { DigitalSignatureDialog, loadPdfSign, type SigningRequest } from "./digital-signature";
-
-/**
- * Ob das PDF geändert wurde, seit diese Version geöffnet ist, gespeichert oder nicht: Nach dem
- * Speichern sind die geöffneten Bytes nicht mehr, was gespeichert ist.
- */
-const useChangedSinceOpen = (bytes: Uint8Array, modified: boolean): boolean => {
-  const [changed, setChanged] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: eine neue Version beginnt unverändert
-  useEffect(() => setChanged(false), [bytes]);
-  useEffect(() => {
-    if (modified) setChanged(true);
-  }, [modified]);
-  return changed || modified;
-};
 
 type UseDigitalSigning = {
   editor: PdfEditor | null;
   /** Das PDF, wie es geöffnet wurde. */
   bytes: Uint8Array;
-  /** Das PDF ist gegenüber `bytes` geändert, von wem auch immer. */
+  /** Das PDF ist gegenüber `bytes` geändert, von wem auch immer, gespeichert oder nicht. */
   modified: boolean;
   readOnly: boolean;
   /** Speichert das PDF als neueste Version und öffnet sie (die Bearbeiten-Seite). */
@@ -32,7 +18,6 @@ type UseDigitalSigning = {
 /** „Digital signieren …“: der Dialog und was er tut, signieren mit dem Zertifikat der Person. */
 export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace }: UseDigitalSigning) => {
   const [open, setOpen] = useState(false);
-  const changedSinceOpen = useChangedSinceOpen(bytes, modified);
 
   /**
    * Signiert den gespeicherten Stand, speichert ihn als neueste Version und öffnet die. Ein
@@ -43,7 +28,7 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
     if (!editor || !onReplace) return m.use_digital_signing_unavailable();
     const { checkSignatures, readIdentity, signPdf } = await loadPdfSign();
     const alreadySigned = checkSignatures(bytes).length > 0;
-    if (alreadySigned && changedSinceOpen) return m.use_digital_signing_signed_changed();
+    if (alreadySigned && modified) return m.use_digital_signing_signed_changed();
     const identity = await readIdentity(request.certificate, request.password);
     if (!identity.ok) return sayRefusal(identity);
     try {

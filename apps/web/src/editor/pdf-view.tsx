@@ -58,9 +58,10 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
 };
 
 /**
- * Die Signaturen der gespeicherten Fassung, und `store`, das sie speichert. Ist sie noch die geöffnete, gibt
- * `savePdf` dieselben Bytes zurück (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die
- * ganze Datei (#726). `seen` zählt, was seit der geöffneten Fassung im Protokoll der Sitzung steht, von allen.
+ * Die Signaturen der gespeicherten Fassung, `store`, das sie speichert, und `changed`, ob sie nicht mehr die
+ * geöffnete ist. Ist sie es noch, gibt `savePdf` dieselben Bytes zurück (editor-core pdf-saving.ts), und nur
+ * dann gilt eine Signatur noch für die ganze Datei (#726). `seen` zählt, was seit der geöffneten Fassung im
+ * Protokoll der Sitzung steht, von allen.
  */
 const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave"], seen: number) => {
   const checks = useSignatureChecks(opened);
@@ -78,12 +79,11 @@ const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave
     },
     [onSave, opened],
   );
+  const changed = stored !== opened || seen > 0;
   return {
     store,
-    checks:
-      stored === opened && seen === 0
-        ? checks
-        : checks.map((check) => ({ ...check, coversWholeFile: false })),
+    changed,
+    checks: changed ? checks.map((check) => ({ ...check, coversWholeFile: false })) : checks,
   };
 };
 
@@ -165,7 +165,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const { store, checks } = useStoredSignatures(file.bytes, onSave, state.session.seen);
+  const { store, changed, checks } = useStoredSignatures(file.bytes, onSave, state.session.seen);
   const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
@@ -183,7 +183,7 @@ export const PdfView = ({
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
-    modified: state.document.modified || state.session.seen > 0,
+    modified: state.document.modified || changed,
     readOnly,
     onReplace: replace,
   });
