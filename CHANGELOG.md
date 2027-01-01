@@ -52,8 +52,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 **Upgrading:**
 
 - Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
-  of signature requests (migration 0013) and a column for who may read a reason for declining (migration 0014), and
-  never goes back.
+  of signature requests (migration 0013) and a column that says whether the owner may read a reason for declining
+  (migration 0014), and never goes back.
 - The server now stores the IP address of everyone who opens a link to sign, signs or declines, and of the owner who
   requests or cancels, until the file is deleted for good. Check whether your privacy notice covers that. Behind your
   own proxy, set `SCHREIBZEUG_TRUSTED_PROXIES`, or the log shows the proxy's address.

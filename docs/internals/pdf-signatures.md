@@ -157,10 +157,10 @@ inserted in the editor since it was opened has no picture yet (it has no `origin
 its size.
 
 After “Request signatures” the request is listed with a link per person to copy and pass on (Schreibzeug sends no
-email) or to open on this device ([below](#signing-on-this-device)), its state and each person's, with [the reason](#decline-reason) if they
-declined (in order: also numbered, whose turn it is and who waits), the PDF as signed so far to download, “Cancel
-request” (it asks first), its [log](#audit-report), and once it is done a link to the signed PDF and to an audit
-report beside it.
+email) or to open on this device ([below](#signing-on-this-device)), its state and each person's, with
+[the reason](#decline-reason) if they declined (in order: also numbered, whose turn it is and who waits), the PDF as
+signed so far to download, “Cancel request” (it asks first), its [log](#audit-report), and once it is done a link to
+the signed PDF and to an audit report beside it.
 
 With a keyboard the focus stays in the dialog at every step (the first name when the form opens, “New request” when it
 closes, “No” when cancelling asks, the person moved with the arrows), and a live region above list and form says what
@@ -210,8 +210,8 @@ A copy button says by itself that the link was copied, or that copying failed an
   from the state it was signed on). Declining ends the whole request: no other link holds.
 
   <a id="decline-reason"></a>The reason for declining goes to the owner of the file only (`signers[].declineReason`, the
-  list in the dialog), as plain text in an area of its own, which scrolls from 11 lines on; not to the other people,
-  the log or the audit report.
+  list in the dialog), as plain text in an area of its own, which scrolls from 11 typed lines on (wrapped lines do
+  not count); not to the other people, the log or the audit report.
 
   Before [issue #730](https://github.com/Speicherstadt/schreibzeug/issues/730) it was stored, but shown to no one, and
   the dialog did not say who reads it. Those reasons stay hidden: `decline_reason_for_owner` is set only since then
