@@ -95,7 +95,7 @@ For developers: the engine calls behind the spreadsheet and presentation editors
 | merge | `asc_mergeCells(c_oAscMergeOptions.Merge \| None)` |
 | rows, columns | `asc_insertCells(c_oAscInsertOptions.InsertRows \| InsertColumns)`, `asc_deleteCells(…)` |
 | undo, redo | `asc_Undo()`, `asc_Redo()`; state from `asc_onCanUndoChanged`, `asc_onCanRedoChanged` |
-| sheets | `asc_showWorksheet(i)`, `asc_addWorksheet(name)`, `asc_renameWorksheet(name)`, `asc_deleteWorksheet()` |
+| sheets | `asc_showWorksheet(i)`, `asc_addWorksheet(name)`, `asc_renameWorksheet(name, id)`, `asc_deleteWorksheet([i])` |
 | cut, copy, paste | `asc_Cut()`, `asc_Copy()`, `asc_Paste()` |
 | zoom | `asc_setZoom(factor)`, `asc_getZoom()`; `asc_onZoomChanged(factor)` |
 | find, replace | `asc_findText(asc_CFindOptions)` (the count), `asc_replaceText(options)`; `asc_onSetSearchCurrent`, `asc_onRenameCellTextEnd(found, replaced)` |

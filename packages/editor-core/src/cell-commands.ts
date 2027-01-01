@@ -5,6 +5,7 @@ import type { CellEngineApi, CellWindow, EngineColor } from "./engine-types";
 import { type AlignConstants, fromAlign } from "./events";
 import { afterHeldInput } from "./held-commands";
 import { afterLeavingCell } from "./open-cell";
+import { type SheetOutcome, withSheetLock } from "./sheet-lock";
 import type { Align } from "./state";
 
 export type CellCommands = {
@@ -78,11 +79,11 @@ export const createCellCommands = (
 export type SheetCommands = {
   show: (index: number) => void;
   /** Adds a sheet named "Tabelle<n>" with the first free number, and shows it. */
-  add: () => void;
-  /** Renames the active sheet; false when the name is not allowed or taken. */
-  rename: (name: string) => boolean;
-  /** Deletes the active sheet; false for the last visible one. */
-  remove: () => boolean;
+  add: () => Promise<SheetOutcome>;
+  /** Renames the active sheet; `invalid` when the name is not allowed or taken. `signal` gives up waiting. */
+  rename: (name: string, signal?: AbortSignal) => Promise<SheetOutcome>;
+  /** Deletes the active sheet; `invalid` for the last visible one. */
+  remove: () => Promise<SheetOutcome>;
 };
 
 /** Characters Excel does not allow in sheet names (web-apps Statusbar.jsx renameWorksheet). */
@@ -109,6 +110,7 @@ export const nextSheetName = (taken: string[]): string => {
 /** The sheet tabs (cell/api.js, as web-apps' spreadsheeteditor/mobile Statusbar.jsx uses them). */
 export const createSheetCommands = (api: CellEngineApi, getState: () => SheetState): SheetCommands => {
   const names = () => getState().sheets.map((sheet) => sheet.name);
+  const activeId = () => getState().sheets[getState().activeSheet]?.id;
   return {
     show: (index) =>
       afterHeldInput(api, () => {
@@ -118,20 +120,40 @@ export const createSheetCommands = (api: CellEngineApi, getState: () => SheetSta
         if (api.wb.wsActive === -1) api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
       }),
     add: () =>
-      afterHeldInput(api, () => {
-        api.asc_closeCellEditor();
+      withSheetLock(api, () => {
         api.asc_addWorksheet(nextSheetName(names()));
+        return undefined;
       }),
-    rename: (name) => {
-      const active = getState().activeSheet;
-      const others = names().filter((_, index) => index !== active);
-      if (!isValidSheetName(name, others)) return false;
-      if (name.trim() !== names()[active]) api.asc_renameWorksheet(name.trim());
-      return true;
+    rename: (name, signal) => {
+      const id = activeId();
+      const trimmed = name.trim();
+      return withSheetLock(
+        api,
+        () => {
+          const { sheets } = getState();
+          const others = sheets.filter((sheet) => sheet.id !== id).map((sheet) => sheet.name);
+          // Ohne das Blatt nähme die Engine das aktive (cell/api.js asc_renameWorksheet).
+          if (others.length === sheets.length || !isValidSheetName(trimmed, others)) return "invalid";
+          if (sheets.some((sheet) => sheet.id === id && sheet.name === trimmed)) return "done";
+          if (api.asc_isProtectedWorkbook()) return "protected";
+          api.asc_renameWorksheet(trimmed, id);
+          return undefined;
+        },
+        { signal, staysOnSheet: true },
+      );
     },
     remove: () => {
-      if (getState().sheets.filter((sheet) => !sheet.hidden).length <= 1) return false;
-      return api.asc_deleteWorksheet() !== false;
+      const id = activeId();
+      return withSheetLock(api, () => {
+        const { sheets } = getState();
+        const index = sheets.findIndex((sheet) => sheet.id === id);
+        // Jemand anderes hat es inzwischen gelöscht.
+        if (index === -1) return "done";
+        if (api.asc_isProtectedWorkbook()) return "protected";
+        if (sheets.filter((sheet) => !sheet.hidden).length <= 1) return "invalid";
+        api.asc_deleteWorksheet([index]);
+        return undefined;
+      });
     },
   };
 };
