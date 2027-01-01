@@ -1,6 +1,6 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
 import type { SignatureEvent, SignatureRequest } from "@schreibzeug/files-api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -91,6 +91,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  onlineManager.setOnline(true);
   vi.resetAllMocks();
 });
 
@@ -98,10 +99,13 @@ const buttonNamed = (name: string) =>
   [...document.querySelectorAll("button")].find(({ textContent }) => textContent?.trim() === name);
 const settled = (check: () => void) => act(async () => vi.waitFor(check));
 const log = () => document.querySelector('[data-testid="signature-request-log"]')?.textContent ?? "";
-const openLog = async () => {
+const openList = async () => {
   await settled(() => expect(document.querySelector("[data-testid=open]:not([disabled])")).not.toBeNull());
   await act(async () => document.querySelector<HTMLButtonElement>("[data-testid=open]")?.click());
   await settled(() => expect(buttonNamed("Protokoll")).toBeDefined());
+};
+const openLog = async () => {
+  await openList();
   await act(async () => buttonNamed("Protokoll")?.click());
   await settled(() => expect(log()).toContain("Vorgang angelegt"));
 };
@@ -139,4 +143,13 @@ it("says from where, in whose browser, and that the deadline ran out", async () 
     "Unterschrieben: Anna (im Browser der damals anfordernden Person)IP-Adresse 192.0.2.1Prüfsumme (SHA-256) ab12",
     "Vorgang abgelaufen",
   ]);
+});
+
+it("says without a network why the log is missing, and shows it once the network is back (#597)", async () => {
+  await openList();
+  onlineManager.setOnline(false);
+  await act(async () => buttonNamed("Protokoll")?.click());
+  expect(log()).toBe("Der Server ist nicht erreichbar.");
+  await act(async () => onlineManager.setOnline(true));
+  await settled(() => expect(log()).toContain("Vorgang angelegt"));
 });
