@@ -82,7 +82,7 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 
 1. Choose **Annotate → Sign digitally…**.
 2. Pick your certificate file (.p12 or .pfx, with an RSA key) and enter its password.
-3. The signed PDF is saved as a new version, and everyone who has the PDF open gets it.
+3. The signed PDF is saved as a new version, and everyone who is connected gets it.
 
 The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you change a signed
 PDF and save it, its signatures no longer cover the whole file; after applying redactions they are invalid.

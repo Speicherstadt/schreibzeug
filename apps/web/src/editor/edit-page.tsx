@@ -163,7 +163,6 @@ const OpenedPage = (props: OpenedPageProps) => {
           void refreshFiles(queryClient);
           onRestored(stored);
         }}
-        loadNewest={() => commands.content(fileId)}
       />
       {page.dialogs}
     </>

@@ -61,8 +61,10 @@ The editor saves on its own, a few seconds after every change, and every save is
 whether to stay. Closing the tab cannot wait; there the browser asks.
 
 **A new version from elsewhere**, such as a signed PDF, recognized text or a restored version, opens for everyone who
-has the file open, with a note. If someone has just changed something, it has to be saved first: try again after a few
-seconds. What you had typed but not sent yet stays in your tab, and the editor says to download a copy.
+is connected, with a note. What you had typed but not sent yet stays in your tab, and the editor says to download a copy.
+
+**Restoring or uploading** waits until everyone's changes are saved: try again after a few seconds. If nobody who may
+edit has the file open any more, the new version wins over changes that were still waiting.
 
 ## Lost the connection? { #losing-the-connection }
 

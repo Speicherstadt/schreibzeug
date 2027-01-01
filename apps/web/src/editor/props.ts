@@ -31,8 +31,6 @@ export type EditorViewProps = {
    * shows, e.g. a PDF once it is digitally signed.
    */
   onReplace?: OnReplace | undefined;
-  /** Lädt die neueste gespeicherte Version. */
-  loadNewest?: (() => Promise<Uint8Array>) | undefined;
   /** The folder the file is in, where pickers start; null for the top of the user's files. */
   folderId?: string | null | undefined;
 };

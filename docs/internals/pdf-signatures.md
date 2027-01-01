@@ -90,13 +90,14 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 
 3. The PDF view saves the signed PDF as the newest version and opens it.
 
-   An unsigned PDF is signed as the engine saves it. One that was signed when it was opened is signed as it is stored,
-   because the engine would write the signature into its own copy; a change is saved first.
+   It signs what the editor shows, as the editor saves it: a signed PDF without changes stays byte for byte as it was
+   opened, and changes are appended (`packages/editor-core/src/pdf-saving.ts`).
 
    What others change meanwhile, or while this view has no connection, the server checks: the save says how many of the
    session's changes the PDF holds and is refused if one is missing
-   ([Saving](collaboration-saving.md#versions-from-outside)). For a stored version it also names its bytes (`If-Match`,
-   [Files API](https://schreibzeug.app/files-api.html)).
+   ([Versions from outside](collaboration-saving.md#versions-from-outside)). Without any change it also names the opened
+   bytes (`If-Match`, [Files API](https://schreibzeug.app/files-api.html)): what another program writes into the desktop
+   app's folder the session does not know.
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed message digest, the
 RSA signature over the signed attributes with the certificate the signature names (if a signed attribute holds a

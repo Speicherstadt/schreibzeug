@@ -162,7 +162,6 @@ export const PdfView = ({
   onRename,
   onCreateFile,
   onReplace,
-  loadNewest,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const { editor, state, failure, readOnly, locked } = useEngineEditor(
@@ -187,7 +186,7 @@ export const PdfView = ({
   const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const source = { editor, bytes: file.bytes, readOnly, onReplace: replaceUnlessFailed(editor, onReplace) };
-  const digitalSigning = useDigitalSigning({ ...source, save: saving.save, loadNewest });
+  const digitalSigning = useDigitalSigning(source);
   const invoice = useEmbeddedInvoice(file.bytes);
   const ocr = useOcr({ ...source, signed: checks.length > 0 });
 

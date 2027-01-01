@@ -38,19 +38,17 @@ const REFUSED = Object.assign(new Error("changed"), {
   error: { kind: "conflict", code: "changed_since", message: "changed" },
 });
 
-/** Der Dialog über dem geöffneten PDF. `unsaved`: wie oft der Editor noch sagt, dass etwas ungespeichert ist. */
-const openSigning = (opened: Uint8Array, { copy = opened, newest = opened, unsaved = 0 } = {}) => {
-  const left = { unsaved };
-  const state = () => ({
-    document: { modified: left.unsaved-- > 0, typing: false, pasting: false, held: false },
+/** Der Dialog über dem geöffneten PDF; `copy` gibt der Editor beim Speichern zurück. */
+const openSigning = (opened: Uint8Array, { copy = opened, modified = false } = {}) => {
+  const state = {
+    document: { modified, typing: false, pasting: false, held: false },
     session: { seen: 2, saved: 2, cuts: 0, lastAuthor: null },
-  });
+  };
   const editor = {
     save: async () => ({ bytes: copy, session: SESSION }),
-    store: { get: state },
+    store: { get: () => state },
   } as unknown as PdfEditor;
   const onReplace = vi.fn(async (_bytes: Uint8Array, _from: object) => {});
-  const save = vi.fn(async () => true);
   const root = createRoot(document.createElement("div"));
   let signing: Signing | undefined;
   act(() =>
@@ -59,8 +57,6 @@ const openSigning = (opened: Uint8Array, { copy = opened, newest = opened, unsav
         editor={editor}
         bytes={opened}
         readOnly={false}
-        save={save}
-        loadNewest={async () => newest}
         onReplace={onReplace}
         onShow={(shown) => {
           signing = shown;
@@ -68,7 +64,7 @@ const openSigning = (opened: Uint8Array, { copy = opened, newest = opened, unsav
       />,
     ),
   );
-  return { onReplace, save, sign: () => signing?.dialog.props.onSign(request) };
+  return { onReplace, sign: () => signing?.dialog.props.onSign(request) };
 };
 
 const unsignedPdf = async (): Promise<Uint8Array> => {
@@ -76,7 +72,6 @@ const unsignedPdf = async (): Promise<Uint8Array> => {
   pdf.addPage();
   return pdf.save();
 };
-const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 describe("useDigitalSigning", () => {
   afterEach(() => {
@@ -84,35 +79,33 @@ describe("useDigitalSigning", () => {
     vi.restoreAllMocks();
   });
 
-  it("signs a PDF without a signature as the engine saves it, and says how much of the session it holds", async () => {
-    const { onReplace, save, sign } = openSigning(await unsignedPdf(), { unsaved: 1 });
-    expect(await sign()).toBeNull();
-    expect(onReplace).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { session: SESSION });
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  it("signs a signed PDF as it is stored, also without HTTPS: the engine would write it anew", async () => {
-    const newest = await signedPdf();
-    // Ohne HTTPS fehlt im Browser `crypto.subtle` (secure context).
-    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
-    const { onReplace, save, sign } = openSigning(await signedPdf(), { copy: await unsignedPdf(), newest });
+  it("signs what the editor shows, and says how much of the session it holds", async () => {
+    const copy = await signedPdf();
+    const { onReplace, sign } = openSigning(await signedPdf(), { copy });
     expect(await sign()).toBeNull();
     const [[bytes, from] = []] = onReplace.mock.calls;
-    expect(from).toEqual({ session: SESSION, over: sha256(newest) });
+    expect(from).toEqual({ session: SESSION, over: undefined });
+    expect(Buffer.from(bytes as Uint8Array).subarray(0, copy.length)).toEqual(Buffer.from(copy));
     expect(checkSignatures(bytes as Uint8Array)).toMatchObject([
       { intact: true, coversWholeFile: false },
       { intact: true, coversWholeFile: true },
     ]);
-    expect(save).not.toHaveBeenCalled();
   });
 
-  it("saves a changed signed PDF first, and signs nothing if something is still not saved then", async () => {
-    const saved = openSigning(await signedPdf(), { unsaved: 1 });
-    expect(await saved.sign()).toBeNull();
-    expect(saved.save).toHaveBeenCalledTimes(1);
-    const unsaved = openSigning(await signedPdf(), { unsaved: 2 });
-    expect(await unsaved.sign()).toBe(m.errors_not_all_saved());
-    expect(unsaved.onReplace).not.toHaveBeenCalled();
+  it("stores an unchanged PDF only over the opened bytes, also without HTTPS: another program may have written the file", async () => {
+    const opened = await signedPdf();
+    // Ohne HTTPS fehlt im Browser `crypto.subtle` (secure context).
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const { onReplace, sign } = openSigning(opened);
+    expect(await sign()).toBeNull();
+    const over = createHash("sha256").update(opened).digest("hex");
+    expect(onReplace).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { session: SESSION, over });
+  });
+
+  it("does not ask for the opened bytes while the stored version still holds a change that was undone", async () => {
+    const { onReplace, sign } = openSigning(await signedPdf(), { modified: true });
+    expect(await sign()).toBeNull();
+    expect(onReplace).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { session: SESSION });
   });
 
   it("says that someone else has changed the PDF when the server refuses it for that", async () => {

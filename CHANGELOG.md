@@ -8,7 +8,7 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 ## Unreleased
 
 - **Signing, recognizing text and restoring while others have the file open**: the new version now stays the newest, and
-  everyone who has the file open gets it with a note. Before, the next automatic save of someone else replaced it, for
+  everyone who is connected gets it with a note. Before, the next automatic save of someone else replaced it, for
   example a digitally signed PDF by one without the signature. If someone else has changed the PDF meanwhile, signing and
   text recognition now say so instead of saving without the change. A signed PDF that was changed can be signed again
   without everyone closing it first. Over the API, saving without a session and restoring answer 409 `not_all_saved`
