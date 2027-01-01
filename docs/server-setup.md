@@ -125,9 +125,10 @@ for declining, the drawn signature in the PDF, IP addresses if you turn them on,
 it, and how long it stays.
 
 - **It stays** until the file is deleted for good. The signed PDF and a separate audit report are files of their own, so
-  name, times and signature stay there longer, also with everyone who got them. Those who sign later see the earlier
-  signatures, with names, before that.
-- **Backups outlast the deletion.** The page says only that they may; name how long you keep yours.
+  name, times, signature and the note on the browser stay there longer, also with everyone who got them. Those who open
+  their link later see the earlier signatures, with names and times, before that.
+- **The bytes of a deleted PDF** go a few hours later, when the server next clears unused files.
+- **Backups outlast the deletion.** The page says only that they can; name how long you keep yours.
 - **The first opening is stored before the page can say so,** because loading the page is the opening. Whoever sends
   the link can say it beforehand.
 
