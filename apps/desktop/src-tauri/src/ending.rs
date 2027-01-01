@@ -259,6 +259,18 @@ mod tests {
     }
 
     #[test]
+    fn waits_for_the_person_as_long_as_the_page_asks() {
+        let start = Instant::now();
+        let ask = |answer: mpsc::Sender<String>| {
+            let is_asking = start.elapsed() < SOON * 2;
+            let text = if is_asking { "asking" } else { "free" };
+            answer.send(format!("\"{text}\"")).unwrap();
+        };
+        wait_until_free(ask, start + SOON);
+        assert!(start.elapsed() >= SOON * 2, "went on while the page asked");
+    }
+
+    #[test]
     fn does_not_wait_for_a_page_that_never_saves_or_never_answers() {
         let start = Instant::now();
         let saving = |answer: mpsc::Sender<String>| answer.send("\"saving\"".to_owned()).unwrap();
