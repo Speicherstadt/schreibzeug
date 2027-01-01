@@ -25,6 +25,12 @@ const variants: Record<Variant, string> = {
 /** A finger's size on a phone (44 px, WCAG 2.5.5); from `sm` on the variant's own size. */
 export const TOUCH_SIZE = "max-sm:h-11 max-sm:min-w-11";
 
+/**
+ * For a long label on a phone: with larger text it breaks inside the button, if need be within a word, and the
+ * button grows from a finger's size.
+ */
+export const WRAPPING = "max-sm:h-auto max-sm:min-h-11 max-sm:py-1 hyphens-auto [overflow-wrap:anywhere]";
+
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   /**

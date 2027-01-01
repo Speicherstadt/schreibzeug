@@ -3,6 +3,8 @@ import {
   createSignatureRequestSchema,
   declineSchema,
   nodeIdSchema,
+  prefersEnglish,
+  resendMailSchema,
   type SignatureRequest,
   type Signing as SigningView,
   signSchema,
@@ -16,8 +18,9 @@ import { fromTrustedOrigin } from "../auth/origin";
 import { findNode } from "../files/repository";
 import { respond, validate } from "../files/routes";
 import { contentDisposition } from "../files/serialize";
-import { statusOf } from "../result";
+import { fail, type Result, statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
+import { deliverMails, planAgain, type WithMails } from "./delivery";
 import { logOf, type Visitor } from "./events";
 import {
   declineWithLink,
@@ -59,7 +62,9 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
   signers: request.signers.map((signer) => ({
     name: signer.name,
     email: signer.email,
-    token: signer.token,
+    // Ein verschickter Link gehört nur der Person, die ihn bekommt.
+    token: signer.mail === null ? signer.token : null,
+    mail: signer.mail,
     status: signer.status,
     signedAt: signer.signedAt?.toISOString() ?? null,
     declineReason: signer.declineReasonForOwner ? signer.declineReason : null,
@@ -68,7 +73,7 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
 });
 
 const toSigning = (
-  { node, requesterName, signer, request, fields, waitingFor }: Signing,
+  { node, requesterName, signer, request, fields, waitingFor, mailed }: Signing,
   logsIp: boolean,
 ): SigningView => ({
   fileName: node.name,
@@ -78,6 +83,7 @@ const toSigning = (
   fields,
   waitingFor,
   hasEmail: signer.email !== "",
+  mailed,
   logsIp,
 });
 
@@ -102,14 +108,26 @@ const pdfHeaders = (name: string) => ({
  * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links
  * dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
  */
-export const signatureRequestRoutes = (deps: RequestDeps & LogDeps) =>
-  new Hono<AuthEnv>()
+export const signatureRequestRoutes = (
+  deps: RequestDeps & LogDeps & { log: (message: string, error?: unknown) => void },
+) => {
+  /** Antwortet mit dem Vorgang, ohne auf den Mailserver zu warten; wie es ausging, steht danach an der Person. */
+  const respondAndDeliver = (c: Context, planned: Result<WithMails>, status: 200 | 201) => {
+    if (planned.ok && deps.mail) {
+      const language = prefersEnglish(c.req.header("accept-language")) ? "en" : "de";
+      deliverMails({ db: deps.db, mail: deps.mail, log: deps.log }, planned.value.mails, language).catch(
+        (error) => deps.log("[signing] Sending the links failed:", error),
+      );
+    }
+    return respond(c, planned, ({ request }) => toSignatureRequest(request), status);
+  };
+  return new Hono<AuthEnv>()
     .post(
       "/files/:id/signature-requests",
       validate("param", idParam),
       validate("json", createSignatureRequestSchema),
       async (c) =>
-        respond(
+        respondAndDeliver(
           c,
           await startRequest(
             deps,
@@ -119,7 +137,6 @@ export const signatureRequestRoutes = (deps: RequestDeps & LogDeps) =>
             { ip: loggedIp(c, deps), userId: c.var.user.id },
             new Date(),
           ),
-          toSignatureRequest,
           201,
         ),
     )
@@ -154,6 +171,18 @@ export const signatureRequestRoutes = (deps: RequestDeps & LogDeps) =>
         pdfHeaders(file.ok ? file.value.node.name : "Datei.pdf"),
       );
     })
+    .post(
+      "/signature-requests/:id/mail",
+      validate("param", idParam),
+      validate("json", resendMailSchema),
+      (c) => {
+        const person = { id: c.req.valid("param").id, at: c.req.valid("json").signer };
+        const planned = deps.mail
+          ? deps.db.transaction((tx) => planAgain(tx, c.var.user.id, person, new Date()))
+          : fail("invalid", "signing_mail_not_set_up");
+        return respondAndDeliver(c, planned, 200);
+      },
+    )
     .delete("/signature-requests/:id", validate("param", idParam), (c) =>
       respond(
         c,
@@ -161,6 +190,7 @@ export const signatureRequestRoutes = (deps: RequestDeps & LogDeps) =>
         toSignatureRequest,
       ),
     );
+};
 
 const notFromHere = {
   error: apiError("forbidden", "foreign_origin"),

@@ -150,3 +150,32 @@ export type SignatureEventRow = typeof signatureEvents.$inferSelect;
 export type SignatureRequestRow = typeof signatureRequests.$inferSelect;
 export type SignatureSignerRow = typeof signatureSigners.$inferSelect;
 export type SignatureFieldRow = typeof signatureFields.$inferSelect;
+
+export const MAIL_STATUSES = ["sending", "sent", "failed"] as const;
+
+/**
+ * Die E-Mails mit den Links zum Unterschreiben (signing/mails.ts), eine Zeile je Versand. Hat eine Person eine,
+ * zeigt der Server ihren Link niemandem sonst. Geht der Vorgang, bleibt die Zeile einen Tag ohne ihn stehen, nur mit
+ * Konto und Zeit: Sie zählt für die Grenze je Tag.
+ */
+export const signatureMails = sqliteTable(
+  "signature_mails",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** Das Konto, das sie verschickte; null, wenn es das Konto nicht mehr gibt (accounts/delete.ts). */
+    sentBy: text("sent_by").references(() => user.id, { onDelete: "set null" }),
+    /** Wer sie bekommt; null, wenn der Vorgang mit seiner Datei gelöscht ist. */
+    signerId: text("signer_id").references(() => signatureSigners.id, { onDelete: "set null" }),
+    /** Vorgemerkt, und sobald der Mailserver sie annahm, wann das war. */
+    at: timestamp("at").notNull(),
+    /** `sent`: Der Mailserver hat sie angenommen; ob sie ankam, weiß der Server nicht. */
+    status: text("status", { enum: MAIL_STATUSES }).notNull().default("sending"),
+  },
+  (table) => [
+    index("signature_mails_signer").on(table.signerId),
+    index("signature_mails_sender").on(table.sentBy, table.at),
+    check("signature_mails_status", sql`${table.status} in ('sending', 'sent', 'failed')`),
+  ],
+);
+
+export type SignatureMailRow = typeof signatureMails.$inferSelect;

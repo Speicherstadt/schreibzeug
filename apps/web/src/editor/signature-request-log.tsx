@@ -14,6 +14,7 @@ export const requestsKey = (fileId: string) => ["files", "signature-requests", f
 
 const EVENT: Record<SignatureEvent["kind"], (person: { name: string }) => string> = {
   created: () => m.signature_request_log_created(),
+  mailed: m.signature_request_log_mailed,
   opened: m.signature_request_log_opened,
   signed: m.signature_request_log_signed,
   declined: m.signature_request_log_declined,

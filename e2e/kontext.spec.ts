@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { hold } from "./app";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL, kontextNameOf } from "./kontext";
+import { lettersTo } from "./mail";
 
 /**
  * Schreibzeug with Kontext (docs/internals/kontext-internals.md): signing in through Kontext, and the module
@@ -122,7 +123,10 @@ test("tells Kontext about a new signature request by its id, without the links",
   await frame.getByRole("menuitem", { name: "Unterschriften anfordern …" }).click();
   await frame.getByRole("button", { name: "Neuer Vorgang …" }).click();
   await frame.getByLabel("Name von Person 1").fill("Clara Diehl");
-  await frame.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  const clara = `clara-${Date.now()}@example.org`;
+  await frame.getByLabel("E-Mail-Adresse von Person 1").fill(clara);
+  // Die Links verschickt hier Kontext, obwohl dieser Server einen Mailserver hat (#751).
+  await expect(frame.getByLabel("Links per E-Mail verschicken")).toHaveCount(0);
   await frame.getByRole("button", { name: "Feld hinzufügen" }).click();
   await frame.getByRole("button", { name: "Unterschriften anfordern" }).click();
   await expect(frame.getByTestId("signature-request")).toHaveCount(1);
@@ -131,7 +135,9 @@ test("tells Kontext about a new signature request by its id, without the links",
   const [request] = (await listed.json()) as { id: string; signers: { token: string }[] }[];
   const messages = (await received(page)).filter(({ type }) => type === "signature-request");
   expect(messages).toEqual([{ source: "schreibzeug", type: "signature-request", id: request?.id }]);
+  expect(request?.signers[0]?.token).toEqual(expect.any(String));
   expect(JSON.stringify(await received(page))).not.toContain(request?.signers[0]?.token);
+  expect(await lettersTo(clara)).toEqual([]);
 });
 
 test("a spreadsheet's formula bar follows Kontext's theme, not the device's", async ({ page }, testInfo) => {

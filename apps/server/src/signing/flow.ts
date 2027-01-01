@@ -6,12 +6,14 @@ import type { UserId } from "../files/access";
 import * as repository from "../files/repository";
 import { createNumberedFile, MAX_NAME_ATTEMPTS, type StoreDeps } from "../files/store";
 import { fail, failWith, ok, type Result } from "../result";
+import type { SigningMail, WithMails } from "./delivery";
 import { eventsOf, recordEvent, type Visitor } from "./events";
+import { mailedEvents, planMails, roomForMails, sendsLinks } from "./mails";
 import { enterReport, type Report, separateReport, withReportPages } from "./report";
 import {
   createRequest,
+  findOwnRequest,
   findSigning,
-  type RequestView,
   recordDecline,
   recordSignature,
   resultPlace,
@@ -31,6 +33,8 @@ const PDF = "application/pdf";
 export type SigningDeps = StoreDeps & { serverSignature: ServerSignature };
 
 export type RequestDeps = SigningDeps & {
+  /** Der Mailserver für die Links; ohne ihn gibt die anfordernde Person sie weiter. */
+  mail?: SigningMail | undefined;
   /**
    * Die Version, die die offene Sitzung der Datei hält (collab/hub.ts `storedVersion`); undefined
    * ohne Sitzung. Der Dialog zeigt die Seiten aus dem Editor, also gilt nur diese Version.
@@ -70,8 +74,9 @@ export const startRequest = async (
   input: CreateSignatureRequest,
   visitor: Visitor,
   now: Date,
-): Promise<Result<RequestView>> => {
+): Promise<Result<WithMails>> => {
   const { db, blobs } = deps;
+  if (input.mail && !deps.mail) return fail("invalid", "signing_mail_not_set_up");
   const access = repository.requireFile(db, owner, fileId, "owner");
   if (!access.ok) return access;
   if (access.value.node.mime !== PDF) return fail("invalid", "signing_only_pdf");
@@ -87,8 +92,13 @@ export const startRequest = async (
     { strokes: PROBE, author: "", date: now },
   );
   if (!probe.ok) return failWith("invalid", { message: probe.error, code: probe.code });
-  const names = input.signers.map((signer) => signer.name);
-  const prepared = await withReportPages(frozen, names);
+  const isMailed = ({ email }: { email: string }) => input.mail && email !== "";
+  const namesOf = (signers: typeof input.signers) => signers.map(({ name }) => name);
+  const prepared = await withReportPages(
+    frozen,
+    namesOf(input.signers),
+    namesOf(input.signers.filter(isMailed)),
+  );
   if (!prepared.ok) return failWith("invalid", { message: prepared.error, code: prepared.code });
   const { pdf, pages } = prepared.value;
   const rehearsed = await deps.serverSignature.rehearse(pdf, now);
@@ -99,26 +109,31 @@ export const startRequest = async (
   if (!still.ok) return still;
   const changedMeanwhile = changedSince(deps, still.value.node, fileId, input.version);
   if (changedMeanwhile) return fail("conflict", changedMeanwhile);
-  return ok(
-    db.transaction((tx) =>
-      createRequest(
-        tx,
-        owner,
-        {
-          fileId,
-          version: input.version,
-          baseSha256: sha256,
-          currentSha256,
-          reportPages: pages,
-          days: input.days,
-          ordered: input.ordered,
-          signers: input.signers,
-        },
-        visitor,
-        now,
-      ),
-    ),
-  );
+  return db.transaction((tx) => {
+    const room = roomForMails(tx, owner, input.signers.filter(isMailed).length, now);
+    if (!room.ok) return room;
+    const request = createRequest(
+      tx,
+      owner,
+      {
+        fileId,
+        version: input.version,
+        baseSha256: sha256,
+        currentSha256,
+        reportPages: pages,
+        days: input.days,
+        ordered: input.ordered,
+        signers: input.signers,
+      },
+      visitor,
+      now,
+    );
+    const recipients = request.signers.filter(isMailed).map(({ id }) => id);
+    const mails = planMails(tx, owner, recipients, now);
+    // Noch einmal gelesen: Jetzt steht an jeder Person, ob ihr Link verschickt wird.
+    const planned = findOwnRequest(tx, owner, request.id, now);
+    return planned.ok ? ok({ request: planned.value, mails }) : planned;
+  });
 };
 
 /** „Vertrag.pdf“ → „Vertrag (unterschrieben).pdf“. */
@@ -160,9 +175,16 @@ const reportOf = (
 ): Report => ({
   document: node.name,
   requester: requesterName,
+  byMail: sendsLinks(db, request.id),
   // Nach der Zeit wie das Protokoll: Inzwischen kann jemand einen Link geöffnet haben.
   events: [
     ...eventsOf(db, request.id),
+    // Je Person die erste E-Mail: So viele Zeilen hat der Bericht dafür Platz (`reportPagesFor`).
+    ...new Map(
+      mailedEvents(db, request.id)
+        .toReversed()
+        .map((mail) => [mail.signerId, mail]),
+    ).values(),
     {
       kind: "signed" as const,
       at: now,

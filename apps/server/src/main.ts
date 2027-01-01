@@ -18,11 +18,13 @@ import { diskSpace } from "./disk";
 import { roleOf } from "./files/access";
 import { hasVersion } from "./files/thinning";
 import { expireTrash } from "./files/trash";
+import { createMailer } from "./mail/mailer";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
 import { shutDown, stopSignal } from "./shutdown";
 import { hiddenIpsNote } from "./signing/events";
 import { loadSigningIdentity } from "./signing/identity";
+import { failInterruptedMails } from "./signing/mails";
 import { createServerSignature, describeIdentity } from "./signing/server-signature";
 import { createTimestamp } from "./signing/timestamp";
 import { openSockets } from "./sockets";
@@ -54,6 +56,7 @@ const {
   signing,
   tsaUrl,
   logSigningIp,
+  mail,
 } = config.value;
 const dataDir = resolve(configuredDataDir);
 const signingIdentity = await loadSigningIdentity(signing, dataDir, new Date());
@@ -67,6 +70,7 @@ const { db, close } = connect(join(dataDir, "schreibzeug.db"));
 migrateDatabase(db);
 const hiddenIps = logSigningIp ? null : hiddenIpsNote(db);
 if (hiddenIps) console.log(hiddenIps);
+failInterruptedMails(db);
 
 const blobs = createBlobStore(join(dataDir, "blobs"));
 // Erst der abgelaufene Papierkorb (SCHREIBZEUG_TRASH_DAYS), dann die Bytes, auf die nichts mehr zeigt:
@@ -134,6 +138,7 @@ const app = createApp({
     log: console.error,
   }),
   logSigningIp,
+  mail: mail && { send: createMailer(mail), publicUrl: mail.publicUrl },
   disk: diskSpace(dataDir),
   pendingShares: Boolean(oidc),
   collab: { hub, upgradeWebSocket },

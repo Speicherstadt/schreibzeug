@@ -18,9 +18,11 @@ export const StoredNotice = ({ signing }: { signing: Signing }) => (
           .filter(Boolean)
           .join(", ")}
       </li>
+      {signing.mailed && <li>{m.sign_page_stored_mailed()}</li>}
       <li>{m.sign_page_stored_opened()}</li>
       <li>{m.sign_page_stored_answer()}</li>
     </ul>
+    {signing.mailed && <p className="m-0">{m.sign_page_stored_mail_server()}</p>}
     <p className="m-0">{m.sign_page_stored_readers()}</p>
     <p className="m-0">{m.sign_page_stored_result()}</p>
   </div>

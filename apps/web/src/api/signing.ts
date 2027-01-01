@@ -50,6 +50,12 @@ export const signatureRequestApi = (api: ApiClient) => ({
     ),
   cancel: (id: string) =>
     expectJson(api["signature-requests"][":id"].$delete({ param: { id } }), signatureRequestSchema),
+  /** Verschickt den Link der Person an der Stelle `signer` noch einmal. */
+  mailAgain: (id: string, signer: number) =>
+    expectJson(
+      api["signature-requests"][":id"].mail.$post({ param: { id }, json: { signer } }),
+      signatureRequestSchema,
+    ),
   events: (id: string) =>
     expectJson(api["signature-requests"][":id"].events.$get({ param: { id } }), signatureEventSchema.array()),
   content: (id: string) => expectBytes(api["signature-requests"][":id"].content.$get({ param: { id } })),

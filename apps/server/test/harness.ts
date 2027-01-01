@@ -47,6 +47,7 @@ export const startServer = async ({
   serverSignature,
   wrapBlobs = (blobs) => blobs,
   logSigningIp = false,
+  mail,
   log = () => {},
 }: {
   /** Gets what closes a person's sockets when it signs them out everywhere, as main.ts wires it. */
@@ -70,6 +71,8 @@ export const startServer = async ({
   wrapBlobs?: (blobs: BlobStore) => BlobStore;
   /** Ob das Protokoll der Vorgänge IP-Adressen speichert und zeigt (SCHREIBZEUG_SIGNING_LOG_IP). */
   logSigningIp?: boolean;
+  /** Womit der Server die Links zum Unterschreiben verschickt; fehlt es, verschickt er keine. */
+  mail?: AppDeps["mail"];
   /** What the server logs; absent: nothing. */
   log?: AppDeps["log"];
 } = {}) => {
@@ -96,6 +99,7 @@ export const startServer = async ({
     blobs: wrapBlobs(createBlobStore(join(dataDir, "blobs"))),
     serverSignature: signature,
     logSigningIp,
+    mail,
     maxUploadBytes: MAX_UPLOAD_BYTES,
     disk: diskSpace(dataDir),
     pendingShares,

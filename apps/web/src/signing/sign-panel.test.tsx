@@ -29,6 +29,7 @@ const signing: Signing = {
   fields: [],
   waitingFor: 0,
   hasEmail: false,
+  mailed: false,
   logsIp: false,
   expiresAt: "2027-01-24T10:00:00Z",
 };
@@ -153,6 +154,14 @@ it("lists what is stored: the email address only where there is one, the IP addr
   expect(await stored({})).toEqual(["deinen Namen", ...rest]);
   expect(await stored({ hasEmail: true })).toEqual(["deinen Namen, deine E-Mail-Adresse", ...rest]);
   expect(await stored({ logsIp: true })).toEqual(["deinen Namen, deine IP-Adresse", ...rest]);
+  expect(await stored({ hasEmail: true, mailed: true })).toEqual([
+    "deinen Namen, deine E-Mail-Adresse",
+    "wann Schreibzeug dir den Link per E-Mail geschickt hat",
+    ...rest,
+  ]);
+  expect(host.querySelector("[data-testid=signing-stored]")?.textContent).toContain(
+    "Deine E-Mail-Adresse ging dafür auch an den Mailserver",
+  );
   expect(await stored({ hasEmail: true, logsIp: true })).toEqual([
     "deinen Namen, deine E-Mail-Adresse, deine IP-Adresse",
     ...rest,
@@ -162,6 +171,7 @@ it("lists what is stored: the email address only where there is one, the IP addr
 it("says who can see it, how long it stays, and what stays longer", async () => {
   await showPanel();
   const text = host.querySelector("[data-testid=signing-stored]")?.textContent;
+  expect(text).not.toContain("Mailserver");
   expect(text).toContain(
     "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );
