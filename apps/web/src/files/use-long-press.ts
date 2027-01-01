@@ -6,9 +6,12 @@ const SLOP = 10;
 
 /**
  * Langes Tippen mit dem Finger (`onPress` leer: gibt es hier nicht). Der Klick, der danach kommt, öffnet nichts.
- * `isTouch` sagt, ob zuletzt ein Finger kam: Android meldet langes Tippen auch als Rechtsklick.
+ * `isElsewhere`: Der Finger liegt auf etwas in der Zeile, das selbst etwas tut. `isTouch` sagt, ob zuletzt ein Finger kam: Android meldet langes Tippen auch als Rechtsklick.
  */
-export const useLongPress = (onPress: (() => void) | undefined) => {
+export const useLongPress = (
+  onPress: (() => void) | undefined,
+  isElsewhere: (event: PointerEvent) => boolean,
+) => {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pressed = useRef(false);
   const touched = useRef(false);
@@ -18,11 +21,12 @@ export const useLongPress = (onPress: (() => void) | undefined) => {
   return {
     isTouch: () => touched.current,
     handlers: {
-      onPointerDown: ({ pointerType, clientX: x, clientY: y }: PointerEvent) => {
+      onPointerDown: (event: PointerEvent) => {
+        const { pointerType, clientX: x, clientY: y } = event;
         stop();
         pressed.current = false;
         touched.current = pointerType === "touch";
-        if (!touched.current || !onPress) return;
+        if (!touched.current || !onPress || isElsewhere(event)) return;
         from.current = { x, y };
         timer.current = setTimeout(() => {
           pressed.current = true;

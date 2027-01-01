@@ -171,8 +171,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   (`ContextMenu`), nicht im Papierkorb.
 - **Auswahl (`files/selection-bar.tsx`):** in einem Ordner ein Kästchen je Zeile (mit dem Namen als
   `aria-label`, unter `sm` 44 px) und eines im Kopf; die Zahl der Auswahl sagt die `role="status"`-Zeile.
-  Solange etwas gewählt ist, steht darüber eine Leiste (`role="group"`) mit Zahl und `ghost`-Knöpfen,
-  auf dem Handy nur Icons mit `ButtonLabel`. Was dabei scheitert, steht gesammelt in einer Meldung mit Namen und
+  Solange etwas gewählt ist, liegt eine Leiste (`role="group"`) mit Zahl und `ghost`-Knöpfen über den Spaltenköpfen,
+  die solange unsichtbar sind: Keine Zeile rutscht, und beim Scrollen haftet sie oben, außer eine Fehlermeldung haftet
+  dort. Papierkorb in `--danger`, auf dem Handy nur Icons mit `ButtonLabel`. Gewählte Zeilen haben `--muted`, Hover
+  nur `--muted`/60. Während etwas läuft, ist sie gesperrt und zählt mit. Was dabei scheitert, steht gesammelt in einer Meldung mit Namen und
   Grund; die Zeilen bleiben gewählt. Ein Ziel beim Ziehen zeigt einen Rahmen in `--docx`,
   eines, das nicht annimmt, einen gestrichelten in `--danger`; auf Touch-Geräten wird nicht gezogen, langes
   Tippen wählt aus.

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { createFolder, openOwnFolder, row, upload } from "./app";
+import { createFolder, hold, openOwnFolder, row, rowMenuButton, upload } from "./app";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const umsatzXlsx = join(import.meta.dirname, "../test-files/umsatz.xlsx");
@@ -31,7 +31,7 @@ test.describe("selecting several rows", () => {
     await page.keyboard.press("Space");
     await expect(box(page, "Alpha")).toBeChecked();
     await expect(status(page)).toHaveText("1 Eintrag ausgewählt");
-    await expect(bar(page)).toContainText("1 Eintrag ausgewählt");
+    await expect(bar(page)).toContainText("1 ausgewählt");
     await expect(allBox(page)).toHaveJSProperty("indeterminate", true);
 
     // Ctrl+A in the list selects every row, Escape none again.
@@ -136,6 +136,49 @@ test.describe("selecting several rows", () => {
     await expect(page.getByRole("alert")).not.toContainText("Nicht in den Papierkorb");
   });
 
+  test("keeps the bar locked while a move that was closed still runs", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    for (const name of ["Ziel", "Eins", "Zwei"]) await createFolder(page, name);
+    await box(page, "Eins").check();
+    await box(page, "Zwei").check();
+    const trashed: string[] = [];
+    page.on("request", (request) => request.url().endsWith("/trash") && trashed.push(request.url()));
+    const release = await hold(page, `**/api/nodes/${await row(page, "Eins").getAttribute("data-id")}`);
+    await bar(page).getByRole("button", { name: "Verschieben" }).click();
+    const dialog = page.getByRole("dialog", { name: "2 Einträge verschieben" });
+    await dialog.getByRole("button", { name: "Ordner Ziel öffnen" }).click();
+    await dialog.getByRole("button", { name: "Hierher verschieben" }).click();
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+
+    const trash = bar(page).getByRole("button", { name: "In den Papierkorb" });
+    await expect(trash).toHaveAttribute("aria-disabled", "true");
+    await expect(bar(page)).toContainText("0 von 2");
+    await trash.click({ force: true });
+    await release();
+    await expect(status(page)).toHaveText("2 Einträge nach „Ziel“ verschoben");
+    expect(trashed).toEqual([]);
+  });
+
+  test("the bar moves no row, stays in view and hides no focus", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    for (const name of ["a", "b", "c", "d", "e", "f"]) await createFolder(page, name);
+    const top = async () => (await row(page, "b").boundingBox())?.y;
+    const before = await top();
+    await box(page, "b").check();
+    expect(await top()).toBe(before);
+
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await box(page, "f").scrollIntoViewIfNeeded();
+    await expect(bar(page)).toBeInViewport({ ratio: 1 });
+
+    // Die Köpfe liegen dann darunter: Wer dort stand, steht nun auf dem Kästchen für alle.
+    await page.keyboard.press("Escape");
+    await page.getByRole("columnheader", { name: "Name" }).getByRole("button").focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect(allBox(page)).toBeFocused();
+    await expect(allBox(page)).toBeChecked();
+  });
+
   test("downloads the selected files one by one and says it leaves the folder out", async ({
     page,
   }, testInfo) => {
@@ -149,6 +192,7 @@ test.describe("selecting several rows", () => {
     await allBox(page).check();
     await bar(page).getByRole("button", { name: "Herunterladen" }).click();
     await expect.poll(() => names.sort()).toEqual(["hello.docx", "umsatz.xlsx"]);
+    await expect(status(page)).toHaveText("2 Dateien heruntergeladen");
     await expect(page.getByRole("alert")).toContainText(
       "Nicht heruntergeladen: „Ablage“: Ordner lassen sich nicht herunterladen.",
     );
@@ -224,6 +268,24 @@ test.describe("the menu of a row at the pointer", () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(page.getByRole("checkbox")).toHaveCount(0);
   });
+});
+
+test("a row without a menu keeps the browser's own", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFolder(page, "Nur lesen");
+  // Ein Ordner, den jemand nur zum Ansehen freigibt, hat keine Aktionen.
+  await page.route("**/api/nodes?parent=*", async (route) => {
+    const response = await route.fetch();
+    const listing = await response.json();
+    for (const child of listing.children) child.role = "view";
+    await route.fulfill({ response, json: listing });
+  });
+  await page.reload();
+  await expect(rowMenuButton(page, "Nur lesen")).toHaveCount(0);
+  const isPrevented = await row(page, "Nur lesen").evaluate(
+    (element) => !element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+  );
+  expect(isPrevented).toBe(false);
 });
 
 test.describe("dragging rows", () => {
@@ -311,7 +373,7 @@ test.describe("on a phone (360 px)", () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
 
     await box(page, "Eins").tap();
-    await expect(bar(page)).toContainText("2 Einträge ausgewählt");
+    await expect(bar(page)).toContainText("2 ausgewählt");
     for (const action of ["Verschieben", "In den Papierkorb", "Auswahl aufheben"])
       await expectFingerSized(bar(page).getByRole("button", { name: action }));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -320,5 +382,15 @@ test.describe("on a phone (360 px)", () => {
       .getByRole("button")
       .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
     expect(new Set(tops).size).toBe(1);
+
+    // Lange auf einem Eintrag des Menüs: Der gilt, die Zeile dahinter nicht.
+    await bar(page).getByRole("button", { name: "Auswahl aufheben" }).tap();
+    await rowMenuButton(page, "Zwei").tap();
+    const entry = page.getByRole("menuitem", { name: "In den Papierkorb" });
+    await entry.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
+    await page.waitForTimeout(700);
+    await entry.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
+    await entry.dispatchEvent("click");
+    await expect(row(page, "Zwei")).toHaveCount(0);
   });
 });

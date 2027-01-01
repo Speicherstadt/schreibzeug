@@ -259,7 +259,8 @@ With a mouse the buttons of a row show on hover and focus; on a touch screen the
 The menu of a row near the bottom of the window opens upwards.
 
 A right click on a row, or Shift+F10 or the menu key with the focus in it, opens the same entries at that point
-(`row-menu.ts`), except in the trash, whose rows have no menu. Dialogs of a row lie in it, so the row ignores keys and
+(`row-menu.ts`), for that row alone, also when several are selected. A row without entries, as in the trash or for a
+folder of someone else, leaves the browser its own menu. Dialogs of a row lie in it, so the row ignores keys and
 clicks from there.
 
 ### Several at once
@@ -276,7 +277,11 @@ Rows of one's own can be dragged onto a folder of the list or of the path (`drag
 them, as `updateNode` in `files/repository.ts` moves only within one owner's files. A folder that refuses still accepts
 `dragenter`; otherwise the browser would send the rest of the drag to the page and the refusal would never show.
 
-With a finger nothing is dragged; a long press (`use-long-press.ts`) selects the row instead.
+The bar takes no room of its own, so that no row moves under the pointer: it lies over the heads, which are hidden
+meanwhile (sorting waits until the selection is cleared), and stays in view while the list scrolls. While an action
+runs, also behind a dialog that was closed, it is locked and counts the entries done.
+
+Where a finger is the main pointer nothing is dragged; a long press (`use-long-press.ts`) selects the row instead.
 
 ## Search
 

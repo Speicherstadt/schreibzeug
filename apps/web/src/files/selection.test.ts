@@ -74,15 +74,11 @@ describe("byReason", () => {
 });
 
 describe("canDrop", () => {
-  it("takes an own folder that is not being dragged", () => {
-    expect(canDrop(folder("Ziel"), [node("a")])).toBe(true);
-  });
-
-  it("refuses a file, a folder dragged onto itself and a folder of someone else", () => {
-    expect(canDrop(node("x.docx"), [node("a")])).toBe(false);
-    expect(canDrop(folder("Ziel"), [folder("Ziel"), node("a")])).toBe(false);
+  it("takes an own folder, not a file or a folder of someone else", () => {
+    expect(canDrop(folder("Ziel"))).toBe(true);
+    expect(canDrop(node("x.docx"))).toBe(false);
     // Only the owner of both moves (files/repository.ts updateNode).
-    expect(canDrop(folder("Geteilt", { role: "edit" }), [node("a")])).toBe(false);
-    expect(canDrop(folder("Ansehen", { role: "view" }), [node("a")])).toBe(false);
+    expect(canDrop(folder("Geteilt", { role: "edit" }))).toBe(false);
+    expect(canDrop(folder("Ansehen", { role: "view" }))).toBe(false);
   });
 });

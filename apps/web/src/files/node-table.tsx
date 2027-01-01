@@ -63,10 +63,12 @@ const useTableSelection = <N extends FileNode>(sorted: readonly N[], { announce 
     selection.clear();
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (isForOverlay(event)) return;
+    if (isForOverlay(event) || !(event.target instanceof Element)) return;
     if (event.key === "Escape" && selected.length > 0) clear();
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
+      // Die Leiste legt sich über die Köpfe: Stand der Fokus dort, geht er an das Kästchen, das bleibt.
+      if (event.target.closest("thead")) allBox.current?.focus();
       selection.all();
     }
   };
@@ -128,10 +130,18 @@ export const NodeTable = <N extends FileNode>({
       ) : (
         <RowMenu value={menu}>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: Die Tasten kommen von den Knöpfen und Kästchen darin */}
-          <div className="flex flex-col gap-2" onKeyDown={selectable ? selection.onKeyDown : undefined}>
+          <div className="relative" onKeyDown={selectable ? selection.onKeyDown : undefined}>
             {selection.selected.length > 0 && (
-              <div ref={selection.bar}>
-                <SelectionBar selected={selection.selected} onClear={selection.clear} />
+              // Ohne eigene Höhe, damit keine Zeile rutscht: Sie liegt über den Köpfen neben dem Kästchen für alle und
+              // haftet beim Scrollen oben. Eine Fehlermeldung haftet dort auch, dann scrollt die Leiste mit. Große
+              // Schrift am Handy: Sie bricht um und bekommt ihren Platz.
+              <div
+                ref={selection.bar}
+                className={`relative z-1 h-0 @max-2xs:h-auto ${failure ? "" : "[@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-2"}`}
+              >
+                <div className="absolute inset-x-0 top-0 ml-8 max-sm:ml-[44px] @max-2xs:static @max-2xs:ml-0">
+                  <SelectionBar selected={selection.selected} onClear={selection.clear} />
+                </div>
               </div>
             )}
             <table
@@ -148,7 +158,7 @@ export const NodeTable = <N extends FileNode>({
                     detail={detail}
                     openable={openable}
                     select={selectable ? selection.rowOf(node) : null}
-                    showMenu={openable ? (at, back) => menu.show({ id: node.id, at, back }) : null}
+                    showMenu={(at, back) => menu.show({ id: node.id, at, back })}
                   />
                 ))}
               </tbody>

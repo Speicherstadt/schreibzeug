@@ -11,7 +11,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useShown } from "../ui/use-shown";
-import { useBulkActions } from "./bulk-actions";
+import type { Target } from "./bulk-actions";
 import { isGone, reportFailure, shortName, useTableNotice } from "./table-notice";
 
 export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => void };
@@ -26,26 +26,18 @@ export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
   </Dialog>
 );
 
-/** Dasselbe für die Auswahl; was scheitert, steht danach über der Liste (bulk-actions.ts). */
-export const MoveManyDialog = ({
-  nodes,
-  open,
-  onClose,
-}: {
-  nodes: readonly FileNode[];
-  open: boolean;
-  onClose: () => void;
-}) => (
+/** Dasselbe für die Auswahl (selection-bar.tsx). */
+export const MoveManyDialog = ({ open, ...props }: MoveManyProps & { open: boolean }) => (
   <Dialog
     open={open}
     title={
-      nodes.length === 1 && nodes[0]
-        ? m.move_dialog_title({ name: nodes[0].name })
-        : m.move_dialog_title_many({ count: String(nodes.length) })
+      props.nodes.length === 1 && props.nodes[0]
+        ? m.move_dialog_title({ name: props.nodes[0].name })
+        : m.move_dialog_title_many({ count: String(props.nodes.length) })
     }
-    onClose={onClose}
+    onClose={props.onClose}
   >
-    {open && <MoveMany nodes={nodes} onClose={onClose} />}
+    {open && <MoveMany {...props} />}
   </Dialog>
 );
 
@@ -215,14 +207,19 @@ const MoveOne = ({ node, onClose }: { node: FileNode; onClose: () => void }) => 
   <FolderPicker nodes={[node]} move={useMove(node, onClose)} onClose={onClose} />
 );
 
-const MoveMany = ({ nodes, onClose }: { nodes: readonly FileNode[]; onClose: () => void }) => {
-  const table = useTableNotice();
-  const { move } = useBulkActions();
+type MoveManyProps = {
+  nodes: readonly FileNode[];
+  /** Verschiebt alle; was scheitert, meldet es selbst (bulk-actions.ts). */
+  onMove: (target: Target) => Promise<void>;
+  onClose: () => void;
+};
+
+const MoveMany = ({ nodes, onMove, onClose }: MoveManyProps) => {
   const shown = useShown();
   const [isPending, setPending] = useState(false);
-  const moveTo = async (parentId: string | null, place: string) => {
+  const moveTo = async (id: string | null, name: string) => {
     setPending(true);
-    await move(table, nodes, { id: parentId, name: place });
+    await onMove({ id, name });
     if (shown.current) onClose();
   };
   const moving = { isIdle: !isPending, isPending, failure: null, reset: () => {}, moveTo };

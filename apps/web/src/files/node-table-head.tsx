@@ -114,9 +114,12 @@ export type HeadSelect = { state: "all" | "some" | "none"; onChange: () => void;
  */
 export const NodeTableHead = ({ sort, onSort, select }: HeadProps & { select: HeadSelect | null }) => (
   <thead>
-    <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--muted-foreground)]">
+    {/* Mit einer Auswahl liegt die Leiste darüber: unsichtbar heißt auch ohne Fokus, die Breiten bleiben. */}
+    <tr
+      className={`border-b border-[var(--border)] text-left text-xs text-[var(--muted-foreground)] ${select && select.state !== "none" ? "invisible @max-2xs:visible" : ""}`}
+    >
       {select && (
-        <th className="w-8 font-normal max-sm:w-[44px]">
+        <th className="visible w-8 font-normal max-sm:w-[44px]">
           <SelectBox
             ref={select.ref}
             label={m.selection_all()}
@@ -126,7 +129,12 @@ export const NodeTableHead = ({ sort, onSort, select }: HeadProps & { select: He
           />
         </th>
       )}
-      <SortHeader column="name" sort={sort} onSort={onSort} className="pl-1" />
+      <SortHeader
+        column="name"
+        sort={sort}
+        onSort={onSort}
+        className={select ? "[&>button]:-ml-1" : "pl-1"}
+      />
       <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 @xl:table-cell" />
       <SortHeader
         column="size"

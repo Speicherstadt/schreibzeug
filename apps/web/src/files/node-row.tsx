@@ -12,20 +12,23 @@ import { SelectBox } from "./select-box";
 import { canDrop } from "./selection";
 import { useLongPress } from "./use-long-press";
 
+/** Der Finger wählt mit langem Tippen aus; der Browser zöge sonst den Link. */
+const linkDrag = () => (isTouchScreen() ? { draggable: false } : {});
+
 const NodeName = ({ node, openable }: { node: FileNode; openable: boolean }) => {
   const { commands } = useFiles();
   const className = "truncate font-medium text-[var(--foreground)] no-underline hover:underline";
   if (!openable) return <span className="truncate font-medium">{node.name}</span>;
   if (node.kind === "folder") {
     return (
-      <Link to="/folders/$folderId" params={{ folderId: node.id }} className={className}>
+      <Link to="/folders/$folderId" params={{ folderId: node.id }} className={className} {...linkDrag()}>
         {node.name}
       </Link>
     );
   }
   if (isEditable(node)) {
     return (
-      <Link to="/edit/$fileId" params={{ fileId: node.id }} className={className}>
+      <Link to="/edit/$fileId" params={{ fileId: node.id }} className={className} {...linkDrag()}>
         {node.name}
       </Link>
     );
@@ -59,22 +62,29 @@ const focusedIn = (row: HTMLElement): HTMLElement | null =>
     ? document.activeElement
     : row.querySelector<HTMLElement>("a");
 
-/** Rechtsklick und Menütaste; langes Tippen mit dem Finger wählt aus, auch wo Android dazu einen Rechtsklick meldet. */
-const menuHandlers = (showMenu: ShowMenu | null, isTouch: () => boolean) =>
-  showMenu && {
-    onContextMenu: (event: MouseEvent<HTMLElement>) => {
-      if (isOverlay(event)) return;
-      event.preventDefault();
-      if (isTouch()) return;
-      showMenu({ x: event.clientX, y: event.clientY, byKeys: false }, focusedIn(event.currentTarget));
-    },
-    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-      if (!isMenuKey(event) || isOverlay(event) || !(event.target instanceof HTMLElement)) return;
-      event.preventDefault();
-      const { left, bottom } = event.target.getBoundingClientRect();
-      showMenu({ x: left, y: bottom, byKeys: true }, event.target);
-    },
-  };
+/** Ohne Einträge (ein fremder Ordner, der Papierkorb) hat die Zeile kein „…“; dann bleibt es beim Menü des Browsers. */
+const hasMenu = (row: HTMLElement) => row.querySelector('[aria-haspopup="menu"]') !== null;
+
+/** Rechtsklick und Menütaste. Ein Finger wählt aus; Android meldet langes Tippen auch als Rechtsklick. */
+const menuHandlers = (showMenu: ShowMenu, isTouch: () => boolean, isSelectable: boolean) => ({
+  onContextMenu: (event: MouseEvent<HTMLElement>) => {
+    if (isOverlay(event)) return;
+    if (isTouch()) {
+      if (isSelectable) event.preventDefault();
+      return;
+    }
+    if (!hasMenu(event.currentTarget)) return;
+    event.preventDefault();
+    showMenu({ x: event.clientX, y: event.clientY, byKeys: false }, focusedIn(event.currentTarget));
+  },
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+    if (!isMenuKey(event) || isOverlay(event) || !hasMenu(event.currentTarget)) return;
+    if (!(event.target instanceof HTMLElement)) return;
+    event.preventDefault();
+    const { left, bottom } = event.target.getBoundingClientRect();
+    showMenu({ x: left, y: bottom, byKeys: true }, event.target);
+  },
+});
 
 /** Eigene Zeilen lassen sich ziehen, auf Touch-Geräten nicht. */
 const useDraggable = (node: FileNode, select: RowSelect | null) => {
@@ -105,7 +115,7 @@ export type NodeRowProps<N extends FileNode> = {
   detail: ((node: N) => ReactNode) | undefined;
   openable: boolean;
   select: RowSelect | null;
-  showMenu: ShowMenu | null;
+  showMenu: ShowMenu;
 };
 
 export const NodeRow = <N extends FileNode>({
@@ -117,18 +127,21 @@ export const NodeRow = <N extends FileNode>({
   showMenu,
 }: NodeRowProps<N>) => {
   const press = useLongPress(
-    select ? () => !isBehindDialog() && select.onCheck(!select.checked, false) : undefined,
+    select ? () => select.onCheck(!select.checked, false) : undefined,
+    (event) =>
+      isOverlay(event) || (event.target instanceof Element && event.target.closest("button, label") !== null),
   );
-  const drop = useDropTarget(node, (dragged) => canDrop(node, dragged));
+  const isDragged = useDragMove()?.dragged?.includes(node);
+  const drop = useDropTarget(node, () => canDrop(node));
   return (
     <tr
       data-node={node.name}
       data-id={node.id}
       className={`group border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--muted)]/60 ${DROP_LOOK} ${
         select ? "[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none" : ""
-      } ${select?.checked ? "bg-[var(--muted)]/60" : ""}`}
+      } ${select?.checked ? "bg-[var(--muted)] hover:bg-[var(--muted)]" : ""} ${isDragged ? "opacity-60" : ""}`}
       {...press.handlers}
-      {...menuHandlers(showMenu, press.isTouch)}
+      {...menuHandlers(showMenu, press.isTouch, select !== null)}
       {...useDraggable(node, select)}
       {...(node.kind === "folder" ? drop : {})}
     >

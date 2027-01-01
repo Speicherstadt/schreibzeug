@@ -44,16 +44,18 @@ const isInside = ({ clientX, clientY, currentTarget }: DragEvent) => {
  * Macht eine Ordnerzeile oder einen Teil des Pfads zum Ziel. Lehnt es ab, zeigen es der Rahmen (`DROP_LOOK`) und der
  * Zeiger, und es geht nichts an den Server. Eine gezogene Zeile ist selbst kein Ziel.
  */
-export const useDropTarget = (target: Target, allows: (dragged: readonly FileNode[]) => boolean) => {
+export const useDropTarget = (target: Target, allows: () => boolean) => {
   const drag = useDragMove();
   // Gilt nur für dieses Ziehen: Endet es auf einem Ziel, das ablehnt, kommt dort kein Ereignis mehr, das ihn löscht.
   const [over, setOver] = useState<{ dragged: readonly FileNode[]; state: DropState } | null>(null);
   if (!drag?.dragged || drag.dragged.some(({ id }) => id === target.id)) return {};
   const { dragged } = drag;
-  const allowed = allows(dragged);
+  const allowed = allows();
   const show = (event: DragEvent) => {
     event.dataTransfer.dropEffect = allowed ? "move" : "none";
-    setOver({ dragged, state: allowed ? "ready" : "refused" });
+    const state = allowed ? "ready" : "refused";
+    // `dragover` kommt viele Male in der Sekunde.
+    setOver((last) => (last?.dragged === dragged && last.state === state ? last : { dragged, state }));
   };
   return {
     "data-drop": over?.dragged === dragged ? over.state : undefined,
@@ -67,7 +69,7 @@ export const useDropTarget = (target: Target, allows: (dragged: readonly FileNod
       if (allowed) event.preventDefault();
       show(event);
     },
-    // Chrome nennt beim Ziehen kein `relatedTarget`: Ob es nur zur nächsten Zelle ging, sagt der Ort.
+    // Auch von Zelle zu Zelle; ob das Ziel verlassen ist, sagt der Ort (`relatedTarget` war in Chromium hier leer).
     onDragLeave: (event: DragEvent) => {
       if (!isInside(event)) setOver(null);
     },

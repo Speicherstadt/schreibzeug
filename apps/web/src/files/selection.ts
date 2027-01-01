@@ -36,6 +36,7 @@ export type Outcome<N> = { done: N[]; failed: Failed<N>[] };
 export const eachOf = async <N>(
   nodes: readonly N[],
   action: (node: N) => Promise<unknown>,
+  onStep?: (done: number) => void,
 ): Promise<Outcome<N>> => {
   const outcome: Outcome<N> = { done: [], failed: [] };
   for (const node of nodes) {
@@ -45,6 +46,7 @@ export const eachOf = async <N>(
     } catch (error) {
       outcome.failed.push({ node, error });
     }
+    onStep?.(outcome.done.length + outcome.failed.length);
   }
   return outcome;
 };
@@ -57,9 +59,8 @@ export const byReason = (failures: readonly { name: string; reason: string }[]) 
   }));
 
 /**
- * Ob gezogene Zeilen in `target` dürfen: in einen eigenen Ordner, der nicht selbst dabei ist. Verschieben darf nur die
- * Eigentümerin, und nur in einen Ordner derselben Person (files/repository.ts updateNode); ziehen lassen sich nur
- * eigene Zeilen.
+ * Ob sich eigene Zeilen in `target` verschieben lassen: in einen eigenen Ordner. Verschieben darf nur die
+ * Eigentümerin, und nur in einen Ordner derselben Person (files/repository.ts updateNode); was gezogen wird, ist selbst kein
+ * Ziel (drag-move.tsx).
  */
-export const canDrop = (target: FileNode, dragged: readonly FileNode[]): boolean =>
-  target.kind === "folder" && target.role === "owner" && !dragged.some((node) => node.id === target.id);
+export const canDrop = ({ kind, role }: FileNode): boolean => kind === "folder" && role === "owner";

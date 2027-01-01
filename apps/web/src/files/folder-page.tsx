@@ -38,7 +38,7 @@ const PathLink = ({
   className: string;
 }) => {
   const drop = useDropTarget({ id, name }, () => !shared);
-  const props = { className: `${className} ${DROP_LOOK}`, ...drop };
+  const props = { className: `-mx-1 rounded-sm px-1 py-1 ${className} ${DROP_LOOK}`, ...drop };
   return id === null ? (
     <Link to={shared ? "/shared" : "/"} {...props}>
       {name}
