@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHub, type Hub } from "../src/collab/hub";
 import { createJournal } from "../src/collab/journal";
 import { nodes, versions } from "../src/db/schema";
-import { hasVersion } from "../src/files/thinning";
+import { hasVersion, thinAfterSave } from "../src/files/thinning";
+import { ok } from "../src/result";
 import { startServer, type TestServer } from "./harness";
 import { ANNA, change, last } from "./journal-harness";
 
@@ -42,6 +43,8 @@ const relay = {
   begin: (...args: Parameters<Hub["begin"]>) => hub.begin(...args),
   stored: (...args: Parameters<Hub["stored"]>) => hub.stored(...args),
   abandon: (...args: Parameters<Hub["abandon"]>) => hub.abandon(...args),
+  mayReplace: (...args: Parameters<Hub["mayReplace"]>) => hub.mayReplace(...args),
+  replaced: (...args: Parameters<Hub["replaced"]>) => hub.replaced(...args),
   session: (id: string) => (isKnown ? hub.session(id) : undefined),
 } as Hub;
 
@@ -120,9 +123,12 @@ it("die Basisversion bleibt nach einem Neustart, solange die Sitzung auf ihre Ed
       .where(eq(versions.fileId, id))
       .all()
       .map(({ number }) => number);
-  expect(versionsLeft()).toEqual([1, 3, 4]);
-  // Von außen gespeichert, während niemand da ist: Auch das dünnt aus.
-  expect((await call(`/api/files/${id}/content`, { method: "PUT", body: "v5" })).status).toBe(200);
+  const baseVersion = (fileId: string) => hub.session(fileId)?.baseVersion;
+  thinAfterSave({ db: server.db, versionPolicy: "thin", baseVersion })(ok({ node: { id } }));
   expect(hub.session(id)?.key).toBe(tab.key);
-  expect(versionsLeft()).toEqual([1, 3, 4, 5]);
+  expect(versionsLeft()).toEqual([1, 3, 4]);
+  // Von außen gespeichert, während niemand da ist: Die Sitzung ist zu Ende, und niemand öffnet mehr Version 1.
+  expect((await call(`/api/files/${id}/content`, { method: "PUT", body: "v5" })).status).toBe(200);
+  expect(hub.session(id)).toBeUndefined();
+  expect(versionsLeft()).toEqual([3, 4, 5]);
 });
