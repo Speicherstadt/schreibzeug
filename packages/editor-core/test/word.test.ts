@@ -874,6 +874,23 @@ describe("openWordDocument", () => {
     expect(editor.store.get().document.modified).toBe(false);
   });
 
+  it("sagt, wer sonst im Dokument ist, in der Farbe des Cursors", async () => {
+    const { engine, editor } = await openReady();
+    const user = (idOriginal: string, name: string, view: boolean) => ({
+      asc_getIdOriginal: () => idOriginal,
+      asc_getUserName: () => name,
+      asc_getView: () => view,
+    });
+    // „u1“ ist das eigene Konto (optionsWith).
+    const self = user("u1", "Tristan", false);
+    engine.api().emit("asc_onAuthParticipantsChanged", { u11: self, ben2: user("ben", "Ben Krämer", true) });
+    expect(editor.store.get().participants).toEqual([
+      { id: "ben", name: "Ben Krämer", color: "#00303f", viewer: true },
+    ]);
+    engine.api().emit("asc_onParticipantsChanged", { u11: self });
+    expect(editor.store.get().participants).toEqual([]);
+  });
+
   it("reads the list at the cursor when the selection moves", async () => {
     const { engine, editor } = await openReady();
     engine.api().numbering = 5;

@@ -25,6 +25,7 @@ import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
 import { LeaveDialog } from "./leave-dialog";
 import type { LeaveSource } from "./leave-source";
+import { Participants } from "./participants";
 import { PastingNotice } from "./pasting-notice";
 import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
@@ -228,6 +229,7 @@ export const EditorHeader = ({
           <div className="hidden sm:block">{menuBar}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <Participants people={document.participants ?? []} />
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
             <FileButtons ready={ready} file={file} onDownload={downloading.download} />

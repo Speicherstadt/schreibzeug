@@ -7,7 +7,7 @@ import type { CommentWindow } from "./comment-changes";
 import type { CommentedDocument, CommentLockWindow } from "./comment-lock";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CommentUndoWindow, UndoneHistory } from "./comment-undo";
-import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
+import type { CursorLabelArgs, EngineLabelColor, ForeignCursors } from "./cursor-labels";
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputFonts } from "./held-fonts";
@@ -20,6 +20,7 @@ import type { EngineHighlight, MarkingApi } from "./marking";
 import type { SendingRelay, SharedHistory } from "./own-changes";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
 import type { JoiningDocument, JoinWindow } from "./paragraph-locks";
+import type { EngineUsers } from "./participants";
 import type { EditedWorkbook, SheetHistory } from "./refused-cell";
 import type { GlobalLock, StepHistory } from "./relay-lock";
 import type { DisplayModes, RevisionTypes } from "./review";
@@ -105,6 +106,9 @@ export type CommonEventArgs = {
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
+  /** common/apiBase.js: die Teilnehmenden nach dem eigenen `auth` und nach jedem `connectState` (participants.ts). */
+  asc_onAuthParticipantsChanged: [users: EngineUsers];
+  asc_onParticipantsChanged: [users: EngineUsers];
   /** common/apiBase.js setViewModeDisconnect: getrennt für immer, ab jetzt nur noch Ansicht. */
   asc_onCoAuthoringDisconnect: [enableDownload: boolean];
 };
@@ -599,6 +603,8 @@ export interface EngineWindow extends Window {
     CollaborativeEditing?: ForeignCursors & CollaborativeUndo & { CoHistory: SharedHistory & UndoneHistory };
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
     History: SendingHistory & StepHistory;
+    /** common/editorscommon.js: die Farbe eines Kontos; mit `isDark` die, in der sein Cursor steht. */
+    getUserColorById(userId: string, userName: null, isDark: true): EngineLabelColor;
     align_Right: number;
     align_Left: number;
     align_Center: number;

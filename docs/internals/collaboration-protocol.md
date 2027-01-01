@@ -174,7 +174,8 @@ editor does not open the document or resume after a reconnect.
 
 Anyone who may only view the file joins as a viewer: the hub sets `mode: "view"` in its
 `auth` and ignores whatever would change the document, including the locks a viewer announces when
-reconnecting ([Sharing](accounts-internals.md#sharing)).
+reconnecting ([Sharing](accounts-internals.md#sharing)). It ignores the same from every connection that is a
+viewer in the session's list of participants (`incoming.ts` `isFromViewer`).
 
 Access is checked when a connection opens, and again whenever it may have changed: after a share was set or removed
 and after a file or folder was moved, put in the trash or restored, the file routes have the hub check every open
