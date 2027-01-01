@@ -99,6 +99,47 @@ describe("an invoice read from a .docx with text boxes", () => {
     expect((await draftOf(p(r(sender)), before, own, site, p())).buyer.name).toBe("Kunde AG");
   });
 
+  const own = ["Muster GmbH", "Hauptstraße 1", "20095 Hamburg"];
+  it.each([
+    ["below the details", box("Rechnungsnummer: 4711", "", ...own)],
+    ["in a box of its own", details + box(...own, "Tel. 040 1234")],
+  ])("does not take the seller's address %s for the buyer", async (_, boxes) => {
+    expect((await draftOf(p(r(sender)), p(boxes), buyer, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  it("keeps two text boxes in one paragraph apart", async () => {
+    const both = p(details, box("Kunde AG", "Marktweg 5", "80331 München"));
+    expect((await draftOf(p(r(sender)), both, p(), p(r("Rechnung")))).buyer.name).toBe("Kunde AG");
+  });
+
+  it.each([0, 1])("reads the address around a text box at its line %i", async (at) => {
+    const lines = ["Kunde AG", "Marktweg 5", "80331 München"].map((line, index) =>
+      index === at ? p(r(line), details) : p(r(line)),
+    );
+    expect((await draftOf(p(r(sender)), p(), ...lines, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  it("finds the buyer in a text box when no other text follows", async () => {
+    const field = p(box("Kunde AG", "Marktweg 5", "80331 München"));
+    expect((await draftOf(p(r(sender)), field)).buyer.name).toBe("Kunde AG");
+  });
+
+  it.each([
+    [7, "Kunde AG"],
+    [8, ""],
+  ])("looks at eight lines, %i before the place", async (count, name) => {
+    const more = Array.from({ length: count - 1 }, (_, index) => `Zusatz ${"abcdefgh"[index]}`);
+    const lines = ["Kunde AG", ...more, "80331 München"];
+    expect((await draftOf(p(r(sender)), ...lines.map((line) => p(r(line))), p())).buyer.name).toBe(name);
+    expect((await draftOf(p(r(sender)), p(box(...lines)), p(r("Betreff")), p())).buyer.name).toBe(name);
+  });
+
+  it("counts empty lines to the eight, but not the lines of text boxes", async () => {
+    const many = box(...Array.from({ length: 9 }, (_, index) => `Angabe ${index}`));
+    expect((await draftOf(p(r(sender), many), buyer, p())).buyer.name).toBe("Kunde AG");
+    expect((await draftOf(p(r(sender)), p().repeat(8), buyer, p())).buyer.name).toBe("");
+  });
+
   it("does not look past the first block of text for the buyer", async () => {
     const site = ["Leistungsort:", "Baustelle Nord", "Weg 3", "22222 Ort"].map((line) => p(r(line))).join("");
     const { name } = (await draftOf(p(r(sender), details), p(r("Betreff")), p(), site)).buyer;

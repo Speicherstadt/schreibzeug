@@ -188,7 +188,7 @@ describe("docx text", () => {
       `<mc:Fallback><w:pict><v:textbox>${box(...content)}</v:textbox></w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
     const read = (...body: string[]) => blocksOf(`<w:body ${W}>${body.join("")}</w:body>`);
     const text = (value: string) => ({ type: "paragraph", text: value });
-    const inBox = (value: string) => ({ ...text(value), box: true });
+    const inBox = (value: string, box = 1) => ({ ...text(value), box });
 
     it("keeps the text of the paragraph it stands in, and follows it", () => {
       expect(read(p(r("vor "), box(p(r("innen"))), r(" nach")), p(r("danach")))).toEqual([
@@ -205,12 +205,14 @@ describe("docx text", () => {
     it("may stand beside another one, in another one, and hold a table", () => {
       expect(read(p(saved(p(r("eins")), p(r("zwei"))), r("außen"), saved(p(r("drei")))))).toEqual([
         text("außen"),
-        ...["eins", "zwei", "drei"].map(inBox),
+        inBox("eins"),
+        inBox("zwei"),
+        inBox("drei", 2),
       ]);
       expect(read(p(r("außen"), saved(p(r("Mitte"), saved(p(r("innen")))))))).toEqual([
         text("außen"),
         inBox("Mitte"),
-        inBox("innen"),
+        inBox("innen", 2),
       ]);
       expect(
         read(p(r("außen"), saved(`<w:tbl><w:tr>${cell("a")}${cell("b")}</w:tr></w:tbl>`, "<w:p/>"))),
@@ -220,7 +222,7 @@ describe("docx text", () => {
     it("comes before its paragraph's empty line when that has no text, also in a cell", () => {
       expect(read(p(saved(p(r("eins"))), saved(p(r("zwei")))), p(r("danach")))).toEqual([
         inBox("eins"),
-        inBox("zwei"),
+        inBox("zwei", 2),
         text(""),
         text("danach"),
       ]);
@@ -234,7 +236,7 @@ describe("docx text", () => {
       expect(read(p(style, saved(p(r("innen")))), p(item, saved(p(r("Punkt")))))).toEqual([
         inBox("innen"),
         { ...text(""), heading: 2 },
-        inBox("Punkt"),
+        inBox("Punkt", 2),
         { ...text(""), list: 1 },
       ]);
     });
@@ -256,7 +258,7 @@ describe("docx text", () => {
       const item = '<w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr></w:pPr>';
       expect(read(p(heading, saved(p(item, r("Punkt"))), r("Titel")))).toEqual([
         { type: "paragraph", text: "Titel", heading: 1 },
-        { type: "paragraph", text: "Punkt", list: 1, box: true },
+        { type: "paragraph", text: "Punkt", list: 1, box: 1 },
       ]);
       const field = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
       const code = p(
@@ -283,7 +285,7 @@ describe("docx text", () => {
           ["c", "d"],
         ],
       },
-      { type: "paragraph", text: "This has complex content.", box: true },
+      { type: "paragraph", text: "This has complex content.", box: 1 },
     ]);
   });
 
