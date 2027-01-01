@@ -106,9 +106,8 @@ export type CommonEventArgs = {
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
-  /** common/apiBase.js: the participants after one's own `auth`, and one's own connection id. */
-  asc_onAuthParticipantsChanged: [users: EngineUsers, userId: string];
-  /** common/apiBase.js: the participants after the relay's `connectState`. */
+  /** common/apiBase.js: die Teilnehmenden nach dem eigenen `auth` und nach jedem `connectState` (participants.ts). */
+  asc_onAuthParticipantsChanged: [users: EngineUsers];
   asc_onParticipantsChanged: [users: EngineUsers];
   /** common/apiBase.js setViewModeDisconnect: getrennt für immer, ab jetzt nur noch Ansicht. */
   asc_onCoAuthoringDisconnect: [enableDownload: boolean];
@@ -604,10 +603,7 @@ export interface EngineWindow extends Window {
     CollaborativeEditing?: ForeignCursors & CollaborativeUndo & { CoHistory: SharedHistory & UndoneHistory };
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
     History: SendingHistory & StepHistory;
-    /**
-     * common/editorscommon.js: a person's colour by their original id; with isDark true the one their
-     * cursor is drawn in (CollaborativeEditingBase.js Show_ForeignCursorLabel).
-     */
+    /** common/editorscommon.js: die Farbe eines Kontos; mit `isDark` die, in der sein Cursor steht. */
     getUserColorById(userId: string, userName: null, isDark: true): EngineLabelColor;
     align_Right: number;
     align_Left: number;

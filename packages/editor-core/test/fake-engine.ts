@@ -562,7 +562,7 @@ export const createFakeEngine = (): FakeEngine => {
     AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
-      // common/editorscommon.js getUserColorById: the colour of a person's cursor, by their id.
+      // common/editorscommon.js getUserColorById: die Farbe des Cursors je Konto.
       getUserColorById: (id: string) =>
         id === "ben"
           ? { get_r: () => 0, get_g: () => 0x30, get_b: () => 0x3f }

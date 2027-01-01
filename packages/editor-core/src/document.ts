@@ -730,10 +730,10 @@ export const openDocument = <
       endSilentFontRequests(win, isOpen(store));
       const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
-      // In the colour of each person's cursor: the engine draws it with getUserColorById(useridoriginal,
-      // null, true) (word/api.js onCursor, common/CollaborativeEditingBase.js Show_ForeignCursorLabel).
+      // Die Farbe, in der die Engine den Cursor zeichnet (word/api.js onCursor mit `useridoriginal`,
+      // common/CollaborativeEditingBase.js Show_ForeignCursorLabel).
       const cursorColor = (id: string) => colorOf(win.AscCommon.getUserColorById(id, null, true));
-      subscribe(base, participantEvents(cursorColor), dispatch);
+      subscribe(base, participantEvents(options.user.id, cursorColor), dispatch);
       subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);

@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
+  open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
+  view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the

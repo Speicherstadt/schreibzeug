@@ -115,7 +115,7 @@ test("someone who may only look appears as a viewer", async ({ page, browser }, 
       const { borderTopColor, borderTopWidth } = getComputedStyle(element);
       return { borderTopColor, borderTopWidth };
     });
-  expect(border).toEqual({ borderTopColor: expect.not.stringMatching(/, 0\)$/), borderTopWidth: "1px" });
+  expect(border).toEqual({ borderTopColor: expect.not.stringContaining("rgba"), borderTopWidth: "1px" });
 });
 
 test("nobody is shown while the connection is lost, and they are back with it", async ({

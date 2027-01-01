@@ -1,72 +1,60 @@
 /**
- * Who else has the file open, for the editor's head.
+ * Wer die Datei sonst noch offen hat, für den Kopf des Editors (#151).
  *
- * The engine keeps the participants the relay announces (`auth` and `connectState`, common/docscoapi.js
- * _onAuthParticipantsChanged and _onConnectionStateChanged) as asc_CUser objects by connection, and
- * tells its UI with asc_onAuthParticipantsChanged (with one's own id) and asc_onParticipantsChanged
- * (common/apiBase.js). web-apps keeps them from both events (common/mobile/lib/controller/
- * collaboration/Collaboration.jsx `onChangeEditUsers`) and counts a person once per original id
- * (common/mobile/lib/store/users.js `editUsers`); it lists only editors and oneself first, while
- * here viewers are listed too and oneself is not (issue #151).
+ * Die Engine führt die Teilnehmenden, die das Relay mit `auth` und `connectState` nennt, als asc_CUser je Verbindung
+ * (common/docscoapi.js `_participants`) und sagt sie ihrer Oberfläche mit asc_onAuthParticipantsChanged und
+ * asc_onParticipantsChanged (common/apiBase.js). web-apps hört auf beide (common/mobile/lib/controller/collaboration/
+ * Collaboration.jsx `onChangeEditUsers`), erkennt sich selbst an der Konto-ID und zählt jedes Konto einmal
+ * (common/mobile/lib/store/users.js `setCurrentUser`, `editUsers`). Anders als dort stehen hier auch Betrachter,
+ * aber nicht man selbst.
  */
 
-/** common/docscoapicommon.js asc_CUser, as far as the list goes. */
+/** common/docscoapicommon.js asc_CUser, so weit die Liste ihn braucht. */
 export type EngineUser = {
-  /** The account; the same for every tab of a person. */
+  /** Das Konto, in jedem Tab der Person gleich. */
   asc_getIdOriginal(): string;
   asc_getUserName(): string;
-  /** True for someone who may only look (the relay's `view`). */
+  /** Darf nur ansehen (`view` des Relays). */
   asc_getView(): boolean;
 };
 
-/** The engine's participants by connection id (docscoapi.js `_participants`). */
 export type EngineUsers = Record<string, EngineUser>;
 
-/** One other person in the file. */
 export type Participant = {
+  /** Die Konto-ID. */
   id: string;
-  /** As the relay announced it, the same name as over their cursor (cursor-labels.ts). */
+  /** Wie auf dem Schild am Cursor (cursor-labels.ts); leer, wenn die Engine keinen kennt. */
   name: string;
-  /** Their cursor's colour as #rrggbb. */
+  /** Die Farbe des Cursors als #rrggbb. */
   color: string;
   viewer: boolean;
 };
 
 export type ParticipantsEvent = { type: "participants"; value: Participant[] };
 
-/**
- * Everyone but oneself, once per account, in the order they came: two tabs of a person are one
- * person, who may edit if one of their connections may.
- */
+/** Alle außer dem eigenen Konto, je Konto einmal. Betrachter ist, wer mit keiner Verbindung bearbeiten darf. */
 export const participantsOf = (
   users: EngineUsers,
-  self: string | undefined,
+  self: string,
   colorOf: (id: string) => string,
 ): Participant[] => {
-  const people = new Map<string, Participant>();
-  for (const user of Object.values(users)) {
-    const id = user.asc_getIdOriginal();
-    if (id === self) continue;
-    const viewer = user.asc_getView() && (people.get(id)?.viewer ?? true);
-    people.set(id, { id, name: user.asc_getUserName(), color: colorOf(id), viewer });
-  }
-  return [...people.values()];
+  const others = Object.values(users).filter((user) => user.asc_getIdOriginal() !== self);
+  const accounts = [...new Set(others.map((user) => user.asc_getIdOriginal()))];
+  return accounts.map((id) => {
+    const connections = others.filter((user) => user.asc_getIdOriginal() === id);
+    return {
+      id,
+      name: connections[0]?.asc_getUserName() ?? "",
+      color: colorOf(id),
+      viewer: connections.every((user) => user.asc_getView()),
+    };
+  });
 };
 
-/**
- * The engine's participant events as state. Only the first names oneself, by connection id
- * (docscoapi.js `_userId`); the account behind it is kept for the changes that follow.
- */
-export const participantEvents = (colorOf: (id: string) => string) => {
-  let self: string | undefined;
-  return {
-    asc_onAuthParticipantsChanged: (users: EngineUsers, userId: string): ParticipantsEvent => {
-      self = users[userId]?.asc_getIdOriginal();
-      return { type: "participants", value: participantsOf(users, self, colorOf) };
-    },
-    asc_onParticipantsChanged: (users: EngineUsers): ParticipantsEvent => ({
-      type: "participants",
-      value: participantsOf(users, self, colorOf),
-    }),
-  };
+export const participantEvents = (self: string, colorOf: (id: string) => string) => {
+  const toEvent = (users: EngineUsers): ParticipantsEvent => ({
+    type: "participants",
+    value: participantsOf(users, self, colorOf),
+  });
+  return { asc_onAuthParticipantsChanged: toEvent, asc_onParticipantsChanged: toEvent };
 };
