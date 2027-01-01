@@ -12,7 +12,7 @@ export type LockCells = (sheet: string | undefined, range: string) => Promise<st
 /** cell/apiDefines.js c_oAscLockTypeElem.Range */
 const RANGE = 1;
 /** common/commonDefines.js c_oAscLockTypes.kLockTypeOther */
-const LOCKED_BY_OTHERS = 3;
+export const LOCKED_BY_OTHERS = 3;
 
 type LockApi = Pick<
   CellEngineApi,

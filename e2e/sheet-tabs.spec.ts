@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import {
   collectErrors,
   expectEditorReady,
@@ -10,7 +10,6 @@ import {
   save,
   upload,
 } from "./app";
-import { engineFrame } from "./engine-failure";
 import { goTo } from "./sheet";
 import { test } from "./test";
 
@@ -92,21 +91,6 @@ test("a tab wider than the row shows the beginning of its name", async ({ page }
   await expect.poll(async () => Math.abs((await left(tab)) - (await left(row)))).toBeLessThan(2);
 });
 
-/**
- * Wartet, bis sich das erste Blatt umbenennen lässt. Wer allein ein Blatt hinzufügt, behält die Sperre auch nach dem
- * Speichern (cell/api.js _onSaveChanges gibt sie nur zu zweit frei). Kommt jemand dazu, geht sie mit dem nächsten
- * Senden zurück; bis dahin lehnt die Engine der anderen das Umbenennen ab (asc_renameWorksheet).
- */
-const expectFirstSheetFree = async (page: Page) => {
-  const engine = await engineFrame(page);
-  const isLocked = () =>
-    engine.evaluate(() => {
-      type Api = { asc_isWorksheetLockedOrDeleted(index: number): boolean };
-      return (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_isWorksheetLockedOrDeleted(0);
-    });
-  await expect.poll(isLocked).toBe(false);
-};
-
 test("the tab of the sheet shown stays in view when another person renames a sheet before it", async ({
   page,
   browser,
@@ -125,7 +109,6 @@ test("the tab of the sheet shown stays in view when another person renames a she
   await tabs.last().click();
   await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
 
-  await expectFirstSheetFree(other.page);
   await theirs.first().click();
   await theirs.first().dblclick();
   await other.page.getByRole("textbox", { name: "Name des Blatts" }).fill("Ein recht langer Name");

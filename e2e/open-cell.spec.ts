@@ -483,6 +483,48 @@ const warnsOnClose = async (page: Page) => {
   return warned;
 };
 
+test("Ein Blatt lässt sich auch umbenennen, solange eine falsche Formel ihre Zelle offen hält", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await goTo(page, "A1");
+  await page.keyboard.type("=1+*");
+  await page.getByRole("tab").first().dblclick();
+  await page.getByRole("textbox", { name: "Name des Blatts" }).fill("Ausgaben");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab")).toHaveText(["Ausgaben"]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(formulaBar(page)).toHaveValue("=1+*");
+});
+
+for (const command of ["Blatt hinzufügen", "Löschen"])
+  test(`Nach „${command}“ neben einer falschen Formel läuft der Editor weiter`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openSheet(page, testInfo);
+    await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await goTo(page, "F20");
+    await page.keyboard.type("=1+*");
+    if (command === "Löschen") await page.getByRole("button", { name: "Blatt bearbeiten" }).click();
+    await page
+      .getByRole("button", { name: command })
+      .or(page.getByRole("menuitem", { name: command }))
+      .click();
+    const refused = page
+      .getByRole("status")
+      .filter({ hasText: /Kein Blatt hinzugefügt|Blatt nicht gelöscht/ });
+    await expect(refused).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await enter(page, "B30", "da");
+    await goTo(page, "B30");
+    await expect(formulaBar(page)).toHaveValue("da");
+    await expect(status(page)).not.toHaveText("Fehler im Editor");
+    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+  });
+
 test("Der Tab schließt nicht ohne Warnung, solange Text in einer offenen Zelle fehlt", async ({
   page,
 }, testInfo) => {

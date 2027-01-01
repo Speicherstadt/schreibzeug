@@ -70,8 +70,8 @@ For developers and auditors. The short version is under [Accessibility](https://
 
   Four more dialogs have their short text as the description: signing through a link, where the focus starts on
   “Cancel”; declining to sign, where it starts in the field for the reason; the one for a text file that was changed
-  meanwhile, where it starts on “Save as copy”, which keeps the text; and the note that the last sheet cannot be
-  deleted, where it starts on “OK”.
+  meanwhile, where it starts on “Save as copy”, which keeps the text; and the note why a sheet cannot be deleted
+  (it is the last one, or the file protects its sheets), where it starts on “OK”.
 - **Toolbars** are one Tab stop each, as the [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)
   intends: Tab reaches the last button used, the arrow keys, Home and End go along the buttons; lists like the font
   keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).

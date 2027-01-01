@@ -17,7 +17,7 @@ const recording = () => {
 const contextWith = (data: DataCommands, state: Partial<SheetState>): SheetMenuContext => ({
   state: { ...initialSheetState, status: "ready", ...state },
   commands: {} as SheetMenuContext["commands"],
-  sheets: null,
+  addSheet: null,
   data,
   charts: null,
   onChartFailure: () => {},
