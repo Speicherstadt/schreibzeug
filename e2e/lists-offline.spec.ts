@@ -112,6 +112,7 @@ test("without a network the question before deleting an account says why it cann
   await expect(dialog.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 5_000 });
   await expect(dialog).not.toContainText("werden gezählt");
   await goOnline(page);
+  await expect(dialog).toContainText("Dateien: 0");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
 

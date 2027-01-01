@@ -13,8 +13,8 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 type Asked = Parameters<typeof useNotLoaded>[0];
-const Reason = ({ query, of }: { query: Asked; of?: string }) => useNotLoaded(query, undefined, of);
-const shown = (query: Asked, of?: string) => {
+const Reason = ({ query, of }: { query: Asked; of: string }) => useNotLoaded(query, undefined, of);
+const shown = (query: Asked, of = "") => {
   act(() => root.render(<Reason query={query} of={of} />));
   return host.textContent;
 };
