@@ -160,6 +160,19 @@ describe("createConverter", () => {
     expect(fakes.map((fake) => fake.terminated())).toEqual([1, 1]);
   });
 
+  it("tells a worker whose script did not load from one that stopped", async () => {
+    const { fakes, converter } = withWorkers();
+    const unloaded = converter.convert(new Uint8Array([1]), "docx", "bin");
+    fakes[0]?.worker.onerror?.({} as ErrorEvent);
+    await expect(unloaded).rejects.toMatchObject({
+      name: "TypeError",
+      message: expect.stringMatching(/^Failed to fetch/),
+    });
+    const stopped = converter.convert(new Uint8Array([1]), "docx", "bin");
+    fakes[1]?.worker.onerror?.({ message: "out of memory" } as ErrorEvent);
+    await expect(stopped).rejects.toThrow("The converter stopped: out of memory");
+  });
+
   it("fails open requests and stops the worker on terminate", async () => {
     const fake = fakeWorker();
     const converter = createConverter(() => fake.worker);
