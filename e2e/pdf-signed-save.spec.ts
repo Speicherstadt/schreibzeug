@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { checkSignatures, readIdentity, signPdf } from "@schreibzeug/pdf-sign";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
@@ -19,6 +19,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { cuttableConnection } from "./connection";
 import { openField, pagePoint, typeIntoField } from "./pdf-page";
 import { openRequests } from "./signing";
 import { test } from "./test";
@@ -443,4 +444,65 @@ test("a signed PDF that someone else has changed is signed with their change, on
   const saved = await stored(page);
   expect(await rotationOf(saved)).toBe(90);
   expect(checkSignatures(saved)).toMatchObject([extended, { intact: true, coversWholeFile: true }]);
+});
+
+/** Annas signiertes PDF, das Ben auch offen hat; `benRotates` dreht bei ihm die Seite und wartet, bis es gespeichert ist. */
+const openSignedTogether = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+  await openPdf(page, testInfo, await signed(formular, "Auftrag"));
+  await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig");
+  const ben = await openAs(browser, page.url(), testInfo);
+  const rotation = async () => rotationOf(await stored(ben.page));
+  const benRotates = async () => {
+    await rotate(ben.page);
+    await expect.poll(rotation, { timeout: 60_000 }).toBe(90);
+  };
+  return { benRotates, rotation };
+};
+
+/** Wartet auf das Speichern der signierten Fassung: Nur das geht ohne Sitzung zum Server. */
+const signedUpload = (page: Page) =>
+  page.waitForResponse(
+    (reply) => reply.request().method() === "PUT" && !reply.request().headers()["x-schreibzeug-session-save"],
+  );
+
+for (const { when, isBack } of [
+  { when: "while the connection is gone", isBack: false },
+  { when: "once editing has ended after a lost connection", isBack: true },
+])
+  test(`a signed PDF is not signed without what someone else saved meanwhile, ${when}`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const connection = await cuttableConnection(page);
+    const { benRotates, rotation } = await openSignedTogether(page, browser, testInfo);
+    await connection.cut();
+    await benRotates();
+    if (isBack) {
+      connection.allow();
+      await expect(page.getByTestId("save-notice")).toContainText("Bearbeiten beendet", { timeout: 40_000 });
+    }
+    await page.bringToFront();
+    const uploaded = signedUpload(page);
+    const dialog = await signDigitally(page, "Bernd Krause");
+    await uploaded;
+    expect(await rotation()).toBe(90);
+    await expect(dialog.getByRole("alert")).toContainText("Das signierte PDF wurde geändert");
+  });
+
+test("what someone else saves while the signed PDF is being uploaded stays in the newest version", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { benRotates, rotation } = await openSignedTogether(page, browser, testInfo);
+  await page.bringToFront();
+  await page.route("**/content", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT" && !request.headers()["x-schreibzeug-session-save"]) await benRotates();
+    await route.continue();
+  });
+  const uploaded = signedUpload(page);
+  const dialog = await signDigitally(page, "Bernd Krause");
+  await uploaded;
+  expect(await rotation()).toBe(90);
+  await expect(dialog.getByRole("alert")).toContainText("Das signierte PDF wurde geändert");
 });
