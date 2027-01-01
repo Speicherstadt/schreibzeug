@@ -178,6 +178,33 @@ describe("the commands for sheets", () => {
     expect(changes()).toEqual([["add", name]]);
   });
 
+  // Sonst nähme die Engine die Stelle, an der es stand (cell/api.js asc_deleteWorksheet, `getIndex`).
+  it("deletes no other sheet when the other person's deletion of this one comes before the answer", async () => {
+    const { changes, commands, pending, sheets, state } = together(["Preise", "Archiv", "Notizen"]);
+    state.isSlow = true;
+    const deleted = commands.remove();
+    sheets.current = sheets.current.slice(1);
+    state.isSlow = false;
+    pending[0]?.(true);
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(deleted).resolves.toBe("done");
+    expect(changes()).toEqual([]);
+  });
+
+  it("waits for a cell opened before the answer came", async () => {
+    const { changes, commands, pending, state } = together();
+    state.isSlow = true;
+    const added = commands.add();
+    Object.assign(state, { cellOpen: true, isSlow: false });
+    pending[0]?.(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(changes()).toEqual([]);
+    state.cellOpen = false;
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(added).resolves.toBe("done");
+    expect(changes()).toEqual([["add", "Tabelle1"]]);
+  });
+
   it("does not wait for a cell that a wrong formula keeps open", async () => {
     const { changes, commands, state } = together();
     Object.assign(state, { cellOpen: true, wrongFormula: true });

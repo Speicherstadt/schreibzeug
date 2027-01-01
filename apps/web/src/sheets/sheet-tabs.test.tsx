@@ -46,6 +46,10 @@ const type = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
     input?.dispatchEvent(new Event("input", { bubbles: true }));
   });
+const menuItem = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === name,
+  );
 const openRename = () =>
   act(async () => {
     const tab = document.querySelector('[role="tab"]');
@@ -114,6 +118,31 @@ it("adds one sheet however often the button is pressed while it waits, and says 
   expect(asked).toHaveLength(2);
 });
 
+// Kommt das neue Blatt, zeigt die Engine es, und der Dialog gälte diesem; was darin getippt ist, wäre weg.
+it("opens no dialog for the name while a new sheet waits", async () => {
+  const { commands, answer } = waitingCommands();
+  await show(commands);
+  await click("Blatt hinzufügen");
+  await openRename();
+  expect(dialog()).toBeNull();
+  await click("Blatt bearbeiten");
+  expect(menuItem("Umbenennen")?.disabled).toBe(true);
+  await answer("done");
+  await openRename();
+  expect(dialog()).not.toBeNull();
+});
+
+it("says nothing about a name the person has changed since", async () => {
+  const { commands, answer } = waitingCommands();
+  await show(commands);
+  await openRename();
+  await type("Ausgaben");
+  await click("Umbenennen", dialog() ?? undefined);
+  await type("Einnahmen");
+  await answer("locked");
+  expect(dialog()?.querySelector('[role="alert"]')).toBeNull();
+});
+
 it("marks the field when the name is the reason", async () => {
   const { commands, answer } = waitingCommands();
   await show(commands);
@@ -150,11 +179,7 @@ it.each([
   const { commands, answer } = waitingCommands();
   await show(commands);
   await click("Blatt bearbeiten");
-  await act(async () =>
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-      .find((item) => item.textContent === "Löschen")
-      ?.click(),
-  );
+  await act(async () => menuItem("Löschen")?.click());
   await answer(outcome);
   if (notice) expect(notify).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(notice));
   else expect(notify).not.toHaveBeenCalled();
