@@ -47,9 +47,11 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
     setChecks([]);
     if (!mayBeSigned(bytes)) return;
     let current = true;
-    void loadPdfSign().then(({ checkSignatures }) => {
-      if (current) setChecks(checkSignatures(bytes));
-    });
+    void loadPdfSign()
+      .then(({ checkSignatures }) => checkSignatures(bytes))
+      .then((checked) => {
+        if (current) setChecks(checked);
+      });
     return () => {
       current = false;
     };

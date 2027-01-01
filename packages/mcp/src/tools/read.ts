@@ -188,7 +188,7 @@ export const readPdf = defineTool({
     if (!wanted) return failure("Die Seiten sind keine Angabe wie „1-3“ oder „2,5“.");
     return withFile(api, id, ["pdf"], async ({ bytes }) => {
       const text = await pdfText(bytes, wanted);
-      const signatures = checkSignatures(bytes);
+      const signatures = await checkSignatures(bytes);
       const embedded = await readEmbeddedInvoice(bytes).catch(() => null);
       const parts = [
         `${text.pageCount} Seiten.`,

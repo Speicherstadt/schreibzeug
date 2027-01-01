@@ -45,14 +45,27 @@ export type Timestamp = (signature: Uint8Array) => Promise<Uint8Array | null>;
 
 const sha256 = (binary: string): forge.md.MessageDigest => forge.md.sha256.create().update(binary);
 
+/** Die Hashverfahren, mit denen eine Signatur geprüft wird, unter ihrem Namen in WebCrypto. */
+const DIGESTS = {
+  "SHA-1": forge.md.sha1,
+  "SHA-256": forge.md.sha256,
+  "SHA-384": forge.md.sha384,
+  "SHA-512": forge.md.sha512,
+};
+export type DigestName = keyof typeof DIGESTS;
+
+/** Ein Hash in node-forge, für kurze Daten. */
+export const forgeDigest = (name: DigestName, binary: string): forge.md.MessageDigest =>
+  DIGESTS[name].create().update(binary);
+
 /**
- * SHA-256 über das ganze PDF: mit WebCrypto, wo es das gibt, denn node-forge rechnet in JavaScript und
+ * Der Hash über das ganze PDF: mit WebCrypto, wo es das gibt, denn node-forge rechnet in JavaScript und
  * hielte den Server bei 50 MB sekundenlang an. Im Browser fehlt es ohne HTTPS (secure context).
  */
-const digestOf = async (data: Uint8Array): Promise<string> =>
+export const digestOf = async (data: Uint8Array, name: DigestName = "SHA-256"): Promise<string> =>
   globalThis.crypto?.subtle
-    ? toBinary(new Uint8Array(await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>)))
-    : sha256(toBinary(data)).digest().getBytes();
+    ? toBinary(new Uint8Array(await crypto.subtle.digest(name, data as Uint8Array<ArrayBuffer>)))
+    : forgeDigest(name, toBinary(data)).digest().getBytes();
 
 /** Der SHA-256 eines PDFs in Hex: Damit nennt ein Speichern die Fassung, auf der es aufbaut (files-api ifMatchHeader). */
 export const sha256Hex = async (pdf: Uint8Array): Promise<string> =>

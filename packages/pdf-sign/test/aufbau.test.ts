@@ -70,7 +70,7 @@ describe("hybride Querverweise (ISO 32000-1 7.5.8.4)", () => {
   it("signiert eine Datei, deren Objekte nur der Stream hinter /XRefStm nennt, zweimal", async () => {
     const pdf = await hybrid();
     const signed = await twice(pdf);
-    expect(checkSignatures(signed).map((check) => check.intact)).toEqual([true, true]);
+    expect((await checkSignatures(signed)).map((check) => check.intact)).toEqual([true, true]);
     expect((await PDFDocument.load(signed)).getPageCount()).toBe(2);
   });
 

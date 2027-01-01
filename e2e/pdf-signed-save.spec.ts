@@ -201,7 +201,7 @@ for (const { signer, open } of [
     await fillName(page, "Clara");
     await save(page);
     expect(await nameIn(await stored(page))).toBe("Clara");
-    expect(checkSignatures(await stored(page))).toMatchObject([extended]);
+    expect(await checkSignatures(await stored(page))).toMatchObject([extended]);
     await expect(notice).toContainText(EXTENDED);
     await expect(notice).not.toContainText("Signatur gültig");
 
@@ -215,7 +215,7 @@ for (const { signer, open } of [
     expect(await rotationOf(saved)).toBe(90);
     expect(await nameIn(saved)).toBe("Clara");
     expect(await signatureFields(saved)).toEqual(fields);
-    expect(checkSignatures(saved)).toMatchObject([extended]);
+    expect(await checkSignatures(saved)).toMatchObject([extended]);
     expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
   });
 
@@ -232,7 +232,7 @@ test("empty signature fields of other programs and several signatures stay as th
   for (const pdf of [downloaded, await stored(page)]) {
     expect(await nameIn(pdf)).toBe("Clara");
     expect(await signatureFields(pdf)).toEqual(fields);
-    expect(checkSignatures(pdf)).toMatchObject([extended, extended]);
+    expect(await checkSignatures(pdf)).toMatchObject([extended, extended]);
   }
 });
 
@@ -244,7 +244,7 @@ test("a PDF with empty signature fields and something behind its end can still b
   await openPdf(page, testInfo, new Uint8Array(Buffer.concat([pdf, Buffer.from("\n% Rest\n")])));
   await signDigitally(page, "Anna Berger");
   await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig");
-  expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
+  expect(await checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
 
 test("a redaction in a signed PDF writes the file anew, and its signature is invalid", async ({
@@ -263,7 +263,7 @@ test("a redaction in a signed PDF writes the file anew, and its signature is inv
   await save(page);
   const saved = await stored(page);
   expect(await signatureFields(saved)).toHaveLength(1);
-  expect(checkSignatures(saved)).toMatchObject([{ intact: false }]);
+  expect(await checkSignatures(saved)).toMatchObject([{ intact: false }]);
 });
 
 test("two people change a signed PDF, and it is saved on its own", async ({ page, browser }, testInfo) => {
@@ -278,7 +278,7 @@ test("two people change a signed PDF, and it is saved on its own", async ({ page
       timeout: 60_000,
     })
     .toEqual(["Clara", 90]);
-  expect(checkSignatures(await stored(page))).toMatchObject([extended]);
+  expect(await checkSignatures(await stored(page))).toMatchObject([extended]);
 });
 
 test("a changed signed PDF goes out as PDF-A, as a new PDF and into a signature request", async ({
@@ -290,7 +290,7 @@ test("a changed signed PDF goes out as PDF-A, as a new PDF and into a signature 
   const { file } = await downloadWithName(page, () => chooseMenu(page, "Datei", "Als PDF/A herunterladen"));
   const archived = new Uint8Array(await readFile(await file.path()));
   expect((await PDFDocument.load(archived)).getPageCount()).toBe(2);
-  expect(checkSignatures(archived)).toEqual([]);
+  expect(await checkSignatures(archived)).toEqual([]);
 
   await chooseMenu(page, "Seiten", "Als neues PDF speichern");
   await expect(page.getByTestId("editor-notice")).toContainText("vertrag – Seite 1.pdf");
@@ -304,7 +304,7 @@ test("a changed signed PDF goes out as PDF-A, as a new PDF and into a signature 
   const frozen = await page.request.get(`/api${new URL(link).pathname}/content`);
   const requested = new Uint8Array(await frozen.body());
   expect(await nameIn(requested)).toBe("Clara");
-  expect(checkSignatures(requested)).toMatchObject([extended]);
+  expect(await checkSignatures(requested)).toMatchObject([extended]);
   await dialog.getByRole("button", { name: "Schließen" }).click();
 
   await page.getByRole("button", { name: "Zurück" }).click();
@@ -313,7 +313,7 @@ test("a changed signed PDF goes out as PDF-A, as a new PDF and into a signature 
   const extracted = await stored(page);
   expect(await nameIn(extracted)).toBe("Clara");
   // Ein neu geschriebenes PDF: Das Feld ist noch da, seine Signatur passt nicht mehr.
-  expect(checkSignatures(extracted)).toMatchObject([{ intact: false }]);
+  expect(await checkSignatures(extracted)).toMatchObject([{ intact: false }]);
 });
 
 test("another signed PDF is appended to a signed one, and both are saved", async ({ page }, testInfo) => {
@@ -326,7 +326,7 @@ test("another signed PDF is appended to a signed one, and both are saved", async
   const saved = await stored(page);
   // Je vier Felder; die Signatur im Anhang gehört zu einer anderen Datei und passt nicht mehr.
   expect(await signatureFields(saved)).toHaveLength(8);
-  expect(checkSignatures(saved)).toMatchObject([extended, { intact: false }]);
+  expect(await checkSignatures(saved)).toMatchObject([extended, { intact: false }]);
 });
 
 test("a signed PDF without changes, or with all of them undone, is downloaded and saved as it is, with its signature valid", async ({
@@ -343,7 +343,7 @@ test("a signed PDF without changes, or with all of them undone, is downloaded an
   await expect(page.getByTestId("signature-notice")).not.toContainText("Beim Speichern");
   await save(page);
   expect(await stored(page)).toEqual(original);
-  expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
+  expect(await checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
 
 test("after saving a change, the open PDF no longer shows its signature as valid, until the change is undone and saved", async ({
@@ -368,7 +368,7 @@ test("after saving a change, the open PDF no longer shows its signature as valid
   // Gespeichert ist wieder die geöffnete Fassung: Sie lässt sich signieren.
   await signDigitally(page, "Bernd Krause");
   await expect(notice).toContainText("Digital signiert von Bernd Krause", { timeout: 60_000 });
-  expect(checkSignatures(await stored(page))).toMatchObject([
+  expect(await checkSignatures(await stored(page))).toMatchObject([
     extended,
     { intact: true, coversWholeFile: true },
   ]);
@@ -443,7 +443,7 @@ test("a signed PDF that someone else has changed is signed with their change, on
   await expect(page.getByTestId("signature-notice")).toContainText("Signatur gültig", { timeout: 60_000 });
   const saved = await stored(page);
   expect(await rotationOf(saved)).toBe(90);
-  expect(checkSignatures(saved)).toMatchObject([extended, { intact: true, coversWholeFile: true }]);
+  expect(await checkSignatures(saved)).toMatchObject([extended, { intact: true, coversWholeFile: true }]);
 });
 
 /** Annas signiertes PDF, das Ben auch offen hat; `benRotates` dreht bei ihm die Seite und wartet, bis es gespeichert ist. */
@@ -535,7 +535,7 @@ test("someone only viewing sees no valid signature while the stored version stil
   await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
   await refused;
   await page.close();
-  expect(checkSignatures(await storedDocx(viewer, id))).toMatchObject([extended]);
+  expect(await checkSignatures(await storedDocx(viewer, id))).toMatchObject([extended]);
   await expect(notice).toContainText(EXTENDED);
   await expect(notice).not.toContainText("Signatur gültig");
 });
