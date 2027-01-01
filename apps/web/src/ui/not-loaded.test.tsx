@@ -13,9 +13,9 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 type Asked = Parameters<typeof useNotLoaded>[0];
-const Reason = ({ query }: { query: Asked }) => useNotLoaded(query);
-const shown = (query: Asked) => {
-  act(() => root.render(<Reason query={query} />));
+const Reason = ({ query, of }: { query: Asked; of?: string }) => useNotLoaded(query, undefined, of);
+const shown = (query: Asked, of?: string) => {
+  act(() => root.render(<Reason query={query} of={of} />));
   return host.textContent;
 };
 
@@ -24,7 +24,7 @@ const waiting: Asked = { ...loading, fetchStatus: "paused" };
 const loaded: Asked = { data: [], error: null, fetchStatus: "idle" };
 
 it("keeps the reason while it asks again, and drops it with the answer", () => {
-  expect([loading, waiting, loading, loaded].map(shown)).toEqual([
+  expect([loading, waiting, loading, loaded].map((query) => shown(query))).toEqual([
     "",
     "Der Server ist nicht erreichbar.",
     "Der Server ist nicht erreichbar.",
@@ -32,6 +32,15 @@ it("keeps the reason while it asks again, and drops it with the answer", () => {
   ]);
 });
 
-it("does not bring an old reason back for the next question, such as another search term", () => {
-  expect([waiting, loaded, loading].map(shown)).toEqual(["Der Server ist nicht erreichbar.", "", ""]);
+it("does not bring an old reason back once there was an answer", () => {
+  expect([waiting, loaded, loading].map((query) => shown(query))).toEqual([
+    "Der Server ist nicht erreichbar.",
+    "",
+    "",
+  ]);
+});
+
+it("does not take the reason along to the next question, such as another search term", () => {
+  expect(shown(waiting, "rechnung")).toBe("Der Server ist nicht erreichbar.");
+  expect(shown(loading, "angebot")).toBe("");
 });

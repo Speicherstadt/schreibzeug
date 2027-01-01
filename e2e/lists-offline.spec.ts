@@ -130,6 +130,26 @@ test("without a network the search does not show the hits of the term before", a
   await expect(page.getByTestId("search-status")).toHaveText("Nichts gefunden.");
 });
 
+test("the reason why a search failed goes with its term, the next one says that it searches", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await page.route(/\/api\/search/, async (route) => {
+    if (route.request().url().includes("rechnung")) return route.fulfill({ status: 404, json: {} });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    return route.continue();
+  });
+  const field = page.getByRole("searchbox");
+  await field.fill("rechnung");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await field.fill("hello");
+  await expect(page.getByTestId("search-status")).toHaveText("Sucht …", { timeout: 1_200 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(row(page, "hello.docx")).toBeVisible();
+});
+
 test("without a network the choice of recipients says why no table is there", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   await signUp(page, credentialsFor(testInfo));
@@ -160,8 +180,15 @@ test("without a network “Unterschriften anfordern” says why the requests are
   await openDocument(page, "formular.pdf", errors);
   await goOffline(page);
   const dialog = await openRequests(page);
-  await expect(dialog.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 5_000 });
+  await expect(dialog.getByRole("alert")).toHaveText(`Vorgänge nicht geladen: ${UNREACHABLE}`, {
+    timeout: 5_000,
+  });
   await expect(dialog).not.toContainText("Lädt …");
+  // Was der Klick nicht schafft, steht für sich da.
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await expect(dialog.getByRole("alert")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await openRequests(page);
   await goOnline(page);
   await expect(dialog).toContainText("noch keine Unterschriften angefordert");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
