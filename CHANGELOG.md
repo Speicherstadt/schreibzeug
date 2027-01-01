@@ -41,6 +41,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   deleting one of them leaves the other. Before, each person saw only their own and the file kept only one.
 - **PDFs, requesting signatures**: a person's email address is now optional, for example for a customer who signs
   on your device. An address you do enter still has to be a valid one.
+- **Word files with text boxes**: Claude and the e-invoice dialog now read the text beside a text box, for example an
+  invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
+  text in the box could come twice.
 
 ## 0.1.41 – 2026-12-26
 
