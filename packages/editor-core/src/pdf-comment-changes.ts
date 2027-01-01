@@ -34,17 +34,26 @@ const hashOf = (text: string): number =>
   Array.from(text).reduce((hash, char) => (hash * 31 + (char.codePointAt(0) ?? 0)) | 0, 0);
 
 /**
+ * Wer ihn geschrieben hat. Fehlt das, wie in Dateien aus anderen Programmen, nennt die Engine undefined, überträgt
+ * „undefined“ (common/Drawings/Metafile.js WriteString2), und die Liste nennt "".
+ */
+const personOf = (data: CommentData): unknown => {
+  const person = read(data, USER);
+  return person === "undefined" ? undefined : person || undefined;
+};
+/** Mit einer fehlenden Person immer gleich: Sonst gälte sie als geändert und stünde als „undefined“ in der Datei. */
+const withPerson = (data: State): State => data && copyWith(data, { [USER]: personOf(data) });
+
+/**
  * Die Kennung, die ein Kommentar als Antwort hat, bei allen dieselbe. An einer Form heißt er sonst wie sie, dort
  * unterscheiden ihn Person, Zeit und Text, denn dieselbe Person kann zwei Fenster offen haben; am Textfeld hat er
- * eine eigene. Fehlt die Person, wie in Dateien aus anderen Programmen, steht hier „undefined“, wie es die Engine
- * auch überträgt (common/Drawings/Metafile.js WriteString2). Eine fehlende Zeit ist "" oder, nach der ersten
- * Antwort, "0" (comments.ts writeEntry).
+ * eine eigene. Eine fehlende Zeit ist "" oder, nach der ersten Antwort, "0" (comments.ts writeEntry).
  */
 const secondId = (data: CommentData, annotationId: string): string => {
   const id = idOf(data);
   if (id.startsWith(SECOND)) return id;
   if (id !== annotationId) return SECOND + id;
-  return `${SECOND}${read(data, USER)}-${Number(read(data, TIME)) || 0}-${hashOf(String(read(data, TEXT)))}`;
+  return `${SECOND}${personOf(data)}-${Number(read(data, TIME)) || 0}-${hashOf(String(read(data, TEXT)))}`;
 };
 
 const without = (replies: CommentData[], gone: string[]) => {
@@ -83,12 +92,18 @@ const removed = (current: State, comment: CommentData, annotationId: string): St
 /** Wendet einen Schritt auf den Kommentar dieser Anmerkung an. */
 export const applyToAnnotation =
   (annotationId: string): ApplyStep<State> =>
-  (current, { from, to }) => {
+  (current, step) => {
+    const [from, to] = [withPerson(step.from), withPerson(step.to)];
     if (from && to) {
-      // Der erste Kommentar an einer Notiz mit leerem Text (#542) ändert ihren Text; neben einem gleichzeitigen kommt
-      // er wie an einer Form als Antwort dazu und geht beim „Rückgängig“ wieder.
+      // Der erste Kommentar an einem leeren Text (#542) ändert ihn; neben einem gleichzeitigen kommt er wie an einer
+      // Form als Antwort dazu und geht beim „Rückgängig“ wieder. Hat jemand das Gespräch inzwischen gelöscht, entsteht
+      // er neu. Antworten, die er schon vorfand, bringt er nicht noch einmal.
       const [hadText, hasText] = [read(from, TEXT), read(to, TEXT)];
-      if (!hadText && hasText && current && read(current, TEXT)) return added(current, to, annotationId);
+      if (!hadText && hasText && (!current || read(current, TEXT))) {
+        const found = repliesOf(from, DOCUMENT_FIELDS).map(idOf);
+        const own = without(repliesOf(to, DOCUMENT_FIELDS), found);
+        return added(current, copyWith(to, { [REPLIES]: own }), annotationId);
+      }
       if (hadText && !hasText && current && secondId(current, annotationId) !== secondId(from, annotationId))
         return removed(current, copyWith(from, { [REPLIES]: [] }), annotationId);
       // Eine Antwort schreibt eine fehlende Zeit als "0"; am heutigen Kommentar, vielleicht einem anderen, gilt seine.
