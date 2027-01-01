@@ -141,7 +141,8 @@ SCHREIBZEUG_SMTP_FROM='Schreibzeug <noreply@example.org>'
   password stays here.
 - **Incomplete or wrong settings** stop the server on startup. It does not try the connection then; if sending fails
   later, the reason is in the server's output, without address and link.
-- **At most 50 emails per account in 24 hours,** sent again and failed ones included. The number is in the database, so a
+- **At most 50 emails per account in 24 hours,** sent again and failed ones included. An email [in order](pdf.md#links-by-email) that
+  would exceed it when it is due is not sent; the requester can send it again later. The number is in the database, so a
   restart does not reset it. It is per account: with `SCHREIBZEUG_OPEN_SIGNUP=true` anyone can create more accounts and
   send from your address, so better leave that off.
 - **What is in it:** who asks, the name of the document, the link and the deadline, as text, in the language that person

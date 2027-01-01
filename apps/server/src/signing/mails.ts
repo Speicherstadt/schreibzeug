@@ -57,7 +57,11 @@ export const planMails = (
   });
 };
 
-/** Nach einer Unterschrift der Reihe nach: die vorgemerkte E-Mail der Person, die jetzt dran ist, wenn es eine gibt. */
+/**
+ * Nach einer Unterschrift der Reihe nach: die vorgemerkte E-Mail der Person, die jetzt dran ist, wenn es eine gibt.
+ * Ist die Grenze für heute erreicht, gilt sie als gescheitert, und „Erneut senden“ holt sie nach: Sonst ließen sich
+ * Tag für Tag E-Mails vormerken und dann alle auf einmal verschicken.
+ */
 export const nextMail = (db: Queryable, requestId: string, now: Date): number[] => {
   const next = db
     .select({ id: signatureSigners.id })
@@ -66,14 +70,22 @@ export const nextMail = (db: Queryable, requestId: string, now: Date): number[] 
     .orderBy(asc(signatureSigners.position))
     .limit(1)
     .get();
-  if (!next) return [];
-  return db
-    .update(signatureMails)
-    .set({ status: "sending", at: now })
-    .where(and(eq(signatureMails.signerId, next.id), eq(signatureMails.status, "planned")))
-    .returning({ id: signatureMails.id })
-    .all()
-    .map(({ id }) => id);
+  const mail =
+    next &&
+    db
+      .select()
+      .from(signatureMails)
+      .where(and(eq(signatureMails.signerId, next.id), eq(signatureMails.status, "planned")))
+      .get();
+  if (!mail) return [];
+  // In den letzten 24 Stunden vorgemerkt, zählt sie schon mit.
+  const more = mail.at > dayBefore(now) ? 0 : 1;
+  const fits = mail.sentBy === null || roomForMails(db, mail.sentBy, more, now).ok;
+  db.update(signatureMails)
+    .set(fits ? { status: "sending", at: now } : { status: "failed" })
+    .where(eq(signatureMails.id, mail.id))
+    .run();
+  return fits ? [mail.id] : [];
 };
 
 /** Je Person ihre letzte E-Mail; wer keine bekommt, fehlt. */
