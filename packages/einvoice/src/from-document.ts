@@ -179,9 +179,11 @@ const addressField = (lines: Line[]): FoundAddress => {
   if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? {};
   const field = blocksIn(after.filter(({ box }) => box === undefined))[0] ?? [];
   const before = field[0] ? after.slice(0, after.indexOf(field[0])) : after;
-  const inBox = blocksIn(before.filter(({ box }) => box !== undefined))
-    .map(addressInBlock)
-    .find((found) => found && (found.postcode !== sender.postcode || found.street !== sender.street));
+  const inBox = first(blocksIn(before.filter(({ box }) => box !== undefined)), (block) => {
+    const found = addressInBlock(block);
+    const same = found?.postcode === sender.postcode && found?.street === sender.street;
+    return same && block.some(({ text }) => text.trim() === sender.name) ? undefined : found;
+  });
   return inBox ?? addressInBlock(field) ?? {};
 };
 

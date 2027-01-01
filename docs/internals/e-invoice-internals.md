@@ -19,7 +19,7 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
    “Steuernummer”, “USt-IdNr.”, “IBAN” and “BIC” in the footer the seller's.
 
    Text boxes are not mixed with the address field. An address in a text box after the sender line, before any
-   text outside the text boxes, is the buyer's, unless its street and postcode are the sender's.
+   text outside the text boxes, is the buyer's, unless its name, street and postcode are the sender's.
 
    A template's placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
    (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”, “10 %”), stays empty for the dialog, with these exceptions:
