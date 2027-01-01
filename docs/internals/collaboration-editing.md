@@ -148,6 +148,25 @@ lost, and with a late one a second try made a second comment.
 
 A deletion that waited came too late when the comment had become an answer meanwhile.
 
+### Sheets together
+
+Adding, renaming and deleting a sheet asks for a lock on the sheet. While someone else holds any such lock, the engine
+gets none, not even for another sheet, so that two people cannot delete all sheets between them
+(`cell/model/CollaborativeEditing.js` `getLockIntersection`; the relay keeps the same rule). A rename or deletion is
+also refused while someone else is changing cells on that sheet.
+
+After a refusal the engine does nothing and does not tell the caller; only a rename reports `LockedWorksheetRename`
+through `asc_onError`. The lock lasts until the other person's change is saved and applied here. Someone who was alone
+keeps it even after saving and gives it back only once a second person has joined (`cell/api.js` `_onSaveChanges`).
+
+So `src/sheet-lock.ts` watches the engine's own question (`lock`) and runs the command again every 100 ms until it is
+granted. It checks the name and the sheet anew each time, because the other person's change may have arrived
+meanwhile. A granted lock counts only once no lock of others is left here, or the command would act on sheets that are
+out of date.
+
+After 10 seconds at most it gives up. The interface says so, and the name stays in the dialog. An answer that arrives
+after that, or after “Cancel”, changes nothing.
+
 ## Typing while the engine is busy
 
 In a text document, presentation or spreadsheet the engine repeatedly takes no input for a moment and drops
@@ -255,8 +274,8 @@ deleted with it.
 Text typed while a picture or a whole text box is selected is left out after the 10 seconds.
 
 In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
-sheets, a new sheet, the search, undo and redo, sorting, the key for the context menu, and inserting or deleting rows
-and columns wait the same way (`afterHeldInput`); other commands, such as “Bold”, do not.
+sheets, adding, renaming or deleting one, the search, undo and redo, sorting, the key for the context menu, and
+inserting or deleting rows and columns wait the same way (`afterHeldInput`); other commands, such as “Bold”, do not.
 
 A click into the name box works at once, and one into the formula bar unless something still waits for the cell.
 Before a click into the sheet that waited, the sheet is scrolled back to where the person clicked (`held-view.ts`).

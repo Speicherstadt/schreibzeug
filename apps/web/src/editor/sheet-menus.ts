@@ -8,7 +8,6 @@ import type {
   NumberFormat,
   PivotCommands,
   RuleCommands,
-  SheetCommands,
   SheetState,
   ViewCommands,
 } from "@schreibzeug/editor-core";
@@ -24,7 +23,8 @@ import { clipboardItems, searchItems, zoomGroups } from "./common-menus";
 export type SheetMenuContext = {
   state: SheetState;
   commands: CellCommands | null;
-  sheets: SheetCommands | null;
+  /** Fügt ein Blatt hinzu. */
+  addSheet: (() => void) | null;
   data: DataCommands | null;
   charts: ChartCommands | null;
   rules: RuleCommands | null;
@@ -235,7 +235,7 @@ export const sheetMenus = (context: SheetMenuContext): Menu[] => {
       label: m.common_insert(),
       groups: [
         ...rowsAndColumns(run, off),
-        [{ label: m.sheet_menus_sheet(), disabled: !context.sheets, onSelect: () => context.sheets?.add() }],
+        [{ label: m.sheet_menus_sheet(), disabled: !context.addSheet, onSelect: () => context.addSheet?.() }],
         chartItems(context, off),
         [
           {

@@ -23,6 +23,7 @@ import type { JoiningDocument, JoinWindow } from "./paragraph-locks";
 import type { EditedWorkbook, SheetHistory } from "./refused-cell";
 import type { GlobalLock, StepHistory } from "./relay-lock";
 import type { DisplayModes, RevisionTypes } from "./review";
+import type { SheetLocks } from "./sheet-lock";
 import type {
   DesignApi,
   DesignConstants,
@@ -948,7 +949,7 @@ export interface CellEngineApi
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
   /** cell/model/CollaborativeEditing.js, sobald das Dokument lädt. */
-  collaborativeEditing?: GlobalLock;
+  collaborativeEditing?: GlobalLock & SheetLocks;
   /** cell/view/WorkbookView.js undo: „Rückgängig“ wartet auf das Relay (cell/api.js _onSaveCallbackInner). */
   forceSaveUndoRequest?: boolean;
   /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
@@ -995,9 +996,12 @@ export interface CellEngineApi
   canUndoRedoByRestrictions(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
-  asc_renameWorksheet(name: string): boolean;
-  /** Deletes the active sheet; false when it cannot (the last visible one). */
-  asc_deleteWorksheet(): boolean;
+  /** The sheet with this id, otherwise the active one. */
+  asc_renameWorksheet(name: string, id?: string): boolean;
+  /** Takes the sheets' indexes; false when it cannot, e.g. all sheets there are. */
+  asc_deleteWorksheet(indexes: number[]): boolean;
+  /** cell/api.js: the file does not let anyone add, rename, move or delete its sheets. */
+  asc_isProtectedWorkbook(): boolean;
   /** Moves the selection to a reference, e.g. "C7" or "Tabelle2!A1". */
   asc_findCell(reference: string): void;
   asc_Copy(): boolean | undefined;

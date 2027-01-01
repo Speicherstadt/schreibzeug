@@ -11,6 +11,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
+  still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
+  longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
+  protects its sheets.
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
   a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links

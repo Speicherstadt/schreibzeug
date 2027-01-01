@@ -154,6 +154,7 @@ export {
   readProgress,
   type SessionProgress,
 } from "./session-progress";
+export type { SheetOutcome } from "./sheet-lock";
 export { openPresentation, type PresentationEditor, type SlideCommands } from "./slide";
 export {
   type DesignCommands,

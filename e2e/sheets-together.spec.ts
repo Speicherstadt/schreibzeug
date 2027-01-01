@@ -88,6 +88,7 @@ test("a sheet renamed right after joining someone who added one alone has its na
   // Allein behält die Engine die Sperre auch nach dem Speichern (cell/api.js _onSaveChanges).
   await expect(anna.getByTestId("editor-status")).toHaveText(/Gespeichert/);
   line.hold();
+  // Das Relay wartet beim Beitritt auf Annas Antwort und lässt Ben nach 20 s auch so hinein (collab/joining.ts).
   const { page: ben } = await openAs(browser, anna.url(), testInfo);
   await expectSheetsLocked(ben);
   await renameShown(ben, "Ausgaben");

@@ -341,5 +341,5 @@ On a slow one its holder keeps it for one round trip, from the relay's yes to th
 much longer.
 
 The lock orders what the relay gets, not what an engine has not sent yet. If two people start typing in
-the same paragraph at the same moment, or add sheets to a spreadsheet, the engine applies the other's
-change after its own unsent one, and the copies can still differ until the page is reloaded.
+the same paragraph at the same moment, the engine applies the other's change after its own unsent one, and the copies
+can still differ until the page is reloaded.

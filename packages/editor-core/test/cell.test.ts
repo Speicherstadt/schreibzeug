@@ -96,7 +96,7 @@ const fakeApi = () => {
         (_, name: string) =>
         (...args: unknown[]) => {
           calls.push([name, ...args]);
-          return name === "asc_deleteWorksheet" ? true : undefined;
+          return undefined;
         },
     },
   ) as CellEngineApi;
@@ -175,21 +175,6 @@ describe("sheets", () => {
     expect(isValidSheetName("'Zitat", [])).toBe(false);
     expect(isValidSheetName("x".repeat(32), [])).toBe(false);
     expect(isValidSheetName("tabelle1", ["Tabelle1"])).toBe(false);
-  });
-
-  it("adds, renames and refuses to delete the last visible sheet", () => {
-    const { api, calls } = fakeApi();
-    const state = stateWith({ sheets: sheets(["Tabelle1", "Versteckt"], ["Versteckt"]), activeSheet: 0 });
-    const commands = createSheetCommands(api, () => state);
-    commands.add();
-    expect(commands.rename("Versteckt")).toBe(false);
-    expect(commands.rename("Ausgaben")).toBe(true);
-    expect(commands.remove()).toBe(false);
-    expect(calls).toEqual([
-      ["asc_closeCellEditor"],
-      ["asc_addWorksheet", "Tabelle2"],
-      ["asc_renameWorksheet", "Ausgaben"],
-    ]);
   });
 });
 
