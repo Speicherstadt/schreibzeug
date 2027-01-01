@@ -202,7 +202,8 @@ test("someone declines, and the request ends for everyone", async ({ page, brows
   const people = dialog.getByTestId("signature-request").getByRole("listitem");
   const reason = people.filter({ hasText: "Dora Engel" }).getByTestId("decline-reason");
   await expect(reason).toBeVisible();
-  expect(await reason.innerText()).toBe("Der Preis stimmt nicht.\nBitte neu rechnen.");
+  expect(await reason.textContent()).toBe("Der Preis stimmt nicht.\nBitte neu rechnen.");
+  await expect(reason).toHaveCSS("white-space", "pre-wrap");
   await expect(dialog.getByTestId("decline-reason")).toHaveCount(1);
 });
 

@@ -130,8 +130,9 @@ person can try again later with the same link.
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
 The signer needs no account: the link shows who asks, the PDF and their fields. They sign or decline, with a
-reason if they like: you can read it, the other signers cannot, and it is not in the log or the PDF. Earlier signatures are in the PDF, with each signer's name. A link allows ten attempts
-a minute.
+reason if they like. You can read it, the other signers cannot, and it is not in the log or the PDF; whoever runs the
+server can read it in the database. Earlier signatures are in the PDF, with each signer's name. A link allows ten
+attempts a minute.
 
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }

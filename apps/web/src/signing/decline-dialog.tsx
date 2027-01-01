@@ -51,6 +51,9 @@ const DeclineForm = ({
       <label htmlFor={id} className="text-sm font-medium">
         {m.decline_dialog_reason()}
       </label>
+      <p id={`${id}-readers`} className="m-0 text-xs text-[var(--muted-foreground)]">
+        {m.decline_dialog_readers({ requester })}
+      </p>
       <Textarea
         id={id}
         value={reason}
@@ -59,9 +62,6 @@ const DeclineForm = ({
         aria-describedby={`${id}-readers`}
         onChange={(event) => setReason(event.target.value)}
       />
-      <p id={`${id}-readers`} className="m-0 text-xs text-[var(--muted-foreground)]">
-        {m.decline_dialog_readers({ requester })}
-      </p>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}

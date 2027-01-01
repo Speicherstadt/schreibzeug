@@ -81,9 +81,8 @@ export const drawAndFinish = async (page: Page) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
 };
 
-/** Öffnet einen frischen Link zum Unterschreiben und wartet, bis das PDF offen ist. */
-export const openSignPage = async (page: Page, testInfo: TestInfo) => {
-  await signUp(page, credentialsFor(testInfo));
+/** Lädt ein PDF hoch und fordert über die API eine Unterschrift von Clara Diehl an. */
+export const requestOverApi = async (page: Page) => {
   const uploaded = await page.request.post("/api/files", {
     multipart: {
       file: { name: "Vertrag.pdf", mimeType: "application/pdf", buffer: readFileSync(formular) },
@@ -104,7 +103,13 @@ export const openSignPage = async (page: Page, testInfo: TestInfo) => {
     },
   });
   expect(created.status(), await created.text()).toBe(201);
-  const request = (await created.json()) as { signers: [{ token: string }] };
+  return (await created.json()) as { fileId: string; signers: [{ token: string }] };
+};
+
+/** Öffnet einen frischen Link zum Unterschreiben und wartet, bis das PDF offen ist. */
+export const openSignPage = async (page: Page, testInfo: TestInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  const request = await requestOverApi(page);
   await page.goto(`/sign/${request.signers[0].token}`);
   await expect(page.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
     timeout: 90_000,
