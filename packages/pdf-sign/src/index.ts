@@ -1,4 +1,4 @@
-export type { Timestamp } from "./cms";
+export { sha256Hex, type Timestamp } from "./cms";
 export { makeSelfSigned, readIdentity, type SigningIdentity } from "./identity";
 export {
   addInkSignature,

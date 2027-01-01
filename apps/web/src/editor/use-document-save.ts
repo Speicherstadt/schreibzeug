@@ -22,12 +22,12 @@ const BUSY_RETRY_MS = 1_000;
  */
 export const replaceUnlessFailed = (
   editor: { store: { get: () => CoreState } } | null,
-  onReplace: ((bytes: Uint8Array) => Promise<void>) | undefined,
+  onReplace: ((bytes: Uint8Array, over?: string) => Promise<void>) | undefined,
 ) =>
   onReplace &&
-  (async (bytes: Uint8Array): Promise<void> => {
+  (async (bytes: Uint8Array, over?: string): Promise<void> => {
     if (editor?.store.get().document.failed) throw ownFailure(m.use_document_save_engine_failed());
-    await onReplace(bytes);
+    await onReplace(bytes, over);
   });
 
 /** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */
