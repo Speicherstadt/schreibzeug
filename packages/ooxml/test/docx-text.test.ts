@@ -213,6 +213,21 @@ describe("docx text", () => {
       ).toEqual([text("außen"), { type: "table", rows: [["a", "b"]] }, text("")]);
     });
 
+    it("comes before its paragraph's empty line when that has no text, also in a cell", () => {
+      expect(read(p(saved(p(r("eins"))), saved(p(r("zwei")))), p(r("danach")))).toEqual(
+        ["eins", "zwei", "", "danach"].map(text),
+      );
+      const table = `<w:tbl><w:tr><w:tc>${p(saved(p(r("innen"))))}${p(r("Zelle"))}</w:tc></w:tr></w:tbl>`;
+      expect(read(table)).toEqual([{ type: "table", rows: [["innen\n\nZelle"]] }]);
+    });
+
+    it("without text is read once, and without content does not swallow what follows", () => {
+      expect(read(p(saved("<w:p/>"), r("außen")))).toEqual([text("außen"), text("")]);
+      expect(read(p("<w:r><w:txbxContent/></w:r>", r("außen")), p(r("danach")))).toEqual(
+        ["außen", "danach"].map(text),
+      );
+    });
+
     it("in a table cell belongs to the lines of that cell", () => {
       const table = `<w:tbl><w:tblGrid/><w:tr><w:tc>${p(saved(p(r("innen")), `<w:tbl><w:tr>${cell("a")}${cell("b")}</w:tr></w:tbl>`), r("Zelle"))}</w:tc>${cell("rechts")}</w:tr></w:tbl>`;
       expect(read(table)).toEqual([{ type: "table", rows: [["Zelle\ninnen\na\tb", "rechts"]] }]);

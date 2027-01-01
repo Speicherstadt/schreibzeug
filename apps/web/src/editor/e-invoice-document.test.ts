@@ -56,3 +56,35 @@ describe("an invoice read from a .docx", () => {
     expect(draft.number).toBe("4711");
   });
 });
+
+describe("an invoice read from a .docx with text boxes", () => {
+  const p = (...inner: string[]) => `<w:p>${inner.join("")}</w:p>`;
+  const r = (value: string) => `<w:r><w:t>${value}</w:t></w:r>`;
+  /** Wie Word ein Textfeld speichert: als Form und noch einmal im Fallback. */
+  const box = (...lines: string[]) => {
+    const content = `<w:txbxContent>${lines.map((line) => p(r(line))).join("")}</w:txbxContent>`;
+    return `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>${content}</w:drawing></mc:Choice><mc:Fallback><w:pict>${content}</w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+  };
+  const draftOf = async (...body: string[]) => {
+    const { docxContent, draftFromDocument } = await loadEinvoiceWriter();
+    const xml = `<w:document ${W}><w:body>${body.join("")}</w:body></w:document>`;
+    return draftFromDocument(docxContent(zipSync({ "word/document.xml": strToU8(xml) }))).draft;
+  };
+  const sender = "Muster GmbH · Hauptstraße 1 · 20095 Hamburg";
+  const buyer = ["Kunde AG", "Marktweg 5", "80331 München"].map((line) => p(r(line))).join("");
+  const details = box("Rechnungsdatum: 01.10.2026", "Rechnungsnummer: 4711", "Kundennr. 123");
+
+  it.each([
+    ["in the empty line above the address", p(r(sender)) + p(details)],
+    ["beside the sender's line", p(r(sender), details)],
+    ["beside a box with the sender's line", p(box(sender), details)],
+  ])("does not take the details %s for the buyer", async (_, top) => {
+    expect((await draftOf(top, buyer, p())).buyer).toMatchObject({ name: "Kunde AG", city: "München" });
+  });
+
+  it("finds the seller in the third line of a letterhead", async () => {
+    const top = p(box("Muster GmbH", "Ihr Partner am Bau", sender));
+    const { seller } = await draftOf(top, p(), buyer, "<w:p/>".repeat(9));
+    expect(seller).toMatchObject({ name: "Muster GmbH", city: "Hamburg" });
+  });
+});
