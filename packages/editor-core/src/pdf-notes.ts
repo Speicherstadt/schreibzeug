@@ -187,26 +187,6 @@ export const removeTextWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscPDF
   }
 };
 
-/**
- * Meldet den Kommentar zu einer Notiz, deren Text leer war, auch bei den anderen und beim Wiederholen. Die Engine
- * setzt dort zuerst Person und Zeit und meldet ihn damit noch leer; den Text danach meldet sie nur, wenn vorher
- * keiner da war, nicht bei einem leeren (pdf/src/history/annotsChanges.js CChangesPDFAnnotContents). Jede Antwort
- * schickt den ganzen Kommentar zurück und löschte so den Text, auch in der Datei (#542). Beim Schreiben selbst
- * sorgt pdf-comments.ts dafür, Markierungen und Formen gelten mit leerem Text als unkommentiert
- * (pdf-removed-comments.ts).
- */
-export const reportFilledNotes = ({ AscDFH }: Pick<PdfWindow, "AscDFH">): void => {
-  const change = AscDFH.changesFactory[AscDFH.historyitem_Pdf_Annot_Contents]?.prototype;
-  if (!change) return;
-  const setValue = change.private_SetValue;
-  change.private_SetValue = function (value) {
-    const note = this.Class;
-    const wasEmpty = note?._contents === "" && note.IsUseContentAsComment?.();
-    setValue.call(this, value);
-    if (wasEmpty && value) note.GetDocument?.().CheckComment(note);
-  };
-};
-
 /** Alles, was die Engine an Notizen, Antworten und Textfeldern anders macht, bevor sie die Datei einliest. */
 export const prepareNotes = (win: PdfWindow): void => {
   reportOpenNotes(win);
@@ -218,7 +198,6 @@ export const prepareNotes = (win: PdfWindow): void => {
   shareStateWithComment(win);
   removeTextWithComment(win);
   keepTextOfTextBoxes(win);
-  reportFilledNotes(win);
 };
 
 /** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (shareAnswerIds). */

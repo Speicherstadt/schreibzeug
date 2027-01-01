@@ -84,6 +84,12 @@ export const applyToAnnotation =
   (annotationId: string): ApplyStep<State> =>
   (current, { from, to }) => {
     if (from && to) {
+      // Der erste Kommentar an einer Notiz mit leerem Text (#542) ändert ihren Text; neben einem gleichzeitigen kommt
+      // er wie an einer Form als Antwort dazu und geht beim „Rückgängig“ wieder.
+      const [hadText, hasText] = [read(from, TEXT), read(to, TEXT)];
+      if (!hadText && hasText && current && read(current, TEXT)) return added(current, to, annotationId);
+      if (hadText && !hasText && current && secondId(current, annotationId) !== secondId(from, annotationId))
+        return removed(current, copyWith(from, { [REPLIES]: [] }), annotationId);
       // Eine Antwort schreibt eine fehlende Zeit als "0"; am heutigen Kommentar, vielleicht einem anderen, gilt seine.
       const isSame = secondId(from, annotationId) === secondId(to, annotationId);
       const after = isSame ? copyWith(to, { [TIME]: read(from, TIME) }) : to;

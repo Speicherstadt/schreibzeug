@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   addAnswersLast,
-  reportFilledNotes,
   reportOpenNotes,
   reportResolvedAnswers,
   saveReopenedNotes,
@@ -191,40 +190,5 @@ describe("shareStateWithComment", () => {
     expect(recorded).toEqual([COMMENT_DATA]);
     // Sonst trägt eine Änderung den Stand weiter, etwa an einer eingefügten Notiz.
     expect(AscCommon.History.Add).toBe(add);
-  });
-});
-
-describe("reportFilledNotes", () => {
-  /** Setzt den Text wie die Engine beim Wiederholen und bei den anderen und nennt, was danach gemeldet ist. */
-  const fill = (before: string | undefined, text: string | undefined, isComment = true) => {
-    const CONTENTS = 7;
-    const reported: unknown[] = [];
-    const annotation = {
-      _contents: before,
-      IsUseContentAsComment: () => isComment,
-      GetDocument: () => ({
-        CheckComment: (given: { _contents?: string }) => reported.push(given._contents),
-      }),
-    };
-    const prototype = {
-      Class: annotation,
-      private_SetValue: (value: string | undefined) => {
-        annotation._contents = value;
-      },
-    };
-    const changesFactory = { [CONTENTS]: { prototype } };
-    reportFilledNotes({ AscDFH: { historyitem_Pdf_Annot_Contents: CONTENTS, changesFactory } } as never);
-    prototype.private_SetValue(text);
-    return reported;
-  };
-
-  it("reports a comment whose text was empty, once the text is there", () => {
-    expect(fill("", "Bitte prüfen")).toEqual(["Bitte prüfen"]);
-  });
-
-  it("leaves to the engine what it reports itself, and what is no comment", () => {
-    expect(fill(undefined, "Bitte prüfen")).toEqual([]);
-    expect(fill("", undefined)).toEqual([]);
-    expect(fill("", "Ort", false)).toEqual([]);
   });
 });

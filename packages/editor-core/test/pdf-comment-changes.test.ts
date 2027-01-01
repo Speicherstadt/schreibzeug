@@ -100,6 +100,23 @@ describe("applyToAnnotation", () => {
     expect(textsOf(play(add(BEN), add(thread)))).toEqual(["Ben", "Anna", "Ja"]);
   });
 
+  describe("on a note with an empty text", () => {
+    const EMPTY = { ...entry(""), m_sUserId: "", m_sOOTime: "" };
+    const fill = (to: Data): Step<State> => ({ from: EMPTY, to });
+    const empty = (from: Data): Step<State> => ({ from, to: EMPTY });
+
+    it("keeps two first comments written at the same moment, the second as an answer", () => {
+      expect(textsOf(play(add(EMPTY), fill(ANNA)))).toEqual(["Anna"]);
+      expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN)))).toEqual(["Anna", "Ben"]);
+    });
+
+    it("takes only the own one away again on undo", () => {
+      expect(textsOf(play(add(EMPTY), fill(ANNA), empty(ANNA)))).toEqual([""]);
+      expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN), empty(BEN)))).toEqual(["Anna"]);
+      expect(textsOf(play(add(EMPTY), fill(ANNA), fill(BEN), empty(ANNA)))).toEqual(["", "Ben"]);
+    });
+  });
+
   it("keeps the own ID of a comment on a text box", () => {
     const [anna, ben] = [entry("Anna", "a"), entry("Ben", "b")];
     const both = play(add(anna), add(ben)) as Data;
@@ -229,6 +246,7 @@ describe("the first comment on a shape", () => {
     const annotation = {
       GetId: () => SHAPE,
       GetContents: () => contents,
+      GetAscCommentData: () => undefined,
       IsUseContentAsComment: () => isComment,
       IsLink: () => isLink,
     };
@@ -237,13 +255,35 @@ describe("the first comment on a shape", () => {
       asc_changeComment: (id: string, data: { asc_getUserData(): string }) =>
         called.push(`change ${id} ${data.asc_getUserData()}`),
     };
-    const doc = { mouseDownAnnot: annotation, CheckComment: () => {} };
+    const doc = { mouseDownAnnot: annotation };
     pdfCommentApi({ getPDFDoc: () => doc } as never, calls as never).asc_addComment(fakeCommentData());
     return called;
   };
 
-  it("is one change with the ID of the shape", () => {
-    expect(pressed(undefined)).toEqual([`change ${SHAPE} ${SHAPE}`]);
+  it("is one change with the ID of the shape, or of the note with an empty text", () => {
+    for (const contents of [undefined, ""]) expect(pressed(contents)).toEqual([`change ${SHAPE} ${SHAPE}`]);
+  });
+
+  it("keeps the answers of a note with an empty text, and that it is resolved", () => {
+    const note = fakeCommentData();
+    note.asc_putSolved(true);
+    const answer = fakeCommentData();
+    note.asc_addReply(answer);
+    const annotation = {
+      GetId: () => "note",
+      GetContents: () => "",
+      GetAscCommentData: () => note,
+      IsUseContentAsComment: () => true,
+      IsLink: () => false,
+    };
+    const comment = fakeCommentData();
+    pdfCommentApi(
+      { getPDFDoc: () => ({ mouseDownAnnot: annotation }) } as never,
+      { asc_changeComment: () => {} } as never,
+    ).asc_addComment(comment);
+    expect(comment.asc_getSolved()).toBe(true);
+    expect(comment.asc_getRepliesCount()).toBe(1);
+    expect(comment.asc_getReply(0)).toBe(answer);
   });
 
   // Ein Text im Link stünde nicht in der Datei (pdf-note-page.ts).
@@ -252,7 +292,7 @@ describe("the first comment on a shape", () => {
   });
 
   it("stays with the engine where a text is there or belongs to the page", () => {
-    expect([pressed("Frage"), pressed(""), pressed(undefined, false)]).toEqual([["add"], ["add"], ["add"]]);
+    expect([pressed("Frage"), pressed(undefined, false)]).toEqual([["add"], ["add"]]);
   });
 });
 
