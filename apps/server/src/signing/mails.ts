@@ -62,7 +62,12 @@ export const planMails = (
  * Ist die Grenze für heute erreicht, gilt sie als gescheitert, und „Erneut senden“ holt sie nach: Sonst ließen sich
  * Tag für Tag E-Mails vormerken und dann alle auf einmal verschicken.
  */
-export const nextMail = (db: Queryable, requestId: string, now: Date): number[] => {
+export const nextMail = (
+  db: Queryable,
+  requestId: string,
+  now: Date,
+  log?: (message: string) => void,
+): number[] => {
   const next = db
     .select({ id: signatureSigners.id })
     .from(signatureSigners)
@@ -81,6 +86,8 @@ export const nextMail = (db: Queryable, requestId: string, now: Date): number[] 
   // In den letzten 24 Stunden vorgemerkt, zählt sie schon mit.
   const more = mail.at > dayBefore(now) ? 0 : 1;
   const fits = mail.sentBy === null || roomForMails(db, mail.sentBy, more, now).ok;
+  if (!fits)
+    log?.(`[signing] An email with a link did not go out: the limit of ${MAILS_PER_DAY} in 24 hours.`);
   db.update(signatureMails)
     .set(fits ? { status: "sending", at: now } : { status: "failed" })
     .where(eq(signatureMails.id, mail.id))

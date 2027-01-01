@@ -243,7 +243,7 @@ const ATTEMPTS = 3;
  * wird auf deren Stand neu gesetzt. `mails`: die E-Mail an die Person, die danach an der Reihe ist.
  */
 export const signWithLink = async (
-  deps: SigningDeps,
+  deps: SigningDeps & { log?: (message: string) => void },
   token: string,
   { strokes }: Sign,
   visitor: Visitor,
@@ -266,7 +266,7 @@ export const signWithLink = async (
       const result = recordSignature(tx, { signing, previous, next: signed.sha256, visitor }, now);
       if (!result.ok) return result;
       if (result.value.completed) storeResult(tx, signing, signed, report);
-      return ok({ ...result.value, mails: nextMail(tx, signing.request.id, now) });
+      return ok({ ...result.value, mails: nextMail(tx, signing.request.id, now, deps.log) });
     });
     if (recorded.ok || attempt >= ATTEMPTS) return recorded;
   }

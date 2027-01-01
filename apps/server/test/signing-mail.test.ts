@@ -9,10 +9,11 @@ import {
   signatureRequestSchema,
 } from "@schreibzeug/files-api";
 import { formular, hasPoppler, tempFile } from "@schreibzeug/pdf-sign/testing/pdfs";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deleteAccount } from "../src/accounts/delete";
 import { connect, migrateDatabase } from "../src/db/database";
-import { signatureMails, signatureSigners } from "../src/db/schema";
+import { signatureMails, signatureSigners, user } from "../src/db/schema";
 import { createMailer } from "../src/mail/mailer";
 import { failInterruptedMails, MAILS_PER_DAY } from "../src/signing/mails";
 import { startServer, type TestServer } from "./harness";
@@ -487,11 +488,46 @@ describe("the limit per account and day", () => {
       [null, "sent"],
       [null, "failed"],
     ]);
+    // Wer den Server betreibt, erfährt es auch, aber nicht, für wen und womit.
+    expect(logged).toEqual([[expect.stringMatching(/did not go out: .*limit/)]]);
+    expect(JSON.stringify(logged)).not.toMatch(/dora|sign\//i);
     // Am nächsten Tag geht sie mit „Erneut senden“ hinaus.
     expect((await resend(second, 1)).status).toBe(429);
     server.db.update(signatureMails).set({ at: earlier }).run();
     expect((await resend(second, 1)).status).toBe(200);
     expect(mailStates(await settled(second))).toEqual([null, "sent"]);
+  });
+
+  it("goes on with the new owner when an account is deleted and its files are transferred", async () => {
+    owner = await server.signUp("Paul");
+    const ORDERED = { mail: true, ordered: true };
+    const requests = [await created([EMIL, CLARA], ORDERED), await created([EMIL, DORA], ORDERED)];
+    const idOf = (name: string) =>
+      server.db.select().from(user).where(eq(user.name, name)).get()?.id as string;
+    const [olga, paul] = [idOf("Olga"), idOf("Paul")];
+    const files = { action: "transfer", to: olga } as const;
+    const plan = { actor: olga, target: paul, files, folderName: (name: string) => name };
+    expect(deleteAccount(server.db, plan)).toMatchObject({ ok: true });
+    server.db
+      .update(signatureMails)
+      .set({ at: new Date(Date.now() - 48 * 60 * 60 * 1000) })
+      .run();
+    const today = { sentBy: olga, language: "de", at: new Date(), status: "sent" } as const;
+    server.db
+      .insert(signatureMails)
+      .values(Array.from({ length: MAILS_PER_DAY }, () => today))
+      .run();
+    for (const { signers } of requests) {
+      const signed = await guest(`${signers[0]?.token}/sign`, { strokes: STROKES });
+      expect(signed.status).toBe(200);
+    }
+    const states = server.db
+      .select({ status: signatureMails.status })
+      .from(signatureMails)
+      .where(isNotNull(signatureMails.signerId))
+      .all();
+    expect(states).toEqual([{ status: "failed" }, { status: "failed" }]);
+    expect(mails.received).toEqual([]);
   });
 
   it("counts an email in order only once when it goes out on the day it was planned", async () => {
