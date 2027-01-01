@@ -115,6 +115,7 @@ const UNANSWERED = new RegExp(
     "error loading",
     "Importing a module",
     "x2t\\.wasm could not be loaded",
+    "WebAssembly compilation aborted: Network error",
   ].join("|")})`,
 );
 
