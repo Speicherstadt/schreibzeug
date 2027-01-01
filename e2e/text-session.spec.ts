@@ -152,3 +152,53 @@ test("unsaved text survives the way through Kontext's sign-in and leaves nothing
   await expect(status(page)).toHaveText("Gespeichert");
   expect(await kept(page)).not.toContain("nur hier");
 });
+
+/** Die Desktop-App fragt die Seite, bevor sie ein Fenster schließt (apps/desktop src-tauri/src/asking.rs). */
+const asDesktopApp = (page: Page) =>
+  page.addInitScript(() => Object.assign(window, { schreibzeugDesktop: true }));
+const mayClose = (page: Page) =>
+  page.evaluate(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.());
+const question = (page: Page) => page.getByRole("dialog", { name: "Noch nicht gespeichert" });
+
+test("the desktop app asks before it closes the sign-in while text waits for it (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  expect(await mayClose(page)).toBe("asking");
+  await expect(question(page)).toContainText("„Notiz.txt“");
+  await expect(question(page)).not.toContainText("Kopie");
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  expect(await mayClose(page)).toBe("stays");
+
+  await signInAgain(page, person);
+  await expect(text(page)).toHaveText("nur hier");
+  await expect(status(page)).toHaveText("Gespeichert");
+  expect(await stored(page, fileId)).toBe("nur hier");
+  expect(await mayClose(page)).toBe(true);
+});
+
+test("closing the sign-in without saving lets the window go at once (#762)", async ({ page }, testInfo) => {
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  await typeWithoutSession(page, () => endSessions(credentialsFor(testInfo).email));
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Ohne Speichern schließen" }).click();
+  await expect.poll(() => mayClose(page)).toBeUndefined();
+});
+
+test("the text still waits when the file does not load after signing in (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  await page.route(`**/api/files/${fileId}/content*`, (route) => route.abort());
+  await signInAgain(page, person);
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveCount(0);
+  expect(await mayClose(page)).toBe("asking");
+});
