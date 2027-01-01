@@ -94,8 +94,12 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    its changes, and the signatures would not cover those.
 
    If a signed PDF differs from the opened bytes, whoever changed it, it is not signed again: those bytes lack the
-   change. Reopening helps only once the session has ended, because until then everyone who joins opens the same
-   bytes ([Saving](collaboration-saving.md#saving)).
+   change. The view checks this before signing and again before saving. What it cannot know, without a connection or
+   during the upload, the server checks: the save names the opened bytes (`If-Match`,
+   [Files API](https://schreibzeug.app/files-api.html)) and is refused if the newest version has others.
+
+   Reopening helps only once the session has ended, because until then everyone who joins opens the same bytes
+   ([Saving](collaboration-saving.md#saving)).
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed message digest, the
 RSA signature over the signed attributes with the certificate the signature names (if a signed attribute holds a
@@ -116,9 +120,9 @@ intact but no longer covers the whole file (“The PDF was extended after signin
 of selected pages, x2t writes everything anew, and the signature no longer matches (“Signature invalid”). A PDF/A is
 drawn anew, without signatures. After a save that changed the file, and as soon as the session's log holds a change,
 whoever made it, the open view says “extended” without checking again; only opening the file after the session has
-ended tells an invalid signature. If someone alone undoes everything, the log is empty again, and the next save writes the opened bytes: the
-signature is valid again. With several people an undo adds the reverse to the log and to the file, so it stays
-“extended”. `e2e/pdf-signed-save.spec.ts` checks it.
+ended tells an invalid signature. If someone alone undoes everything, the log is empty again, and the next save
+writes the opened bytes: the signature is valid again. With several people an undo adds the reverse to the log and to
+the file, so it stays “extended”. `e2e/pdf-signed-save.spec.ts` checks it.
 
 A PDF can be signed several times, one person after another; every earlier signature stays valid, and Poppler's
 `pdfsig` agrees (“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not cover

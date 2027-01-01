@@ -58,10 +58,10 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
 };
 
 /**
- * Die Signaturen der gespeicherten Fassung, `store`, das sie speichert, und `changed`, ob sie nicht mehr die
- * geöffnete ist. Ist sie es noch, gibt `savePdf` dieselben Bytes zurück (editor-core pdf-saving.ts), und nur
- * dann gilt eine Signatur noch für die ganze Datei (#726). `seen` zählt, was seit der geöffneten Fassung im
- * Protokoll der Sitzung steht, von allen.
+ * Die Signaturen des geöffneten PDFs, `store`, das es speichert, und `changed`, ob es seither geändert ist:
+ * Die gespeicherte Fassung ist nicht mehr die geöffnete, oder im Protokoll der Sitzung steht etwas (`seen`, von
+ * allen), auch wenn es noch keine Version hält. Ohne Änderung gibt `savePdf` dieselben Bytes zurück
+ * (editor-core pdf-saving.ts), und nur dann gilt eine Signatur noch für die ganze Datei (#726).
  */
 const useStoredSignatures = (opened: Uint8Array, onSave: EditorViewProps["onSave"], seen: number) => {
   const checks = useSignatureChecks(opened);
