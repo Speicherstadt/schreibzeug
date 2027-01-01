@@ -16,7 +16,7 @@ const engine = () => {
       mouseDownAnnot: null,
     }),
   };
-  const outcome = { is: "waiting" };
+  const outcome: { is: string; error?: Error } = { is: "waiting" };
   const leaving: { since?: number } = {};
   const start = () =>
     textArrived(win as unknown as PdfWindow, api as unknown as PdfEngineApi, {}, () => leaving.since).then(
@@ -25,6 +25,7 @@ const engine = () => {
       },
       (error: Error) => {
         outcome.is = error.message;
+        outcome.error = error;
       },
     );
   return {
@@ -90,6 +91,8 @@ describe("textArrived", () => {
     expect(outcome.is).toBe("waiting");
     await vi.advanceTimersByTimeAsync(1_100);
     expect(outcome.is).toBe(ENGLISH_TEXTS.fontStillLoading);
+    // Ohne diese Kennzeichnung zeigte die App statt des Textes, im Editor sei ein Fehler aufgetreten.
+    expect(outcome.error).toMatchObject({ own: true });
   });
 });
 

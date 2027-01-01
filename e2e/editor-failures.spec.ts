@@ -60,6 +60,22 @@ test("without an answer a copy of a text file says that the server cannot be rea
   await expect(dialog.getByRole("alert")).toHaveText(UNREACHABLE);
 });
 
+test("a copy of a text file for which no name is free says so", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Notiz");
+  const text = page.getByRole("textbox", { name: "Text", exact: true });
+  await text.click();
+  await page.keyboard.type("hier");
+  const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, { data: "nebenan" });
+  expect(elsewhere.ok()).toBe(true);
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+  const error = { kind: "name_taken", code: "name_taken", message: "Den Namen gibt es schon." };
+  await page.route(/\/api\/files(\?|$)/, (route) => route.fulfill({ status: 409, json: { error } }));
+  await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Für die Kopie ist kein Name frei.");
+});
+
 test("without an answer pages as a new PDF say that the server cannot be reached", async ({
   page,
 }, testInfo) => {
