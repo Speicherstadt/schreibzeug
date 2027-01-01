@@ -4,10 +4,10 @@ import { boundedUnzip } from "./unzip";
 /**
  * A paragraph's text, or a table as rows of cell texts (a cell's paragraphs joined by "\n"). A
  * paragraph says, when it is one, that it is a heading (level 1–9) or an item of a list (its level
- * from 0).
+ * from 0), and whether it stands in a text box.
  */
 export type DocxBlock =
-  | { type: "paragraph"; text: string; heading?: number; list?: number }
+  | { type: "paragraph"; text: string; heading?: number; list?: number; box?: true }
   | { type: "table"; rows: string[][] };
 
 /** What a Word document says, in order: the body, and its headers and footers. */
@@ -167,7 +167,8 @@ type Paragraph = Extract<DocxBlock, { type: "paragraph" }>;
  * Was gerade offen ist: im Teil selbst und je Textfeld für sich, damit es den Absatz darum nicht stört.
  * `blocks` ist, wohin der Inhalt kommt; `dropped` sammelt für den ganzen Teil, welche Absätze dort nicht zählen.
  */
-const newScope = (blocks: DocxBlock[], dropped: Set<DocxBlock>) => ({
+const newScope = (blocks: DocxBlock[], dropped: Set<DocxBlock>, box = false) => ({
+  box,
   blocks,
   dropped,
   tables: [] as Table[],
@@ -185,7 +186,7 @@ const targetOf = ({ tables, blocks }: Scope): DocxBlock[] => {
 
 /** Der Absatz steht ab hier an seinem Platz, der Text kommt nach: So folgen ihm seine Textfelder. */
 const startParagraph = (scope: Scope) => {
-  scope.paragraph = { type: "paragraph", text: "" };
+  scope.paragraph = { type: "paragraph", text: "", ...(scope.box ? { box: true } : {}) };
   scope.style = undefined;
   targetOf(scope).push(scope.paragraph);
 };
@@ -253,7 +254,7 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
       if (closing || selfClosing) finishParagraph(scope, headings);
     } else if (tag === "txbxContent") {
       if (closing && scopes.length > 1) scopes.pop();
-      else if (!closing && !selfClosing) scopes.push(newScope(targetOf(scope), dropped));
+      else if (!closing && !selfClosing) scopes.push(newScope(targetOf(scope), dropped, true));
     } else if (tag === "tbl" || tag === "tr" || tag === "tc") followTable(scope, tag, closing);
     else if (tag === "fldChar") fields.follow(whole);
     else if (!paragraph) continue;
