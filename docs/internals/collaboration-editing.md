@@ -43,7 +43,7 @@ and passes them on with `asc_onAuthParticipantsChanged` and `asc_onParticipantsC
 - The color is the one the engine draws the cursor in: `getUserColorById` (`common/editorscommon.js`) with the
   account's ID, dark.
 - The name is the account's, as over the cursor. The relay sends this list to everyone in the session, viewers
-  included, and it holds no email address.
+  included. It has no field for the email address.
 - Once the connection is lost, the session has ended or the engine has failed, the engine keeps its last list and
   does not learn who leaves. So the header shows nobody (`documentStatusOf` in `apps/web/src/editor/save-status.tsx`)
   until the next `auth` brings a new list.
