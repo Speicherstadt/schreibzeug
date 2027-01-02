@@ -69,7 +69,7 @@ disk, so a write by another program counts too).
 
 Otherwise it answers 409 with the code `changed_since`, and the editor stops saving on its own and asks:
 
-- **Load new version** discards this text and opens the latest version;
+- **Discard and reload** discards this text and opens the latest version;
 - **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to the file (in “My files” if the
   file belongs to someone else) and opens that.
 

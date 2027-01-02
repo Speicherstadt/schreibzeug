@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, WRAPPING } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 
 export type ConflictDialogProps = {
@@ -17,7 +17,8 @@ export type ConflictDialogProps = {
 
 /**
  * Someone saved the text file after it was opened here (use-text-save.ts): saving would
- * overwrite their change, so nothing is saved until the person chooses.
+ * overwrite their change, so nothing is saved until the person chooses. Der Hauptknopf ist die Antwort, die
+ * nichts verliert (DESIGN.md, „Bausteine“).
  */
 export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: ConflictDialogProps) => {
   const textId = useId();
@@ -56,7 +57,8 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button
-          variant="outline"
+          variant="primary"
+          className={WRAPPING}
           busy={busy}
           onClick={async () => {
             setBusy(true);
@@ -67,7 +69,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
         >
           {busy ? m.conflict_dialog_creating() : m.conflict_dialog_save_copy()}
         </Button>
-        <Button variant="primary" busy={busy} onClick={onReload}>
+        <Button variant="outline" className={WRAPPING} busy={busy} onClick={onReload}>
           {m.conflict_dialog_reload()}
         </Button>
       </div>
