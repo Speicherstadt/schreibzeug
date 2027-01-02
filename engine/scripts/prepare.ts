@@ -12,8 +12,8 @@
  *   dist/dictionaries/<lang>/             Hunspell dictionaries for the spell checker, with their licenses
  *   dist/licenses/                        engine and font licenses
  *
- * One fix is made to the built sdkjs (patchSpellWorker) and two to x2t (keep-pdf-strings.ts,
- * write-pdf-author.ts).
+ * Fixes are made to the built sdkjs (patchSpellWorker) and to what writes a PDF: x2t.wasm and sdkjs' drawingfile.wasm
+ * (keep-pdf-strings.ts, write-pdf-author.ts).
  * checkScriptHooks makes sure the places where packages/editor-core keeps a document's own code from
  * running are still where it expects.
  *
@@ -67,10 +67,9 @@ const frameFiles = (): string[] =>
 const stampOf = (spec: EngineSpec): string => {
   const hash = createHash("sha256")
     .update(JSON.stringify(spec))
-    .update(readFileSync(import.meta.path))
-    .update(readFileSync(join(import.meta.dir, "progress.ts")))
-    .update(readFileSync(join(import.meta.dir, "keep-pdf-strings.ts")))
-    .update(readFileSync(join(import.meta.dir, "write-pdf-author.ts")));
+    .update(readFileSync(import.meta.path));
+  for (const script of ["progress.ts", "keep-pdf-strings.ts", "write-pdf-author.ts", "wasm-places.ts"])
+    hash.update(readFileSync(join(import.meta.dir, script)));
   for (const file of frameFiles()) hash.update(relative(engineDir, file)).update(readFileSync(file));
   return hash.digest("hex");
 };
@@ -273,9 +272,17 @@ const extractConverter = async (spec: ReleaseAsset): Promise<void> => {
   await run(["unzip", "-o", "-q", assetPath(spec), "x2t.js", "x2t.wasm", "-d", out], cacheDir);
 };
 
-const patchConverter = (): void => {
-  const file = join(distDir, "x2t/x2t.wasm");
-  writeFileSync(file, writePdfAuthor(keepPdfStrings(new Uint8Array(readFileSync(file)))));
+/** What writes a PDF: the converter when saving, the engine's renderer for “Save as new PDF” (#776). */
+const PDF_WRITERS = [
+  { folder: "x2t", file: "x2t.wasm" },
+  { folder: "sdkjs/pdf/src/engine", file: "drawingfile.wasm" },
+] as const;
+
+const patchPdfWriters = (): void => {
+  for (const { folder, file } of PDF_WRITERS) {
+    const path = join(distDir, folder, file);
+    writeFileSync(path, writePdfAuthor(keepPdfStrings(new Uint8Array(readFileSync(path)), file), file));
+  }
 };
 
 const generateFonts = async (): Promise<void> => {
@@ -355,7 +362,7 @@ const prepare = async (force: boolean): Promise<void> => {
     { label: "Check where documents' scripts would run", run: checkScriptHooks },
     { label: "Download the converter", run: (report) => download(spec.converter, report) },
     { label: "Unpack the converter", run: () => extractConverter(spec.converter) },
-    { label: "Fix how the converter writes a PDF", run: patchConverter },
+    { label: "Fix how a PDF is written", run: patchPdfWriters },
     { label: "Generate the fonts (allfontsgen)", run: generateFonts },
     { label: "Generate the presentation themes (allthemesgen)", run: generateThemes },
     { label: "Copy the dictionaries", run: () => copyDictionaries(spec) },
