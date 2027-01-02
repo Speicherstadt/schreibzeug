@@ -7,24 +7,27 @@ import { LOCKED_BY_OTHERS } from "./cell-lock";
  * (cell/view/WorkbookView.js `undo`). Schreibt jemand anderes gerade in so eine Zelle, kommt der alte Wert dort erst mit
  * dessen nächstem Speichern an, über seinen, und danach geht seiner hinaus: Beide sehen dauerhaft Verschiedenes.
  *
- * Deshalb bleibt ein Schritt stehen, solange eine seiner Zellen belegt ist, auch wenn es mehrere sind. Geprüft werden die
- * Gegenstücke, kurz bevor die Engine sie ausführt: Erst sie haben die Plätze von jetzt, auch wenn jemand darüber eine
- * Zeile eingefügt hat (common/collaborativeHistory.js `GetReverseOwnChanges`).
+ * Deshalb bleibt ein Schritt stehen, solange eine seiner Zellen belegt ist, auch wenn es mehrere sind. Wo sie jetzt
+ * liegen, rechnet der Editor mit Kopien aus, so wie die Engine beim Zurücknehmen (common/collaborativeHistory.js
+ * `CommuteRelated`). Deren eigener Weg ginge nur einmal: `GetReverseOwnChanges` ändert dabei den Verlauf, auch die
+ * Formeln darin, und ein zweiter Versuch rechnete noch einmal um.
  *
- * Fügt der Schritt Zeilen, Spalten oder Zellen ein, löscht oder verschiebt er sie, nennen die Gegenstücke Plätze, die es
- * erst danach gibt. Solche Schritte nimmt der Editor zurück wie die Engine, statt sie ohne Grund abzulehnen. Ebenso, wenn
- * die andere Person erst in der Zelle anfängt, während das Zurücknehmen schon unterwegs ist.
+ * Schritte, die Zeilen, Spalten oder Zellen einfügen, löschen oder verschieben, nimmt der Editor zurück wie die Engine,
+ * statt sie ohne Grund abzulehnen: Ihre Zellen liegen danach woanders. Ebenso, wenn die andere Person erst in der Zelle
+ * anfängt, während das Zurücknehmen schon unterwegs ist.
  */
 
-/** cell/model/UndoRedo.js UndoRedoItemSerializable; nur Änderungen an einer Zelle nennen Zeile und Spalte. */
-type Reverse = {
-  oClass?: unknown;
-  nActionType: number;
-  nSheetId?: string;
-  oData?: { nRow?: number; nCol?: number } | null;
-};
-
+type Cell = { nRow: number; nCol: number };
 type Range = { r1: number; c1: number; r2: number; c2: number };
+
+/** cell/model/UndoRedo.js UndoRedoItemSerializable; was davon da ist, hängt von der Art ab. */
+type Change = {
+  oClass?: unknown;
+  nActionType?: number;
+  nSheetId?: string;
+  oData?: (Partial<Cell> & { bbox?: Range }) | null;
+  IsReverted?(): boolean;
+};
 
 /** cell/model/CollaborativeEditing.js CLock */
 type ForeignLock = {
@@ -57,8 +60,15 @@ export type LockedUndoWindow = {
   AscCommon: {
     CollaborativeEditing?: { CoHistory: OwnHistory; m_arrNeedUnlock: ForeignLock[] } | undefined;
   };
-  AscCommonExcel: { g_oUndoRedoCell: unknown; g_oUndoRedoWorksheet: unknown };
-  AscCH: Record<(typeof MOVES)[number], number>;
+  AscCommonExcel: {
+    g_oUndoRedoCell: unknown;
+    /** Schreiben in `place`, wo es nach der Änderung `later` liegt; `false`, wenn es das dann nicht mehr gibt. */
+    g_oUndoRedoWorksheet: {
+      CommuteRelatedCell(place: Cell, later: Change): boolean;
+      CommuteRelatedRange(place: Range, later: Change): boolean;
+    };
+  };
+  AscCH: Record<(typeof MOVES)[number] | "historyitem_Worksheet_Sort", number>;
 };
 
 /** cell/apiDefines.js c_oAscLockTypeElem.Range */
@@ -73,10 +83,9 @@ const isHeld = (lock: ForeignLock): boolean => {
   return type === RANGE && subType === null && (holder === LOCKED_BY_OTHERS || holder === LOCKED_AGAIN);
 };
 
-const covers = ({ Element }: ForeignLock, { nSheetId, oData }: Reverse): boolean => {
+const overlaps = ({ Element }: ForeignLock, { sheet, area }: { sheet: string; area: Range }): boolean => {
   const { r1, c1, r2, c2 } = Element.rangeOrObjectId as Range;
-  const { nRow = -1, nCol = -1 } = oData ?? {};
-  return Element.sheetId === nSheetId && r1 <= nRow && nRow <= r2 && c1 <= nCol && nCol <= c2;
+  return Element.sheetId === sheet && r1 <= area.r2 && area.r1 <= r2 && c1 <= area.c2 && area.c1 <= c2;
 };
 
 /** `onRefused`: Der letzte Schritt steht noch, weil jemand anderes in einer seiner Zellen schreibt. */
@@ -86,22 +95,40 @@ export const refuseLockedUndo = (win: LockedUndoWindow, onRefused: () => void): 
   const { CoHistory: history } = editing;
   const { GetReverseOwnChanges: reverse } = history;
   const { g_oUndoRedoCell: CELL, g_oUndoRedoWorksheet: SHEET } = win.AscCommonExcel;
-  const moves = new Set(MOVES.map((name) => win.AscCH[name]));
-  const isLocked = (changes: Reverse[]): boolean => {
-    if (changes.some(({ oClass, nActionType }) => oClass === SHEET && moves.has(nActionType))) return false;
+  const SORT = win.AscCH.historyitem_Worksheet_Sort;
+  const moves = new Set<number | undefined>(MOVES.map((name) => win.AscCH[name]));
+
+  /** Die Zellen einer eigenen Änderung, wo sie jetzt liegen; `null`, wenn es sie nicht mehr gibt. */
+  const areaNow = ({ oClass, nActionType, oData }: Change, later: Change[]): Range | null | undefined => {
+    const { nRow, nCol, bbox } = oData ?? {};
+    if ((oClass === CELL || oClass === SHEET) && nRow !== undefined && nCol !== undefined) {
+      const cell = { nRow, nCol };
+      const isThere = later.every((each) => SHEET.CommuteRelatedCell(cell, each));
+      return isThere ? { r1: cell.nRow, c1: cell.nCol, r2: cell.nRow, c2: cell.nCol } : null;
+    }
+    if (oClass !== SHEET || nActionType !== SORT || !bbox) return undefined;
+    const area = { r1: bbox.r1, c1: bbox.c1, r2: bbox.r2, c2: bbox.c2 };
+    return later.every((each) => SHEET.CommuteRelatedRange(area, each)) ? area : null;
+  };
+  const isLocked = (): boolean => {
     const held = editing.m_arrNeedUnlock.filter(isHeld);
-    const cells = changes.filter(({ oClass, oData }) => oClass === CELL && oData?.nRow !== undefined);
-    return held.some((lock) => cells.some((cell) => covers(lock, cell)));
+    const step = history.OwnRanges.at(-1);
+    if (!step || held.length === 0) return false;
+    const changes = history.Changes as (Change | null)[];
+    const end = step.Position + step.Length;
+    const own = changes.slice(step.Position, end).filter((change) => change !== null);
+    if (own.some(({ oClass, nActionType }) => oClass === SHEET && moves.has(nActionType))) return false;
+    const later = changes.slice(end).filter((change) => change !== null && !change.IsReverted?.());
+    const areas = own.map((change) => ({
+      sheet: change.nSheetId ?? "",
+      area: areaNow(change, later as Change[]),
+    }));
+    // Fehlt eine der Zellen inzwischen, nimmt die Engine vom ganzen Schritt nichts zurück.
+    if (areas.some(({ area }) => area === null)) return false;
+    return areas.some(({ sheet, area }) => area && held.some((lock) => overlaps(lock, { sheet, area })));
   };
   history.GetReverseOwnChanges = () => {
-    const range = history.OwnRanges.at(-1);
-    const changes = reverse.call(history);
-    if (!range || !isLocked(changes as Reverse[])) return changes;
-    // Wie vorher, damit das nächste „Rückgängig“ denselben Schritt nimmt.
-    history.OwnRanges.push(range);
-    const own = history.Changes.slice(range.Position, range.Position + range.Length);
-    for (const change of own)
-      (change as { SetReverted?(isReverted: boolean): void } | null)?.SetReverted?.(false);
+    if (!isLocked()) return reverse.call(history);
     onRefused();
     return [];
   };

@@ -260,12 +260,14 @@ holds the lock.
 Text documents and presentations have no such check. Tried with the same order of messages (typing, bold, alignment,
 font size; moving, typing in and deleting a shape), both copies ended up the same.
 
-Undo in a spreadsheet asks for no lock at all. While someone else is typing in one of the cells of the last step, `locked-undo.ts` leaves
-the step as it is and tells the app. It looks at the reversed changes right before the engine applies them
-(`common/collaborativeHistory.js` `GetReverseOwnChanges`), because only they have today's rows and columns. Steps that
-move, insert or delete cells are undone as the engine does it: their reversed changes name places that exist only
-afterwards. If the other person starts typing while the undo is already on its way, the check
-comes too early. In both cases the copies can differ.
+Undo in a spreadsheet asks for no lock at all. While someone else is typing in one of the cells of the last step,
+`locked-undo.ts` leaves the step as it is and tells the app. It works out where the cells are now on copies, the way the
+engine does when it undoes (`common/collaborativeHistory.js` `CommuteRelated`): `GetReverseOwnChanges` itself changes the
+history, formulas included, and can run only once per step.
+
+Steps that move, insert or delete cells, and the format of whole rows or columns, are undone without that check. And if
+the other person starts typing while the undo is already on its way, the check comes too early. In these cases the
+copies can differ.
 
 One gap is left: while an engine is saving, it asks for locks only afterwards (`common/docscoapi.js` `askLock`). A
 value that is finished before the relay's yes to the save arrives goes out without a lock, and if someone else types

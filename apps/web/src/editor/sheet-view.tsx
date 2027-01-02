@@ -46,6 +46,16 @@ const OpenColumnFilter = ({ filter: { open, close } }: { filter: ReturnType<type
 const NewPivot = ({ editor, onClose }: { editor: SheetEditor | null; onClose: () => void }) =>
   editor && <PivotDialog pivots={editor.pivots} onClose={onClose} />;
 
+/** Was die Tabelle von selbst sagt; `isCsv`: Sie wird als CSV bearbeitet. */
+const useSheetNotices = (editor: SheetEditor | null, isCsv: boolean, notify: (message: string) => void) => {
+  // What a CSV keeps, said once it is open, as Excel warns when saving one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per opened editor
+  useEffect(() => {
+    if (editor && isCsv) notify(m.sheet_view_csv_notice());
+  }, [editor]);
+  useEffect(() => editor?.onUndoRefused(() => notify(m.sheet_view_undo_refused())), [editor, notify]);
+};
+
 /** A spreadsheet: title and menus, the toolbar above the grid (with the formula bar), the sheets below. */
 export const SheetView = ({
   file,
@@ -112,16 +122,7 @@ export const SheetView = ({
   const downloadCsv = async () => {
     if (editor) downloadBytes(await editor.exportAs("csv"), fileNameFor(name, "csv"), MIME.csv);
   };
-  // What a CSV keeps, said once it is open, as Excel warns when saving one.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per opened editor
-  useEffect(() => {
-    if (editor && format === "csv" && !readOnly) chrome.notify(m.sheet_view_csv_notice());
-  }, [editor]);
-
-  useEffect(
-    () => editor?.onUndoRefused(() => chrome.notify(m.sheet_view_undo_refused())),
-    [editor, chrome.notify],
-  );
+  useSheetNotices(editor, format === "csv" && !readOnly, chrome.notify);
 
   const context: SheetMenuContext = {
     state,
