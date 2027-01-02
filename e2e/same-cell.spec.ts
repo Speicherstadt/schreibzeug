@@ -6,6 +6,7 @@ import {
   expectEditorReady,
   openFileId,
   openOwnFolder,
+  save,
   signIn,
   storedDocx,
 } from "./app";
@@ -16,27 +17,53 @@ import { test } from "./test";
 const onLockAsked = new WeakMap<Page, () => void>();
 const lockAsked = (page: Page) => new Promise<void>((resolve) => onLockAsked.set(page, resolve));
 
+/** Was geschieht, sobald das Relay einer Seite eine Sperre gibt; sie selbst erfährt es erst nach ihrer Verzögerung. */
+const onLockGiven = new WeakMap<Page, () => void>();
+const lockGiven = (page: Page) => new Promise<void>((resolve) => onLockGiven.set(page, resolve));
+
 /** Lässt jede Nachricht zwischen Engine und Relay so viele Millisekunden später ankommen. */
-const slowDown = (page: Page, ms: number) =>
-  page.routeWebSocket(/\/api\/collab\//, (socket) => {
+const slowDown = async (page: Page, ms: number) => {
+  const line = { delay: ms, held: null as (() => void)[] | null };
+  const later = (deliver: () => void) =>
+    line.held ? line.held.push(deliver) : setTimeout(deliver, line.delay);
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
     socket.onMessage((message) => {
       if ((JSON.parse(String(message)) as { type?: string }).type === "getLock") onLockAsked.get(page)?.();
-      setTimeout(() => server.send(message), ms);
+      later(() => server.send(message));
     });
-    server.onMessage((message) => setTimeout(() => socket.send(message), ms));
+    server.onMessage((message) => {
+      if ((JSON.parse(String(message)) as { type?: string }).type === "getLock") onLockGiven.get(page)?.();
+      later(() => socket.send(message));
+    });
   });
+  return {
+    setDelay: (next: number) => {
+      line.delay = next;
+    },
+    /** Ab jetzt kommt in keiner Richtung etwas an, bis `release`. */
+    hold: () => {
+      line.held = [];
+    },
+    release: () => {
+      const held = line.held ?? [];
+      line.held = null;
+      for (const deliver of held) deliver();
+    },
+  };
+};
+type Line = Awaited<ReturnType<typeof slowDown>>;
 
 /** In einem gemeinsamen Browser bekäme nur das vordere Fenster Tasten, und hier tippen beide zugleich. */
 const openInOwnBrowser = async (own: Browser, url: string, delay: number, testInfo: TestInfo) => {
   const context = await own.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   await signIn(page, credentialsFor(testInfo));
-  await slowDown(page, delay);
+  const line = await slowDown(page, delay);
   const errors = collectErrors(page);
   await page.goto(url);
   await expectEditorReady(page, errors);
-  return page;
+  return { page, line };
 };
 
 const goTo = async (page: Page, reference: string) => {
@@ -46,7 +73,10 @@ const goTo = async (page: Page, reference: string) => {
 };
 
 type Sheet = { getRange2(cell: string): { getValue(): string } };
-type EngineWindow = { Asc: { editor: { canSave: boolean; wbModel: { getActiveWs(): Sheet } } } };
+type EngineWindow = {
+  Asc: { editor: { canSave: boolean; wbModel: { getActiveWs(): Sheet } } };
+  AscCommon: { History: { Have_Changes(): boolean } };
+};
 
 const engineOf = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -69,20 +99,28 @@ const saveEnded = async (page: Page) => {
     .toBe(true);
 };
 
+/** Ob alles Eigene gesendet und das Speichern beendet ist (cell/model/History.js `Have_Changes`). */
+const isSent = async (page: Page) =>
+  (await engineOf(page)).evaluate(() => {
+    const { Asc, AscCommon } = window as unknown as EngineWindow;
+    return Asc.editor.canSave && !AscCommon.History.Have_Changes();
+  });
+
 /** Zwei Personen in einer neuen Tabelle, jede in ihrem eigenen Browser. */
 const withTwoPeople = async (
   { page, browser, baseURL }: { page: Page; browser: Browser; baseURL: string | undefined },
   { delay, bensDelay = delay, testInfo }: { delay: number; bensDelay?: number; testInfo: TestInfo },
-  run: (ben: Page) => Promise<void>,
+  run: (ben: Page, lines: { anna: Line; ben: Line }) => Promise<void>,
 ) => {
-  await slowDown(page, delay);
+  const anna = await slowDown(page, delay);
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await createFile(page, "Tabelle", "Gemeinsam");
   await expectEditorReady(page, errors);
   const own = await browser.browserType().launch();
   try {
-    await run(await openInOwnBrowser(own, new URL(page.url(), baseURL).href, bensDelay, testInfo));
+    const ben = await openInOwnBrowser(own, new URL(page.url(), baseURL).href, bensDelay, testInfo);
+    await run(ben.page, { anna, ben: ben.line });
   } finally {
     await own.close();
   }
@@ -208,5 +246,128 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
     // Zuletzt nach rechts: Nach einer Reihe mit Tab geht Enter in deren erste Spalte zurück.
     await inOneCell("D1", () => typeDown(ben, ["8", "12", "13"], 60, "Tab"));
     await expectCells({ D1: "7", E1: "12", F1: "13" });
+  });
+});
+
+/** Was in der gespeicherten Datei in einer Zelle steht, die nur eine Zahl haben kann. */
+const storedNumber = async (page: Page, cell: string): Promise<string> => {
+  const xml = partXml(await storedDocx(page, openFileId(page)), "xl/worksheets/sheet1.xml");
+  return new RegExp(`<c r="${cell}"[^>]*><v>([^<]*)</v>`).exec(xml)?.[1] ?? "";
+};
+
+/** Ben tippt, sobald das Relay Annas Sperre vergeben hat; je nach Leitung ist sie fertig, bevor er fragt. */
+test("two people see the same value, however late the second one asks for the cell (#783)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const races = [
+    { cell: "A1", delays: [10, 100], key: "7" },
+    { cell: "B1", delays: [10, 250], key: "7" },
+    { cell: "C1", delays: [50, 250], key: "7" },
+    { cell: "D1", delays: [0, 400], key: "7" },
+    { cell: "E1", delays: [150, 250], key: "7" },
+    { cell: "F1", delays: [20, 20], key: "7" },
+    { cell: "G1", delays: [50, 50], key: "7" },
+    { cell: "H1", delays: [10, 50], key: "Delete" },
+  ] as const;
+  await withTwoPeople({ page, browser, baseURL }, { delay: 0, testInfo }, async (ben, lines) => {
+    await goTo(page, "A1");
+    await typeDown(
+      page,
+      races.map(() => "1"),
+      20,
+      "Tab",
+    );
+    await expect.poll(() => valueAt(ben, "H1")).toBe("1");
+    for (const { cell, delays, key } of races) {
+      for (const who of [page, ben]) await goTo(who, cell);
+      await saveEnded(page);
+      lines.anna.setDelay(delays[0]);
+      lines.ben.setDelay(delays[1]);
+      const bens = lockGiven(page).then(() => typeDown(ben, ["8"], 0));
+      await page.keyboard.press(key);
+      if (key !== "Delete") await page.keyboard.press("Enter");
+      await bens;
+      // Bis beide Antworten da sind und beide gespeichert haben; danach änderte sich nichts mehr.
+      await page.waitForTimeout(2_500);
+      for (const line of [lines.anna, lines.ben]) line.setDelay(0);
+    }
+    for (const { cell, delays, key } of races) {
+      const anna = await valueAt(page, cell);
+      const message = `${cell}, ${delays.join(" / ")} ms, ${key}`;
+      expect(["7", "8", ""], message).toContain(anna);
+      await expect.poll(() => valueAt(ben, cell), { message }).toBe(anna);
+    }
+    await save(page);
+    for (const { cell } of races) expect(await storedNumber(page, cell), cell).toBe(await valueAt(ben, cell));
+  });
+});
+
+/** Anna ist fertig und gespeichert, bevor Bens Frage beim Relay ankommt; er weiß davon noch nichts. */
+test("whoever asks for a cell after the other one finished sees their value, whatever they do there (#783)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await withTwoPeople({ page, browser, baseURL }, { delay: 0, testInfo }, async (ben, lines) => {
+    const press = async (who: Page, ...keys: string[]) => {
+      for (const key of keys) await who.keyboard.press(key);
+    };
+    const expectCells = async (cells: Record<string, string>) => {
+      for (const who of [page, ben])
+        for (const [cell, text] of Object.entries(cells))
+          await expect
+            .poll(() => valueAt(who, cell), { message: `${who === ben ? "Ben" : "Anna"} ${cell}` })
+            .toBe(text);
+    };
+    const annaFirst = async (cell: string, annas: string[], bens: string[], range = cell) => {
+      await goTo(page, cell);
+      await goTo(ben, range);
+      for (const who of [page, ben]) await saveEnded(who);
+      lines.ben.hold();
+      await press(page, ...annas);
+      await expect.poll(() => isSent(page)).toBe(true);
+      await press(ben, ...bens);
+      lines.ben.release();
+      // Bis Bens Editor geantwortet und gesendet hat, was er für seines hält.
+      await ben.waitForTimeout(1_500);
+    };
+    for (const column of ["A", "B", "C", "D", "E"]) {
+      await goTo(page, `${column}1`);
+      await typeDown(page, ["1", "2"], 20);
+    }
+    await expectCells({ A1: "1", E2: "2" });
+
+    // Was er in die nächste Zelle tippt, behält er.
+    await annaFirst("A1", ["7", "Enter"], ["8", "Enter", "9", "Enter"]);
+    await expectCells({ A1: "7", A2: "9" });
+    await annaFirst("B1", ["Delete"], ["8", "Enter"]);
+    await expectCells({ B1: "", B2: "2" });
+    await annaFirst("C1", ["7", "Enter"], ["Delete"], "C1:C2");
+    await expectCells({ C1: "7", C2: "2" });
+
+    // Er hat die Zelle noch offen, wenn die Antwort kommt, und drückt erst danach Enter.
+    await annaFirst("D1", ["7", "Enter"], ["8"]);
+    await press(ben, "Enter");
+    await expectCells({ D1: "7", D2: "2" });
+
+    // Mehrere Zellen einfügen.
+    await goTo(ben, "A1:A2");
+    await press(ben, "ControlOrMeta+c");
+    await annaFirst("E1", ["5", "Enter"], ["ControlOrMeta+v"], "E1");
+    await expectCells({ E1: "5", E2: "2" });
+
+    // Gleich danach gehört die Zelle wieder allen, auch Anna.
+    for (const who of [ben, page]) {
+      await goTo(who, "C1");
+      await press(who, who === ben ? "3" : "4", "Enter");
+      await expectCells({ C1: who === ben ? "3" : "4" });
+    }
+    await save(ben);
+    for (const [cell, text] of Object.entries({ A1: "7", A2: "9", B1: "", C1: "4", D1: "7", E1: "5" }))
+      expect(await storedNumber(ben, cell), cell).toBe(text);
   });
 });
