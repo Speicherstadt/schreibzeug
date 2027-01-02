@@ -321,7 +321,7 @@ describe("draftProblems", () => {
       },
     ]);
     expect(problemsWith({ taxRate: undefined })).toEqual([
-      { text: "Position 1 hat keinen gültigen Steuersatz.", fields: ["lines.0.taxRate"] },
+      { text: "Position 1 hat keinen gültigen Steuersatz (z. B. 19).", fields: ["lines.0.taxRate"] },
     ]);
     expect(problemsWith({ unitPrice: 0, taxRate: 0 })).toEqual([]);
   });

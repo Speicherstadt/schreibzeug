@@ -9,8 +9,17 @@ export const holdsStruck = ({ struck = [] }: Session, id: string, seen: number):
   struck.some(({ user, time }) => user !== id && seen >= time);
 
 /**
+ * Die Zeit der nächsten Änderung: keine zweimal, auch nicht in derselben Sendung oder nach einer gestrichenen. Die
+ * Engine nennt beim Zurückkommen nur die Zeit der letzten fremden, die sie hat (session.ts `restore`): Hätten mehrere
+ * dieselbe, fiele nicht auf, dass davon inzwischen eine gestrichen ist oder ihr eine fehlt.
+ */
+export const nextTime = ({ changes, struck = [] }: Session, now: number): number =>
+  Math.max(now, ...[...struck, ...changes.slice(-1)].map(({ time }) => time + 1));
+
+/**
  * Das Protokoll gekürzt (saved-log.ts `cutLog`); gemerkt wird, was davon zuerst kam. Zwei Einträge
  * reichen `restore` für jede Kennung: Ist der früheste ihr eigener, zählt der früheste von jemand anderem.
+ * Dazu der späteste, für `nextTime`.
  */
 export const strike = (session: Session, deleteIndex: unknown): Session => {
   const cut = cutLog(session, deleteIndex);
@@ -19,7 +28,8 @@ export const strike = (session: Session, deleteIndex: unknown): Session => {
   const byTime = [...(session.struck ?? []), ...dropped].sort((a, b) => a.time - b.time);
   const [first] = byTime;
   const other = byTime.find(({ user }) => user !== first?.user);
-  return { ...cut, struck: byTime.filter((entry) => entry === first || entry === other) };
+  const kept = new Set([first, other, byTime.at(-1)]);
+  return { ...cut, struck: byTime.filter((entry) => kept.has(entry)) };
 };
 
 /**

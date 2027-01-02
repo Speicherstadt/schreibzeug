@@ -98,7 +98,7 @@ export const AccountRow = ({
 }) => (
   <li
     data-account={entry.email}
-    className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] py-2"
+    className="flex scroll-mt-(--done) flex-wrap [&_button]:scroll-mt-(--done) items-center gap-2 border-b border-[var(--border)] py-2"
   >
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">

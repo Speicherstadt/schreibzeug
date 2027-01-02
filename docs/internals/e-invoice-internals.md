@@ -94,7 +94,8 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
 
    A quantity, a unit price or, with regular VAT, a VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”, or
    more than six decimals in a price or quantity) is marked too: it never counts as 0, and until it is corrected the
-   dialog shows “–” instead of the sums and doesn't compare them with the document's total.
+   dialog shows “–” instead of the sums, says below them what they need, and doesn't compare them with the document's
+   total. That they differ from it is said once the typing stops, in the same line.
 
    An entered 0 is accepted as a price or a rate, but not as a quantity. The seller's details can be remembered in the
    browser for the next invoice (localStorage).

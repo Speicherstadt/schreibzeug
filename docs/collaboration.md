@@ -91,7 +91,7 @@ Before the server restarts, for an update for example, the open editors save at 
 ??? note "Why a document sometimes has to be reopened"
     Someone else changed the document while you were away, you were alone in it and everything was saved when the
     connection broke, your right to edit was withdrawn, or the editor stopped after an error. If you only view it,
-    also when someone's last words from before a break arrive.
+    also when someone's last words from before a break arrive, or when someone undid something before it.
 
     The others go on as usual. What had reached the server is there again after **Reload**.
 
@@ -111,6 +111,7 @@ Before the server restarts, for an update for example, the open editors save at 
 - **Just before leaving:** if the server has not answered within two seconds, your last words may end up only in an older [version](files.md#versions).
 - **Undo** only takes back your own changes.
 - **Undo in a spreadsheet:** wait until it has taken effect. Change something first, and it is dropped silently; the old change stays.
+- **Undo in a cell someone else is typing in** does nothing, and the editor says so. This does not work for moved cells and for inserted or deleted rows, columns and cells: there, undo can leave two people with different values in that cell.
 
 How it works inside: [relay protocol](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-protocol.md),
 [editing in the engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md) and [saving and reconnecting](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md).

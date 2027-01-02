@@ -281,7 +281,7 @@ const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
     ),
     ...when(
       taxRate === undefined || taxRate < 0 || taxRate > 10_000,
-      `${position} hat keinen gültigen Steuersatz.`,
+      `${position} hat keinen gültigen Steuersatz (z. B. 19).`,
       `lines.${index}.taxRate`,
     ),
   ];
