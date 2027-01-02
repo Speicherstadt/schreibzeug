@@ -54,9 +54,10 @@ import { holdInput } from "./held-input";
 import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
 import { takeBackRefusedCells } from "./refused-cell";
+import { selectingResolved } from "./resolved-comments";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
-import type { Comment } from "./state";
+import { countUndoneInPairs, type UndoAgainWindow } from "./undo-again";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -156,26 +157,6 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
     if (box && win.document.activeElement !== box) box.value = reference;
   };
 };
-
-/**
- * Erledigte Kommentare markiert die Engine in ihren Zellen nicht, und zu dem, was sie nicht markiert,
- * springt sie auch nicht (cell/model/CellComment.js selectComment, _checkHidden). Für den Sprung zeigt
- * sie sie kurz. Nur für sie: `asc_showComments` zeichnet das Blatt neu, und die Zelle, die
- * `selectComment` eingefärbt hat, verlöre ihre Farbe (cell/view/WorkbookView.js showComments).
- */
-const selectingResolved = (
-  api: Pick<CellEngineApi, "asc_showComments">,
-  getComments: () => Comment[],
-  commands: CommentCommands,
-): CommentCommands => ({
-  ...commands,
-  select: (id) => {
-    if (!getComments().find((comment) => comment.id === id)?.resolved) return commands.select(id);
-    api.asc_showComments(true);
-    commands.select(id);
-    api.asc_showComments(false);
-  },
-});
 
 /** Hält Blätter, aktive Zelle und Daten der Auswahl im Store aktuell; gibt zurück, was die Daten neu liest. */
 const followSheets = ({
@@ -287,9 +268,10 @@ const cellBinding: EditorBinding<
       showReference(reference);
       dispatch({ type: "reference", value: reference });
     });
-    api.asc_registerCallback("asc_onDocumentContentReady", () =>
-      takeBackRefusedCells(api.wb, win.AscCommon.History),
-    );
+    api.asc_registerCallback("asc_onDocumentContentReady", () => {
+      takeBackRefusedCells(api.wb, win.AscCommon.History);
+      countUndoneInPairs(win as CellWindow & UndoAgainWindow);
+    });
     const refreshData = followSheets({ win, api, dispatch });
     const gridCorner = () =>
       win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
