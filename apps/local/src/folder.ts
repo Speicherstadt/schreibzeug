@@ -57,6 +57,21 @@ export type FolderDeps = {
 const withoutTarget = <T extends { ok: false; error: { kind: string } }>(folder: T) =>
   folder.error.kind === "not_found" ? fail("not_found", "target_not_found") : folder;
 
+/** One write of a file at a time, in the order they came. */
+const createTurns = () => {
+  const writing = new Map<string, Promise<unknown>>();
+  return <T>(id: string, write: () => Promise<T>): Promise<T> => {
+    const next = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(write);
+    writing.set(id, next);
+    void next
+      .finally(() => {
+        if (writing.get(id) === next) writing.delete(id);
+      })
+      .catch(() => {});
+    return next;
+  };
+};
+
 export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map() }: FolderDeps) => {
   const root = resolve(rootFolder);
 
@@ -73,18 +88,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const versionOf = (id: string) => versions.get(id) ?? 1;
 
-  /** One write of a file at a time, in the order they came. */
-  const writing = new Map<string, Promise<unknown>>();
-  const inTurn = <T>(id: string, write: () => Promise<T>): Promise<T> => {
-    const next = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(write);
-    writing.set(id, next);
-    void next
-      .finally(() => {
-        if (writing.get(id) === next) writing.delete(id);
-      })
-      .catch(() => {});
-    return next;
-  };
+  const inTurn = createTurns();
 
   const toNode = (path: string, stats: Stats): FileNode => {
     const id = ids.idOf(path);
@@ -257,6 +261,9 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       return ok({ node, bytes: new Uint8Array(await readFile(target)) });
     },
 
+    /** The file's version number now, without looking at the disk: the relay asks right before a save. */
+    versionOf,
+
     /**
      * Overwrites the file. With `over`, only while the file on disk is still those bytes (their
      * SHA-256, files-api ifMatchOf), also when another program wrote it meanwhile; saves of one
@@ -270,8 +277,11 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
         if (over !== null && sha256Of(await readFile(target)) !== over)
           return fail("conflict", "changed_since");
         await writeWhole(target, bytes);
-        versions.set(id, versionOf(id) + 1);
-        return nodeAt(found.value.path);
+        const written = await nodeAt(found.value.path);
+        // Last, so that the relay hears of the new number before anyone can ask for it (`versionOf`).
+        const version = versionOf(id) + 1;
+        versions.set(id, version);
+        return written.ok ? ok({ ...written.value, version }) : written;
       }),
 
     /** A copy next to the file, named with `mark` (files-api copyMarkOf). */

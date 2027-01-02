@@ -93,16 +93,14 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 
 3. The PDF view saves the signed PDF as the newest version and opens it.
 
-   An unsigned PDF is signed as the engine saves it; a signed one as it was opened, because the engine would add
-   its changes, and the signatures would not cover those.
+   It signs what the editor shows, as the editor saves it: a signed PDF without changes stays byte for byte as it was
+   opened, and changes are appended (`packages/editor-core/src/pdf-saving.ts`).
 
-   If a signed PDF differs from the opened bytes, whoever changed it, it is not signed again: those bytes lack the
-   change. The view checks this before signing and again before saving. What it cannot know, without a connection or
-   during the upload, the server checks: the save names the opened bytes (`If-Match`,
-   [Files API](https://schreibzeug.app/files-api.html)) and is refused if the newest version has others.
-
-   Reopening helps only once the session has ended, because until then everyone who joins opens the same bytes
-   ([Saving](collaboration-saving.md#saving)).
+   What others change meanwhile, or while this view has no connection, the server checks: the save says how many of the
+   session's changes the PDF holds and is refused if one is missing
+   ([Versions from outside](collaboration-saving.md#versions-from-outside)). Without any change it also names the opened
+   bytes (`If-Match`, [Files API](https://schreibzeug.app/files-api.html)): what another program writes into the desktop
+   app's folder the session does not know.
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed message digest, the
 RSA signature over the signed attributes with the certificate the signature names (if a signed attribute holds a
@@ -153,9 +151,13 @@ the links, once it supports that.
 and starts a new one. Changes not yet saved are saved first: the request freezes the saved version, and the dialog
 shows its pages.
 
-If the file was saved from outside meanwhile (another program, the API), the editor shows another version than the
-newest: the server then refuses the request (`409`, collab/hub.ts `storedVersion`) and the dialog says to open the
-file again.
+If the file was saved from outside meanwhile (the API, a restored version), the editor still shows another version than
+the newest until the dialog is closed: the app then starts no new request (`unseen`), and the server refuses one
+begun before (`409`), because its version is no longer the newest. The server also refuses one while the open session
+holds another version (collab/hub.ts `storedVersion`).
+
+Without a connection, or once the editor has to be reloaded, the app starts none either: nobody would know whether the
+editor shows the newest version.
 
 For each person a name and, optionally, an email address: when the request is made, nobody has to know yet who signs on
 the spot and who through the link. Schreibzeug only shows the address in the list; without one it is stored and answered

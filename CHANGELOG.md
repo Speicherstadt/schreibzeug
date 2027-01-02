@@ -7,6 +7,16 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signing, recognizing text and restoring while others have the file open**: the new version now stays the newest, and
+  everyone who is connected gets it with a note. Before, the next automatic save of someone else replaced it, for
+  example a digitally signed PDF by one without the signature. If someone else has changed the PDF meanwhile, signing and
+  text recognition now say so instead of saving without the change. A signed PDF that was changed can be signed again
+  without everyone closing it first. Over the API, saving without a session and restoring answer 409 `not_all_saved`
+  while someone's change is not saved yet: try again after a few seconds.
+  Rows an assistant adds (`append_rows`) no longer replace what someone saved meanwhile: the assistant is told and can try
+  again.
+- **Old tabs**: a copy from a tab that lost its connection no longer replaces a version that came from elsewhere since,
+  nor text that others had saved before the shared session ran out after an hour.
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.
