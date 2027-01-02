@@ -163,6 +163,8 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
   not be renamed.
 
   Recent files and the search by ID skip a subfolder that cannot be read.
+
+  Deleting is up to the system's trash, which gives no reason: always `trash_failed`.
 - **IDs**: the API names nodes by UUID; here a node's ID is a UUID v5 of its path below the top level, so a link stays
   the same after a restart.
 

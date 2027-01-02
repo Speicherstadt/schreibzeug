@@ -56,7 +56,7 @@ in these cases:
 If your computer refuses something, the app says why, and your files stay as they are:
 
 - **The folder is read-only**, or you may not write to it: nothing in it can be saved, created, renamed or copied. To keep
-  what you typed, download a copy.
+  what you typed, download a copy. If you delete something there, the app only says that it did not work.
 - **You may not read a folder or a file:** it says so when you open it. Recent files leave out what is in such a folder.
 - **A file is locked:** on Windows it is read-only or another program has it open, on macOS it is locked in the Finder.
   Close or unlock it there and save again. On Linux, a read-only file in a folder you may write to is replaced.
