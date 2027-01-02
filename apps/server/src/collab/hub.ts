@@ -50,7 +50,7 @@ export type HubDeps = {
   hasVersion?: (fileId: string, version: number) => boolean;
   /**
    * Ob Verdrängtes unter „Versionen“ bleibt. Ohne das nimmt der Hub auch vom letzten Speicherer keine Kopie mehr, deren
-   * Sitzung zu Ende ist (last-saver.ts): Was sie überschriebe, wäre weg.
+   * Sitzung ganz gespeichert endete (last-saver.ts): Was sie überschriebe, wäre weg.
    */
   keepsVersions?: boolean;
   /** Wo das Protokoll mitgeschrieben wird (journal.ts); ohne lebt es nur im Speicher. */
