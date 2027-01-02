@@ -310,6 +310,15 @@ test("without a network a PDF is complete if the browser still has the fonts of 
   expect(textOf(await downloaded(page, "Als PDF herunterladen"))).toContain(HELLO);
 });
 
+test("without a network the font for special characters, which the engine carries in itself, stops no PDF", async ({
+  page,
+}, testInfo) => {
+  // In dieser Datei hat die Engine auch ihre eigene Schrift geöffnet; vom Server geholt hat sie die nie.
+  await open(page, testInfo, "ooxtheme.pptx", testFile("fidelity/ooxtheme.pptx"));
+  await goOffline(page);
+  expect(textOf(await downloaded(page, "Als PDF herunterladen"))).toContain("Theme test");
+});
+
 test("a PDF with text typed into it makes no PDF/A without the font of that text", async ({
   page,
 }, testInfo) => {

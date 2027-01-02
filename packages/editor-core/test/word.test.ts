@@ -615,8 +615,13 @@ describe("openWordDocument", () => {
   const FONTS = "https://office.example.org/engine/fonts/";
 
   /** Ein offenes Dokument; `refuse` antwortet statt der Schriften, die es nennt. `given`: die Schriften je Umwandlung. */
-  const openWithFonts = async (refuse: (name: string) => Response | undefined) => {
+  const openWithFonts = async (
+    refuse: (name: string) => Response | undefined,
+    prepare: (window: ReturnType<typeof createFakeEngine>["window"]) => void = () => {},
+  ) => {
     const engine = createFakeEngine();
+    prepare(engine.window);
+    const bytes = new Map<string, Uint8Array>();
     const given: string[][] = [];
     Object.assign(engine.window, {
       location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
@@ -628,6 +633,7 @@ describe("openWordDocument", () => {
       optionsWith(fakeConverter().convert, {
         renderPdf: async (_document, _commands, fonts) => {
           given.push(fonts.map(({ name }) => name));
+          for (const font of fonts) bytes.set(font.name, font.bytes);
           return new Uint8Array([37, 80]);
         },
         expectReply: async (asked) => {
@@ -638,7 +644,7 @@ describe("openWordDocument", () => {
     );
     await flush();
     engine.api().emit("asc_onDocumentContentReady");
-    return { editor: await opening, given };
+    return { editor: await opening, given, bytes };
   };
 
   it.each([
@@ -666,6 +672,25 @@ describe("openWordDocument", () => {
     );
     await editor.exportPdf?.();
     expect(given).toEqual([["000"]]);
+  });
+
+  it("takes the font the engine carries in itself from there, as the server may no longer have it", async () => {
+    const builtIn = new Uint8Array([0, 1, 0, 0, 7, 9, 9]);
+    const { editor, given, bytes } = await openWithFonts(
+      (name) => (name === "000" ? new Response("<!doctype html>") : undefined),
+      (window) => {
+        Object.assign(window.AscCommon.g_font_loader, {
+          fontInfos: [{ indexR: 0, faceIndexR: 0 }],
+          map_font_index: { ASCW3: 0 },
+        });
+        // common/libfont/map.js: Die Bytes liegen im Speicher der Engine, dahinter anderes.
+        Object.assign(window.AscFonts, { getFontStream: () => ({ data: builtIn, size: 5 }) });
+      },
+    );
+    await editor.exportPdf?.();
+    // In der Reihenfolge der Engine: x2t wählt danach den Ersatz für eine Schrift, die fehlt.
+    expect(given).toEqual([["000", "002"]]);
+    expect(bytes.get("000")).toEqual(new Uint8Array([0, 1, 0, 0, 7]));
   });
 
   it("has no PDF without a converter for it", async () => {
