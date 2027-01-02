@@ -583,16 +583,20 @@ test.describe("messages of a file list", () => {
   });
 });
 
-test("in the search a message keeps its distance from the table", async ({ page }, testInfo) => {
+test("in the search a message lies over the search field, and the table keeps its place", async ({
+  page,
+}, testInfo) => {
   await openFolder(page, testInfo, ["Ablage"]);
   await upload(page, "test-files/hello.docx", "hello.docx");
   await page.goto("/search?q=hello");
   await page.route("**/api/files/*/copy", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+  await expect(row(page, "hello.docx")).toBeVisible();
+  const before = await page.getByTestId("node-table").boundingBox();
   await rowAction(page, "hello.docx", "Kopie erstellen");
   const alert = await page.getByRole("alert").boundingBox();
-  const table = await page.getByTestId("node-table").boundingBox();
-  // Sie liegt über der Seite (#348), aber nie dichter an der Tabelle als ein Abstand.
-  expect((table?.y ?? 0) - (alert?.y ?? 0) - (alert?.height ?? 0)).toBeGreaterThanOrEqual(16);
+  const field = await page.getByRole("searchbox").boundingBox();
+  expect(Math.abs((alert?.y ?? 0) - (field?.y ?? Number.NaN))).toBeLessThanOrEqual(2);
+  expect((await page.getByTestId("node-table").boundingBox())?.y).toBe(before?.y);
 });
 
 /** Benennt „Eins“ um, bricht ab und lässt den Server erst danach nicht antworten; dazwischen läuft `before`. */

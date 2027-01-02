@@ -105,3 +105,162 @@ for (const size of SIZES) {
     for (const item of await page.getByRole("menuitem").all()) await item.click({ trial: true });
   });
 }
+
+/** Geht so weit zurück oder vor; was dabei den Fokus bekam und ganz oder zum Teil unter der Meldung lag. */
+const coveredBy = async (page: Page, key: string, steps: number) => {
+  const covered: string[] = [];
+  for (let step = 0; step < steps; step += 1) {
+    await page.keyboard.press(key);
+    const found = await page.evaluate(() => {
+      const [focused, alert] = [document.activeElement, document.querySelector('main [role="alert"]')];
+      if (!focused?.matches("main :is(a, button, input)") || !alert || alert.contains(focused)) return null;
+      const [a, b] = [focused.getBoundingClientRect(), alert.getBoundingClientRect()];
+      const isCovered = a.top < b.bottom - 1 && b.top < a.bottom - 1 && a.left < b.right && b.left < a.right;
+      return isCovered ? (focused.getAttribute("aria-label") ?? focused.textContent) : null;
+    });
+    if (found) covered.push(found);
+  }
+  return covered;
+};
+
+test("at 400 % zoom nothing that has the focus lies under a failure, up to the top of the page", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await openList(page, testInfo, 3);
+  await fails(page, "**/api/nodes/*/trash");
+  await rowAction(page, "Ordner 02", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await row(page, "Ordner 02").getByRole("button").last().focus();
+  expect(await coveredBy(page, "Shift+Tab", 18)).toEqual([]);
+  expect(await coveredBy(page, "Tab", 18)).toEqual([]);
+});
+
+test("a failure stays at the top when the phone is turned", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 740, height: 360 });
+  await openList(page, testInfo, 3);
+  await fails(page, "**/api/nodes/*/trash");
+  await rowAction(page, "Ordner 01", "In den Papierkorb");
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const name of ["Neuer Ordner", "Neu", "Hochladen"])
+    await expect
+      .poll(() => overlap(alert, page.getByRole("main").getByRole("button", { name, exact: true })), name)
+      .toBe(false);
+});
+
+const choose = async (page: Page, names: string[]) => {
+  for (const name of names) await page.getByRole("checkbox", { name: `${name} auswählen` }).check();
+};
+
+test("the bar of the selection stays while a confirmation comes, below it", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openList(page, testInfo, 30);
+  await choose(page, ["Ordner 20", "Ordner 22"]);
+  await row(page, "Ordner 30").scrollIntoViewIfNeeded();
+  await rowAction(page, "Ordner 24", "In den Papierkorb");
+  await expect(status(page)).toContainText("Ordner 24");
+  const move = page.getByRole("button", { name: "Verschieben", exact: true });
+  await expect(move).toBeInViewport({ ratio: 1 });
+  expect(await overlap(status(page), move)).toBe(false);
+});
+
+test("a failure can be closed while the search field has the focus and entries are chosen", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openList(page, testInfo, 4);
+  await choose(page, ["Ordner 01", "Ordner 02"]);
+  await fails(page, "**/api/nodes/*/trash");
+  await rowAction(page, "Ordner 03", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await page.getByRole("button", { name: "Schließen" }).click({ timeout: 3_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a click where a confirmation covers the search field reaches the field", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openList(page, testInfo, 2);
+  await rowAction(page, "Ordner 01", "In den Papierkorb");
+  await expect(status(page)).toContainText("Ordner 01");
+  const { x, y } = await boxOf(status(page));
+  await page.mouse.click(x + 40, y + 20);
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  expect(await overlap(status(page), page.getByRole("searchbox"))).toBe(false);
+});
+
+/** Stellt die Zeile an diese Stelle unter dem oberen Rand des Bereichs, der scrollt. */
+const putAt = (page: Page, name: string, below: number) =>
+  row(page, name).evaluate((element, distance) => {
+    const main = element.closest("main");
+    main?.scrollBy(0, element.getBoundingClientRect().top - main.getBoundingClientRect().top - distance);
+  }, below);
+
+for (const size of SIZES)
+  for (const below of [5, 40])
+    test(`in a list that is scrolled a second click hits the same row (${size.width} px, ${below} px down)`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(size);
+      await openList(page, testInfo, 30, true);
+      await fails(page, "**/api/nodes/*/restore");
+      await putAt(page, "Ordner 15", below);
+      const before = await top(page, "Ordner 15");
+      await page.getByRole("button", { name: "Ordner 15 wiederherstellen" }).click();
+      await expect(page.getByRole("alert")).toBeVisible();
+      await page.waitForTimeout(300);
+      expect(await top(page, "Ordner 15")).toBeCloseTo(before, 0);
+    });
+
+test("with the keyboard the row with the focus comes out from under a failure", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openList(page, testInfo, 30, true);
+  await fails(page, "**/api/nodes/*/restore");
+  const button = page.getByRole("button", { name: "Ordner 15 wiederherstellen" });
+  await button.focus();
+  await putAt(page, "Ordner 15", 5);
+  await page.keyboard.press("Enter");
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect.poll(() => overlap(alert, button)).toBe(false);
+});
+
+test("a failure that made way for the search field stays at the top while the list scrolls", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openList(page, testInfo, 30);
+  await fails(page, "**/api/nodes/*/trash");
+  await rowAction(page, "Ordner 01", "In den Papierkorb");
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await page.keyboard.press("/");
+  await page.getByRole("main").evaluate((main) => main.scrollTo(0, 600));
+  const main = await boxOf(page.getByRole("main"));
+  await expect.poll(async () => (await boxOf(alert)).y - main.y).toBeCloseTo(8, 0);
+});
+
+test("the button to empty the trash stays free when that fails", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openList(page, testInfo, 12, true);
+  await page.route("**/api/trash", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } })
+      : route.continue(),
+  );
+  const empty = page.getByRole("main").getByRole("button", { name: "Papierkorb leeren" });
+  await empty.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /leeren|löschen/i })
+    .click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await overlap(alert, empty)).toBe(false);
+});
