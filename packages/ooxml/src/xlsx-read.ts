@@ -79,14 +79,17 @@ export type SheetRow = { number: number; cells: SheetCell[] };
 
 const isInside = (index: number, count: number) => Number.isInteger(index) && index >= 0 && index < count;
 
+/** Nur Leerraum zeigt das Blatt als leere Zelle. Einmal je Text geprüft, denn viele Zellen können denselben haben. */
+const shownText = (text: string): string => (text.trim() === "" ? "" : text);
+
 /** Der Text einer Zelle, so wie das Blatt ihn zeigt. */
 const cellText = (attributes: string, content: string, shared: string[], dates: boolean[]): string => {
   const type = attribute(attributes, "t") ?? "n";
-  if (type === "inlineStr") return textOf(content);
+  if (type === "inlineStr") return shownText(textOf(content));
   const value = unescapeXml(closedMatches(content, /<v>([\s\S]*?)(<\/v>|$)/g)[0]?.[1] ?? "");
   if (type === "s") return shared[Number(value)] ?? "";
   if (type === "b") return value === "1" ? "WAHR" : "FALSCH";
-  if (type !== "n" || value === "") return value;
+  if (type !== "n" || value === "") return shownText(value);
   return dates[Number(attribute(attributes, "s") ?? 0)]
     ? germanDate(Number(value))
     : germanNumber(Number(value));
@@ -106,7 +109,7 @@ const cellsOf = (row: string, shared: string[], dates: boolean[]): SheetCell[] =
     .map(([column, text]) => ({ column, text }))
     .filter(({ column }) => isInside(column, SHEET_LIMITS.columns))
     .sort((a, b) => a.column - b.column);
-  return cells.slice(0, cells.findLastIndex(({ text }) => text.trim() !== "") + 1);
+  return cells.slice(0, cells.findLastIndex(({ text }) => text !== "") + 1);
 };
 
 type RowXml = { index: number; content: string };
@@ -153,10 +156,9 @@ export const xlsxSheets = (xlsx: Uint8Array): SheetRows[] => {
       .toReversed()
       .map(([tag]) => [attribute(tag, "Id"), attribute(tag, "Target")]),
   );
-  const shared = closedMatches(part("xl/sharedStrings.xml"), /<si>([\s\S]*?)(<\/si>|$)/g)
-    .map((match) => textOf(match[1] ?? ""))
-    // Nur Leerraum zeigt das Blatt als leere Zelle.
-    .map((text) => (text.trim() === "" ? "" : text));
+  const shared = closedMatches(part("xl/sharedStrings.xml"), /<si>([\s\S]*?)(<\/si>|$)/g).map((match) =>
+    shownText(textOf(match[1] ?? "")),
+  );
   const dates = dateStyles(part("xl/styles.xml"));
   const sheets = [...part("xl/workbook.xml").matchAll(/<sheet\b[^<>]*>/g)].map(([tag], index) => ({
     name: unescapeXml(attribute(tag, "name") ?? `Tabelle${index + 1}`),

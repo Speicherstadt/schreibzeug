@@ -122,6 +122,13 @@ const fieldCodes = () => {
   };
 };
 
+/**
+ * Wie `join`, aber ohne zu kopieren: Aus Tabellen in Tabellen wird der Text der inneren sonst auf jeder Ebene neu
+ * geschrieben.
+ */
+const joined = (texts: string[], separator: string): string =>
+  texts.reduce((text, next, index) => (index === 0 ? next : text + separator + next), "");
+
 type Table = { rows: string[][]; cell: string[] | null };
 
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
@@ -181,7 +188,7 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
         if (!table) continue;
         const outer = tables.at(-1);
         // A table inside a cell becomes lines of that cell.
-        if (outer?.cell) outer.cell.push(...table.rows.map((row) => row.join("\t")));
+        if (outer?.cell) outer.cell.push(...table.rows.map((row) => joined(row, "\t")));
         else if (!outer) blocks.push({ type: "table", rows: table.rows });
       }
     } else if (tag === "tr" && !closing) tables.at(-1)?.rows.push([]);
@@ -190,7 +197,7 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
       if (!table) continue;
       if (!closing) table.cell = [];
       else {
-        table.rows.at(-1)?.push((table.cell ?? []).join("\n"));
+        table.rows.at(-1)?.push(joined(table.cell ?? [], "\n"));
         table.cell = null;
       }
     }
