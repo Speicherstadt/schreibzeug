@@ -1,4 +1,5 @@
 import { LOCKED_BY_OTHERS } from "./cell-lock";
+import { followOnSheet, type SheetChange } from "./undo-sheets";
 
 /*
  * „Rückgängig“ in der Tabelle, zu zweit (#789).
@@ -21,11 +22,8 @@ type Cell = { nRow: number; nCol: number };
 type Range = { r1: number; c1: number; r2: number; c2: number };
 
 /** cell/model/UndoRedo.js UndoRedoItemSerializable; was davon da ist, hängt von der Art ab. */
-type Change = {
-  oClass?: unknown;
+type Change = SheetChange & {
   nActionType?: number;
-  nSheetId?: string;
-  oData?: (Partial<Cell> & { bbox?: Range }) | null;
   IsReverted?(): boolean;
 };
 
@@ -100,16 +98,24 @@ export const refuseLockedUndo = (win: LockedUndoWindow, onRefused: () => void): 
   const isMove = ({ oClass, nActionType }: Change) => oClass === SHEET && moves.has(nActionType);
 
   /** Die Zellen einer eigenen Änderung, wo sie jetzt liegen; `null`, wenn es sie nicht mehr gibt. */
-  const areaNow = ({ oClass, nActionType, oData }: Change, later: Change[]): Range | null | undefined => {
+  const areaNow = (
+    { oClass, nActionType, nSheetId, oData }: Change,
+    later: Change[],
+  ): Range | null | undefined => {
     const { nRow, nCol, bbox } = oData ?? {};
     if ((oClass === CELL || oClass === SHEET) && nRow !== undefined && nCol !== undefined) {
       const cell = { nRow, nCol };
-      const isThere = later.every((each) => SHEET.CommuteRelatedCell(cell, each));
+      const isThere = later.every((each) =>
+        followOnSheet({ nSheetId, oData: cell }, each, () => SHEET.CommuteRelatedCell(cell, each)),
+      );
       return isThere ? { r1: cell.nRow, c1: cell.nCol, r2: cell.nRow, c2: cell.nCol } : null;
     }
     if (oClass !== SHEET || nActionType !== SORT || !bbox) return undefined;
     const area = { r1: bbox.r1, c1: bbox.c1, r2: bbox.r2, c2: bbox.c2 };
-    return later.every((each) => SHEET.CommuteRelatedRange(area, each)) ? area : null;
+    const isThere = later.every((each) =>
+      followOnSheet({ nSheetId, oData: { bbox: area } }, each, () => SHEET.CommuteRelatedRange(area, each)),
+    );
+    return isThere ? area : null;
   };
   const isLocked = (): boolean => {
     const held = editing.m_arrNeedUnlock.filter(isHeld);

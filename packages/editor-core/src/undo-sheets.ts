@@ -12,8 +12,8 @@
 type Range = { r1: number; c1: number; r2: number; c2: number };
 
 /** cell/model/UndoRedo.js UndoRedoItemSerializable. Das Blatt steht je nach Art an einer anderen Stelle. */
-type SheetChange = {
-  nSheetId?: string | null;
+export type SheetChange = {
+  nSheetId?: string | null | undefined;
   oData?: {
     /** Die Auswahl vor dem Schritt (CChangesPointChange); in der Umkehrung steht ihr Blatt unter `RedoSheetId`. */
     Point?: { RedoSheetId?: string | null } | null;
@@ -63,6 +63,17 @@ const isIn = ({ r1, c1, r2, c2 }: Range, { nSheetId, oData }: SheetChange): bool
   );
 };
 
+/**
+ * Rückt `undone` mit `follow` nach, wenn `later` auf demselben Blatt war; `false`, wenn es den Platz nicht mehr gibt.
+ * Sind die Zellen auf einem anderen Blatt, rückte die Engine auf dem alten nach. Dort sind sie weg wie nach dem Löschen
+ * ihrer Zeile.
+ */
+export const followOnSheet = (undone: SheetChange, later: SheetChange, follow: () => boolean): boolean => {
+  if (!mayShareSheet(undone, later)) return true;
+  const taken = takenAway(later);
+  return taken ? !isIn(taken, undone) : follow();
+};
+
 export const undoOnOwnSheet = ({ AscCommonExcel, AscDFH }: UndoSheetsWindow): void => {
   for (const { prototype } of [
     AscCommonExcel.UndoRedoCell,
@@ -74,10 +85,7 @@ export const undoOnOwnSheet = ({ AscCommonExcel, AscDFH }: UndoSheetsWindow): vo
   ]) {
     const { CommuteRelated: follow } = prototype;
     prototype.CommuteRelated = function (undone, later) {
-      if (!mayShareSheet(undone, later)) return true;
-      // Die Engine rückte auf dem alten Blatt nach. Die Zellen sind dort weg wie nach dem Löschen ihrer Zeile.
-      const taken = takenAway(later);
-      return taken ? !isIn(taken, undone) : follow.call(this, undone, later);
+      return followOnSheet(undone, later, () => follow.call(this, undone, later));
     };
   }
 };
