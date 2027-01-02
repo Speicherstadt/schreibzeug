@@ -34,6 +34,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Spreadsheets, two people in one cell**: if someone else has just finished a cell and you type in it before you see
+  their value, both of you now see theirs, and so does the file. Before, you kept seeing different values, and the
+  saved file could hold either.
 - **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
   still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
   longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file

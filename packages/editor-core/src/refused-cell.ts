@@ -1,3 +1,5 @@
+import { LOCKED_BY_OTHERS } from "./cell-lock";
+
 /**
  * Zu zweit öffnet die Engine eine Zelle, ohne auf die Sperre vom Relay zu warten. Lehnt es ab, schließt
  * sie die Zelle, die gerade offen ist, und verwirft den Text (cell/view/WorkbookView.js `_onEditCell`,
@@ -13,6 +15,12 @@
  * die Engine erst danach nach der Sperre, der Wert ist dann ohne sie gesendet und steht nicht mehr im
  * Verlauf: Hier gibt es nichts mehr zurückzunehmen, und welcher Wert gilt, entscheidet die Reihenfolge
  * beim Relay.
+ *
+ * Auch ein Ja kann zu spät kommen (#783): War die andere Person schon fertig, ist die Zelle beim Relay frei, und ihr
+ * Wert trifft hier kurz vor dem Ja ein. Ins Blatt käme er erst mit dem nächsten Speichern, über den eigenen, und
+ * danach ginge der eigene hinaus: beide sähen dauerhaft Verschiedenes. Nach einer Zelle, in der ein fremder Wert
+ * wartet, fragt die Engine gar nicht erst (cell/model/CollaborativeEditing.js `_addCheckLock`), beim Ja sieht sie
+ * aber nicht mehr nach. Der Editor tut es und behandelt es wie eine Absage, bei jeder Änderung, auch bei Entf.
  */
 
 /** Ein Schritt im Verlauf; hier zählt nur, welcher es ist. */
@@ -29,6 +37,10 @@ export type EditedWorkbook = {
   /** Öffnet die aktive Zelle zum Schreiben. */
   _onEditCell(...args: unknown[]): void;
   collaborativeEditing: {
+    /** Die vorgemerkten Sperren; die Engine leert die Liste mit der nächsten Frage. */
+    m_arrCheckLocks: object[];
+    /** Die fremde Sperre, die sich überschneidet; sie steht hier, bis die Änderung dazu im Blatt ist. */
+    getLockIntersection(wanted: object, holder: number, onlySheet: boolean): object | false;
     /** Fragt das Relay nach den vorgemerkten Sperren (cell/model/CollaborativeEditing.js). */
     onEndCheckLock(callback?: LockCallback): void;
     /** Die Antwort darauf, auch „Timed out“ nach zehn Sekunden (common/docscoapi.js `askLock`). */
@@ -114,6 +126,7 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
   const { Create_NewPoint: addStep } = history;
   const { close: closeCell } = workbook.cellEditor;
   const asked = new Map<LockCallback, CellEdit>();
+  const wanted = new WeakMap<LockCallback, object[]>();
   const state: Record<"opening" | "current" | "saving", CellEdit | null> = {
     opening: null,
     current: null,
@@ -129,6 +142,7 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
   };
   editing.onEndCheckLock = (callback) => {
     if (state.opening && callback) asked.set(callback, state.opening);
+    if (callback) wanted.set(callback, [...editing.m_arrCheckLocks]);
     ask.call(editing, callback);
   };
   // Der erste Schritt beim Schließen ist der Wert. Andere Schritte, etwa ein Entf, dessen Sperre erst jetzt
@@ -154,12 +168,16 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
     if (next) next.refused = steps;
     else for (const each of steps.reverse()) removeStep(history, each);
   };
+  const isWaiting = (lock: object) => editing.getLockIntersection(lock, LOCKED_BY_OTHERS, false) !== false;
   editing.onCallbackAskLock = (result, callback) => {
     const edit = callback && asked.get(callback);
     if (callback) asked.delete(callback);
+    const isTooLate = !result.error && Boolean(callback && wanted.get(callback)?.some(isWaiting));
+    const isRefused = Boolean(result.error) || isTooLate;
     // Eine Absage schlösse die Zelle, die gerade offen ist, auch wenn es schon eine andere ist.
-    const isElsewhere = edit && result.error && !(edit === state.current && workbook.cellEditor.isOpened);
-    answer.call(editing, result, isElsewhere ? undefined : callback);
-    if (edit && isRefusal(result)) takeBack(edit);
+    const isElsewhere = edit && isRefused && !(edit === state.current && workbook.cellEditor.isOpened);
+    // Das Ja selbst bekommt die Engine: Das Relay hat ihr die Sperre gegeben, und sie muss sie zurückgeben.
+    answer.call(editing, result, isElsewhere ? undefined : callback && (() => callback(!isRefused)));
+    if (edit && (isRefusal(result) || isTooLate)) takeBack(edit);
   };
 };

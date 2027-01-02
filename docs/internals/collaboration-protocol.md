@@ -245,6 +245,17 @@ history holds its value. A refusal closes only that cell and takes only its valu
 
 If no answer comes within ten seconds, nobody has refused, and the value stays.
 
+A yes can also come too late: the other person has already saved and left the cell, so the relay rightly gives it away,
+and their value reaches the engine between its question and the yes. The engine would put that value into the sheet only
+with its next save (`cell/api.js` `_onSaveCallbackInner`), over the person's own, and send the own one afterwards: both
+would keep seeing different values. Before it asks, the engine checks for such waiting changes
+(`cell/model/CollaborativeEditing.js` `getLockIntersection`), but not when the yes arrives. `refused-cell.ts` checks again
+then and treats the yes as a refusal, for every change that needs a lock, such as Delete or pasting. The engine still
+learns that it holds the lock and gives it back with its next save.
+
+Text documents and presentations have no such check. Tried with the same order of messages (typing, bold, alignment,
+font size; moving, typing in and deleting a shape), both copies ended up the same.
+
 One gap is left: while an engine is saving, it asks for locks only afterwards (`common/docscoapi.js` `askLock`). A
 value that is finished before the relay's yes to the save arrives goes out without a lock, and if someone else types
 in the same cell at that moment, both can keep seeing different values.
