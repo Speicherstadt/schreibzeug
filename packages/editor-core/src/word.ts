@@ -62,7 +62,7 @@ import {
   type ViewCommands,
 } from "./view";
 import { createInsertCommands, type InsertCommands } from "./word-insert";
-import { layOutFully, layOutFullyNow } from "./word-layout";
+import { pagesForPdf } from "./word-layout";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
 import { dragTableOnPages } from "./word-mobile-table";
 import {
@@ -73,7 +73,6 @@ import {
   documentFontSize,
   forgetSizesOnUndo,
   type MobileViewCommands,
-  onPages,
   updateFieldsOnPages,
 } from "./word-mobile-view";
 import { typeBehindPictures } from "./word-picture";
@@ -393,15 +392,7 @@ const wordBinding: EditorBinding<
   // word/api.js: marks the current state as saved and sends asc_onDocumentModifiedChanged.
   markUnchanged: (api) => api.SetUnchangedDocument(),
   // As word/api.js `_downloadAs` for a PDF to print: all pages, printed look (no marks).
-  // Die Mobilansicht hat ihren eigenen Umbruch; den der Seiten macht onPages in einem Zug.
-  layOut: async (api, win) => {
-    if (!api.WordControl.IsReaderMode()) await layOutFully(win, api.WordControl.m_oLogicDocument);
-  },
-  printCommands: (api, win) =>
-    onPages(api, () => {
-      layOutFullyNow(win, api.WordControl.m_oLogicDocument);
-      return api.WordControl.m_oDrawingDocument.ToRendererPart(true, true);
-    }),
+  ...pagesForPdf,
 };
 
 /** Opens a .docx in the text engine of a frame mounted with kind "word" (see document.ts). */

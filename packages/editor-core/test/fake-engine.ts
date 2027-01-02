@@ -326,6 +326,7 @@ export const createFakeEngine = (): FakeEngine => {
             // Der Umbruch ist fertig (word-layout.ts).
             FullRecalc: { Id: null },
             HdrFtrRecalc: { Id: null },
+            RecalcInfo: { Paused: false },
             ContinueRecalculationLoop: () => {},
             private_RecalculateHdrFtrPageCountUpdate: () => {},
             FieldsManager: { GetAllFieldsByType: () => [] },
