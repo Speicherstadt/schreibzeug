@@ -2,6 +2,7 @@ import {
   type CoreState,
   convertForEngine,
   type EditorKind,
+  type EngineFrame,
   type EngineWindow,
   mountEngineFrame,
   type OpenedDocument,
@@ -18,6 +19,7 @@ import { readSpellCheck } from "../settings/spell-check";
 import { ENGINE_PATH, newConverter } from "./engine";
 import { engineTexts } from "./engine-texts";
 import type { FileActions } from "./file-menu";
+import { type Unopened, whyNotOpened } from "./open-failure";
 import type { OpenedFile } from "./opened-file";
 import { isPhone } from "./use-mobile-view";
 
@@ -25,6 +27,7 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   /** `hidesPictures`: ob Platzhalter für Bilder darin stehen, die sich nicht anzeigen lassen (@schreibzeug/ooxml kept-pictures.ts). */
   editor: (E & { hidesPictures: boolean }) | null;
   state: S;
+  /** Warum sich die Datei nicht öffnet, in Worten für die Person. */
   failure: string | null;
   /** Nur ansehen: so geöffnet, oder weil hier nichts mehr zu ändern ist (`locked`). */
   readOnly: boolean;
@@ -32,10 +35,38 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   locked: boolean;
 };
 
+/** Fehlt der Seite der Engine ein Skript, sagt ihr Fehler nichts über die Datei. */
+const unlessIncomplete =
+  ({ isComplete }: Pick<EngineFrame, "isComplete">) =>
+  (error: unknown): never => {
+    throw isComplete() ? error : new Error("The editor engine is missing a script.", { cause: error });
+  };
+
+/** Sagt der Engine, wenn sich ihr Platz ändert. */
+const useResize = (
+  container: RefObject<HTMLDivElement | null>,
+  editor: Pick<OpenedDocument<CoreState>, "resize"> | null,
+): void => {
+  useEffect(() => {
+    const host = container.current;
+    if (!editor || !host) return;
+    const onResize = () => editor.resize();
+    window.addEventListener("resize", onResize);
+    // Auch was in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice, ohne Zugriff die Werkzeugleiste), ändert den Platz;
+    // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
+    const sizes = new ResizeObserver(() => editor.resize({ keepPlace: true }));
+    sizes.observe(host);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      sizes.disconnect();
+    };
+  }, [editor, container]);
+};
+
 /**
  * Mounts the engine of one editor in the container and opens the file with it; closes both when the
  * file changes. `open` is the editor's entry point in editor-core (openWordDocument, …) and must be
- * a stable function.
+ * a stable function, and so must `unopened`, what the person reads if it does not open.
  */
 export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState>(
   container: RefObject<HTMLDivElement | null>,
@@ -43,6 +74,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   kind: EditorKind,
   open: (win: EngineWindow, options: OpenOptions) => Promise<E>,
   initialState: S,
+  unopened?: Unopened,
 ): EngineEditorHandle<E, S> => {
   const noAccess = fileActions?.noAccess ?? false;
   // Who edits: the engine shows the name at the cursor and on comments; the relay checks the id.
@@ -71,7 +103,10 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     // The converter and the frame load at once: x2t compiles and converts the file in its worker
     // while the frame parses sdkjs. A failure shows when the document opens with it.
     const converted = convertForEngine(reading, kind);
-    converted.catch(() => {});
+    const unconverted = converted.then(
+      () => null,
+      (reason: unknown) => reason,
+    );
     mountEngineFrame(host, { kind, enginePath: ENGINE_PATH })
       .then(async (frame) => {
         cleanup = () => {
@@ -95,7 +130,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           expectReply: expectOk,
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
-        });
+        }).catch(unlessIncomplete(frame));
         const { media } = await converted;
         cleanup = () => {
           opened.close();
@@ -106,30 +141,20 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
         frame.loaded();
         setEditor({ ...opened, hidesPictures: hasPlaceholder(media) });
       })
-      .catch((error: unknown) => {
-        if (!cancelled) setFailure(error instanceof Error ? error.message : String(error));
+      .catch(async (error: unknown) => {
+        // Scheiterte es am Umwandeln, kennt editor-core davon nur noch den Text (document.ts `fail`).
+        const cause = (await Promise.race([unconverted, null])) ?? error;
+        const reason = cancelled ? null : await whyNotOpened(cause, kind, unopened);
+        if (!cancelled) setFailure(reason);
       });
 
     return () => {
       cancelled = true;
       cleanup();
     };
-  }, [container, file, kind, open, userId, userName]);
+  }, [container, file, kind, open, userId, userName, unopened]);
 
-  useEffect(() => {
-    const host = container.current;
-    if (!editor || !host) return;
-    const onResize = () => editor.resize();
-    window.addEventListener("resize", onResize);
-    // Auch was in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice, ohne Zugriff die Werkzeugleiste), ändert den Platz;
-    // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
-    const sizes = new ResizeObserver(() => editor.resize({ keepPlace: true }));
-    sizes.observe(host);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      sizes.disconnect();
-    };
-  }, [editor, container]);
+  useResize(container, editor);
 
   // Switched in the menu or with Strg+Alt+Z in the document: kept for the next document.
   useEffect(() => {

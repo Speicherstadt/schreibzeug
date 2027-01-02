@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { prepareOdt as prepareOdtComments } from "../src";
+import { growth } from "./growth";
 
 /** Wie x2t: Erst ein neues Textstück lässt es die Marken davor schreiben. */
 const FLUSH = "<text:span></text:span>";
@@ -218,17 +219,6 @@ describe("prepareOdtComments", () => {
     ["starts without an end", '<office:annotation office:name="a" '],
     ["open attributes", '<office:annotation a="'],
   ])("takes linear time for many %s", { timeout: 60_000 }, (_, xml) => {
-    const fastest = (n: number) => {
-      const odt = pack({ "content.xml": xml.repeat(n) });
-      return Math.min(
-        ...Array.from({ length: 3 }, () => {
-          const before = process.cpuUsage().user;
-          prepareOdtComments(odt);
-          return (process.cpuUsage().user - before) / 1000;
-        }),
-      );
-    };
-    fastest(2_000);
-    expect(fastest(16_000) / Math.max(fastest(2_000), 1)).toBeLessThan(30);
+    expect(growth(prepareOdtComments, (n) => pack({ "content.xml": xml.repeat(n) }), 2_000)).toBeLessThan(30);
   });
 });

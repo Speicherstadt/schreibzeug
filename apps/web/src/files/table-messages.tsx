@@ -4,7 +4,9 @@ import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState 
 import { useUser } from "../account/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+
 import { FLOATING_NOTE, FloatingNote, useFloatingMessage } from "../ui/floating-message";
+
 import { isBehindDialog, useOnceUncovered } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { useShown } from "../ui/use-shown";
@@ -210,11 +212,10 @@ const FailureBar = ({
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Was sie zeigt, nimmt
  * keinen Platz, damit keine Zeile rutscht (#348): Es liegt ganz oben auf der Seite, über dem Suchfeld, und haftet dort
- * beim Scrollen, damit man es auch von einer Zeile weit unten aus sieht; nur in sehr niedrigen Fenstern (unter `20rem`, etwa bei
- * 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Was in der Tabelle den Fokus bekommt, hält Abstand
+ * beim Scrollen, damit man es auch von einer Zeile weit unten aus sieht; nur in sehr niedrigen Fenstern (unter `20rem`,
+ * etwa bei 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Was in der Tabelle den Fokus bekommt, hält Abstand
  * (ui/floating-message.tsx). Läge das Suchfeld oder ein Knopf mit dem Fokus darunter, weicht sie zur Liste aus. `z-2`
- * liegt über der
- * Tabelle und der Leiste der Auswahl, aber unter den Menüs (ui/use-popover.ts).
+ * liegt über der Tabelle und der Leiste der Auswahl, aber unter den Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
   notice,

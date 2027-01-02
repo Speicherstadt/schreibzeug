@@ -55,6 +55,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
   is gone from the computer, and offers another try when a folder does not load.
+- **A file that does not open**: the editor and the page to sign now say in plain words why, and what to do: the
+  server cannot be reached, something did not load, or the file may be damaged or protected with a password. Before,
+  they showed technical text. Without a connection, the file could stay at "Opening …" forever, and a PDF that needs a
+  password for a minute.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the

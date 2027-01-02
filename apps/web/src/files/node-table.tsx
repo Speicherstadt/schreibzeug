@@ -135,8 +135,8 @@ export const NodeTable = <N extends FileNode>({
             <div className="relative" onKeyDown={selectable ? selection.onKeyDown : undefined}>
               {selection.selected.length > 0 && (
                 // Ohne eigene Höhe, damit keine Zeile rutscht: Sie liegt über den Köpfen neben dem Kästchen für alle und
-                // haftet beim Scrollen oben. Eine Fehlermeldung haftet dort auch, dann scrollt die Leiste mit. Große
-                // Schrift am Handy: Sie bricht um und bekommt ihren Platz.
+                // haftet beim Scrollen oben, unter einer Meldung, die dort auch haftet. Große Schrift am Handy: Sie
+                // bricht um und bekommt ihren Platz.
                 <div
                   ref={selection.bar}
                   className="relative z-1 h-0 @max-2xs:h-auto [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[var(--done,0.5rem)]"

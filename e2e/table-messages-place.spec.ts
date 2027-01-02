@@ -128,7 +128,10 @@ test("at 400 % zoom nothing that has the focus lies under a failure, up to the t
 }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 256 });
   await openList(page, testInfo, 3);
-  await fails(page, "**/api/nodes/*/trash");
+  // Ein langer Grund: Mit einem kurzen reicht die Meldung nicht bis an die Liste.
+  await page.route("**/api/nodes/*/trash", (route) =>
+    route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört. ".repeat(20) } } }),
+  );
   await rowAction(page, "Ordner 02", "In den Papierkorb");
   await expect(page.getByRole("alert")).toBeVisible();
   await row(page, "Ordner 02").getByRole("button").last().focus();
@@ -271,4 +274,54 @@ test("the button to empty the trash stays free when that fails", async ({ page }
   // Zwei Zeilen Text reichen gerade bis an seinen Rand.
   const [over, button] = [await boxOf(alert), await boxOf(empty)];
   expect(over.y + over.height - button.y).toBeLessThan(button.height / 10);
+});
+
+/** Hält die Antwort zurück, bis der Test sie freigibt; sie lehnt dann ab. */
+const refusesLate = async (page: Page, url: string) => {
+  const held = Promise.withResolvers<void>();
+  await page.route(url, async (route) => {
+    await held.promise;
+    await route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
+  });
+  return held.resolve;
+};
+
+for (const key of ["Escape", "Enter", "Space"])
+  test(`an open menu stays where it is when a failure comes, and its button is free after ${key}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openList(page, testInfo, 30);
+    const answer = await refusesLate(page, "**/api/nodes/*/trash");
+    await rowAction(page, "Ordner 10", "In den Papierkorb");
+    const button = row(page, "Ordner 15").getByRole("button").last();
+    await putAt(page, "Ordner 15", 5);
+    await clickThere(page, button);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await putAt(page, "Ordner 15", 5);
+    const before = await top(page, "Ordner 15");
+    answer();
+    const alert = page.getByRole("alert");
+    await expect(alert).toBeVisible();
+    await expect(page.getByRole("menu")).toBeVisible();
+    expect(await top(page, "Ordner 15")).toBeCloseTo(before, 0);
+    await page.keyboard.press(key);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect.poll(() => overlap(alert, button)).toBe(false);
+  });
+
+test("who has scrolled on before a failure comes stays there", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openList(page, testInfo, 30, true);
+  const answer = await refusesLate(page, "**/api/nodes/*/restore");
+  const button = page.getByRole("button", { name: "Ordner 15 wiederherstellen" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await putAt(page, "Ordner 15", 250);
+  const before = await top(page, "Ordner 15");
+  answer();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await top(page, "Ordner 15")).toBeCloseTo(before, 0);
 });
