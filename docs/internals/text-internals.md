@@ -104,8 +104,9 @@ Whoever closes the tab or reloads the page before the file is open again loses t
 desktop app shows a dialog instead, on every page where text still waits: the sign-in, a link that needs no session, or
 the file if it does not load (`apps/web/src/account/waiting-text.tsx`). It also asks while the server has not yet
 answered with the way to another sign-in service, and the page does not go there before the question is answered: once
-it is gone, the app gets no answer any more and closes the window. On that service's page nobody asks: it is not
-Schreibzeug's.
+it is gone, the app gets no answer any more and closes the window. If the page is already on its way, the question stops
+it (`window.stop`), and after the answer the way starts anew, because the server may have used up the first one. On that
+service's page nobody asks: it is not Schreibzeug's.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a

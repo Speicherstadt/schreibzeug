@@ -30,7 +30,10 @@ function attempt<T>(use: () => T): T | null {
  * Arbeitsspeicher dieses Tabs und nur für ihr Konto. Allein der Weg über einen anderen Dienst lädt die Seite
  * neu: Dafür liegt er so lange im `sessionStorage` des Tabs, bis die App wieder da ist.
  */
-export const createTextDrafts = (storage: () => Storage = () => sessionStorage) => {
+export const createTextDrafts = (
+  storage: () => Storage = () => sessionStorage,
+  stopLeaving: () => void = () => window.stop(),
+) => {
   const drafts = new Map<string, TextDraft>();
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -40,12 +43,16 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
   /** Solange die Frage offen ist, ob das Fenster zugehen darf (`hold`). */
   const question: { answered: Promise<void> | null } = { answered: null };
 
+  /** Geht den Weg, auf dem die Seite schon ist, noch einmal: Bis der andere Dienst antwortet, steht sie noch da. */
+  const way: { again: (() => Promise<void>) | null } = { again: null };
+
   /** Was für den Weg über einen anderen Dienst abgelegt ist. */
   const stored = () => attempt(() => storage().getItem(KEY));
   const parsed = (text: string) => attempt(() => JSON.parse(text) as TextDraft[]) ?? [];
 
   /** Holt zurück, was vor dem Verlassen der Seite abgelegt wurde, und löscht es dort. */
   const pickUp = () => {
+    way.again = null;
     const found = stored();
     if (!found) return;
     attempt(() => storage().removeItem(KEY));
@@ -97,14 +104,19 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
     },
     /**
      * Hält den Weg aus der Seite auf, bis das Ergebnis gerufen wird. Ginge sie, während die Person noch gefragt
-     * wird, bekäme die Desktop-App keine Antwort mehr und schlösse das Fenster.
+     * wird, bekäme die Desktop-App keine Antwort mehr und schlösse das Fenster. Ist sie schon unterwegs, bricht
+     * das den Weg ab, und danach beginnt er von vorn: Der abgebrochene kann beim Server schon verbraucht sein.
      */
     hold: () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       question.answered = promise;
+      if (way.again) stopLeaving();
       return () => {
         question.answered = null;
         resolve();
+        // Scheitert er jetzt, wartet der Text wieder hier, und das Formular daneben geht noch.
+        way.again?.().catch(() => {});
+        way.again = null;
       };
     },
     /**
@@ -112,6 +124,7 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
      * nach ihm und ergibt, was ihn geht.
      */
     across: async (prepare: () => Promise<() => void>) => {
+      way.again = null;
       if (drafts.size > 0) {
         const isStored = attempt(() => {
           storage().setItem(KEY, JSON.stringify([...drafts.values()]));
@@ -122,14 +135,18 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
           changed();
         }
       }
-      try {
-        const go = await prepare();
-        await question.answered;
-        go();
-      } catch (error) {
-        pickUp();
-        throw error;
-      }
+      const leave = async () => {
+        try {
+          const go = await prepare();
+          await question.answered;
+          way.again = leave;
+          go();
+        } catch (error) {
+          pickUp();
+          throw error;
+        }
+      };
+      await leave();
     },
   };
 };
