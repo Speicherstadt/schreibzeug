@@ -2,7 +2,6 @@ import type { SheetCommands, SheetOutcome, SheetState, SheetTab } from "@schreib
 import { EllipsisVertical, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { fieldProps } from "../api/input-error";
-import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -11,7 +10,9 @@ import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
 import { moveFocus } from "../ui/menu-keys";
 import { isHostPageFocused, useClickFocus } from "../ui/return-focus";
-import { useLate } from "../ui/use-late";
+import { AttemptButtons, AttemptError } from "./attempt-parts";
+import { type SheetErrors, useSheetAttempt } from "./use-sheet-attempt";
+import { WaitingNote } from "./waiting-note";
 
 export type SheetTabsProps = {
   state: Pick<SheetState, "sheets" | "activeSheet">;
@@ -58,13 +59,6 @@ export const useSheetChanges = (
     notify,
   };
 };
-
-/** Die Live-Region bleibt immer da, sonst sagte ein Screenreader den Text nicht an (WCAG 4.1.3). */
-const WaitingNote = ({ isWaiting }: { isWaiting: boolean }) => (
-  <p role="status" className="m-0 text-xs text-[var(--muted-foreground)] empty:sr-only">
-    {useLate(isWaiting) && m.sheet_tabs_waiting()}
-  </p>
-);
 
 /**
  * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy, und solange der
@@ -153,12 +147,12 @@ const TabList = ({
 export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
   const { sheets, activeSheet: active } = state;
   const { commands, add, during, isWaiting, notify } = changes;
-  const [renaming, setRenaming] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const locked = !commands || readOnly;
   const clickFocus = useClickFocus();
   // Kommt ein wartendes Blatt, zeigt die Engine es, und der Dialog gälte dann diesem.
-  const openRename = () => !locked && !isWaiting && setRenaming(true);
+  const openRename = () => !locked && !isWaiting && setRenaming(sheets[active]?.id ?? null);
   const remove = async () => {
     if (!commands || locked) return;
     const outcome = await during(commands.remove);
@@ -201,10 +195,10 @@ export const SheetTabs = ({ state, changes, readOnly }: SheetTabsProps) => {
         <WaitingNote isWaiting={isWaiting} />
       </div>
       <RenameDialog
-        open={renaming && !locked}
-        sheet={sheets[active]}
-        onRename={async (name, signal) => (await commands?.rename(name, signal)) ?? "locked"}
-        onClose={() => setRenaming(false)}
+        id={renaming}
+        sheets={sheets}
+        commands={locked ? null : commands}
+        onClose={() => setRenaming(null)}
       />
       <ProblemDialog problem={problem} onClose={() => setProblem(null)} />
     </nav>
@@ -228,52 +222,69 @@ const ProblemDialog = ({ problem, onClose }: { problem: string | null; onClose: 
   );
 };
 
-const RENAME_ERRORS: Record<Exclude<SheetOutcome, "done">, () => string> = {
+const RENAME_ERRORS: SheetErrors = {
   invalid: m.sheet_tabs_rename_error,
   locked: m.sheet_tabs_rename_locked,
   protected: m.sheet_tabs_protected,
+  gone: m.sheet_tabs_rename_gone,
 };
 
-type RenameFormProps = {
-  name: string;
-  /** `signal`: Die Person will nicht länger darauf warten. */
-  onRename: (name: string, signal: AbortSignal) => Promise<SheetOutcome>;
+type RenameDialogProps = {
+  /** Das Blatt, für das er aufging; null: geschlossen. */
+  id: string | null;
+  sheets: SheetTab[];
+  commands: SheetCommands | null;
   onClose: () => void;
 };
 
-const RenameDialog = ({
-  open,
-  sheet,
-  onRename,
-  onClose,
-}: Omit<RenameFormProps, "name"> & { open: boolean; sheet: SheetTab | undefined }) => (
-  <Dialog open={open} title={m.sheet_tabs_rename_title()} onClose={onClose}>
-    {/* Nach dem Blatt, nicht nach dem Namen: Benennt jemand anderes es um, bleibt stehen, was hier getippt ist. */}
-    <RenameForm key={sheet?.id} name={sheet?.name ?? ""} onRename={onRename} onClose={onClose} />
-  </Dialog>
-);
+/** Er gilt dem Blatt, für das er aufging, auch wenn inzwischen ein anderes gezeigt wird oder jemand es löscht. */
+const RenameDialog = ({ id, sheets, commands, onClose }: RenameDialogProps) => {
+  const sheet = sheets.find((each) => each.id === id);
+  return (
+    <Dialog open={id !== null && commands !== null} title={m.sheet_tabs_rename_title()} onClose={onClose}>
+      {sheet && commands ? (
+        <RenameForm sheet={sheet} commands={commands} onClose={onClose} />
+      ) : (
+        <SheetGone onClose={onClose} />
+      )}
+    </Dialog>
+  );
+};
 
-const RenameForm = ({ name, onRename, onClose }: RenameFormProps) => {
-  const [value, setValue] = useState(name);
-  const { error, fail, clear } = useInputError();
-  const [waiting, setWaiting] = useState<AbortController | null>(null);
-  // Auch wenn der Dialog zugeht, sonst hieße das Blatt nach „Abbrechen“ doch noch anders.
-  useEffect(() => () => waiting?.abort(), [waiting]);
-  const submit = async () => {
-    const attempt = new AbortController();
-    setWaiting(attempt);
-    const outcome = await onRename(value, attempt.signal);
-    if (attempt.signal.aborted) return;
-    setWaiting(null);
-    if (outcome === "done") onClose();
-    else fail({ message: RENAME_ERRORS[outcome](), input: outcome === "invalid" });
-  };
+/**
+ * Anstelle des Formulars, vielleicht mitten im Tippen: Der Fokus geht auf die Meldung, denn auf dem Knopf schlösse die
+ * nächste Leertaste sie ungelesen.
+ */
+const SheetGone = ({ onClose }: { onClose: () => void }) => {
+  const message = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!isHostPageFocused()) message.current?.focus();
+  }, []);
+  return (
+    <>
+      <p ref={message} role="status" tabIndex={-1} className="m-0 text-sm outline-none">
+        {m.sheet_tabs_rename_gone()}
+      </p>
+      <div className="flex justify-end">
+        <Button variant="primary" onClick={onClose}>
+          {m.common_close()}
+        </Button>
+      </div>
+    </>
+  );
+};
+
+type RenameFormProps = { sheet: SheetTab; commands: SheetCommands; onClose: () => void };
+
+const RenameForm = ({ sheet, commands, onClose }: RenameFormProps) => {
+  const [value, setValue] = useState(sheet.name);
+  const { error, isWaiting, attempt, reset } = useSheetAttempt(RENAME_ERRORS, onClose);
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit();
+        void attempt((signal) => commands.rename(sheet.id, value, signal));
       }}
     >
       <label className="flex flex-col gap-1.5 text-sm">
@@ -284,34 +295,13 @@ const RenameForm = ({ name, onRename, onClose }: RenameFormProps) => {
           maxLength={31}
           onChange={(event) => {
             setValue(event.target.value);
-            clear();
-            setWaiting(null);
+            reset();
           }}
           {...fieldProps(error, "sheet-name-error")}
         />
       </label>
-      {error && (
-        <p
-          key={error.attempt}
-          id="sheet-name-error"
-          role="alert"
-          className="m-0 text-sm text-[var(--danger)]"
-        >
-          {error.message}
-        </p>
-      )}
-      {/* Auf dem Handy steht der Hinweis über den Knöpfen. */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <WaitingNote isWaiting={waiting !== null} />
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={onClose}>
-            {m.common_cancel()}
-          </Button>
-          <Button variant="primary" type="submit" busy={waiting !== null}>
-            {m.common_rename()}
-          </Button>
-        </div>
-      </div>
+      <AttemptError error={error} id="sheet-name-error" />
+      <AttemptButtons isWaiting={isWaiting} confirm={m.common_rename()} onCancel={onClose} />
     </form>
   );
 };
