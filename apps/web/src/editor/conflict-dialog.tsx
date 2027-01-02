@@ -61,17 +61,15 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
       <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
         {m.conflict_dialog_text()}
       </p>
-      <div role="status" className="empty:sr-only">
+      {/* Nicht jeder Screenreader sagt den neuen Namen des Knopfs an. `aria-atomic`: ohne den Hinweis noch einmal. */}
+      <div role="status" aria-atomic={false} className="not-has-[p]:sr-only">
+        {busy === "reload" && <span className="sr-only">{m.page_states_loading()}</span>}
         {note && (
           <p id={noteId} className="m-0 text-sm">
             {note}
           </p>
         )}
       </div>
-      {/* Eine eigene Zeile, schon vorher da: Den neuen Namen des Knopfs sagt nicht jeder Screenreader an. */}
-      <p role="status" className="sr-only">
-        {busy === "reload" && m.page_states_loading()}
-      </p>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}

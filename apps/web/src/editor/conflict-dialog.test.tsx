@@ -103,7 +103,7 @@ const arrive = (to = load) =>
   );
 
 it("shows the new version only once it is loaded, and a refusal by the server instead", async () => {
-  const loading = () => dialog()?.querySelector("p[role=status]")?.textContent;
+  const loading = () => dialog()?.querySelector("[role=status]")?.textContent;
   expect(loading()).toBe("");
   await reload();
   expect(loading()).toBe(m.page_states_loading());
