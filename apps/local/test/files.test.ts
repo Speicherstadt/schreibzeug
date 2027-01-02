@@ -258,6 +258,15 @@ describe("the local files API", () => {
     expect(file).toMatchObject({ id: letter, parentId: folder });
   });
 
+  it("knows a file that is back again also when a link to another one is looked for first", async () => {
+    await writeFile(join(local.root, "Brief.docx"), "x");
+    const id = (await listing()).children[0]?.id;
+    await local.request(`/api/nodes/${id}/trash`, { method: "POST" });
+    await rename(join(local.trashed, "Brief.docx"), join(local.root, "Brief.docx"));
+    expect((await local.request(`/api/nodes/${crypto.randomUUID()}`)).status).toBe(404);
+    expect((await listing()).children[0]?.id).toBe(id);
+  });
+
   it("does not take another hard link of a deleted file for it", async () => {
     await mkdir(join(local.root, "Sicherung"));
     await writeFile(join(local.root, "Brief.docx"), "x");
