@@ -1,4 +1,5 @@
-import { PDFDocument, PDFHexString, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
+import { PDFHexString, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
+import { loadPdf } from "./load";
 import { addToAnnots, docMdpPermission } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
 import { appendUpdate, openForUpdate } from "./update";
@@ -127,7 +128,7 @@ export type ShownPage = { width: number; height: number; rotation: 0 | 90 | 180 
  */
 export const shownPages = (pdf: Uint8Array): Promise<Signed<ShownPage[]>> =>
   asResult(async () => {
-    const doc = await PDFDocument.load(pdf, { ignoreEncryption: true, updateMetadata: false });
+    const doc = await loadPdf(pdf);
     return doc.getPages().map((page) => {
       const { shown, rotation } = toUserSpace(page);
       return { width: round(shown.width), height: round(shown.height), rotation };

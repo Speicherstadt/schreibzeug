@@ -1,5 +1,7 @@
 import { strFromU8 } from "fflate";
-import { boundedUnzip } from "./unzip";
+import { closedMatches } from "./closed-matches";
+import { boundedUnzip, tooLarge } from "./unzip";
+import { SHEET_LIMITS } from "./xlsx";
 
 /*
  * The values of a workbook's sheets as text, the way the sheet shows them in German: what a mail
@@ -21,7 +23,10 @@ const unescapeXml = (text: string): string =>
 
 /** The text of a string item: its <t> elements, runs included, phonetic hints (<rPh>) left out. */
 const textOf = (xml: string): string =>
-  [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>|<t\s*\/>/g)]
+  closedMatches(
+    xml.replace(/<rPh\b[\s\S]*?(?:<\/rPh>|$)/g, ""),
+    /<t(?:\s[^<>]*)?>([\s\S]*?)(<\/t>|$)|<t\s*\/>/g,
+  )
     .map((match) => unescapeXml(match[1] ?? ""))
     .join("");
 
@@ -31,20 +36,21 @@ const attribute = (tag: string, name: string): string | undefined =>
 const BUILT_IN_DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
 /** Whether a number format shows a date: d or y outside quotes and brackets ([Red], [$-407]). */
-const isDateFormat = (code: string): boolean => /[dy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""));
+const isDateFormat = (code: string): boolean =>
+  /[dy]/i.test(code.replace(/"[^"]*"|\[[^\]]*(?:\]|$)|\\./g, ""));
 
 /** Which cell styles (by index in cellXfs) show their number as a date. */
 const dateStyles = (styles: string): boolean[] => {
   const custom = new Map(
-    [...styles.matchAll(/<numFmt\b[^>]*>/g)].map(([tag]) => [
+    [...styles.matchAll(/<numFmt\b[^<>]*>/g)].map(([tag]) => [
       Number(attribute(tag, "numFmtId")),
-      unescapeXml(attribute(tag, "formatCode") ?? ""),
+      isDateFormat(unescapeXml(attribute(tag, "formatCode") ?? "")),
     ]),
   );
-  const cellXfs = /<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(styles)?.[0] ?? "";
-  return [...cellXfs.matchAll(/<xf\b[^>]*>/g)].map(([tag]) => {
+  const cellXfs = closedMatches(styles, /<cellXfs\b[\s\S]*?(<\/cellXfs>|$)/g)[0]?.[0] ?? "";
+  return [...cellXfs.matchAll(/<xf\b[^<>]*>/g)].map(([tag]) => {
     const id = Number(attribute(tag, "numFmtId") ?? 0);
-    return BUILT_IN_DATES.has(id) || isDateFormat(custom.get(id) ?? "");
+    return BUILT_IN_DATES.has(id) || custom.get(id) === true;
   });
 };
 
@@ -66,72 +72,123 @@ const columnOf = (reference: string): number =>
 
 const partPath = (target: string): string => (target.startsWith("/") ? target.slice(1) : `xl/${target}`);
 
-/** The values of one sheet, row by row, as text; trailing empty rows and cells left out. */
-const sheetRows = (sheet: string, shared: string[], dates: boolean[]): string[][] => {
-  const rows: string[][] = [];
-  // An empty row may be written as <row …/> (a row with only a height, say); it holds no cells.
-  for (const [, rowAttributes = "", rowXml = ""] of sheet.matchAll(
-    /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g,
-  )) {
-    const rowIndex = Number(attribute(rowAttributes, "r") ?? rows.length + 1) - 1;
-    const row: string[] = [];
-    for (const [, cellAttributes = "", content = ""] of rowXml.matchAll(
-      /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g,
-    )) {
-      const column = columnOf(attribute(cellAttributes, "r") ?? "");
-      const type = attribute(cellAttributes, "t") ?? "n";
-      const value = unescapeXml(/<v>([\s\S]*?)<\/v>/.exec(content)?.[1] ?? "");
-      const text =
-        type === "s"
-          ? (shared[Number(value)] ?? "")
-          : type === "inlineStr"
-            ? textOf(content)
-            : type === "b"
-              ? value === "1"
-                ? "WAHR"
-                : "FALSCH"
-              : type === "n" && value !== ""
-                ? dates[Number(attribute(cellAttributes, "s") ?? 0)]
-                  ? germanDate(Number(value))
-                  : germanNumber(Number(value))
-                : value;
-      row[column] = text;
-    }
-    rows[rowIndex] = Array.from(row, (value) => value ?? "");
-  }
-  const dense = Array.from(rows, (row) => row ?? []);
-  while (dense.length > 0 && (dense.at(-1) ?? []).every((value) => value.trim() === "")) dense.pop();
-  return dense.map((row) => {
-    const trimmed = [...row];
-    while (trimmed.length > 0 && (trimmed.at(-1) ?? "").trim() === "") trimmed.pop();
-    return trimmed;
-  });
+/** Eine Zelle mit Inhalt: ihre Spalte ab 0 und ihr Wert als Text. */
+export type SheetCell = { column: number; text: string };
+/** Eine Zeile mit Inhalt: ihre Nummer ab 1 und ihre Zellen von links nach rechts. */
+export type SheetRow = { number: number; cells: SheetCell[] };
+
+const isInside = (index: number, count: number) => Number.isInteger(index) && index >= 0 && index < count;
+
+/** Nur Leerraum zeigt das Blatt als leere Zelle. Einmal je Text geprüft, denn viele Zellen können denselben haben. */
+const shownText = (text: string): string => (text.trim() === "" ? "" : text);
+
+/** Der Text einer Zelle, so wie das Blatt ihn zeigt. */
+const cellText = (attributes: string, content: string, shared: string[], dates: boolean[]): string => {
+  const type = attribute(attributes, "t") ?? "n";
+  if (type === "inlineStr") return shownText(textOf(content));
+  const value = unescapeXml(closedMatches(content, /<v>([\s\S]*?)(<\/v>|$)/g)[0]?.[1] ?? "");
+  if (type === "s") return shared[Number(value)] ?? "";
+  if (type === "b") return value === "1" ? "WAHR" : "FALSCH";
+  if (type !== "n" || value === "") return shownText(value);
+  return dates[Number(attribute(attributes, "s") ?? 0)]
+    ? germanDate(Number(value))
+    : germanNumber(Number(value));
 };
 
-/** One sheet of a workbook: its name and its values as text. */
-export type SheetRows = { name: string; rows: string[][] };
+/** Die Zellen einer Zeile ohne leere am Ende; nennt die Datei eine Spalte mehrmals, gilt die letzte. */
+const cellsOf = (row: string, shared: string[], dates: boolean[]): SheetCell[] => {
+  const texts = new Map(
+    closedMatches(row, /<c\b([^<>]*?)(?:\/>|>([\s\S]*?)(<\/c>|$))/g)
+      .map(([, attributes = "", content = ""]) => ({ attributes, content }))
+      .map(({ attributes, content }) => [
+        columnOf(attribute(attributes, "r") ?? ""),
+        cellText(attributes, content, shared, dates),
+      ]),
+  );
+  const cells = [...texts]
+    .map(([column, text]) => ({ column, text }))
+    .filter(({ column }) => isInside(column, SHEET_LIMITS.columns))
+    .sort((a, b) => a.column - b.column);
+  return cells.slice(0, cells.findLastIndex(({ text }) => text !== "") + 1);
+};
+
+type RowXml = { index: number; content: string };
+
+/** Die Zeilen in der Reihenfolge der Datei. Ohne Nummer folgt eine auf die unterste bisher. */
+const rowsIn = (sheet: string): RowXml[] =>
+  // An empty row may be written as <row …/> (a row with only a height, say); it holds no cells.
+  closedMatches(sheet, /<row\b([^<>]*?)(?:\/>|>([\s\S]*?)(<\/row>|$))/g).reduce<{
+    rows: RowXml[];
+    lowest: number;
+  }>(
+    ({ rows, lowest }, [, attributes = "", content = ""]) => {
+      const index = Number(attribute(attributes, "r") ?? lowest + 2) - 1;
+      if (!isInside(index, SHEET_LIMITS.rows)) return { rows, lowest };
+      rows.push({ index, content });
+      return { rows, lowest: Math.max(lowest, index) };
+    },
+    { rows: [], lowest: -1 },
+  ).rows;
+
+/**
+ * Die Zeilen eines Blatts, in denen etwas steht. Die Lücken bleiben Lücken: Eine einzige Zelle darf ganz unten oder
+ * ganz rechts stehen, und aufgefüllt bräuchte das Blatt viele Gigabyte.
+ */
+const sheetRows = (sheet: string, shared: string[], dates: boolean[]): SheetRow[] => {
+  // Nennt die Datei eine Zeile mehrmals, gilt die letzte.
+  const rows = new Map(rowsIn(sheet).map(({ index, content }) => [index, cellsOf(content, shared, dates)]));
+  return [...rows]
+    .filter(([, cells]) => cells.length > 0)
+    .sort(([a], [b]) => a - b)
+    .map(([index, cells]) => ({ number: index + 1, cells }));
+};
+
+/** One sheet of a workbook: its name and its rows that hold something, with the values as text. */
+export type SheetRows = { name: string; rows: SheetRow[] };
 
 /** Every sheet of a workbook, in the order of its tabs, with its values as text. */
 export const xlsxSheets = (xlsx: Uint8Array): SheetRows[] => {
   const files = boundedUnzip(xlsx);
   const part = (path: string) => (files[path] ? strFromU8(files[path]) : "");
-  const relations = [...part("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)].map(
-    ([tag]) => tag,
+  // Zwei Beziehungen mit derselben Id: Es gilt die erste.
+  const targets = new Map(
+    [...part("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^<>]*>/g)]
+      .toReversed()
+      .map(([tag]) => [attribute(tag, "Id"), attribute(tag, "Target")]),
   );
-  const shared = [...part("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((match) =>
-    textOf(match[1] ?? ""),
+  const shared = closedMatches(part("xl/sharedStrings.xml"), /<si>([\s\S]*?)(<\/si>|$)/g).map((match) =>
+    shownText(textOf(match[1] ?? "")),
   );
   const dates = dateStyles(part("xl/styles.xml"));
-  return [...part("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/g)].map(([sheetTag], index) => {
-    const relationId = attribute(sheetTag, "r:id");
-    const relation = relations.find((tag) => attribute(tag, "Id") === relationId);
-    const target = attribute(relation ?? "", "Target") ?? `worksheets/sheet${index + 1}.xml`;
-    return {
-      name: unescapeXml(attribute(sheetTag, "name") ?? `Tabelle${index + 1}`),
-      rows: sheetRows(part(partPath(target)), shared, dates),
-    };
-  });
+  const sheets = [...part("xl/workbook.xml").matchAll(/<sheet\b[^<>]*>/g)].map(([tag], index) => ({
+    name: unescapeXml(attribute(tag, "name") ?? `Tabelle${index + 1}`),
+    path: partPath(targets.get(attribute(tag, "r:id")) ?? `worksheets/sheet${index + 1}.xml`),
+  }));
+  // Jeden Teil nur einmal lesen, auch wenn ihn viele Blätter nennen.
+  const rows = new Map(
+    [...new Set(sheets.map(({ path }) => path))].map((path) => [path, sheetRows(part(path), shared, dates)]),
+  );
+  return sheets.map(({ name, path }) => ({ name, rows: rows.get(path) ?? [] }));
 };
 
-/** The first sheet's values, row by row, as text: what a mail merge takes its recipients from. */
-export const xlsxRows = (xlsx: Uint8Array): string[][] => xlsxSheets(xlsx)[0]?.rows ?? [];
+/** So viele leere Zellen füllt `xlsxRows` höchstens auf; mehr hat keine Liste von Empfängern. */
+const MAX_FILLED = 20_000_000;
+const NO_CELLS: string[] = [];
+
+/**
+ * The first sheet's values, row by row, as text: what a mail merge takes its recipients from. Every row from the
+ * first on, an empty one as [], and every cell up to a row's last one, an empty one as "".
+ */
+export const xlsxRows = (xlsx: Uint8Array): string[][] => {
+  const rows = xlsxSheets(xlsx)[0]?.rows ?? [];
+  const filled = rows.reduce((sum, { cells }) => sum + (cells.at(-1)?.column ?? 0), 0);
+  if (filled > MAX_FILLED) throw tooLarge();
+  const values = new Map(
+    rows.map(({ number, cells }) => {
+      const texts = new Map(cells.map(({ column, text }) => [column, text]));
+      const width = (cells.at(-1)?.column ?? -1) + 1;
+      return [number, Array.from({ length: width }, (_, column) => texts.get(column) ?? "")];
+    }),
+  );
+  return Array.from({ length: rows.at(-1)?.number ?? 0 }, (_, index) => values.get(index + 1) ?? NO_CELLS);
+};

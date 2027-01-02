@@ -13,7 +13,7 @@ const TOO_LARGE = "ArchiveTooLarge";
 export const isArchiveTooLarge = (error: unknown): boolean =>
   error instanceof Error && error.name === TOO_LARGE;
 
-const tooLarge = (): Error =>
+export const tooLarge = (): Error =>
   Object.assign(new Error(`The archive holds more than ${MAX_UNZIPPED_BYTES} bytes.`), { name: TOO_LARGE });
 
 const corrupt = (what: string): Error => new Error(`Not a readable zip archive: ${what}.`);
@@ -112,9 +112,16 @@ const entryAt = (read: Reader, at: number): { entry: Entry; next: number } => {
   };
 };
 
-/** Alle Einträge des Verzeichnisses und wo es beginnt. */
+/** Mehr Einträge gibt es nur mit Zip64 (4.4.1.4); so viele Teile hat keine Office-Datei, und jeder kostet Zeit. */
+const MAX_ENTRIES = 0xffff;
+
+/**
+ * Alle Einträge des Verzeichnisses und wo es beginnt. Jeder hat seine eigenen Bytes: Zusammen sind sie gepackt nie
+ * größer als die Datei, sonst packte man dieselben Bytes immer wieder aus.
+ */
 const entriesOf = (data: Uint8Array, read: Reader): { entries: Entry[]; offset: number } => {
   const directory = directoryOf(data, read);
+  if (directory.count > MAX_ENTRIES) throw corrupt("too many entries");
   const entries: Entry[] = [];
   let at = directory.offset;
   for (let index = 0; index < directory.count; index += 1) {
@@ -122,6 +129,8 @@ const entriesOf = (data: Uint8Array, read: Reader): { entries: Entry[]; offset: 
     at = next;
     entries.push(entry);
   }
+  const packed = entries.reduce((sum, { size }) => sum + size, 0);
+  if (packed > data.length) throw corrupt("entries that share their bytes");
   return { entries, offset: directory.offset };
 };
 

@@ -40,6 +40,9 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
     - an encrypted PDF;
     - one certified so that no change is permitted (DocMDP with P 1, 12.8.2.2); P 2 and 3 permit
       signing;
+    - one whose cross-reference streams name over 10,000 more entries (/Index, else /Size; Table 17) than their data
+      holds, or over 2,000,000 in all (`src/load.ts`). A /Size that is a little too large is fine. pdf-lib gets these
+      streams without their entries: it would make an object for each and use none;
     - one in which an object its cross-references point to is not, byte for byte, the one pdf-lib read, streams
       included, or lies at or beyond /Size (`src/xref.ts`). pdf-lib takes the last copy in the file, readers follow
       the cross-references; otherwise the update could rewrite and sign something no reader showed before.
