@@ -33,20 +33,24 @@ const withUnsaved = (file: TextFile, unsaved: UnsavedText | null): TextFile => {
 export type TextFileState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; file: TextFile };
+  /** `count`: wie oft eine neuere Fassung den Text ersetzt hat, damit der Editor mit jeder neu beginnt. */
+  | { status: "ready"; file: TextFile; count: number };
 
 /**
  * Loads the newest version of a text file (mit `version` diese ältere, zum Ansehen), without an editing
  * session: the text editor saves the whole file, made over the version it opened. `generation`
  * loads it anew after a restored version. `takeUnsaved` gives, once, the text that
  * a sign-in interrupted.
+ *
+ * `loadNewer`, nach einem Konflikt: lädt die neueste Fassung, während der eigene Text stehen bleibt, und tauscht erst,
+ * wenn das Ergebnis aufgerufen wird. Scheitert das Laden, ist nichts verloren.
  */
 export const useTextFile = (
   fileId: string,
   generation: number,
   version: number | undefined,
   takeUnsaved: () => UnsavedText | null,
-): TextFileState => {
+): { opened: TextFileState; loadNewer: () => Promise<() => void> } => {
   const { commands } = useFiles();
   const [state, setState] = useState<TextFileState>({ status: "loading" });
 
@@ -56,7 +60,7 @@ export const useTextFile = (
     setState({ status: "loading" });
     const load = async () => {
       const file = await readTextFile(commands, fileId, version);
-      if (!cancelled) setState({ status: "ready", file: withUnsaved(file, takeUnsaved()) });
+      if (!cancelled) setState({ status: "ready", file: withUnsaved(file, takeUnsaved()), count: 0 });
     };
     load().catch((error: unknown) => {
       if (!cancelled) setState({ status: "error", message: messageOf(error) });
@@ -66,22 +70,14 @@ export const useTextFile = (
     };
   }, [fileId, generation, version]);
 
-  return state;
-};
-
-type Newer = { opening: string; count: number; file: TextFile };
-
-/**
- * Nach einem Konflikt: lädt die neueste Fassung, während der eigene Text stehen bleibt, und tauscht erst, wenn das
- * Ergebnis aufgerufen wird. Scheitert das Laden, ist nichts verloren. `opening`: wofür sie gilt; danach gilt wieder,
- * was `useTextFile` lädt. `count` ist mit jeder Fassung ein anderer.
- */
-export const useNewerText = (fileId: string, opening: string) => {
-  const { commands } = useFiles();
-  const [newer, setNewer] = useState<Newer | null>(null);
   const loadNewer = async () => {
     const file = await readTextFile(commands, fileId);
-    return () => setNewer((last) => ({ opening, count: (last?.count ?? 0) + 1, file }));
+    return () =>
+      setState((last) => ({
+        status: "ready",
+        file,
+        count: last.status === "ready" ? last.count + 1 : 0,
+      }));
   };
-  return { newer: newer?.opening === opening ? newer : null, loadNewer };
+  return { opened: state, loadNewer };
 };

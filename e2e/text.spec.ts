@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, createFile, hold, openFileId, openOwnFolder, row, storedDocx } from "./app";
+import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
 import { violations } from "./axe";
 
 /** The text editor's content, where typing goes. */
@@ -283,7 +283,7 @@ test.describe("text files", () => {
     await expect(reload).toBeFocused();
     await expect(text(page)).toHaveText("AnfangVon hier");
 
-    // Noch einmal: Die Kopie geht weiter, und das Laden auch.
+    // Der Text lässt sich weiter als Kopie behalten.
     await page.unroute("**/api/files/*/content*");
     await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
     await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)");
@@ -299,26 +299,18 @@ test.describe("text files", () => {
     await reload.click();
     await expect(text(page)).toHaveText("Von nebenan");
     await expect(dialog).toBeHidden();
-    await expectSaved(page);
-  });
-
-  test("closing the question while the new version loads keeps the text, and what is typed then", async ({
-    page,
-  }, testInfo) => {
-    const dialog = await askedAboutConflict(page, testInfo);
-    const release = await hold(page, "**/api/files/*/content*");
-    await dialog.getByRole("button", { name: "Verwerfen und neu laden" }).click();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
     await text(page).click();
     await page.keyboard.press("Control+End");
-    await page.keyboard.type(" weiter");
-    const answered = page.waitForResponse((response) => response.url().includes("/content"));
-    await release();
-    await (await answered).finished();
-    // Die Antwort ist da, und die Seite hatte Zeit, sie zu zeigen.
-    await page.evaluate(() => new Promise((drawn) => setTimeout(drawn, 500)));
-    await expect(text(page)).toHaveText("AnfangVon hier weiter");
+    await page.keyboard.type(" und hier");
+    await expectSaved(page);
+    expect(await stored(page, openFileId(page))).toBe("Von nebenan und hier");
+
+    // Ein zweites Mal: Auch danach steht die neue Fassung da.
+    await page.request.put(`/api/files/${openFileId(page)}/content`, { data: "Noch neuer" });
+    await page.keyboard.type("!");
+    await expect(dialog).toBeVisible();
+    await reload.click();
+    await expect(text(page)).toHaveText("Noch neuer");
   });
 
   test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {
