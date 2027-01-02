@@ -199,8 +199,11 @@ entry, and so does a failed *Empty trash*.
 
 Alerts and confirmations take no room, so no row moves when one comes or goes. They lie at the top of the page, over the
 search field, and stay in view while the list scrolls (not in a very low window, as at 400 % zoom, where they would
-leave no room for the list). If the search field or a button with the focus would be covered, the message moves down to
-the list (`apps/web/src/ui/floating-message.ts`).
+leave no room for the list). A long one also covers the title and, on a phone, the buttons below it.
+
+If the search field or a button with the focus would be covered, the message moves down to the list. With the keyboard,
+a row with the focus comes out from under it; after a click the list stays where it is, so that a second click hits the
+same row. A confirmation lets clicks through, as it cannot be closed (`apps/web/src/ui/floating-message.tsx`).
 
 An alert goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or
 file (other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
