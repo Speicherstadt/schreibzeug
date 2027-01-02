@@ -1,6 +1,8 @@
 import { PDFXRefStreamParser } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
-import { addInkSignature, shownPages } from "../src";
+import { addInkSignature, readIdentity, shownPages, signPdf } from "../src";
+import { addTextPages, loadReportFont, stampTextPages } from "../src/report";
+import { makeP12 } from "./identity";
 
 /* Ein Querverweis-Stream nennt, wie viele Einträge er hat (ISO 32000-1, 7.5.8.2); gelesen werden nur die, die da sind. */
 
@@ -16,7 +18,7 @@ const W = "/W [1 2 1]";
  * Ein PDF mit Querverweis-Stream für seine vier Objekte, der `named` nennt (/Size oder /Index). `more`: so viele weitere
  * ohne Daten davor.
  */
-const pdfNaming = (named: string, more: string[] = [], w = W): Uint8Array => {
+const pdfNaming = (named: string, more: string[] = [], w = W, data?: string): Uint8Array => {
   const empty = more.map(
     (entries) => `<< /Type /XRef ${entries} /Root 1 0 R /Length 0 >>\nstream\n\nendstream`,
   );
@@ -26,10 +28,9 @@ const pdfNaming = (named: string, more: string[] = [], w = W): Uint8Array => {
   const offsets = OBJECTS.map((_, at) => 9 + bodies.slice(0, at).join("").length);
   const xref = 9 + bodies.join("").length;
   const rows = [[0, 0, 0, 0], ...[...offsets, xref].map((at) => [1, at >> 8, at & 255, 0])].flat();
-  const head = `4 0 obj\n<< /Type /XRef ${w} ${named} /Root 1 0 R /Length ${rows.length} >>\nstream\n`;
-  return ascii(
-    `%PDF-1.7\n${bodies.join("")}${head}${String.fromCharCode(...rows)}\nendstream\nendobj\nstartxref\n${xref}\n%%EOF\n`,
-  );
+  const held = data ?? String.fromCharCode(...rows);
+  const head = `4 0 obj\n<< /Type /XRef ${w} ${named} /Root 1 0 R /Length ${held.length} >>\nstream\n`;
+  return ascii(`%PDF-1.7\n${bodies.join("")}${head}${held}\nendstream\nendobj\nstartxref\n${xref}\n%%EOF\n`);
 };
 
 const line = [
@@ -116,5 +117,39 @@ describe("a PDF whose cross-reference stream is damaged", () => {
     const refused = { ok: false, code: "too_many_objects" };
     expect(await shownPages(pdfNaming(named, [], w))).toMatchObject(refused);
     expect(await draw(pdfNaming(named, [], w))).toMatchObject(refused);
+  });
+});
+
+describe("a PDF whose cross-reference stream names very wide fields (Table 17, /W)", () => {
+  it.each(["/W [300000000 2 1]", "/W [1 300000000 1]", "/W [1 2 300000000]"])(
+    "is read, and refused for every change, at once with %s",
+    { timeout: 60_000 },
+    async (w) => {
+      const identity = await readIdentity(makeP12("Anna Berger", "geheim"), "geheim");
+      if (!identity.ok) throw new Error(identity.error);
+      const pdf = pdfNaming("/Size 5", [], w);
+      const font = loadReportFont();
+      const stamp = { font, author: "Schreibzeug", date: new Date("2027-01-02T10:00:00Z") };
+      const details = { reason: "", location: "", date: stamp.date };
+      const started = performance.now();
+      expect(await shownPages(pdf)).toEqual(A4);
+      const changed = [
+        await draw(pdf),
+        await addTextPages(pdf, [[]], font),
+        await stampTextPages(pdf, 0, [{ lines: [] }], stamp),
+        await signPdf(pdf, identity.value, details),
+      ];
+      expect(changed).toEqual(Array(4).fill(expect.objectContaining({ ok: false, code: "xref_mismatch" })));
+      // Sonst waren es mehrere Sekunden.
+      expect(performance.now() - started).toBeLessThan(1_000);
+    },
+  );
+
+  it("is refused at once when its widths cancel each other out", async () => {
+    const width = 500_000;
+    const pdf = pdfNaming("/Size 2000", [], `/W [${width} -${width} 0]`, "\0".repeat(width));
+    const started = performance.now();
+    expect(await draw(pdf)).toMatchObject({ ok: false, code: "xref_mismatch" });
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });
