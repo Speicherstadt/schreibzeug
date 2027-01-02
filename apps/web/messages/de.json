@@ -1152,6 +1152,7 @@
   "use_document_save_editor_failed": "Im Editor ist ein Fehler aufgetreten.",
   "use_document_save_not_saved": "Nicht gespeichert: {reason}",
   "use_document_save_ended": "Nicht gespeichert. Lade eine Kopie herunter, dann die Seite neu. Grund: {reason}",
+  "use_document_save_aside": "Andere arbeiten vielleicht ohne deine letzten Änderungen weiter. Sie stehen dann nur noch in einer älteren Version der Datei. Lade eine Kopie herunter, dann die Seite neu.",
   "use_file_actions_create_open": "Anlegen und öffnen",
   "use_insert_image_failed": "Das Bild konnte nicht eingefügt werden: {reason}",
   "bitmaps_unreadable": "Ein BMP-Bild ist unvollständig oder zu groß für den Browser. Speichere es als PNG.",

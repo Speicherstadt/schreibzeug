@@ -1152,6 +1152,7 @@
   "use_document_save_editor_failed": "Something went wrong in the editor.",
   "use_document_save_not_saved": "Not saved: {reason}",
   "use_document_save_ended": "Not saved. Download a copy, then reload the page. Reason: {reason}",
+  "use_document_save_aside": "Others may go on without your last changes. Then these are only in an older version of the file. Download a copy, then reload the page.",
   "use_file_actions_create_open": "Create and open",
   "use_insert_image_failed": "Couldn't insert the image: {reason}",
   "bitmaps_unreadable": "A BMP image is incomplete or too large for the browser. Save it as a PNG.",

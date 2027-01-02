@@ -292,3 +292,80 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
     expect(store).toHaveBeenCalledTimes(1);
   });
 });
+
+/** Das Relay hat die Engine weggeschickt, etwa weil das Protokoll voll ist: Was es nicht annahm, hält nur ihre Kopie. */
+describe("useDocumentSave, wenn das Relay die Engine wegschickt", () => {
+  const session = { baseVersion: 1, index: 46, key: "a", cuts: 0, member: "m" };
+  const changedSince = Object.assign(new Error("changed"), {
+    status: 409,
+    error: { kind: "conflict", code: "changed_since", message: "changed" },
+  });
+  let root: Root;
+  const sendAway = async () => {
+    await act(async () => root.render(<Probe connected={false} modified ended />));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    store.mockReset();
+    exportDocument.mockResolvedValue({ bytes: new Uint8Array(), seen: 46, session } as never);
+    engine.ended = true;
+    root = createRoot(document.createElement("div"));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    exportDocument.mockResolvedValue({ bytes: new Uint8Array(), seen: 0 });
+    engine.ended = false;
+    vi.useRealTimers();
+  });
+
+  it("speichert die Kopie an Stelle des gemeinsamen Dokuments: Sonst verdrängten die anderen sie still", async () => {
+    store.mockResolvedValue(undefined);
+    await sendAway();
+    expect(store.mock.calls).toEqual([[new Uint8Array(), { ...session, replaces: true }]]);
+    expect(saving.failure).toBeNull();
+    expect(saving.finished).toBe(true);
+  });
+
+  it("speichert sie sonst wie bisher und sagt, dass die anderen ohne sie weiterarbeiten", async () => {
+    store.mockRejectedValueOnce(changedSince).mockResolvedValue(undefined);
+    await sendAway();
+    expect(store.mock.calls.map(([, given]) => given)).toEqual([{ ...session, replaces: true }, session]);
+    expect(saving.failure).toBe(m.use_document_save_aside());
+    expect(saving.finished).toBe(true);
+  });
+
+  it("sagt, dass nichts gespeichert ist, wenn der Server sie ganz ablehnt", async () => {
+    store.mockRejectedValueOnce(changedSince).mockRejectedValue(refusal(m.errors_session_gone()));
+    await sendAway();
+    expect(saving.failure).toBe(m.use_document_save_ended({ reason: m.errors_session_gone() }));
+    expect(saving.finished).toBe(false);
+  });
+
+  it("lässt ein Speichern, das vorher begann, eins wie immer sein: Seiner Kopie kann das Letzte fehlen", async () => {
+    store.mockResolvedValue(undefined);
+    engine.ended = false;
+    await act(async () => root.render(<Probe connected modified />));
+    const copied = Promise.withResolvers<never>();
+    exportDocument.mockReturnValueOnce(copied.promise);
+    const before = saving.save();
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    engine.ended = true;
+    await sendAway();
+    copied.resolve({ bytes: new Uint8Array(), seen: 40, session: { ...session, index: 40 } } as never);
+    await act(async () => void (await before));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(store.mock.calls.map(([, given]) => given)).toEqual([
+      { ...session, index: 40 },
+      { ...session, replaces: true },
+    ]);
+    expect(saving.finished).toBe(true);
+  });
+
+  it("versucht es nicht anders, wenn niemand sagt, was aus dem Speichern wurde", async () => {
+    store.mockRejectedValue(new TypeError("Failed to fetch"));
+    await sendAway();
+    expect(store).toHaveBeenCalledTimes(1);
+  });
+});

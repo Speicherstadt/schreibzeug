@@ -36,6 +36,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
   newest version or has changed the file since, or if it has been opened for editing elsewhere since; then download your
   copy.
+- **Large pastes with several people**: when the change log of a file is full, for example after pasting 50,000 cells,
+  what you pasted last stays in the file and everyone goes on with it. Before, it was only in an older version as soon as
+  someone else saved, and nobody was told.
 - **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
   open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).

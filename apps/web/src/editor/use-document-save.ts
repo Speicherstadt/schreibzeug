@@ -8,8 +8,9 @@ import {
   type OpenedDocument,
   type SavedDocument,
 } from "@schreibzeug/editor-core";
+import type { SessionSave } from "@schreibzeug/files-api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isLost, messageOf, ownFailure } from "../api/client";
+import { isChangedSince, isLost, messageOf, ownFailure } from "../api/client";
 import type { MadeFrom } from "../api/files";
 import { m } from "../paraglide/messages";
 import { inEditor } from "./in-editor";
@@ -48,8 +49,36 @@ export const replaceUnlessFailed = (
     if (!editor || !hasTypedSince(copy, editor.store.get())) openStored();
   });
 
+type StoreCopy = (bytes: Uint8Array, session?: SessionSave) => Promise<unknown>;
+
+/**
+ * Speichert die letzte Kopie einer Engine, die das Relay weggeschickt hat, an Stelle des gemeinsamen Dokuments: Sie
+ * hält vielleicht, was es nicht mehr annahm (collab/limits.ts), und die anderen speicherten ohne das weiter. Mit
+ * dieser Version endet deren Sitzung, und sie öffnen sie. Ob die Kopie so etwas hält, weiß hier niemand sicher: Die
+ * Engine hat es gesendet und zählt es danach nicht mehr als offen.
+ *
+ * Fehlt der Kopie eine Änderung, geht das nicht. Dann bleibt das gewöhnliche Speichern, und was zurückkommt, sagt,
+ * dass die anderen ohne sie weiterarbeiten können.
+ */
+const storeLast = async (
+  store: StoreCopy,
+  { bytes, session }: SavedDocument,
+): Promise<"newest" | "aside"> => {
+  try {
+    await store(bytes, session && { ...session, replaces: true });
+    return "newest";
+  } catch (error) {
+    if (!session || !isChangedSince(error)) throw error;
+  }
+  await store(bytes, session);
+  return "aside";
+};
+
 /** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */
 type SaveOptions = { auto: boolean };
+
+/** `last`: Die Engine war schon getrennt, als es begann (`useLastSave`). Einer Kopie von vorher kann das Letzte fehlen. */
+type SaveOnce = (options: SaveOptions & { last: boolean }) => Promise<boolean>;
 
 export type DocumentSave = {
   save: () => Promise<unknown>;
@@ -65,11 +94,7 @@ export type DocumentSave = {
  * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab. Ist nichts
  * offen (`nothingLeft`), versucht er nichts: Ein Fehlschlag klänge nach einem Verlust, den es nicht gibt.
  */
-const useLastSave = (
-  ended: boolean,
-  nothingLeft: boolean,
-  saveOnce: (options: SaveOptions) => Promise<boolean>,
-) => {
+const useLastSave = (ended: boolean, nothingLeft: boolean, saveOnce: SaveOnce) => {
   const over = useRef(ended);
   over.current = ended;
   const empty = useRef(nothingLeft);
@@ -79,9 +104,9 @@ const useLastSave = (
   const [finished, setFinished] = useState(false);
   const attempt = useCallback(
     async (options: SaveOptions): Promise<boolean> => {
-      if (!over.current) return saveOnce(options);
+      if (!over.current) return saveOnce({ ...options, last: false });
       if (kept.current || empty.current) return true;
-      const stored = await saveOnce(options);
+      const stored = await saveOnce({ ...options, last: true });
       kept.current = stored;
       setTried(true);
       setFinished(stored);
@@ -105,7 +130,7 @@ const useLastSave = (
 export const useDocumentSave = <S extends CoreState>(
   editor: OpenedDocument<S> | null,
   state: S,
-  store: (bytes: Uint8Array, session?: SavedDocument["session"]) => Promise<unknown>,
+  store: StoreCopy,
   {
     readOnly = false,
     busy,
@@ -127,10 +152,12 @@ export const useDocumentSave = <S extends CoreState>(
 } => {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** Die letzte Kopie ist gespeichert, aber die anderen arbeiten vielleicht ohne sie weiter (`storeLast`). */
+  const [isAside, setIsAside] = useState(false);
   const running = useRef<Promise<boolean> | null>(null);
 
-  const saveOnce = useCallback(
-    async ({ auto }: SaveOptions): Promise<boolean> => {
+  const saveOnce = useCallback<SaveOnce>(
+    async ({ auto, last }) => {
       // Read from the store, not from `state`: a save may have waited here for the one before it.
       if (!editor || editor.store.get().document.failed) return false;
       const wasOpen = hasUnsavedChanges(editor.store.get());
@@ -138,11 +165,13 @@ export const useDocumentSave = <S extends CoreState>(
         const saved = await inEditor(() => editor.save({ auto }), m.use_document_save_editor_failed());
         // The upload tells the relay how much of the log it holds (apps/server collab/saves.ts
         // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
-        await store(saved.bytes, saved.session).catch((error: unknown) => {
+        const storing = last ? storeLast(store, saved) : store(saved.bytes, saved.session);
+        const place = await storing.catch((error: unknown) => {
           if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
           throw error;
         });
         editor.markSaved(saved);
+        setIsAside(place === "aside");
         // Erst jetzt: Bis dahin gilt der Fehler vom letzten Mal, sonst sagt ihn ein Screenreader bei jedem
         // Versuch neu an, und die Zeile unter der Kopfzeile verschöbe das Dokument.
         setFailure(null);
@@ -225,5 +254,6 @@ export const useDocumentSave = <S extends CoreState>(
     return save();
   }, [save]);
 
-  return { save: saveByHand, saving, failure, finished, restarting };
+  const shown = failure ?? (isAside ? m.use_document_save_aside() : null);
+  return { save: saveByHand, saving, failure: shown, finished, restarting };
 };

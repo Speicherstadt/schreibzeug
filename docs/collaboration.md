@@ -101,7 +101,7 @@ Before the server restarts, for an update for example, the open editors save at 
     If everyone leaves before a version holds all changes, the server keeps them for an hour (the desktop app only
     while it runs). Open the file within that hour and they are there and get saved. After that they are gone.
 
-- **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and have everyone close the file.
+- **Very long sessions:** after 100,000 changes or 64 MiB, which one large paste into a spreadsheet can reach, the editor saves and opens the file anew for everyone. Undo does not go back further than that. If someone else has just changed something, it asks you to download a copy and reload instead.
 - **Cut and paste** are dropped while the editor makes you wait, and in a paragraph someone else is changing. So are bold and other commands.
 - **Same paragraph, same moment:** if two people start typing there at once, the copies can differ until the page is reloaded.
 - **Sheets in a spreadsheet:** while someone else adds, renames or deletes one (a new pivot table adds one, too), or writes in the sheet you rename or delete, your change waits for up to ten seconds. If it did not work, the editor says so.
