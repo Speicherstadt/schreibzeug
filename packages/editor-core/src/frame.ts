@@ -51,8 +51,9 @@ const isEngineLoaded = (win: Window | null, kind: EditorKind): win is EngineWind
 };
 
 /**
- * Was die Seite neben der Engine lädt (engine/frame/editor): jQuery und die Liste der Schriften. Gefragt ist deren
- * Version, denn die Listen selbst löscht die Engine, sobald sie sie gelesen hat (`checkAllFonts` in sdk-all-min.js).
+ * Was die Seite neben der Engine lädt (engine/frame/editor) und ohne das sie trotzdem startet: jQuery und die Liste
+ * der Schriften. Gefragt ist deren Version, denn die Listen selbst löscht die Engine, sobald sie sie gelesen hat
+ * (`checkAllFonts` in sdk-all.js).
  */
 const hasPageScripts = (
   win: EngineWindow & { jQuery?: unknown; __all_fonts_js_version__?: number },
