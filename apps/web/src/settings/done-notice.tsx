@@ -50,9 +50,9 @@ export const DoneNotice = ({
     if (shown === null || !around || !message) return;
     around.style.setProperty("--done", `calc(${message.offsetHeight}px + 0.75rem)`);
     uncoverFocus(around, message);
-    // Ging mit Escape das Menü zu, das die Zeile eben noch hielt. Andere Tasten nicht: Wer damit scrollt, käme nicht weg.
+    // Ging damit das Menü zu, das die Zeile eben noch hielt. Andere Tasten nicht: Wer scrollt, käme nicht weg.
     const onKey = ({ key }: KeyboardEvent) => {
-      if (key === "Escape") uncoverFocus(around, message);
+      if (["Escape", "Enter", " "].includes(key)) uncoverFocus(around, message);
     };
     around.addEventListener("keyup", onKey);
     return () => {
