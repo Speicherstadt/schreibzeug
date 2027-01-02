@@ -1,5 +1,5 @@
 import type { FontFile } from "./converter";
-import type { DocumentUrls, FontLoader, PrintPage } from "./engine-types";
+import type { DocumentUrls, FontLoader, FontStream, PrintPage } from "./engine-types";
 
 /**
  * The key the engine's web fonts are obfuscated with over their first 32 bytes; the engine undoes
@@ -28,23 +28,40 @@ export const loadedFontFiles = (loader: Pick<FontLoader, "fontFiles">): string[]
     // The PDF editor lists the fonts a PDF embeds too ("Embedded: Helvetica"); they have no file.
     .filter((id) => !id.includes(":"));
 
+/** Womit eine HTML-Seite beginnt; verschleiert (`ODTTF_KEY`) beginnt keine Schrift so. */
+const PAGE_START = "<".charCodeAt(0);
+
 /**
  * Fetches the loaded fonts from where the engine got them (common/GlobalLoaders.js
  * `fontFilesPath`, relative to the frame's page), decoded for x2t. The browser has them cached.
+ *
+ * Fehlt x2t eine Schrift, lässt es deren Zeichen ohne ein Wort weg (#770). Deshalb wirft eine, mit der die Engine das
+ * Dokument gezeichnet hat (`streams`, nach dem Zeichnen fürs PDF gefragt). Sie lädt aber auch viele, die im Dokument
+ * nicht vorkommen, etwa alle Schnitte einer Schrift; eine solche fehlt dem PDF nicht. Zu einer Datei, die es nicht
+ * gibt, schickt der Server index.html (apps/server src/web.ts).
  */
 export const fontsForPdf = async (
   loader: Pick<FontLoader, "fontFiles" | "fontFilesPath">,
+  streams: FontStream[],
   base: string,
-  fetchFont: (url: string) => Promise<ArrayBuffer>,
-): Promise<FontFile[]> =>
-  Promise.all(
-    loadedFontFiles(loader).map(async (name) => ({
-      name,
-      bytes: decodeWebFont(
-        new Uint8Array(await fetchFont(new URL(`${loader.fontFilesPath}${name}`, base).href)),
-      ),
-    })),
+  fetchFont: (url: string) => Promise<Uint8Array>,
+): Promise<FontFile[]> => {
+  const isDrawnWith = (name: string) =>
+    loader.fontFiles.some((file) => file.Id === name && streams[file.stream_index ?? -1]?.asc_marker);
+  const fetched = await Promise.all(
+    loadedFontFiles(loader).map(async (name) => {
+      try {
+        const bytes = await fetchFont(new URL(`${loader.fontFilesPath}${name}`, base).href);
+        if (bytes[0] === PAGE_START) throw new Error(`The server sent a page instead of the font ${name}.`);
+        return [{ name, bytes: decodeWebFont(bytes) }];
+      } catch (error) {
+        if (isDrawnWith(name)) throw error;
+        return [];
+      }
+    }),
   );
+  return fetched.flat();
+};
 
 /**
  * In den Druckbefehlen heißt ein Bild wie in der Datei („media/image1.png“), und unter diesem Namen liegt

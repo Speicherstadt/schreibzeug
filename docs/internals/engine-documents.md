@@ -437,6 +437,11 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
   first 32 bytes undone, the way the engine does when loading (`common/Drawings/Externals.js`, `guidOdttf`);
   `src/print.ts`.
 
+  x2t drops the characters of a font it lacks without a word. So if one the engine opened to measure or draw
+  (`asc_marker` in `AscFonts.g_fonts_streams`) does not arrive, there is no PDF, and the message says what the server
+  answered; the next try asks for all of them again. The engine also loads fonts the document never uses, such as every
+  style of a family; the PDF is made without those.
+
 “Download as PDF/A” asks x2t for the same PDF as PDF/A-2 (`m_bIsPDFA` in the job;
 `X2tConverter/src/cextracttools.h` → `PdfFile.cpp` `CreatePdf(isPDFA)`): XMP metadata with
 `pdfaid:part` 2, an sRGB output intent, every font embedded. For a PDF itself see [PDFs](pdf-editor.md#pdfa).

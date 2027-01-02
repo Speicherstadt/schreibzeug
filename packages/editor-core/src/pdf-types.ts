@@ -10,7 +10,6 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
-import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { KnownLocks, MergeLock } from "./pdf-append";
@@ -370,7 +369,7 @@ export interface PdfWindow extends EngineWindow {
       historyitem_Pdf_Form_Parent_Value: number;
     };
   /** common/libfont: the font picker that finds a font for each character typed. */
-  AscFonts: FallbackFontWindow["AscFonts"] & {
+  AscFonts: EngineWindow["AscFonts"] & {
     FontPickerByCharacter: { getFontsByString(text: string): void };
   };
   /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */

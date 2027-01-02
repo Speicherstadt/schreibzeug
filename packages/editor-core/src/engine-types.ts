@@ -552,6 +552,12 @@ export type FontFile = {
   stream_index?: number;
 };
 
+/**
+ * common/Drawings/Externals.js `g_fonts_streams`: die Bytes einer geladenen Schrift. `asc_marker` steht daran, sobald
+ * die Engine die Schrift zum Messen oder Zeichnen öffnet (common/libfont/engine.js `CreateNativeStreamByIndex`).
+ */
+export type FontStream = { asc_marker?: boolean };
+
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
 export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
@@ -590,7 +596,7 @@ export interface EngineWindow extends Window {
     c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
     c_oAscAsyncActionType: { BlockInteraction: number };
   };
-  AscFonts: FallbackFontWindow["AscFonts"];
+  AscFonts: FallbackFontWindow["AscFonts"] & { g_fonts_streams: FontStream[] };
   AscCommon: FallbackFontWindow["AscCommon"] & {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
     offlineMode: string;

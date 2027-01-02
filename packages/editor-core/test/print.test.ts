@@ -30,10 +30,11 @@ describe("fonts for a PDF", () => {
     const urls: string[] = [];
     const fonts = await fontsForPdf(
       loader,
+      [],
       "https://office.example.org/engine/frame/editor/word/main/index.html",
       async (url) => {
         urls.push(url);
-        return new Uint8Array(4).buffer;
+        return new Uint8Array(4);
       },
     );
     expect(urls).toEqual([

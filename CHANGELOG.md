@@ -114,6 +114,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only
   with `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
+- **No more empty PDFs**: if the server answers with an error for the fonts of a PDF, for instance while it restarts
+  behind a proxy, the editor now says so and makes no PDF. Before, text was missing in it without a word, often all of
+  it. This goes for downloading as PDF and PDF/A, printing, the archive, e-invoices and assistants (`export_pdf`). The
+  next try loads the fonts again.
 
 ## 0.1.41 – 2026-12-26
 

@@ -28,6 +28,7 @@ import {
   createMediaUrls,
   type ExpectReply,
   type ImageStore,
+  readFile,
   themePictures,
   type WithMedia,
   withMediaOf,
@@ -389,7 +390,7 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   win: EngineWindow,
   api: Api,
   printCommands: ((api: Api) => Uint8Array) | undefined,
-  renderPdf: RenderPdf | undefined,
+  { renderPdf, expectReply }: Pick<OpenOptions, "renderPdf" | "expectReply">,
   withMedia: WithMedia,
 ): OpenedDocument<CoreState>["exportPdf"] => {
   if (!printCommands || !renderPdf) return null;
@@ -399,7 +400,7 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   });
   return async (pdfa = false) => {
     const { binary, commands } = draw(win.AscCommon.g_oDocumentUrls);
-    const fonts = await engineFonts(win);
+    const fonts = await engineFonts(win, expectReply);
     return withMedia(
       (media) => renderPdf(binary, commands, fonts, media, pdfa),
       async (media) => {
@@ -413,9 +414,9 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
 };
 
 /** The fonts the engine has drawn with, as x2t embeds them (print.ts), read with the frame's own fetch. */
-const engineFonts = (win: EngineWindow) =>
-  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, async (url) =>
-    (await win.fetch(url)).arrayBuffer(),
+const engineFonts = (win: EngineWindow, expectReply: ExpectReply | undefined) =>
+  fontsForPdf(win.AscCommon.g_font_loader, win.AscFonts.g_fonts_streams, win.location.href, (url) =>
+    readFile(win, url, expectReply),
   );
 
 /**
@@ -438,7 +439,7 @@ const fileExport =
     await arrived?.();
     if (!pdfa) return saveFile(api, options, withMedia);
     if (!pdfA) throw new Error("This editor makes no PDF/A of a PDF.");
-    const fonts = await engineFonts(win);
+    const fonts = await engineFonts(win, options.expectReply);
     return withMedia((media) => pdfA(api, options, fonts, media));
   };
 
@@ -781,7 +782,7 @@ export const openDocument = <
         exportPdf:
           saveFile && file.format === "pdf"
             ? fileExport(api, options, win, withMedia, arrived, saveFile, binding.pdfA)
-            : pdfExport(win, api, binding.printCommands, options.renderPdf, withMedia),
+            : pdfExport(win, api, binding.printCommands, options, withMedia),
         insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
