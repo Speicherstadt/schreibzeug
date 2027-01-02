@@ -58,7 +58,7 @@ test("connects an account with a password to Kontext after signing in with the p
   await page.goto(`${E2E_EMBEDDED_URL}/login`);
   await page.getByRole("button", { name: "Anmelden mit Kontext" }).click();
   // Kontext may not vouch for an address someone registered with a password: the password first.
-  await expect(page.getByRole("status")).toContainText("schon ein Konto mit Passwort");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("schon ein Konto mit Passwort");
   await page.getByLabel("E-Mail").fill(email);
   await page.getByLabel("Passwort").fill(password);
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();

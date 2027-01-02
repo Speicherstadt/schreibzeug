@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useReturnFocus } from "./return-focus";
+import { useTypingPause } from "./use-typing-pause";
 
 export type DialogProps = {
   open: boolean;
@@ -20,6 +21,14 @@ export type DialogProps = {
    * einen bekommt, steht in DESIGN.md, „Bausteine“.
    */
   describedBy?: string | undefined;
+  /**
+   * Für eine Frage, die von selbst kommt, vielleicht mitten ins Tippen (DESIGN.md, „Bausteine“). Der Fokus beginnt
+   * auf dem Dialog: Auf einem Knopf gäbe die nächste Leertaste schon die Antwort. Aus demselben Grund gelten Tasten
+   * erst nach einer kurzen Pause (use-typing-pause.ts). Und ein Mausklick im Dialog lässt die Schreibmarke im Feld
+   * dahinter. Nähme er sie mit, hätte das Feld danach in Chromium den Ring, aber keine Taste käme an, auch nicht nach
+   * `blur()` und `focus()`. Dafür lässt sich der Text im Dialog nicht markieren.
+   */
+  uninvited?: boolean;
   children: ReactNode;
 };
 
@@ -43,16 +52,27 @@ export const Dialog = ({
   large = false,
   locked = false,
   describedBy,
+  uninvited = false,
   children,
 }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
+  const { wait, settle, swallow } = useTypingPause();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      // Ohne Knopf, der den Fokus nehmen könnte, nimmt ihn mit `showModal()` der Dialog selbst (HTML, „dialog focusing
+      // steps“). Ein `focus()` danach meldete Screenreadern erst den Knopf; `autofocus` am Dialog beachtet Chromium 159
+      // nicht.
+      const content = dialog.firstElementChild as HTMLElement;
+      content.inert = uninvited;
+      dialog.showModal();
+      content.inert = false;
+      if (uninvited) wait();
+    }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, uninvited, wait]);
   useReturnFocus(open);
 
   return createPortal(
@@ -68,10 +88,12 @@ export const Dialog = ({
         if (locked) event.preventDefault();
       }}
       onClose={onClose}
+      onKeyDownCapture={uninvited ? swallow : undefined}
+      onPointerDownCapture={settle}
       onClick={(event) => {
         if (event.target === ref.current && !locked) onClose();
       }}
-      className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
+      className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} ${uninvited ? "select-none outline-none" : ""} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
     >
       {open && (
         // Lange Dateinamen ohne Leerstelle brechen um, in Titel und Text.

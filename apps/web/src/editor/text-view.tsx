@@ -9,7 +9,7 @@ import {
   type TextEditorState,
   type TextForm,
 } from "@schreibzeug/text-editor";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
 import type { UnsavedText } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
@@ -48,11 +48,13 @@ export type TextViewProps = {
   onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
   /** Opens that file in place of this one. */
   onOpenCopy: (fileId: string) => Promise<void>;
+  /** The editor has the text: whatever waited for it need not wait any longer. */
+  onOpened: () => void;
   /** The session ended and the sign-in takes this place: what is not saved yet. */
   onSignedOut: (unsaved: UnsavedText) => void;
 };
 
-/** Beide Meldungen hier sagen, dass etwas nicht gespeichert ist; wer gerade tippt, soll sie nicht verpassen. */
+/** Die Meldungen hier sagen, dass etwas nicht gespeichert ist; wer gerade tippt, soll sie nicht verpassen. */
 const NOTICE_MS = 15_000;
 
 const MIME = { markdown: "text/markdown", plain: "text/plain" } as const;
@@ -134,6 +136,15 @@ const TableDialog = ({
   </Dialog>
 );
 
+/** Die Meldung über dem Text. Sie sagt zuerst, wenn er ohne das aufging, was auf die Anmeldung wartete. */
+const useTextNotice = (file: TextFile) => {
+  const [notice, notify] = useNotice(NOTICE_MS);
+  useEffect(() => {
+    if (file.hasLostText) notify(m.text_view_lost_text());
+  }, [file, notify]);
+  return [notice, notify] as const;
+};
+
 /** A Markdown note or a plain text file: title and menus, the toolbar, the text, its status. */
 export const TextView = ({
   file,
@@ -146,6 +157,7 @@ export const TextView = ({
   onReload,
   onCreateCopy,
   onOpenCopy,
+  onOpened,
   onSignedOut,
 }: TextViewProps) => {
   const container = useRef<HTMLDivElement>(null);
@@ -169,8 +181,8 @@ export const TextView = ({
     store: onStore,
   });
   saveRef.current = () => void saving.save();
-  useUnsavedText(editor, file.form, saving, onSignedOut);
-  const [notice, notify] = useNotice(NOTICE_MS);
+  const discard = useUnsavedText(editor, file.form, saving, { onOpened, onSignedOut });
+  const [notice, notify] = useTextNotice(file);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
 
@@ -207,7 +219,7 @@ export const TextView = ({
         document={textStatus(editor !== null, state.modified || saving.unsure)}
         failure={null}
         saving={saving}
-        unsaved={textLeaving(editor, saving)}
+        unsaved={textLeaving(editor, saving, discard)}
         ready={editor !== null}
         readOnly={readOnly}
         file={fileActions}

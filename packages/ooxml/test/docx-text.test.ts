@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { blocksOf, docx, docxContent, headingStyles, paragraphXml, TEMPLATES } from "../src";
@@ -32,6 +33,7 @@ describe("docx text", () => {
       ${paragraph('<w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>', "Punkt")}
       ${paragraph('<w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr>', "Unterpunkt")}
       ${paragraph('<w:numPr><w:numId w:val="0"/></w:numPr>', "Keine Liste mehr")}
+      ${paragraph('<w:pStyle w:val="Heading2"/><w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr>', "1.1 Umfang")}
       ${paragraph("", "Text")}</w:body>`;
     expect(blocksOf(xml, headings)).toEqual([
       { type: "paragraph", text: "Angebot", heading: 1 },
@@ -40,6 +42,7 @@ describe("docx text", () => {
       { type: "paragraph", text: "Punkt", list: 0 },
       { type: "paragraph", text: "Unterpunkt", list: 1 },
       { type: "paragraph", text: "Keine Liste mehr" },
+      { type: "paragraph", text: "1.1 Umfang", heading: 2 },
       { type: "paragraph", text: "Text" },
     ]);
   });
@@ -173,6 +176,163 @@ describe("docx text", () => {
       expect(linesOf(`${open}<w:p>${hyphen}${text("50,00 €")}</w:p>`)).toEqual(["a", "-50,00 €"]);
       expect(textOf(char("end") + char("separate") + hyphen + text("1"))).toBe("-1");
     });
+  });
+
+  describe("a text box (<w:txbxContent>)", () => {
+    const p = (...inner: string[]) => `<w:p>${inner.join("")}</w:p>`;
+    const r = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const box = (...content: string[]) => `<w:txbxContent>${content.join("")}</w:txbxContent>`;
+    /** Wie Word ein Textfeld speichert: als Form und, für ältere Programme, noch einmal als VML. */
+    const saved = (...content: string[]) =>
+      `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx>${box(...content)}</wps:txbx></w:drawing></mc:Choice>` +
+      `<mc:Fallback><w:pict><v:textbox>${box(...content)}</v:textbox></w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+    const read = (...body: string[]) => blocksOf(`<w:body ${W}>${body.join("")}</w:body>`);
+    const text = (value: string) => ({ type: "paragraph", text: value });
+    const inBox = (value: string, box = 1) => ({ ...text(value), box });
+
+    it("keeps the text of the paragraph it stands in, and follows it", () => {
+      expect(read(p(r("vor "), box(p(r("innen"))), r(" nach")), p(r("danach")))).toEqual([
+        text("vor  nach"),
+        inBox("innen"),
+        text("danach"),
+      ]);
+      expect(read(p(saved(p(r("innen"))), r("Rechnung Nr. 4711")))).toEqual([
+        text("Rechnung Nr. 4711"),
+        inBox("innen"),
+      ]);
+    });
+
+    it("may stand beside another one, in another one, and hold a table", () => {
+      expect(read(p(saved(p(r("eins")), p(r("zwei"))), r("außen"), saved(p(r("drei")))))).toEqual([
+        text("außen"),
+        inBox("eins"),
+        inBox("zwei"),
+        inBox("drei", 2),
+      ]);
+      expect(read(p(r("außen"), saved(p(r("Mitte"), saved(p(r("innen")))))))).toEqual([
+        text("außen"),
+        inBox("Mitte"),
+        inBox("innen", 2),
+      ]);
+      expect(
+        read(p(r("außen"), saved(`<w:tbl><w:tr>${cell("a")}${cell("b")}</w:tr></w:tbl>`, "<w:p/>"))),
+      ).toEqual([text("außen"), { type: "table", rows: [["a", "b"]] }, inBox("")]);
+    });
+
+    it("comes before its paragraph's empty line when that has no text, also in a cell", () => {
+      expect(read(p(saved(p(r("eins"))), saved(p(r("zwei")))), p(r("danach")))).toEqual([
+        inBox("eins"),
+        inBox("zwei", 2),
+        text(""),
+        text("danach"),
+      ]);
+      const table = `<w:tbl><w:tr><w:tc>${p(saved(p(r("innen"))))}${p(r("Zelle"))}</w:tc></w:tr></w:tbl>`;
+      expect(read(table)).toEqual([{ type: "table", rows: [["innen\n\nZelle"]] }]);
+    });
+
+    it("leaves the heading and the list of an empty paragraph with its empty line", () => {
+      const style = '<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>';
+      const item = '<w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr></w:pPr>';
+      expect(read(p(style, saved(p(r("innen")))), p(item, saved(p(r("Punkt")))))).toEqual([
+        inBox("innen"),
+        { ...text(""), heading: 2 },
+        inBox("Punkt", 2),
+        { ...text(""), list: 1 },
+      ]);
+    });
+
+    it("without text is read once, and without content does not swallow what follows", () => {
+      expect(read(p(saved("<w:p/>"), r("außen")))).toEqual([text("außen"), inBox("")]);
+      expect(read(p("<w:r><w:txbxContent/></w:r>", r("außen")), p(r("danach")))).toEqual(
+        ["außen", "danach"].map(text),
+      );
+    });
+
+    it("in a table cell belongs to the lines of that cell", () => {
+      const table = `<w:tbl><w:tblGrid/><w:tr><w:tc>${p(saved(p(r("innen")), `<w:tbl><w:tr>${cell("a")}${cell("b")}</w:tr></w:tbl>`), r("Zelle"))}</w:tc>${cell("rechts")}</w:tr></w:tbl>`;
+      expect(read(table)).toEqual([{ type: "table", rows: [["Zelle\ninnen\na\tb", "rechts"]] }]);
+    });
+
+    it("changes neither the heading, the list nor an open field of its paragraph", () => {
+      const heading = '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>';
+      const item = '<w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr></w:pPr>';
+      expect(read(p(heading, saved(p(item, r("Punkt"))), r("Titel")))).toEqual([
+        { type: "paragraph", text: "Titel", heading: 1 },
+        { type: "paragraph", text: "Punkt", list: 1, box: 1 },
+      ]);
+      const field = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+      const code = p(
+        field("begin"),
+        saved(p(r("innen"))),
+        "<w:r><w:tab/></w:r>",
+        field("separate"),
+        r("5"),
+        field("end"),
+      );
+      expect(read(code)).toEqual([text("5"), inBox("innen")]);
+    });
+  });
+
+  it("reads a document Word saved with a text box, its text once", () => {
+    const file = new URL("../../../test-files/fidelity/textbox-rounded-corners.docx", import.meta.url);
+    const words = docxContent(new Uint8Array(readFileSync(file))).body;
+    expect(words).toEqual([
+      { type: "paragraph", text: "Shape with rounded corners. " },
+      {
+        type: "table",
+        rows: [
+          ["a", "b"],
+          ["c", "d"],
+        ],
+      },
+      { type: "paragraph", text: "This has complex content.", box: 1 },
+    ]);
+  });
+
+  it("reads the first alternative (<mc:AlternateContent>) that has text, once", () => {
+    const t = (text: string) => `<w:t>${text}</w:t>`;
+    const read = (...branches: string[]) =>
+      blocksOf(
+        `<w:body ${W}><w:p><w:r><mc:AlternateContent>${branches.join("")}</mc:AlternateContent>${t(".")}</w:r></w:p></w:body>`,
+      );
+    const choice = (text: string) => `<mc:Choice Requires="wps">${t(text)}</mc:Choice>`;
+    const fallback = `<mc:Fallback>${t("alt")}</mc:Fallback>`;
+    expect(read(choice("neu"), choice("anders"), fallback)).toEqual([{ type: "paragraph", text: "neu." }]);
+    expect(read(fallback)).toEqual([{ type: "paragraph", text: "alt." }]);
+    expect(read('<mc:Choice Requires="wps"/>', fallback)).toEqual([{ type: "paragraph", text: "alt." }]);
+    expect(read('<mc:Choice Requires="wps"></mc:Choice>', fallback)).toEqual([
+      { type: "paragraph", text: "alt." },
+    ]);
+    const emoji =
+      '<mc:Choice Requires="w16se"><w16se:symEx w16se:font="Segoe UI Emoji" w16se:char="1F60A"/></mc:Choice>';
+    const plain = `<mc:Fallback>${t("😊")}</mc:Fallback>`;
+    expect(read(emoji, plain)).toEqual([{ type: "paragraph", text: "😊." }]);
+    const nested = `<mc:AlternateContent>${emoji}${plain}</mc:AlternateContent>`;
+    expect(read(`<mc:Choice Requires="wps">${nested}</mc:Choice>`, fallback)).toEqual([
+      { type: "paragraph", text: "😊." },
+    ]);
+  });
+
+  it("takes an alternative whose tab, break, hyphen or symbol it reads, and none that is empty for it", () => {
+    const read = (choice: string, fallback: string) =>
+      blocksOf(
+        `<w:body ${W}><w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps">${choice}</mc:Choice><mc:Fallback><w:t>${fallback}</w:t></mc:Fallback></mc:AlternateContent></w:r></w:p></w:body>`,
+      ).map((block) => (block.type === "paragraph" ? block.text : block.rows));
+    expect(read("<w:tab/>", "alt")).toEqual(["\t"]);
+    expect(read("<w:br/>", "alt")).toEqual(["\n"]);
+    expect(read("<w:cr/>", "alt")).toEqual(["\n"]);
+    expect(read("<w:noBreakHyphen/>", "alt")).toEqual(["-"]);
+    expect(read('<w:sym w:font="Symbol" w:char="F02D"/>', "alt")).toEqual(["-"]);
+    expect(read('<w:sym w:font="Wingdings" w:char="F04A"/>', "😊")).toEqual(["😊"]);
+    expect(read("<w:t/>", "alt")).toEqual(["alt"]);
+    expect(read('<w:t xml:space="preserve"></w:t>', "alt")).toEqual(["alt"]);
+  });
+
+  it("reads a file whose tags never close in time that grows with its length, not with its square", () => {
+    const start = performance.now();
+    expect(blocksOf("<w:p ".repeat(50_000))).toEqual([]);
+    expect(blocksOf("<w:txbxContent ".repeat(50_000))).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 
   it("reads a package with its headers and footers", () => {

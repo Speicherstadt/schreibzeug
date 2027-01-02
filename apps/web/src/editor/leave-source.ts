@@ -22,6 +22,8 @@ export type LeaveSource = {
   /** Jemand will gehen, oder bleibt nach einer Rückfrage doch. */
   onLeave?: () => void;
   onStay?: () => void;
+  /** Die Person geht, ohne dass alles gespeichert ist: Sie verwirft den Rest. */
+  onDiscard?: (() => void) | undefined;
 };
 
 type LeavableEditor = Pick<OpenedDocument<CoreState>, "leave" | "stay"> & {
@@ -85,9 +87,10 @@ export const engineLeaving = (
 export const textLeaving = (
   editor: Pick<TextEditor, "state"> | null,
   { save, bases, conflict }: Pick<TextSave, "save" | "bases" | "conflict">,
+  onDiscard?: () => void,
 ): LeaveSource | null => {
   if (!editor) return null;
   // Mehr als eine Grundlage: Von einer eigenen Kopie weiß niemand, ob sie ankam (use-text-save.ts `unsure`).
   const isUnsaved = () => editor.state().modified || bases().length > 1;
-  return { isUnsaved, isTypedOn: isUnsaved, canSave: () => !conflict, save };
+  return { isUnsaved, isTypedOn: isUnsaved, canSave: () => !conflict, save, onDiscard };
 };

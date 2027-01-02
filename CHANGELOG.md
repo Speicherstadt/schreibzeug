@@ -52,10 +52,22 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
-  last save was lost without a warning. If saving fails, the window asks whether you want to stay. If nothing answers,
-  the app still ends within about ten seconds.
+  last save was lost without a warning. If saving fails, or if text still waits for you to sign in again, the window asks
+  whether you want to stay. If nothing answers, the app still ends within about ten seconds.
   The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Signed out while a text file had unsaved text**: the sign-in page now says so, and that it comes back if you sign in
+  with the same account and keep the page open. In Kontext, the module stays marked as unsaved until the text is saved;
+  before, the mark went away. Signing out in Kontext drops the text, as signing out in Schreibzeug already did.
+- **Unsaved text in a text file after signing in again**: if you may only view the file by then, a message says that the
+  text could not be kept. Until the file is open again, the browser warns before you close the tab, not only on the
+  sign-in page.
+- **Questions that come up while you are typing**: typing on no longer answers them. Before, the space bar, or Tab and
+  Enter in a sheet, could press a button, for example "Save as copy" when someone else had saved a text file, or "Allow"
+  when an assistant asked to change the document. To answer with the keyboard, stop typing for a moment, then press Tab;
+  letters and digits never answer. If you were typing in a field, such as the file's name, you can go on there after you
+  answer or close the question. Before, if you clicked in or beside the question in Chrome, Edge or the desktop app, the
+  field looked active but took no keys until you clicked it again.
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
@@ -116,6 +128,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
   such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
   in. Before, the sign-in page opened once more.
+- **Word files with text boxes**: Claude and the e-invoice dialog now read the text beside a text box, for example an
+  invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
+  text in the box could come twice.
 
 **Upgrading:**
 

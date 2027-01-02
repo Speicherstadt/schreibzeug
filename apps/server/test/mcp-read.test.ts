@@ -50,6 +50,13 @@ describe("reading over MCP", () => {
     );
   });
 
+  it("reads the text beside a text box and the box's own, once each", async () => {
+    const id = await uploaded("textfeld.docx", testFile("fidelity/textbox-rounded-corners.docx"));
+    const { text } = await call(client, "read_document", { id });
+    expect(text.split("Shape with rounded corners.")).toHaveLength(2);
+    expect(text.split("This has complex content.")).toHaveLength(2);
+  });
+
   it("gives long texts in parts", async () => {
     const long = Array.from({ length: 2000 }, (_, index) => `Zeile ${index} mit Text`).join("\n");
     const id = await uploaded("lang.txt", new TextEncoder().encode(long));
