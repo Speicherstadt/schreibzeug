@@ -90,6 +90,17 @@ describe("Text, der auf die Anmeldung wartet", () => {
     expect(warns()).toBe(false);
   });
 
+  it("fragt auch, solange der Weg zum anderen Dienst noch nicht offen ist (#762)", async () => {
+    await act(async () => keep());
+    await act(() => textDrafts.across(async () => {}));
+    expect(warns()).toBe(false);
+    expect(await ask()).toBe("asking");
+    expect(dialog()?.textContent).toContain("„Notiz.txt“");
+    await click("Ohne Speichern schließen");
+    expect(desktop.schreibzeugMayClose).toBeUndefined();
+    expect(sessionStorage.length).toBe(0);
+  });
+
   it("überlässt es im Browser dem Browser", async () => {
     delete desktop.schreibzeugDesktop;
     await act(async () => keep());

@@ -134,18 +134,25 @@ test("whoever signs in instead gets none of the unsaved text, nor does it wait f
   await expect(text(page)).not.toContainText("nur hier");
 });
 
-test("unsaved text survives the way through Kontext's sign-in and leaves nothing in the browser", async ({
-  page,
-}) => {
+/** Meldet sich über Kontext an, tippt ohne Sitzung weiter und steht dann wieder vor der Anmeldung. */
+const typeWithoutKontextSession = async (page: Page) => {
   await page.goto(`${E2E_KONTEXT_URL}/login?return=/health`);
-  await page.getByLabel("E-Mail bei Kontext").fill(`text-${Date.now()}@weber.test`);
+  await page
+    .getByLabel("E-Mail bei Kontext")
+    .fill(`text-${Date.now()}-${test.info().workerIndex}@weber.test`);
   await page.getByRole("button", { name: "Bei Kontext anmelden" }).click();
   const withKontext = page.getByRole("button", { name: "Anmelden mit Kontext" });
   await page.goto(`${E2E_EMBEDDED_URL}/login`);
   await withKontext.click();
   await expect(page.getByRole("heading", { name: "Meine Dateien" })).toBeVisible();
   await typeWithoutSession(page, () => page.context().clearCookies({ name: /^schreibzeug\./ }));
+  return withKontext;
+};
 
+test("unsaved text survives the way through Kontext's sign-in and leaves nothing in the browser", async ({
+  page,
+}) => {
+  const withKontext = await typeWithoutKontextSession(page);
   await withKontext.click();
   await expect(page).toHaveURL(/\/edit\//);
   await expect(text(page)).toHaveText("nur hier");
@@ -180,6 +187,14 @@ test("the desktop app asks before it closes the sign-in while text waits for it 
   await question(page).getByRole("button", { name: "Bleiben" }).click();
   await page.keyboard.type("nis");
   await expect(page.getByLabel("Passwort")).toHaveValue("geheimnis");
+  // Ebenso, wer erst in den Dialog klickt und ihn dann mit Escape schließt.
+  await page.waitForTimeout(1_100);
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("paragraph").click();
+  await page.keyboard.press("Escape");
+  await expect(question(page)).toHaveCount(0);
+  await page.keyboard.type("se");
+  await expect(page.getByLabel("Passwort")).toHaveValue("geheimnisse");
 
   await signInAgain(page, person);
   await expect(text(page)).toHaveText("nur hier");
@@ -254,4 +269,45 @@ test("says that the text is gone when the person may only read the file after si
   await expect(page.getByTestId("editor-notice")).toContainText("Du darfst diese Datei nur noch ansehen");
   await expect(text(page)).not.toContainText("nur hier");
   expect(await mayClose(page)).toBe(true);
+});
+
+test("the desktop app still asks while the way to the other service is being asked for (#762)", async ({
+  page,
+}) => {
+  await asDesktopApp(page);
+  const withKontext = await typeWithoutKontextSession(page);
+  // Der Server antwortet nicht: Bis dahin steht die Anmeldeseite noch da.
+  const isAskedFor = page.waitForRequest("**/api/auth/sign-in/**");
+  await page.route("**/api/auth/sign-in/**", () => {});
+  await withKontext.click();
+  await isAskedFor;
+  expect(await mayClose(page)).toBe("asking");
+  await expect(question(page)).toContainText("„Notiz.txt“");
+});
+
+test("staying while the file's name is being typed does not rename it once more (#762)", async ({
+  page,
+}, testInfo) => {
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Textdatei", "Notiz");
+  const renames: unknown[] = [];
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fallback();
+    if (request.method() === "PATCH") renames.push(request.postDataJSON());
+    return route.fulfill({ status: 500, body: "{}" });
+  });
+  await text(page).click();
+  await page.keyboard.type("nur hier");
+  const name = page.getByLabel("Dateiname");
+  await name.fill("Plan");
+  await expect.poll(() => mayClose(page)).toBe("asking");
+  // Die Rückfrage nahm dem Feld den Fokus: Das allein benennt um, wie jedes Verlassen.
+  await expect.poll(() => renames).toHaveLength(1);
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await expect(name).toBeFocused();
+  await page.keyboard.type("ung");
+  await expect(name).toHaveValue("Planung");
+  expect(renames).toHaveLength(1);
 });

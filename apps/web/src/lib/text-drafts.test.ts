@@ -74,6 +74,16 @@ describe("createTextDrafts", () => {
     expect(drafts.isWaiting()).toBe(true);
   });
 
+  it("ist auf dem Weg zum anderen Dienst noch in diesem Fenster, ohne dass der Browser davor warnt (#762)", async () => {
+    const drafts = createTextDrafts(tabStorage().storage);
+    const isHere = () => [drafts.isInWindow(), drafts.isWaiting(), drafts.fileName()];
+    drafts.keep(draft);
+    expect(isHere()).toEqual([true, true, "Notiz.txt"]);
+    await drafts.across(async () => expect(isHere()).toEqual([true, false, "Notiz.txt"]));
+    drafts.forget();
+    expect(isHere()).toEqual([false, false, null]);
+  });
+
   it("wartet weiter, damit die Seite vor dem Verlassen warnt, wenn der Browser nichts annimmt", async () => {
     const drafts = createTextDrafts(tabStorage({ full: true }).storage);
     drafts.keep(draft);
