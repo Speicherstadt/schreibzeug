@@ -54,6 +54,11 @@ describe("pageOf", () => {
     expect(pageOf(text, 90, 25)).toBe("abcdefghi\n\n\n[Zeichen 90–100 von 100, Ende.]");
   });
 
+  it("takes the line break along that comes right after the last character of a part", () => {
+    const first = pageOf("abcdefghi\n".repeat(10), 0, 29);
+    expect(first).toBe(`${"abcdefghi\n".repeat(3)}\n\n[Zeichen 0–30 von 100. Weiter mit offset=30.]`);
+  });
+
   it("writes out only the part of a table it answers", () => {
     const wide = { column: 16_383, text: "x" };
     const rows = Array.from({ length: 100_000 }, () => [wide]);

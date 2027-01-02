@@ -54,6 +54,10 @@ describe("an invoice with a very long line", () => {
     expect(statedTotal).toBe(200_000);
   });
 
+  it("does not take a number without cents behind the total for it", () => {
+    expect(read("Rechnungsbetrag 1.190,00 €, zahlbar in 30 Tagen").statedTotal).toBe(119_000);
+  });
+
   it("keeps the sign of the total", () => {
     expect(read("Rechnungsbetrag 2026: -1.190,00 €").statedTotal).toBe(-119_000);
   });

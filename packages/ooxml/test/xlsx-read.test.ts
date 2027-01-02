@@ -52,6 +52,22 @@ describe("xlsxRows", () => {
       ["Name!"],
     ]);
   });
+
+  it("leaves out cells and rows at the end that hold only spaces", () => {
+    const inline = (reference: string, text: string) =>
+      `<c r="${reference}" t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c>`;
+    const sheet = `<worksheet><sheetData>
+      <row r="1">${inline("A1", "Name")}${inline("B1", "  ")}<c r="C1" t="s"><v>0</v></c></row>
+      <row r="2"><c r="A2" t="s"><v>0</v></c></row>
+      <row r="3"><c r="A3" t="str"><f>" "</f><v> </v></c></row>
+    </sheetData></worksheet>`;
+    const bytes = zipSync({
+      "xl/workbook.xml": strToU8('<workbook><sheets><sheet name="A" sheetId="1"/></sheets></workbook>'),
+      "xl/worksheets/sheet1.xml": strToU8(sheet),
+      "xl/sharedStrings.xml": strToU8('<sst><si><t xml:space="preserve">   </t></si></sst>'),
+    });
+    expect(xlsxRows(bytes)).toEqual([["Name"]]);
+  });
 });
 
 describe("xlsxSheets", () => {
