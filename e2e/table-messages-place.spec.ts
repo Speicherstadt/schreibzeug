@@ -304,7 +304,7 @@ test("with the keyboard the row with the focus comes out from under a failure", 
   await expect.poll(() => overlap(alert, button)).toBe(false);
 });
 
-test("with large text on a phone a confirmation leaves the room to a failure, and the focus is free", async ({
+test("with large text on a phone a failure leaves room for the focus, also with a confirmation and a selection", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 740 });
@@ -329,6 +329,24 @@ test("with large text on a phone a confirmation leaves the room to a failure, an
     return focused.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
   });
   expect(isFree).toBe(true);
+});
+
+test("a failure stays where it is when the confirmation above it goes and its button has the focus", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openList(page, testInfo, 4);
+  await rowAction(page, "Ordner 01", "In den Papierkorb");
+  await expect(status(page)).toContainText("Ordner 01");
+  await fails(page, "**/api/nodes/*/trash");
+  await rowAction(page, "Ordner 02", "In den Papierkorb");
+  const alert = page.getByRole("alert");
+  await alert.getByRole("button", { name: "Schließen" }).focus();
+  await expect(status(page)).toContainText("Ordner 01");
+  const start = (await boxOf(status(page))).y;
+  await expect(status(page)).toBeEmpty({ timeout: 10_000 });
+  // Sie rückt nur an die Stelle der Bestätigung, nicht hinunter zur Liste.
+  expect((await boxOf(alert)).y).toBeCloseTo(start, 0);
 });
 
 test("a failure that made way for the search field stays at the top while the list scrolls", async ({
