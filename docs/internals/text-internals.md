@@ -69,14 +69,14 @@ disk, so a write by another program counts too).
 
 Otherwise it answers 409 with the code `changed_since`, and the editor stops saving on its own and asks:
 
-- **Load new version** discards this text and opens the latest version;
 - **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to the file (in “My files” if the
-  file belongs to someone else) and opens that.
+  file belongs to someone else) and opens that;
 
   Whoever closes the question and types on before the copy is saved stays with their text, and a note in the header,
   and in the question when it opens again, says that the copy lacks the latest changes.
 
   Whoever has left the file is not taken to the copy (`apps/web/src/editor/use-text-copy.ts`).
+- **Discard and reload** discards this text and opens the latest version.
 
 Whoever leaves the file right after typing loses nothing: the editor saves first, and asks only if that does
 not work ([Leaving the document](collaboration-saving.md#leaving-the-document)). If someone else has saved the file,

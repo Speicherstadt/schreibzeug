@@ -14,6 +14,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   on a phone) and move them, download them one by one or put them into the trash together. If some fail, the message
   names them and why; the others are done. You can also drag rows onto a folder, and a right click or Shift+F10 on a row
   opens its menu ([files](https://schreibzeug.app/files.html#selection)).
+- **Text files, changed by someone else meanwhile**: the question now says that loading the new version loses your text,
+  and so does the button ("Discard and reload"). The highlighted button is "Save as copy", which loses nothing.
 - **Desktop app on Windows**: dragging rows in the list and dropping files on a folder should now work in its window;
   Tauri's own drop handler blocked both.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
