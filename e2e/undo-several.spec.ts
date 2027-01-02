@@ -110,9 +110,14 @@ test("undoing step by step goes back the same way, also past inserted and delete
   // Zu zweit holt die Engine Zurückgenommenes nicht wieder.
   await expect(anna.getByRole("button", { name: "Wiederholen", exact: true })).toBeDisabled();
   await save(anna);
-  const xml = partXml(await storedDocx(anna, openFileId(anna)), "xl/worksheets/sheet1.xml");
-  const amounts = [...xml.matchAll(/<c r="D[2-7]"[^>]*><v>([^<]*)/g)].map(([, value]) => value);
-  expect(amounts).toEqual(["450", "1200", "800", "300", "450", "950"]);
+  const files = await storedDocx(anna, openFileId(anna));
+  const sheet = partXml(files, "xl/worksheets/sheet1.xml");
+  const strings = [...partXml(files, "xl/sharedStrings.xml").matchAll(/<t[^>]*>([^<]*)/g)];
+  const stored = (column: string) =>
+    [...sheet.matchAll(new RegExp(`<c r="${column}[2-7]"[^>]*><v>([^<]*)`, "g"))].map(([, value]) => value);
+  const months = stored("A").map((index) => strings[Number(index)]?.[1]);
+  expect(months).toEqual(["Januar", "Januar", "Februar", "Februar", "März", "März"]);
+  expect(stored("D")).toEqual(["450", "1200", "800", "300", "450", "950"]);
 });
 
 /** Immer dieselbe Folge zum selben Startwert (Park und Miller). */
@@ -142,31 +147,41 @@ for (const seed of [3, 19])
     await expectWayBack([anna, ben], randomSteps(seed, 12));
   });
 
-for (const { where, cell, expected } of [
-  { where: "above the cell", cell: "A2", expected: "A6" },
-  { where: "right above it", cell: "A6", expected: "A6" },
-  { where: "below it", cell: "A8", expected: "A5" },
+/** Was Ben einfügt oder löscht, bezogen auf die Zeilen, die vor Annas Schritten da waren. */
+const withGap = (row: number) => (lines: string[]) =>
+  lines.toSpliced(row - 1, 0, "|".repeat(COLUMNS.length - 1));
+const without = (row: number) => (lines: string[]) => lines.toSpliced(row - 1, 1);
+
+for (const { own, bens, expected } of [
+  { own: "Zeile 4 einfügen", bens: "Zeile 2 einfügen", expected: withGap(2) },
+  { own: "Zeile 4 einfügen", bens: "Zeile 7 einfügen", expected: withGap(6) },
+  { own: "Zeile 6 einfügen", bens: "Zeile 2 löschen", expected: without(2) },
+  { own: "Zeile 4 löschen", bens: "Zeile 5 einfügen", expected: withGap(6) },
+  { own: "Zeile 5 löschen", bens: "Zeile 2 einfügen", expected: withGap(2) },
 ])
-  test(`undo finds the cell when the other person inserts a row ${where} before the own row is undone`, async ({
+  test(`undoing A5 after „${own}“ leaves only what the other person did meanwhile, „${bens}“`, async ({
     page: anna,
     browser,
   }, testInfo) => {
+    const toStep = (what: string): Step => {
+      const [, row, verb] = /^Zeile (\d+) (einfügen|löschen)$/.exec(what) ?? [];
+      return { cell: `A${row}`, entry: verb === "löschen" ? "Zeile löschen" : "Zeile einfügen" };
+    };
     const ben = await openTogether(anna, browser, testInfo);
+    const before = await contents(anna);
     await perform(anna, { cell: "A5", text: "erst" });
-    await perform(anna, { cell: "A4", entry: "Zeile einfügen" });
+    const typed = await contents(anna);
+    await perform(anna, toStep(own));
     await expect.poll(() => contents(ben)).toEqual(await contents(anna));
     await ben.bringToFront();
-    await perform(ben, { cell, entry: "Zeile einfügen" });
+    await perform(ben, toStep(bens));
     await expect.poll(() => contents(anna)).toEqual(await contents(ben));
     await anna.bringToFront();
-    await undo(anna);
-    await undo(anna);
-    const row = Number(expected.slice(1));
-    const months = async (page: Page) => (await contents(page)).map((line) => line.split("|")[0] ?? "");
-    const before = ["Monat", "Januar", "Januar", "Februar", "Februar", "März", "März"];
-    const gap = { A2: 1, A6: 4, A8: 6 }[cell] ?? 0;
-    const wanted = [...before.slice(0, gap), "", ...before.slice(gap)];
-    expect(wanted[row - 1]).toBe("Februar");
-    for (const page of [anna, ben])
-      await expect.poll(async () => (await months(page)).slice(0, 8)).toEqual(wanted);
+    for (const state of [typed, before]) {
+      await undo(anna);
+      // Was unten herausgeschoben ist oder nachrückt, ist leer.
+      const wanted = expected(state).slice(0, ROWS - 1);
+      for (const page of [anna, ben])
+        await expect.poll(async () => (await contents(page)).slice(0, ROWS - 1)).toEqual(wanted);
+    }
   });
