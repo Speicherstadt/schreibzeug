@@ -443,8 +443,8 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
 
   x2t drops the characters of a font it lacks without a word. So if one the engine opened to measure or draw
   (`asc_marker` in `AscFonts.g_fonts_streams`) does not arrive, there is no PDF, and the message says what the server
-  answered; the next try asks for all of them again. The engine also loads fonts the document never uses, such as every
-  style of a family; the PDF is made without those.
+  answered (for `index.html` instead of a font, only that the editor failed); the next try asks for all of them again.
+  The engine also loads fonts the document never uses, such as every style of a family; the PDF is made without those.
 
   For a [PDF made a PDF/A](pdf-editor.md#pdfa) every font counts, even if the PDF brings its own: another module draws
   its pages (`pdf/src/engine/drawingfile.js`) and does not mark what it opens, and pages nobody has looked at are not
