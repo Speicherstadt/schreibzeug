@@ -586,18 +586,19 @@ export const createFakeEngine = (): FakeEngine => {
         put_brushTexture() {}
         drawImage() {}
       },
-      // Two fonts the document drew with, one it did not.
+      // Two fonts the engine loaded, one it did not; it drew with the first (AscFonts below).
       g_font_loader: {
         fontFilesPath: "../../../../fonts/",
         fontFiles: [
-          { Id: "000", Status: 0 },
-          { Id: "001", Status: -1 },
-          { Id: "002", Status: 0 },
+          { Id: "000", Status: 0, stream_index: 0 },
+          { Id: "001", Status: -1, stream_index: -1 },
+          { Id: "002", Status: 0, stream_index: 1 },
         ],
         fontInfos: [],
         map_font_index: {},
       },
     },
+    AscFonts: { g_fonts_streams: [{ asc_marker: true }, {}] },
   } as unknown as WordWindow;
 
   return {

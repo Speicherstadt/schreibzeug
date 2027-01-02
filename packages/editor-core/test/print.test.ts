@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { PrintPage } from "../src/engine-types";
-import { decodeWebFont, fontsForPdf, loadedFontFiles, namePicturesInCommands } from "../src/print";
+import type { FontLoader, PrintPage } from "../src/engine-types";
+import {
+  builtInFonts,
+  decodeWebFont,
+  fontsForPdf,
+  loadedFontFiles,
+  namePicturesInCommands,
+} from "../src/print";
 
 const loader = {
   fontFilesPath: "../../../../fonts/",
@@ -30,10 +36,11 @@ describe("fonts for a PDF", () => {
     const urls: string[] = [];
     const fonts = await fontsForPdf(
       loader,
+      [],
       "https://office.example.org/engine/frame/editor/word/main/index.html",
       async (url) => {
         urls.push(url);
-        return new Uint8Array(4).buffer;
+        return new Uint8Array(4);
       },
     );
     expect(urls).toEqual([
@@ -41,6 +48,26 @@ describe("fonts for a PDF", () => {
       "https://office.example.org/engine/fonts/002",
     ]);
     expect(fonts.map((font) => font.name)).toEqual(["000", "002"]);
+  });
+
+  it("reads the bytes of the engine's own font, not those of another one it has loaded", () => {
+    // Wie nach checkAllFonts (sdkjs common/Drawings/Externals.js): Der Eintrag vom Server heißt gleich und bleibt ungeladen.
+    const loaded: FontLoader = {
+      fontFilesPath: "",
+      fontFiles: [
+        { Id: "000", Status: -1, stream_index: -1 },
+        { Id: "001", Status: 0, stream_index: 2 },
+        { Id: "000", Status: 0, stream_index: 1 },
+      ],
+      fontInfos: [
+        { indexR: 1, faceIndexR: 0 },
+        { indexR: 2, faceIndexR: 0 },
+      ],
+      map_font_index: { Arial: 0, ASCW3: 1 },
+    };
+    const streams = [[10], [11], [12]].map((bytes) => ({ data: new Uint8Array(bytes), size: 1 }));
+    const fonts = builtInFonts(loaded, (index) => streams[index] ?? { data: new Uint8Array(), size: 0 });
+    expect(fonts).toEqual([{ name: "000", bytes: new Uint8Array([11]) }]);
   });
 });
 
