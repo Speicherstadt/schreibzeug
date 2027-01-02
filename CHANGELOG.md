@@ -36,11 +36,17 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
   newest version or has changed the file since, or if it has been opened for editing elsewhere since; then download your
   copy.
+- **Undo while someone else is disconnected**: if you undo something while another person's connection is down, it no
+  longer comes back into the file with them. Their editor now asks them to reload. Before, this could happen if what you
+  undid had been sent together with something that stayed, and both of you saw "Saved".
 - **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
   open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
   editor sends about its user.
+- **Accounts, long lists**: what worked at an account far down the list (locked, unlocked, made admin, deleted) is now
+  shown for a few seconds at the top of the window, and no row moves for it. Before, it stood above the list, out of
+  sight.
 - **Without the server or a network**: after more than five minutes in a document, "Back" now leads to the folder.
   Before, the document stayed open without a word, or an English error page took the place of the app. If a page
   cannot open, it now says why, with a button to try again, and tries by itself once the network is back. If a part of
@@ -57,6 +63,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Server start**: if the database is still locked for a moment, for example by the old server after a restart, the new
+  one now waits for up to five seconds. Before, it stopped at once with "database is locked".
 - **Spreadsheets, two people in one cell**: if someone else has just finished a cell and you type in it before you see
   their value, both of you now see theirs, and so does the file. Before, you kept seeing different values, and the
   saved file could hold either.
@@ -185,6 +193,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDF of a long text document**: right after opening it, or after a change near its start, the PDF held only the first
   pages, without a message, also as PDF/A, when printing, in the archive and for assistants (`export_pdf`). It now has
   all of them. **Check long documents you archived with an earlier version**, for instance by their number of pages.
+- **Desktop app, a new file with the name of a deleted one**: a window that still has the deleted file open no longer
+  saves over the new one. It says at once that its file no longer exists (Markdown and text files: with the next save)
+  and keeps the text to download. A file deleted while it was being saved stays deleted.
 
 ## 0.1.41 – 2026-12-26
 

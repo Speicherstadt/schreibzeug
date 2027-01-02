@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sessionSaveHeaders } from "@schreibzeug/files-api";
@@ -22,7 +22,8 @@ const start = async () => {
   base = await mkdtemp(join(tmpdir(), "schreibzeug-local-late-copy-"));
   const root = join(base, "Dokumente");
   await Promise.all([mkdir(root), mkdir(join(base, "media"))]);
-  const trash = (path: string) => rm(path).then(() => ok(null));
+  const trashed = join(base, "trashed.docx");
+  const trash = (path: string) => rename(path, trashed).then(() => ok(null));
   const folder = createFolder({ root, ids: createIds(), trash });
   const timers: Array<() => void> = [];
   const setTimer = (run: () => void) => {
@@ -57,6 +58,7 @@ const start = async () => {
     const { version, error } = (await reply.json()) as { version?: number; error?: { code: string } };
     return version ?? error?.code;
   };
+  const remove = () => app.request(`/api/nodes/${id}/trash`, { method: "POST", headers });
   /** A window with one change the relay has. */
   const open = async () => {
     const messages: Array<Record<string, unknown>> = [];
@@ -74,13 +76,26 @@ const start = async () => {
       store: (text: string) => put(text, sessionSaveHeaders(save)),
       sign: (text: string) => put(text, sessionSaveHeaders({ ...save, replaces: true })),
       close: () => hub.close(member),
+      messages,
     };
   };
   const path = join(root, "Bericht.docx");
   const hourPasses = () => {
     for (const run of timers.splice(0)) run();
   };
-  return { id, create, put, open, folder, hub, hourPasses, path, onDisk: () => readFile(path, "utf8") };
+  return {
+    id,
+    create,
+    put,
+    remove,
+    open,
+    folder,
+    hub,
+    hourPasses,
+    path,
+    trashed,
+    onDisk: () => readFile(path, "utf8"),
+  };
 };
 
 describe("a late copy of the window that stored the newest version", () => {
@@ -104,7 +119,7 @@ describe("a late copy of the window that stored the newest version", () => {
   it("does not overwrite a new file of the same name, saved or signed", async () => {
     const { id, create, late, folder, onDisk } = await stored();
     expect((await folder.trash(id)).ok).toBe(true);
-    expect(await create()).toBe(id);
+    expect(await create()).not.toBe(id);
     expect(await late.store("a und mehr")).toBe("session_gone");
     expect(await late.sign("a, signiert")).toBe("changed_since");
     expect(await onDisk()).toBe("neu");
@@ -112,12 +127,11 @@ describe("a late copy of the window that stored the newest version", () => {
 });
 
 it("a file put back from the trash keeps its unsaved changes for the next window", async () => {
-  const { id, open, folder, hub, path } = await start();
+  const { id, open, folder, hub, path, trashed } = await start();
   const window = await open();
   window.close();
-  const bytes = await readFile(path);
   expect((await folder.trash(id)).ok).toBe(true);
-  await writeFile(path, bytes);
+  await rename(trashed, path);
   await open();
   // Its own change and the one of the window before, which no version holds.
   expect(hub.session(id)?.changes).toHaveLength(2);
@@ -183,4 +197,40 @@ it("a save counts the version up only when it answers: the relay knows no new nu
   state.answered = true;
   expect(written).toMatchObject({ ok: true, value: { version: 2 } });
   expect(await seen.promise).toBe(true);
+});
+
+it("a window learns at once that its file was deleted", async () => {
+  const { open, remove } = await start();
+  const window = await open();
+  expect((await remove()).ok).toBe(true);
+  expect(window.messages.at(-1)).toMatchObject({ type: "drop" });
+});
+
+it("a file in a folder first listed while that is being deleted does not pass its id on to a new one", async () => {
+  await start();
+  const root = join(base, "Dokumente");
+  const seen: string[] = [];
+  const folder = createFolder({
+    root,
+    ids: createIds(),
+    trash: async (path) => {
+      const [post] = await children(null);
+      for (const { id } of await children(post?.id ?? null)) seen.push(id);
+      await rename(path, join(base, "Post"));
+      return ok(null);
+    },
+  });
+  const children = async (id: string | null) => {
+    const listed = await folder.listing(id);
+    return listed.ok ? listed.value.children.filter(({ name }) => name !== "Bericht.docx") : [];
+  };
+  const fill = async (text: string) => {
+    await mkdir(join(root, "Post"));
+    await writeFile(join(root, "Post", "Brief.docx"), text);
+    return (await children(null))[0]?.id ?? "";
+  };
+  await folder.trash(await fill("alt"));
+  const [letter] = await children(await fill("neu"));
+  expect(seen).toHaveLength(1);
+  expect(letter?.id).not.toBe(seen[0]);
 });

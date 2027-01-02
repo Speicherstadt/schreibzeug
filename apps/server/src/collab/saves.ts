@@ -1,9 +1,8 @@
 /** Die Speichern aus gemeinsamen Sitzungen (files-api SessionSaves): welche der Hub annimmt, und was danach gilt. */
 import type { SessionSave, SessionSaves } from "@schreibzeug/files-api";
-import type { Ended } from "./journal";
 import { isAlone, isBehind, type LastSavers, type Member } from "./last-saver";
 import type { Loading } from "./loading";
-import { isFrom, isOld } from "./restart";
+import { type Ended, isFrom, isOld } from "./restart";
 import { asHeld, hasUnsavedChanges, markSaved, type Session, type Step, sessionMessage } from "./session";
 
 type Hub = {
