@@ -226,6 +226,40 @@ test("the text still waits when the file does not load after signing in (#762)",
   expect(await mayClose(page)).toBe("asking");
 });
 
+test("looking at an older version does not take the text that waits for the newest one (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, async () => {
+    // Eine zweite Version mit demselben Inhalt: Nur die erste ist dann eine ältere.
+    const saved = await page.request.put(`/api/files/${openFileId(page)}/content`, { data: Buffer.alloc(0) });
+    expect(saved.ok()).toBe(true);
+    endSessions(person.email);
+  });
+  const newest = `**/api/files/${fileId}/content`;
+  await page.route(newest, (route) => route.abort());
+  await signInAgain(page, person);
+  await expect(page).toHaveURL(/\/edit\//);
+  // Ohne neu zu laden, wie aus der Liste der Versionen: Neu geladen wäre der Text weg.
+  const goTo = (path: string) =>
+    page.evaluate((to) => {
+      history.pushState({}, "", to);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+  await goTo(`/edit/${fileId}?version=1`);
+  await expect(text(page)).toBeVisible();
+  await expect(text(page)).not.toContainText("nur hier");
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await page.unroute(newest);
+  await goTo(`/edit/${fileId}`);
+  await expect(text(page)).toHaveText("nur hier");
+  await expect(status(page)).toHaveText("Gespeichert");
+  expect(await stored(page, fileId)).toBe("nur hier");
+});
+
 test("closing the editor without saving asks only once, however old the session is (#762)", async ({
   page,
 }, testInfo) => {
