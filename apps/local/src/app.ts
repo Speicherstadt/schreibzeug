@@ -69,13 +69,19 @@ export const ownerAccess =
 
 type Saving = { folder: Folder; hub: Hub | undefined; id: string; save: SessionSave | null };
 
-/** Writes the file if the relay takes the version, and tells it what came of it (server files/session-save.ts). */
+/**
+ * Writes the file if the relay takes the version, and tells it what came of it (server files/session-save.ts). The
+ * newest version only for one made from the document: with it, the relay would also take a late copy whose session is
+ * over (server collab/last-saver.ts). Here nothing tells it that another program has written the file since, or that a
+ * window opens while the copy is being written, and there is no older version to go back to.
+ */
 const writeThroughRelay = async (
   { folder, hub, id, save }: Saving,
   bytes: Uint8Array,
   over: string | null,
 ): Promise<Result<FileNode>> => {
-  const admitted = admit(hub, id, save, folder.versionOf(id));
+  const newest = save?.replaces ? folder.versionOf(id) : undefined;
+  const admitted = admit(hub, id, save, newest);
   if (!admitted.ok) return admitted;
   const written = await folder.write(id, bytes, over).catch((error: unknown) => {
     admitted.value(null);

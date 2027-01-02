@@ -250,6 +250,8 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       const { path, ...node } = found.value;
       const target = absolute(path);
       const moved = target ? await trash(target) : fail<null>("not_found", "not_found");
+      // A new file of that name gets the same id (ids.ts): no copy of this one belongs to it.
+      if (moved.ok) versions.set(id, versionOf(id) + 1);
       return moved.ok ? ok({ ...node, trashedAt: new Date().toISOString() }) : moved;
     },
 
@@ -277,8 +279,11 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
         if (over !== null && sha256Of(await readFile(target)) !== over)
           return fail("conflict", "changed_since");
         await writeWhole(target, bytes);
-        versions.set(id, versionOf(id) + 1);
-        return nodeAt(found.value.path);
+        const written = await nodeAt(found.value.path);
+        // Last, so that the relay hears of the new number before anyone can ask for it (`versionOf`).
+        const version = versionOf(id) + 1;
+        versions.set(id, version);
+        return written.ok ? ok({ ...written.value, version }) : written;
       }),
 
     /** A copy next to the file, named with `mark` (files-api copyMarkOf). */
