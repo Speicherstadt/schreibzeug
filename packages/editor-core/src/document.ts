@@ -630,6 +630,16 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/** Die Engine fragt erst nach den Rechten, dann lädt sie; eine Tabelle auch beim Neuöffnen (cell-reopen.ts). */
+const loadOncePermitted = (
+  api: EngineApiBase<CommonEventArgs>,
+  { mode, collaboration }: Pick<OpenOptions, "mode" | "collaboration">,
+): void =>
+  api.asc_registerCallback("asc_onGetEditorPermissions", () => {
+    if (mode === "view") startViewing(api, Boolean(collaboration));
+    api.asc_LoadDocument();
+  });
+
 /**
  * Fällt die Engine aus, während ein Speichern wartet, fehlt ihrer Kopie, was die anderen seither schreiben
  * (send-pending.ts sendBeforeSave). War sie es schon vorher, will jemand die Datei herunterladen.
@@ -809,10 +819,7 @@ export const openDocument = <
         },
       };
 
-      base.asc_registerCallback("asc_onGetEditorPermissions", () => {
-        if (options.mode === "view") startViewing(base, Boolean(options.collaboration));
-        api.asc_LoadDocument();
-      });
+      loadOncePermitted(base, options);
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
         // Eine Tabelle öffnet sich bei Ansehenden auch später neu (cell-reopen.ts): Alles hier gilt dann schon.
         if (settled) return;

@@ -110,6 +110,13 @@ export type JoinOptions = {
   onReplaced?: (version: number) => void;
 };
 
+/** Beendet eine Verbindung, die nichts mehr zu sagen hat; sonst verbände sie sich nach ihrem Ende noch einmal. */
+const discard = (socket: SocketLike): void => {
+  socket.onmessage = null;
+  socket.onclose = null;
+  socket.close();
+};
+
 /**
  * Connects to a file's session and resolves once the relay said which version to open. Messages
  * before the engine listens (the license comes right after) are kept for it.
@@ -169,12 +176,9 @@ export const joinSession = (
         observers.add(observer);
         return () => observers.delete(observer);
       },
+      // Ist hier schon Schluss, verbindet `connect` nicht mehr.
       rejoin: () => {
-        if (closed) return;
-        // Die alte hat nichts mehr zu sagen; sonst verbände sie sich nach ihrem Ende noch einmal.
-        socket.onmessage = null;
-        socket.onclose = null;
-        socket.close();
+        discard(socket);
         open = false;
         attempt = 0;
         pending.length = 0;
@@ -240,9 +244,7 @@ export const joinSession = (
         if (!wasOpen && attempt === 0) listener?.lost();
         // Hat sie inzwischen neu angefangen (`rejoin`), gibt es schon eine andere.
         const lost = socket;
-        setTimer(() => {
-          if (socket === lost) connect();
-        }, reconnectDelay(attempt));
+        setTimer(() => socket === lost && connect(), reconnectDelay(attempt));
         attempt += 1;
       };
     };
