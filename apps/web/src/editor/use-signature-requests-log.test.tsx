@@ -40,6 +40,7 @@ const request = (status: SignatureRequest["status"]): SignatureRequest => ({
       name: "Anna",
       email: "a@example.org",
       token: "t",
+      mail: null,
       status: status === "completed" ? "signed" : "pending",
       signedAt: null,
       declineReason: null,

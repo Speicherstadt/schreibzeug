@@ -201,7 +201,7 @@ describe("a signature in flight", () => {
     const clara = await steps.person("Clara");
     const { token } = await steps.signatureRequest(ben, "Vertrag.pdf");
     const signed = await signWhile(token, () => steps.transferTo(ada, ben.id, clara.id));
-    expect(signed).toEqual({ ok: true, value: { completed: true } });
+    expect(signed).toEqual({ ok: true, value: { completed: true, mails: [] } });
     const [folder] = await steps.children(clara);
     expect((await steps.children(clara, folder?.id)).map(({ name }) => name).sort()).toEqual([
       "Vertrag (unterschrieben).pdf",
@@ -220,7 +220,7 @@ describe("a signature in flight", () => {
         json("PATCH", { name: "Mietvertrag.pdf", parentId: folder.id }),
       ),
     );
-    expect(signed).toEqual({ ok: true, value: { completed: true } });
+    expect(signed).toEqual({ ok: true, value: { completed: true, mails: [] } });
     expect((await steps.children(ben, folder.id)).map(({ name }) => name).sort()).toEqual([
       "Mietvertrag (unterschrieben).pdf",
       "Mietvertrag.pdf",

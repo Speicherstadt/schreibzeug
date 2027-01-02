@@ -169,7 +169,8 @@ click was, about 6 cm wide on A4; a field can be dragged, or moved with the arro
 
 With two people or more, “Sign in order, person 1 first” makes each wait for everyone before them; the arrows beside a
 person move them up or down, the focus moves along and a screen reader hears where they went. Schreibzeug tells no one
-when it is their turn: the owner passes on the links and tells the next person.
+when it is their turn: the owner passes on the links and tells the next person, unless the server sends
+[the emails](#links-by-email).
 
 The page is the engine's picture of it (`PageCommands.render`), which the engine draws unturned (pdf/src/file.js
 `CFile.getPage`; its view turns it, viewer.js `blitPageToCtx`): the dialog turns it by /Rotate and measures the fields
@@ -179,8 +180,8 @@ The picture shows the page's content without its form fields and annotations, wh
 inserted in the editor since it was opened has no picture yet (it has no `originIndex`) and shows as a white page of
 its size.
 
-After “Request signatures” the request is listed with a link per person to copy and pass on (Schreibzeug sends no
-email) or to open on this device ([below](#signing-on-this-device)), its state and each person's, with
+After “Request signatures” the request is listed with a link per person to copy and pass on (or, if the server
+[sent it](#links-by-email), how the email stands) or to open on this device ([below](#signing-on-this-device)), its state and each person's, with
 [the reason](#decline-reason) if they declined (in order: also numbered, whose turn it is and who waits), the PDF as
 signed so far to download, “Cancel request” (it asks first), its [log](#audit-report), and once it is done a link to
 the signed PDF and to an audit report beside it.
@@ -207,7 +208,8 @@ A copy button says by itself that the link was copied, or that copying failed an
   would not go in (a field off its page, an encrypted PDF, one whose certification permits no annotation, a page
   without area or whose /Rotate is no number; the dialog refuses the last two already when it reads the pages), or if
   the server could not [sign it](#the-servers-signature) now.
-- **The link** is a random 24-byte token per person, shown to the owner with the request to pass on.
+- **The link** is a random 24-byte token per person, shown to the owner with the request to pass on, unless the server
+  [sends it](#links-by-email).
 
   It opens only that person's part: the PDF as the request holds it, their own fields, their name and the requester's;
   the server says nothing about the other people, though the PDF carries the signatures made before, each with its
@@ -367,6 +369,39 @@ It does not prove who the person was, and the certificate is the server's, not t
 - **Requests that were open before the server signed** go on: the next signature covers everything
   in the PDF so far. PDFs completed before stay as they are.
 
+<a id="links-by-email"></a>
+
+### Links by email
+
+With a mail server ([settings](https://schreibzeug.app/server-setup.html#email), `apps/server/src/mail/env.ts`) the
+server sends the links ([issue #751](https://github.com/Speicherstadt/schreibzeug/issues/751)). Access and encryption come from
+`@speicherstadt/mail`, the sending from nodemailer (`mailer.ts`).
+
+- **Each email is a row** in `signature_mails` (`apps/server/src/signing/mails.ts`): who sent it, to whom, when, and
+  in which language, and `planned`, `sending`, `sent` or `failed`. From the rows follow the state in the list, the log, the limit, and that a link is a
+  secret: a person with a row has `token: null` in every answer to the owner, also if sending failed, because the
+  email can have arrived although the answer was lost.
+- **Creating does not wait.** The rows are written with the request, in one transaction; sending starts after the answer,
+  one email after the other, each for 60 seconds at most (`delivery.ts`). The dialog asks again every two seconds while
+  one is on its way. What was on its way when the server stopped is `failed` after the start.
+- **In order** only the first person's email goes out at once; the others are `planned`. The transaction that records a
+  signature makes the next person's one due (`nextMail`), and it is sent after the answer to the signer, so a failure
+  cannot undo the signature. The language is that of the person who asked, kept in the row.
+- **The limit** of 50 per account in 24 hours counts rows, also of files deleted since: their rows lose the person, and
+  those older than a day go when the server sends its next email. An email in order counts on the day it was planned
+  and again on the day it goes out; above the limit it is then `failed` and can be sent again later. When an account is deleted and its
+  files go to another one, what is still planned counts for that one. There is no limit per recipient or for the whole server.
+- **The address in the link** is `SCHREIBZEUG_URL`, never the `Host` of a request.
+- **The text** (`letter.ts`) is the only place for what others typed: two names in quotation marks, in one line, at most 80
+  characters, without control and invisible characters and angle brackets, and with a space where mail programs would
+  otherwise make a link: after a dot before a letter, in an IP address, after `www.`, `@` and a colon after a letter.
+  The subject is fixed. The email says that the person asking chose the names.
+- **The log of the server** gets the reason of a failure without the address, the link and the password, since a mail server can
+  repeat what it was sent.
+
+The tests talk to a mail server of their own (`apps/server/test/mail-server.ts`), also to one without STARTTLS: it never
+gets the password.
+
 <a id="audit-report"></a>
 
 ### The log and the audit report
@@ -374,7 +409,8 @@ It does not prove who the person was, and the certificate is the server's, not t
 The table `signature_events` (`apps/server/src/signing/events.ts`) records per request: created, a link opened, signed,
 declined, cancelled; each with the time and the SHA-256 of the PDF as it was then, for a
 signature the state it was put onto (if someone else signed at the same moment, one with their signature, and the time
-is taken anew). That a request ran out follows from its deadline and is no row.
+is taken anew). That a request ran out follows from its deadline and is no row; that an email with a link was accepted comes
+from [its own table](#links-by-email). The report names the first one per person, so that its length is known before.
 
 - **IP addresses** only with `SCHREIBZEUG_SIGNING_LOG_IP` (off by default; `loggedIp` in `routes.ts`,
   `apps/server/test/signing-ip.test.ts`): the client's address as for the [rate limit](accounts-internals.md#sign-up),
@@ -398,8 +434,8 @@ is taken anew). That a request ran out follows from its deadline and is no row.
 - **Who sees it:** the owner of the file (`GET /signature-requests/:id/events`, “Log” in the dialog), not a read-only
   token, because it can hold IP addresses. A link shows its person nothing of it; the page says what is stored
   (the email address only if there is one, `hasEmail`; the IP address only with the setting or if one is still stored
-  for that person from before, `logsIp`) and, in details that fold out, who can see it, how long it stays, and what ends
-  up in the PDF or the report and can stay there longer (`apps/web/src/signing/stored-notice.tsx`).
+  for that person from before, `logsIp`) and, in details that fold out, that the address went to the mail server
+  (`mailed`), who can see it, how long it stays, and what ends up in the PDF or the report and can stay there longer (`apps/web/src/signing/stored-notice.tsx`).
 
   The first opening is stored by the request that loads the page, so before anyone can read this.
 - **How long:** as long as the request, so until the file is deleted for good. In the trash it stays, and with a
