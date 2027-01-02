@@ -91,9 +91,10 @@ of that tab (`apps/web/src/lib/text-drafts.ts`).
 
 Once the same person has signed in again there and the file opens, the text is back and saves on its own, over the
 version it came from: if someone saved the file in the meantime, the question above comes. If the person may only read
-the file by then, it opens without the text, which is dropped, and a message says so. Until the editor has the text, it
-keeps waiting: closing the window while the file loads does not lose it. Text that the person chose to leave unsaved does
-not wait (`apps/web/src/editor/use-unsaved-text.ts`).
+the file by then, it opens without the text, which is dropped, and a message says so. Saving it as a copy is deliberately
+not offered: the case is rare, and the copy would need a dialog of its own. Until the editor has the text, it keeps
+waiting: closing the window while the file loads does not lose it. Text that the person chose to leave unsaved does not
+wait (`apps/web/src/editor/use-unsaved-text.ts`).
 
 The text is dropped when someone else signs in or the person signs out in that tab. It reaches the browser's storage
 only for the way through another sign-in service (Kontext), which reloads the page: `sessionStorage` of the tab holds
@@ -101,8 +102,8 @@ it until the app is back, and deletes it then.
 
 Whoever closes the tab or reloads the page before the file is open again loses the text; the browser asks first. The
 desktop app shows a dialog instead, on every page where text still waits: the sign-in, a link that needs no session, or
-the file if it does not load (`apps/web/src/account/waiting-text.tsx`). On the page of another sign-in service nobody
-asks: it is not Schreibzeug's.
+the file if it does not load (`apps/web/src/account/waiting-text.tsx`). It also asks while the server has not yet
+answered with the way to another sign-in service. On that service's page nobody asks: it is not Schreibzeug's.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
