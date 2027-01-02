@@ -213,16 +213,17 @@ failed *Empty trash*, on the trash page as a whole, as long as that page is stil
 
 If the entry is gone by then, or the dialog was already closed, it says so above the list.
 
-An upload goes on when its folder is left, and back in the folder it says again how many files are left (`uploads.ts`).
-Once the last file is through, one alert names all that failed, above the list that is open then or above the next one,
-as described. After the session ended, it stands there once the same person has signed in again. As long as anything is
-being uploaded, the browser asks on every page before the tab closes or reloads. The desktop app shows a dialog
-(`uploads-hold.tsx`): if everything arrives while it asks, the window closes; if something fails, the dialog says so.
-It also asks for failures of any kind that no list has shown yet. Whoever closes anyway stops the upload.
-
 The same goes for a new folder or file whose dialog was closed before the answer; if it succeeds then, nothing opens
 and the line above the list says that it was created (while another dialog is open, once that closes). When an entry
 is gone, the focus goes on to the next row, after a failed copy too.
+
+An upload goes on when its folder is left, and back in the folder it says again how many files are left (`uploads.ts`).
+Once the last file is through, one alert names all that failed, above the list that is open then or above the next one,
+as described. After the session ended, it stands there once the same person has signed in again with the password; the
+way through another sign-in service reloads the page and drops it. As long as anything is being uploaded, the browser
+asks on every page before the tab closes or reloads. The desktop app shows a dialog (`uploads-hold.tsx`): if everything
+arrives while it asks, the window closes; if something fails, the dialog says so. It also asks for failures of any kind
+that no list has shown yet. Whoever closes anyway stops the upload.
 
 If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
 sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`), and

@@ -29,6 +29,7 @@ import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
 import { UploadsHold } from "./files/uploads-hold";
 import { versionParamOf } from "./files/version-view";
+import { rememberPerson } from "./lib/last-person";
 import { textDrafts } from "./lib/text-drafts";
 import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
@@ -109,6 +110,7 @@ const signedInRoute = createRoute({
     }
     context.embed.signedIn();
     textDrafts.keepOnlyFor(user.id);
+    rememberPerson(user.id);
     return { user };
   },
   component: () => {

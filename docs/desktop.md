@@ -54,7 +54,7 @@ in these cases:
 - **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
 
 While files are still being uploaded, the window asks before it closes. If all arrive meanwhile, it closes by itself; if
-one fails, it says so.
+one fails, it says so. It also asks if something else failed that no list has shown you yet.
 
 Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system
 and does not update itself: install a new release yourself. It switches off Chromium's own calls to Google.

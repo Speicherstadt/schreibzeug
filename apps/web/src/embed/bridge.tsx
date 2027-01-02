@@ -3,6 +3,7 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import { useAccount } from "../account/context";
 import { isTypingTarget } from "../lib/keys";
+import { rememberPerson } from "../lib/last-person";
 import type { Embed } from "./embed";
 import { isAppPath, isKontextShortcut, readMessage } from "./messages";
 
@@ -60,6 +61,7 @@ export const EmbedBridge = () => {
           .then(() => {
             embed.post({ source: "schreibzeug", type: "signed-out" });
             queryClient.clear();
+            rememberPerson(null);
             return router.navigate({ to: "/login" });
           });
       }

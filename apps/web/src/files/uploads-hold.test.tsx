@@ -1,9 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AccountProvider } from "../account/context";
-import type { Account } from "../api/account";
+import { rememberPerson } from "../lib/last-person";
 import { m } from "../paraglide/messages";
 import { keepMissed, missedOf, takeMissed } from "./missed-failures";
 import { startUploads } from "./uploads";
@@ -12,7 +10,6 @@ import { UploadsHold } from "./uploads-hold";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const desktop = window as { schreibzeugDesktop?: unknown; schreibzeugMayClose?: () => unknown };
-const session = { queryKey: ["account", "session"] };
 const failure = { look: "error", text: "Nicht hochgeladen: eins.txt: Gestört." } as const;
 let root: Root;
 let run: ReturnType<typeof startUploads>;
@@ -37,18 +34,9 @@ const warns = () => !window.dispatchEvent(new Event("beforeunload", { cancelable
 /** Die Desktop-App schließt Fenster, ohne `beforeunload` zu fragen: Dafür fragt sie vorher die Seite. */
 beforeEach(async () => {
   desktop.schreibzeugDesktop = true;
-  const queryClient = new QueryClient();
-  queryClient.setQueryData(session.queryKey, { id: "anna" });
+  rememberPerson("anna");
   root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () =>
-    root.render(
-      <QueryClientProvider client={queryClient}>
-        <AccountProvider account={{ session } as unknown as Account}>
-          <UploadsHold />
-        </AccountProvider>
-      </QueryClientProvider>,
-    ),
-  );
+  await act(async () => root.render(<UploadsHold />));
   await start();
 });
 afterEach(async () => {
@@ -122,4 +110,25 @@ it("tells the end of the app about “Bleiben”, too, even if everything has ar
   await click(m.leave_dialog_stay());
   await act(async () => run.end());
   expect(await ask()).toBe("stays");
+});
+
+it("names a failure that comes while the dialog already shows another", async () => {
+  await act(async () => {
+    run.end();
+    keepMissed("anna", failure);
+  });
+  for (const _ of [1, 2, 3]) await ask();
+  const second = { look: "error", text: "Nicht verschoben: „Zwei“: Gestört." } as const;
+  await act(async () => keepMissed("anna", second));
+  expect(dialog()?.textContent).toContain(failure.text);
+  expect(dialog()?.textContent).toContain(second.text);
+});
+
+it("asks nobody after the person has signed out", async () => {
+  await act(async () => {
+    run.end();
+    keepMissed("anna", failure);
+    rememberPerson(null);
+  });
+  expect(await ask()).toBe(true);
 });
