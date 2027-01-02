@@ -46,7 +46,9 @@ let files: number;
 
 beforeEach(async () => {
   refused = new Set();
-  logged = [];
+  // Je Server eine eigene Liste: Was der vorige Test noch verschickt, meldet sich sonst im nächsten.
+  const entries: unknown[][] = [];
+  logged = entries;
   files = 0;
   mails = await startMailServer({
     onRcptTo: ({ address }, _session, done) =>
@@ -65,7 +67,7 @@ beforeEach(async () => {
       publicUrl: PUBLIC_URL,
       send: createMailer({ access, from, publicUrl: PUBLIC_URL }, { ca: MAIL_CA }),
     },
-    log: (...entry: unknown[]) => void logged.push(entry),
+    log: (...entry: unknown[]) => void entries.push(entry),
   });
   owner = await server.signUp("Olga");
 });
