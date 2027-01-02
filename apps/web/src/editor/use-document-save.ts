@@ -19,6 +19,13 @@ import { useServerClosing } from "./use-server-closing";
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
 const BUSY_RETRY_MS = 1_000;
 
+/**
+ * Ob die Person seit der Kopie etwas eingegeben hat. Was die Kopie vom Protokoll hält, ist gespeichert: Das Relay sagt
+ * es ohne Verbindung nicht.
+ */
+const hasTypedSince = ({ seen }: SavedDocument, { session, ...state }: CoreState): boolean =>
+  hasOwnUnsavedChanges({ ...state, session: { ...session, saved: Math.max(session.saved, seen) } });
+
 /** Speichert eine Datei an die Stelle der offenen, gemacht aus `copy`. */
 export type ReplaceWith = (bytes: Uint8Array, from: MadeFrom, copy: SavedDocument) => Promise<void>;
 
@@ -38,7 +45,7 @@ export const replaceUnlessFailed = (
     if (editor?.store.get().document.failed) throw ownFailure(m.use_document_save_engine_failed());
     const openStored = await onReplace(bytes, from);
     editor?.markSaved(copy);
-    if (!editor || !hasOwnUnsavedChanges(editor.store.get())) openStored();
+    if (!editor || !hasTypedSince(copy, editor.store.get())) openStored();
   });
 
 /** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */

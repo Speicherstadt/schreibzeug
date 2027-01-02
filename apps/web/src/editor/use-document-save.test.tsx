@@ -121,6 +121,21 @@ describe("replaceUnlessFailed", () => {
     expect(open).toHaveBeenCalledTimes(typedSince ? 0 : 1);
   });
 
+  it("opens the new version without a connection too, when its copy holds all that was sent", async () => {
+    const { editor } = editorOf();
+    const state = {
+      ...stateWith(false, false),
+      session: { seen: 2, saved: 0, ownUpTo: 2, cuts: 0, lastAuthor: "me" },
+    } as CoreState;
+    const withStore = { ...editor, store: { ...editor.store, get: () => state } };
+    const open = vi.fn();
+    const replace = replaceUnlessFailed(withStore, async () => open);
+    await replace?.(new Uint8Array([1]), {}, { ...COPY, seen: 1 });
+    expect(open).not.toHaveBeenCalled();
+    await replace?.(new Uint8Array([1]), {}, { ...COPY, seen: 2 });
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it("stays absent where the file cannot be replaced", () => {
     expect(replaceUnlessFailed(editorOf().editor, undefined)).toBeUndefined();
   });

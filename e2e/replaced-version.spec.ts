@@ -138,6 +138,27 @@ test("was Anna tippt, während ihre Signatur hochlädt, bleibt bei ihr stehen, u
   expect(await checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
 
+test("was Anna vor dem Signieren geändert hat, hält ihre signierte Fassung: Sie öffnet sich, auch ohne Verbindung", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPdf(page, testInfo, formular);
+  // Gesendet, aber noch nicht gespeichert, und dann reißt die Verbindung ab.
+  await page.route("**/content", (route) => {
+    const isSave = route.request().method() === "PUT";
+    const isSigned = Boolean(route.request().headers()["x-schreibzeug-session-replaces"]);
+    return isSave && !isSigned ? route.abort() : route.fallback();
+  });
+  await rotate(page);
+  await page.waitForTimeout(2_500);
+  await connection.cut();
+  await signDigitally(page, "Anna Berger");
+  await expect.poll(async () => (await checkSignatures(await stored(page))).length).toBe(1);
+  expect(await rotationOf(await stored(page))).toBe(90);
+  connection.allow();
+  await expect(signatureNotice(page)).toContainText("Signatur gültig", { timeout: 60_000 });
+});
+
 test("ohne Verbindung signiert niemand über das hinweg, was andere inzwischen gespeichert haben", async ({
   page,
   browser,
