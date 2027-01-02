@@ -20,7 +20,7 @@ beforeEach(async () => {
   id = children[0]?.id ?? "";
 });
 afterEach(async () => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks();
   await local.stop();
 });
 

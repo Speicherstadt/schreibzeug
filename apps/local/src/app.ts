@@ -25,6 +25,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import type { UpgradeWebSocket } from "hono/ws";
 import { z } from "zod";
+import { isFull } from "./disk-errors";
 import type { Folder } from "./folder";
 import { createSessionBases } from "./session-bases";
 
@@ -168,7 +169,7 @@ export const createLocalApp = ({
       )
       .get("/trash", (c) => c.json([]))
       .get("/shared", (c) => c.json([]))
-      .get("/recent", async (c) => c.json(await folder.recent()))
+      .get("/recent", async (c) => respond(c, await folder.recent()))
       // No versions or trash of our own to count; the drive is what can run full.
       .get("/storage", async (c) =>
         c.json({ usage: null, disk: await disk(), uploadLimit: maxUploadBytes } satisfies Storage),
@@ -250,6 +251,8 @@ export const createLocalApp = ({
       .route("/", collab ? collabRoutes(collab) : new Hono<AuthEnv>())
       .all("*", (c) => respond(c, fail("not_found", "server_only")))
       .onError((error, c) => {
+        // Whatever was to be written: a file, a folder, an image added while editing.
+        if (isFull(error)) return respond(c, fail("internal", "disk_full"));
         log("[local]", error);
         return c.json({ error: apiError("internal", "internal") }, 500);
       })
