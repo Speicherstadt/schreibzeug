@@ -1,6 +1,6 @@
 import { type RefObject, useRef, useState } from "react";
 import type { Notice } from "../files/table-notice";
-import { FLOATING_NOTE, useFloatingMessage } from "../ui/floating-message";
+import { FLOATING_NOTE, FloatingNote, useFloatingMessage } from "../ui/floating-message";
 import { useOnceUncovered } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 
@@ -41,7 +41,7 @@ export const DoneNotice = ({
         role="status"
         className={shown === null ? "sr-only" : `absolute inset-x-0 top-0 ${FLOATING_NOTE}`}
       >
-        {done?.text}
+        {shown === null ? done?.text : <FloatingNote>{shown}</FloatingNote>}
       </p>
     </div>
   );

@@ -139,7 +139,7 @@ export const NodeTable = <N extends FileNode>({
                 // Schrift am Handy: Sie bricht um und bekommt ihren Platz.
                 <div
                   ref={selection.bar}
-                  className={`relative z-1 h-0 @max-2xs:h-auto ${failure || notice?.look === "shown" ? "" : "[@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-2"}`}
+                  className="relative z-1 h-0 @max-2xs:h-auto [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[var(--done,0.5rem)]"
                 >
                   <div className="absolute inset-x-0 top-0 ml-8 max-sm:ml-[44px] @max-2xs:static @max-2xs:ml-0">
                     <SelectionBar selected={selection.selected} onClear={selection.clear} />
@@ -147,7 +147,7 @@ export const NodeTable = <N extends FileNode>({
                 </div>
               )}
               <table
-                className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button,input)]:scroll-mt-[max(7rem,var(--done,0px))]"
+                className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button,input)]:scroll-mt-[max(7rem,calc(var(--done,0px)+3.5rem))]"
                 data-testid="node-table"
               >
                 <NodeTableHead sort={sort} onSort={onSort} select={selectable ? selection.head : null} />

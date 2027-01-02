@@ -1,10 +1,10 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { X } from "lucide-react";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useUser } from "../account/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
-import { FLOATING_NOTE, useFloatingMessage } from "../ui/floating-message";
+import { FLOATING_NOTE, FloatingNote, useFloatingMessage } from "../ui/floating-message";
 import { isBehindDialog, useOnceUncovered } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { useShown } from "../ui/use-shown";
@@ -189,7 +189,7 @@ const FailureBar = ({
     <div
       ref={bar}
       role="alert"
-      className="flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] shadow"
+      className="pointer-events-auto flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] shadow"
     >
       <span className="min-w-0 grow [overflow-wrap:anywhere]">{text}</span>
       <Button
@@ -212,8 +212,9 @@ const FailureBar = ({
  * keinen Platz, damit keine Zeile rutscht (#348): Es liegt ganz oben auf der Seite, über dem Suchfeld, und haftet dort
  * beim Scrollen, damit man es auch von einer Zeile weit unten aus sieht; nur in sehr niedrigen Fenstern (unter `20rem`, etwa bei
  * 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Was in der Tabelle den Fokus bekommt, hält Abstand
- * (ui/floating-message.ts). Läge das Suchfeld oder ein Knopf mit dem Fokus darunter, weicht sie zur Liste aus. `z-1` liegt über der
- * Tabelle, aber unter den Menüs (ui/use-popover.ts).
+ * (ui/floating-message.tsx). Läge das Suchfeld oder ein Knopf mit dem Fokus darunter, weicht sie zur Liste aus. `z-2`
+ * liegt über der
+ * Tabelle und der Leiste der Auswahl, aber unter den Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
   notice,
@@ -229,7 +230,7 @@ export const TableMessages = ({
 }) => {
   const box = useRef<HTMLDivElement>(null);
   const shown = [notice?.look === "shown" ? notice.text : "", failure?.text ?? ""].join("\n").trim();
-  useFloatingMessage(around, box, shown || null);
+  useFloatingMessage(around, box, shown || null, { keyboardOnly: true });
   const hadFocus = useRef(false);
   // Jede Meldung ist ein neues Element, und eine kann gehen, ohne dass jemand sie schließt. Lag der Fokus auf
   // „Schließen“, geht er auf das der nächsten, sonst in die Liste.
@@ -241,10 +242,10 @@ export const TableMessages = ({
     else onDismiss();
   });
   return (
-    <div className="relative z-1 h-0 [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[calc(var(--above,0px)+0.5rem)]">
+    <div className="relative z-2 h-0 [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[calc(var(--above,0px)+0.5rem)]">
       <div
         ref={box}
-        className="absolute top-[calc(-1*var(--above,0px))] left-0 flex w-full flex-col gap-2 @2xl:w-fit @2xl:max-w-xl [[data-below]_&]:top-0"
+        className="pointer-events-none absolute top-[calc(-1*var(--above,0px))] left-0 flex w-full flex-col gap-2 @2xl:w-fit @2xl:max-w-xl"
       >
         <p
           role="status"
@@ -252,7 +253,15 @@ export const TableMessages = ({
           className={notice?.look === "shown" ? FLOATING_NOTE : "sr-only"}
         >
           {/* Die Zeile selbst bleibt dieselbe, nur ihr Inhalt ist neu: Sonst hört ein Screenreader nichts. */}
-          {notice && <span key={notice.id}>{notice.text}</span>}
+          {notice && (
+            <Fragment key={notice.id}>
+              {notice.look === "shown" ? (
+                <FloatingNote>{notice.text}</FloatingNote>
+              ) : (
+                <span>{notice.text}</span>
+              )}
+            </Fragment>
+          )}
         </p>
         {failure && (
           <FailureBar
