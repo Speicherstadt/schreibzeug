@@ -7,6 +7,7 @@ const CLASSES = [
   "UndoRedoRowCol",
   "UndoRedoComment",
   "UndoRedoAutoFilters",
+  "CChangesDrawingsObjectNoId",
 ];
 
 /** Wie cell/model/UndoRedo.js: rückt jede Zelle nach, gleich auf welchem Blatt die spätere Änderung war. */
@@ -20,7 +21,7 @@ const openSheetEditor = () => {
         return !later.removes;
       }
     };
-  undoOnOwnSheet({ AscCommonExcel: classes } as unknown as UndoSheetsWindow);
+  undoOnOwnSheet({ AscCommonExcel: classes, AscDFH: classes } as unknown as UndoSheetsWindow);
   return (name: string, undone: { nSheetId?: string | null; row: number }, later: object): boolean => {
     const Class = classes[name] as new () => {
       CommuteRelated(undone: object, later: object): boolean;
@@ -57,5 +58,24 @@ describe.each(CLASSES)("undoing a change of %s", (name) => {
     const everywhere = { nSheetId: null, row: 4 };
     follow(name, everywhere, { nSheetId: "2" });
     expect(everywhere.row).toBe(5);
+  });
+});
+
+/** Beide nennen ihr Blatt nicht in `nSheetId` (cell/model/History.js `Create_NewPoint`, DrawingsChanges.js). */
+describe.each([
+  { what: "the selection", name: "UndoRedoCell", place: { oData: { Point: { RedoSheetId: "1" } } } },
+  {
+    what: "a chart",
+    name: "CChangesDrawingsObjectNoId",
+    place: { oClass: { Class: { worksheet: { Id: "1" } } } },
+  },
+])("undoing where $what was", ({ name, place }) => {
+  it("follows a change on its own sheet only", () => {
+    const follow = openSheetEditor();
+    const undone = { nSheetId: null, ...place, row: 4 };
+    follow(name, undone, { nSheetId: "2" });
+    expect(undone.row).toBe(4);
+    follow(name, undone, { nSheetId: "1" });
+    expect(undone.row).toBe(5);
   });
 });
