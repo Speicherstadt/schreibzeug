@@ -11,20 +11,21 @@ const host = document.createElement("div");
 let root: Root;
 let save: () => Promise<boolean>;
 
-const stateWith = (failed: boolean) =>
+const COPY: SavedDocument = { bytes: new Uint8Array([1]), seen: 0 };
+
+const stateWith = (failed: boolean, modified = true) =>
   ({
     status: "ready",
-    document: { modified: true, connected: true, failed },
+    document: { modified, connected: true, failed },
     session: { seen: 0, saved: 0, lastAuthor: null },
   }) as unknown as CoreState;
 
 /** Ein Editor, dessen Engine der Test ausfallen lässt: `fail` ändert nur den Store, wie die Engine. */
 const editorOf = () => {
   let state = stateWith(false);
-  const saved: SavedDocument = { bytes: new Uint8Array([1]), seen: 0 };
   const editor = {
     store: { get: () => state },
-    save: vi.fn(async () => saved),
+    save: vi.fn(async () => COPY),
     markSaved: vi.fn(),
     markMaybeSaved: vi.fn(),
   } as unknown as OpenedDocument<CoreState>;
@@ -32,6 +33,9 @@ const editorOf = () => {
     editor,
     fail: () => {
       state = stateWith(true);
+    },
+    type: (modified: boolean) => {
+      state = stateWith(false, modified);
     },
   };
 };
@@ -95,13 +99,26 @@ describe("useDocumentSave with a cell open for typing", () => {
 describe("replaceUnlessFailed", () => {
   it("replaces the file until the engine fails, then refuses", async () => {
     const { editor, fail } = editorOf();
-    const onReplace = vi.fn(async () => {});
+    const onReplace = vi.fn(async () => () => {});
     const replace = replaceUnlessFailed(editor, onReplace);
-    await replace?.(new Uint8Array([1]), {});
+    await replace?.(new Uint8Array([1]), {}, COPY);
     fail();
-    const said = await replace?.(new Uint8Array([2]), {}).then(() => null, messageOf);
+    const said = await replace?.(new Uint8Array([2]), {}, COPY).then(() => null, messageOf);
     expect(said).toBe("Im Editor ist ein Fehler aufgetreten. Lade die Datei neu, dann geht es wieder.");
     expect(onReplace).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["opens the new version", false],
+    ["leaves the document open when something was typed after the copy", true],
+  ])("%s", async (_what, typedSince) => {
+    const { editor, type } = editorOf();
+    // Bis dahin gilt das Dokument als geändert, auch wenn alles davon in der Kopie steht.
+    vi.mocked(editor.markSaved).mockImplementation(() => type(typedSince));
+    const open = vi.fn();
+    await replaceUnlessFailed(editor, async () => open)?.(new Uint8Array([1]), {}, COPY);
+    expect(editor.markSaved).toHaveBeenCalledExactlyOnceWith(COPY);
+    expect(open).toHaveBeenCalledTimes(typedSince ? 0 : 1);
   });
 
   it("stays absent where the file cannot be replaced", () => {

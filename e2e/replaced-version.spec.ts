@@ -16,7 +16,7 @@ import {
   upload,
 } from "./app";
 import { cuttableConnection } from "./connection";
-import { openField, typeIntoField } from "./pdf-page";
+import { type Field, openField, textIn, typeIntoField } from "./pdf-page";
 import { scannedLetter, shownText } from "./scan";
 import { chooseMenu, formular, openPdf, rotate, rotationOf, signDigitally, signed } from "./signed-pdf";
 import { test } from "./test";
@@ -32,8 +32,9 @@ const nameIn = async (bytes: Uint8Array) =>
 const signatureNotice = (page: Page) => page.getByTestId("signature-notice");
 const expectReplaced = (page: Page) =>
   expect(page.getByText("Hier siehst du die neue")).toBeVisible({ timeout: 60_000 });
+const NAME: Field = { name: "name", at: [240, 716] };
 const typeName = async (page: Page, text: string) => {
-  await openField(page, { name: "name", at: [240, 716] });
+  await openField(page, NAME);
   await typeIntoField(page, "name", text);
 };
 
@@ -106,6 +107,34 @@ test("was Ben noch in einem offenen Feld hat, bleibt bei ihm stehen, und er erf�
     timeout: 60_000,
   });
   await expect(ben.getByText("Hier siehst du die neue")).toHaveCount(0);
+  expect(await checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
+});
+
+test("was Anna tippt, während ihre Signatur hochlädt, bleibt bei ihr stehen, und sie erfährt, dass es nicht gespeichert ist", async ({
+  page,
+}, testInfo) => {
+  await openPdf(page, testInfo, formular);
+  const uploading = Promise.withResolvers<void>();
+  const typed = Promise.withResolvers<void>();
+  await page.route("**/content", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    uploading.resolve();
+    await typed.promise;
+    await route.continue();
+  });
+  const dialog = await signDigitally(page, "Anna Berger");
+  await uploading.promise;
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await typeName(page, "Clara");
+  typed.resolve();
+  await expect(page.getByTestId("save-notice")).toContainText(
+    "Nicht gespeichert: Diese Datei wurde ersetzt",
+    {
+      timeout: 60_000,
+    },
+  );
+  expect(await textIn(page, NAME)).toBe("Clara");
   expect(await checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
 

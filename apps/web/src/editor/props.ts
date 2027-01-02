@@ -3,7 +3,8 @@ import type { MadeFrom } from "../api/files";
 import type { FileActions } from "./file-menu";
 import type { OpenedFile } from "./opened-file";
 
-export type OnReplace = (bytes: Uint8Array, from: MadeFrom) => Promise<void>;
+/** Speichert die Datei als neueste Version; was zurückkommt, öffnet sie anstelle der offenen. */
+export type OnReplace = (bytes: Uint8Array, from: MadeFrom) => Promise<() => void>;
 
 /** What the edit page hands every editor view. */
 export type EditorViewProps = {
@@ -27,8 +28,8 @@ export type EditorViewProps = {
    */
   onCreateFile?: ((name: string, bytes: Uint8Array, type: string) => Promise<string>) | undefined;
   /**
-   * Stores the bytes as the newest version and opens that version in place of what the editor
-   * shows, e.g. a PDF once it is digitally signed.
+   * Stores the bytes as the newest version, to open in place of what the editor shows, e.g. a PDF
+   * once it is digitally signed.
    */
   onReplace?: OnReplace | undefined;
   /** The folder the file is in, where pickers start; null for the top of the user's files. */

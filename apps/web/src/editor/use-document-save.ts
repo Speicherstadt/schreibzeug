@@ -3,6 +3,7 @@ import {
   autosaveDelay,
   type CollabChannel,
   type CoreState,
+  hasOwnUnsavedChanges,
   hasUnsavedChanges,
   type OpenedDocument,
   type SavedDocument,
@@ -18,18 +19,26 @@ import { useServerClosing } from "./use-server-closing";
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
 const BUSY_RETRY_MS = 1_000;
 
+/** Speichert eine Datei an die Stelle der offenen, gemacht aus `copy`. */
+export type ReplaceWith = (bytes: Uint8Array, from: MadeFrom, copy: SavedDocument) => Promise<void>;
+
 /**
  * Storing a file made from the document as the newest version (OCR, digital signature), as long as
  * the engine has not failed; both take a while, so it is asked once the file is made.
+ *
+ * Sie öffnet sich nicht, wenn die Person seit der Kopie etwas eingegeben hat: Es stünde nur noch hier. Dann geht es
+ * weiter wie bei allen anderen, die das Dokument offen haben (use-reopen.ts `useReopenUnused`).
  */
 export const replaceUnlessFailed = (
-  editor: { store: { get: () => CoreState } } | null,
+  editor: { store: { get: () => CoreState }; markSaved: (copy: SavedDocument) => void } | null,
   onReplace: OnReplace | undefined,
-) =>
+): ReplaceWith | undefined =>
   onReplace &&
-  (async (bytes: Uint8Array, from: MadeFrom): Promise<void> => {
+  (async (bytes, from, copy) => {
     if (editor?.store.get().document.failed) throw ownFailure(m.use_document_save_engine_failed());
-    await onReplace(bytes, from);
+    const openStored = await onReplace(bytes, from);
+    editor?.markSaved(copy);
+    if (!editor || !hasOwnUnsavedChanges(editor.store.get())) openStored();
   });
 
 /** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */

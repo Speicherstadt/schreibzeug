@@ -1,4 +1,4 @@
-import { hasUnsavedChanges, type PdfEditor } from "@schreibzeug/editor-core";
+import { hasUnsavedChanges, type PdfEditor, type SavedDocument } from "@schreibzeug/editor-core";
 import { useState } from "react";
 import { isChangedSince, messageOf } from "../api/client";
 import { sayRefusal } from "../api/errors";
@@ -6,7 +6,7 @@ import type { MadeFrom } from "../api/files";
 import { m } from "../paraglide/messages";
 import { DigitalSignatureDialog, loadPdfSign, type SigningRequest } from "./digital-signature";
 import { inEditor } from "./in-editor";
-import type { OnReplace } from "./props";
+import type { ReplaceWith } from "./use-document-save";
 
 type UseDigitalSigning = {
   editor: PdfEditor | null;
@@ -14,10 +14,12 @@ type UseDigitalSigning = {
   bytes: Uint8Array;
   readOnly: boolean;
   /** Speichert das PDF als neueste Version und öffnet sie (die Bearbeiten-Seite). */
-  onReplace: OnReplace | undefined;
+  onReplace: ReplaceWith | undefined;
 };
 
-type SignedHere = { ok: true; value: Uint8Array; from: MadeFrom } | { ok: false; problem: string };
+type SignedHere =
+  | { ok: true; value: Uint8Array; from: MadeFrom; copy: SavedDocument }
+  | { ok: false; problem: string };
 
 /** „Digital signieren …“: der Dialog und was er tut, signieren mit dem Zertifikat der Person. */
 export const useDigitalSigning = ({ editor, bytes, readOnly, onReplace }: UseDigitalSigning) => {
@@ -33,7 +35,8 @@ export const useDigitalSigning = ({ editor, bytes, readOnly, onReplace }: UseDig
     const { readIdentity, sha256Hex, signPdf } = await loadPdfSign();
     const identity = await readIdentity(request.certificate, request.password);
     if (!identity.ok) return { ok: false, problem: sayRefusal(identity) };
-    const { bytes: pdf, session } = await pdfEditor.save();
+    const copy = await pdfEditor.save();
+    const { bytes: pdf, session } = copy;
     const isOpened = pdf === bytes && !hasUnsavedChanges(pdfEditor.store.get());
     const signed = await signPdf(pdf, identity.value, {
       date: new Date(),
@@ -45,6 +48,7 @@ export const useDigitalSigning = ({ editor, bytes, readOnly, onReplace }: UseDig
       ok: true,
       value: signed.value,
       from: { session, over: isOpened ? await sha256Hex(bytes) : undefined },
+      copy,
     };
   };
 
@@ -57,7 +61,7 @@ export const useDigitalSigning = ({ editor, bytes, readOnly, onReplace }: UseDig
     }));
     if (!signed.ok) return signed.problem;
     try {
-      await onReplace(signed.value, signed.from);
+      await onReplace(signed.value, signed.from, signed.copy);
       return null;
     } catch (error) {
       if (isChangedSince(error)) return m.use_digital_signing_changed();

@@ -314,8 +314,9 @@ The relay then sends everyone the new session (`schreibzeug:session`, after `sch
 holds). The engine is told that its session is over, its editor saves what is left, and if nothing is, the page opens
 the new version and says so (`use-session-file.ts` `replacedBy`, `use-reopen.ts`). It waits while a dialog is open, a
 slide show runs, someone types into a field such as the file name, or a comment is begun beside the document, as all of
-these would be gone. What had not reached the relay is refused, stays in the tab, and the line under the header says to
-download a copy.
+these would be gone. The same goes for whoever stored the version: what they typed while it was signed or uploaded is
+not in it, so their document stays open too (`use-document-save.ts` `replaceUnlessFailed`). What had not reached the
+relay is refused, stays in the tab, and the line under the header says to download a copy.
 
 An old copy from before stays out, also after the session has ended; after a server restart as long as the relay knows
 the ended session.

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import type { PdfEditor } from "@schreibzeug/editor-core";
+import type { PdfEditor, SavedDocument } from "@schreibzeug/editor-core";
 import { checkSignatures, readIdentity, signPdf } from "@schreibzeug/pdf-sign";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
 import { PDFDocument } from "pdf-lib";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MadeFrom } from "../api/files";
 import { m } from "../paraglide/messages";
 import { useDigitalSigning } from "./use-digital-signing";
 
@@ -48,7 +49,7 @@ const openSigning = (opened: Uint8Array, { copy = opened, modified = false } = {
     save: async () => ({ bytes: copy, session: SESSION }),
     store: { get: () => state },
   } as unknown as PdfEditor;
-  const onReplace = vi.fn(async (_bytes: Uint8Array, _from: object) => {});
+  const onReplace = vi.fn(async (_bytes: Uint8Array, _from: MadeFrom, _copy: SavedDocument) => {});
   const root = createRoot(document.createElement("div"));
   let signing: Signing | undefined;
   act(() =>
@@ -99,13 +100,39 @@ describe("useDigitalSigning", () => {
     const { onReplace, sign } = openSigning(opened);
     expect(await sign()).toBeNull();
     const over = createHash("sha256").update(opened).digest("hex");
-    expect(onReplace).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { session: SESSION, over });
+    expect(onReplace).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Uint8Array),
+      { session: SESSION, over },
+      { bytes: opened, session: SESSION },
+    );
   });
 
   it("does not ask for the opened bytes while the stored version still holds a change that was undone", async () => {
-    const { onReplace, sign } = openSigning(await signedPdf(), { modified: true });
+    const opened = await signedPdf();
+    const { onReplace, sign } = openSigning(opened, { modified: true });
     expect(await sign()).toBeNull();
-    expect(onReplace).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { session: SESSION });
+    expect(onReplace).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Uint8Array),
+      { session: SESSION },
+      { bytes: opened, session: SESSION },
+    );
+  });
+
+  it("stores nothing if the PDF changes only once the signature is being made", async () => {
+    const { onReplace, sign } = openSigning(await signedPdf());
+    const relay = { index: SESSION.index };
+    // Wie der Server: Hält die Sitzung mehr als die signierte Kopie, lehnt er ab (collab/admission.ts).
+    onReplace.mockImplementation(async (_bytes, { session }) => {
+      if (session && session.index < relay.index) throw REFUSED;
+    });
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    // Den ersten Hash rechnet signPdf, da hat der Editor seine Kopie schon gegeben.
+    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce((...args) => {
+      relay.index += 1;
+      return digest(...args);
+    });
+    expect(await sign()).toBe(m.use_digital_signing_changed());
+    expect(relay.index).toBe(SESSION.index + 1);
   });
 
   it("says that someone else has changed the PDF when the server refuses it for that", async () => {

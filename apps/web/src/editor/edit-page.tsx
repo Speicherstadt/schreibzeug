@@ -161,7 +161,7 @@ const OpenedPage = (props: OpenedPageProps) => {
         onReplace={async (bytes, from) => {
           const stored = await commands.replace(fileId, bytes, from);
           void refreshFiles(queryClient);
-          onRestored(stored);
+          return () => onRestored(stored);
         }}
       />
       {page.dialogs}
