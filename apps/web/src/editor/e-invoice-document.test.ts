@@ -293,6 +293,11 @@ describe("an invoice read from a .docx with text boxes", () => {
       expect(draft.buyer.name).toBe("Kunde AG");
     });
 
+    it("does not take the year of a date for a postcode", async () => {
+      const draft = await draftOf(above, heading(customer), p(r("Lieferung am 01.10.2026 Hamburg")));
+      expect(draft.buyer.name).toBe("Kunde AG");
+    });
+
     it("does not take a box at another paragraph for the buyer", async () => {
       expect((await draftOf(above, p(r("Betreff"), customer) + letter)).buyer.name).toBe("");
       expect((await draftOf(above, heading() + p(r("Leistung"), customer) + p())).buyer.name).toBe("");
