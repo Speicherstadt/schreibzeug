@@ -79,6 +79,8 @@ const fakeEngine = () => {
     CoAuthoringApi: {},
     controller: { init: () => void listening.push(frameManager.isInitFrameManager), vsbApi: {}, hsbApi: {} },
     frameManager,
+    isActionWithRestriction: () => false,
+    sync_EndAction: () => {},
     wb: viewOf("erste"),
   };
   const urls = {
@@ -86,6 +88,29 @@ const fakeEngine = () => {
     addUrls: (added: Record<string, string>) => void Object.assign(images.current, added),
   };
   return { api, shown, log, images, listening, sheets, retired, whenClosed, viewOf, urls };
+};
+
+/** `reopenAfterCuts` an dieser Engine, wie cell.ts es einrichtet; `tell` meldet, was sie meldet. */
+const setUp = (engine: ReturnType<typeof fakeEngine>, dispatch: () => void) => {
+  const { api, urls, log } = engine;
+  const callbacks = new Map<string, () => void>();
+  const registering = {
+    asc_registerCallback: (name: string, run: () => void) => void callbacks.set(name, run),
+  };
+  reopenAfterCuts(
+    Object.assign(window, {
+      AscCommon: { g_oDocumentUrls: urls },
+      Asc: {
+        c_oAscAsyncActionType: { BlockInteraction: 1, Information: 0 },
+        c_oAscAsyncAction: { Disconnect: 7, LoadImage: 8 },
+        c_oAscRestrictionType: { View: 0x80 },
+      },
+    }),
+    Object.assign(api, registering),
+    { get: () => ({ session: { seen: log.relay }, comments: [{ id: "bleibt" }, { id: "weg" }] }) },
+    dispatch,
+  );
+  return (name: string) => callbacks.get(name)?.();
 };
 
 const opened = (engine: ReturnType<typeof fakeEngine>, whenOpen: () => void) => {
@@ -166,6 +191,26 @@ describe("followCuts", () => {
     expect(log.opened).toBe(3);
   });
 
+  it("nimmt die Rollbalken der alten Ansicht weg, auch die Ecke dazwischen", () => {
+    const { api, cutTo } = start();
+    const parts = ["ws-v-scrollbar", "ws-h-scrollbar", "ws-scrollbar-corner"];
+    const { init } = api.controller;
+    // cell/view/EventsController.js `_createScrollBars`: jedes Mal neu, ohne die alten zu suchen.
+    const draw = () =>
+      document.body.append(...parts.map((id) => Object.assign(document.createElement("div"), { id })));
+    api.controller.init = (...args) => {
+      draw();
+      return init.apply(api.controller, args);
+    };
+    draw();
+    for (const length of [2, 1]) {
+      cutTo(length);
+      vi.advanceTimersByTime(REOPEN_PAUSE_MS);
+    }
+    expect([...document.body.children].map(({ id }) => id)).toEqual(parts);
+    document.body.replaceChildren();
+  });
+
   it("lässt von der alten Ansicht nichts zurück: keinen Zeitgeber, keinen zweiten Zuhörer", () => {
     const { api, listening, retired, log, cutTo } = start();
     const old = api.wb;
@@ -186,22 +231,27 @@ describe("followCuts", () => {
 it("nimmt einen zurückgenommenen Kommentar aus der Liste: Die Engine meldet nur, welche es gibt", () => {
   vi.useFakeTimers();
   const engine = fakeEngine();
-  const { api, urls, log, sheets } = engine;
-  const whenOpen: (() => void)[] = [];
+  const { sheets } = engine;
   const dispatch = vi.fn();
-  reopenAfterCuts(
-    Object.assign(window, { AscCommon: { g_oDocumentUrls: urls } }),
-    Object.assign(api, { asc_registerCallback: (_: string, run: () => void) => void whenOpen.push(run) }),
-    { get: () => ({ session: { seen: log.relay }, comments: [{ id: "bleibt" }, { id: "weg" }] }) },
-    dispatch,
-  );
+  const tell = setUp(engine, dispatch);
   sheets[1]?.aComments.push({ asc_getId: () => "bleibt" }, { asc_getId: () => "weg" });
-  const { cutTo } = opened(engine, () => {
-    for (const run of whenOpen) run();
-  });
+  const { cutTo } = opened(engine, () => tell("asc_onDocumentContentReady"));
   expect(dispatch).not.toHaveBeenCalled();
   sheets[1]?.aComments.pop();
   cutTo(2);
   expect(dispatch.mock.calls).toEqual([[{ type: "commentsRemoved", ids: ["weg"] }]]);
   vi.useRealTimers();
+});
+
+it("beendet „Verbindung weg“, sobald sich die neu geöffnete Engine anmeldet: Selbst tut sie es erst beim zweiten Mal", () => {
+  const engine = fakeEngine();
+  const ended = vi.fn();
+  const lost = { current: false };
+  Object.assign(engine.api, { isActionWithRestriction: () => lost.current, sync_EndAction: ended });
+  const tell = setUp(engine, vi.fn());
+  tell("asc_onAuthParticipantsChanged");
+  expect(ended).not.toHaveBeenCalled();
+  lost.current = true;
+  tell("asc_onAuthParticipantsChanged");
+  expect(ended.mock.calls).toEqual([[0, 7, 0x80]]);
 });

@@ -225,6 +225,32 @@ describe("rejoin", () => {
     expect(at.opened).toHaveLength(3);
   });
 
+  it("sagt es der Engine einmal, wenn die neue Verbindung nicht zustande kommt", async () => {
+    const at = await rejoined();
+    at.channel.listen(at.listener);
+    for (let failed = 0; failed < 3; failed += 1) {
+      at.drop(1006);
+      at.retry();
+    }
+    expect(at.events).toEqual(["lost"]);
+    at.receive(session(1));
+    expect(at.events).toEqual(["lost", "open"]);
+  });
+
+  it("sagt es auch, wenn das Netz schon vorher weg war", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    for (let failed = 0; failed < 3; failed += 1) {
+      at.drop(1006);
+      at.retry();
+    }
+    channel.rejoin();
+    channel.listen(at.listener);
+    at.drop(1006);
+    expect(at.events).toEqual(["lost"]);
+  });
+
   it("ist zu Ende, wenn das Relay sie nicht mehr hineinlässt", async () => {
     const at = await rejoined();
     at.channel.listen(at.listener);

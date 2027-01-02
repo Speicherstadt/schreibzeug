@@ -10,6 +10,7 @@ import {
   openOwnFolder,
   signUp,
 } from "./app";
+import { cuttableConnection } from "./connection";
 import { solidPng } from "./png";
 import { formulaBar, goTo, nameBox } from "./sheet";
 import { test } from "./test";
@@ -18,6 +19,7 @@ import { button, expectStored, sheet } from "./undo-editors";
 /** Clara darf die Datei nur ansehen und öffnet sie (#768). */
 const openAsViewer = async (page: Page, browser: Browser, testInfo: TestInfo) => {
   const clara = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  const connection = await cuttableConnection(clara);
   const own = credentialsFor(testInfo);
   const email = own.email.replace("@", "-clara@");
   await signUp(clara, { ...own, name: "Clara", email });
@@ -27,7 +29,7 @@ const openAsViewer = async (page: Page, browser: Browser, testInfo: TestInfo) =>
   clara.on("pageerror", ({ message }) => errors.push(message));
   await clara.goto(page.url());
   await expectEditorReady(clara, collectErrors(clara));
-  return { clara, errors };
+  return { clara, errors, connection };
 };
 
 type EngineWindow = {
@@ -172,5 +174,31 @@ test("Blatt und Ausschnitt bleiben auch zwischen ungleich hohen Zeilen, und Zur�
   await expect(note(clara)).toHaveCount(0, { timeout: 15_000 });
   await expect.poll(() => viewOf(clara)).toEqual(before);
   await expect(nameBox(clara)).toHaveValue("C200");
+  expect(errors).toEqual([]);
+});
+
+test("ohne Netz beim Neuöffnen steht „Verbindet neu …“ da, bis es wieder da ist", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await sheet.open(page, collectErrors(page));
+  const { clara, errors, connection } = await openAsViewer(page, browser, testInfo);
+  const status = clara.getByTestId("editor-status");
+  await page.bringToFront();
+  await sheet.type(page, "Zweit");
+  await goTo(clara, "A1");
+  await expect(formulaBar(clara)).toHaveValue("Zweit");
+  await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
+
+  // Die bestehende Verbindung bringt das Rückgängig noch, die neue kommt nicht zustande.
+  connection.refuse();
+  await button(page, "Rückgängig");
+  await expect(status).toHaveText("Verbindet neu …");
+  await connection.restore();
+  await expect(status).toHaveText("Nur ansehen");
+  await expect(formulaBar(clara)).toHaveValue("");
+  await sheet.type(page, "Danach");
+  await expect(formulaBar(clara)).toHaveValue("Danach");
   expect(errors).toEqual([]);
 });
