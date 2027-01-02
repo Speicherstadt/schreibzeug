@@ -50,7 +50,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Geist** (`@fontsource-variable/geist`) für die Oberfläche, **Geist Mono** (`@fontsource-variable/geist-mono`) für
   technische Werte und Code; beide selbst gehostet (OFL).
 - **Icons** ausschließlich aus `lucide-react` (nie Grafiken oder Icons aus ONLYOFFICE/Euro-Office, siehe `AGENTS.md`).
-  Icon-Knöpfe tragen immer `aria-label` (und bei Platzmangel auf dem Handy `sr-only sm:not-sr-only` über `ButtonLabel`).
+  Icon-Knöpfe tragen immer `aria-label` (und bei Platzmangel auf dem Handy `sr-only sm:not-sr-only` über `ButtonLabel`
+  aus `ui/button.tsx`).
 
 ## Aufbau und Bildschirmgrößen
 
@@ -170,7 +171,18 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   für den Namen bleibt: Unter `@2xl` fehlt „Größe“, unter `@xl` auch „Geändert“, und das Menü zum Sortieren steht da;
   unter `@2xs` (große Schrift am Handy) stehen die Knöpfe der Zeile untereinander. Unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
-  Touch-Geräten immer sichtbar.
+  Touch-Geräten immer sichtbar. Rechtsklick und Umschalt+F10 öffnen dasselbe Menü am Zeiger
+  (`ContextMenu`), nicht im Papierkorb.
+- **Auswahl (`files/selection-bar.tsx`):** in einem Ordner ein Kästchen je Zeile (mit dem Namen als
+  `aria-label`, unter `sm` 44 px) und eines im Kopf; die Zahl der Auswahl sagt die `role="status"`-Zeile.
+  Solange etwas gewählt ist, liegt eine Leiste (`role="group"`) mit Zahl und `ghost`-Knöpfen über den Spaltenköpfen,
+  die solange unsichtbar sind: Keine Zeile rutscht, und beim Scrollen haftet sie oben, außer eine Fehlermeldung haftet
+  dort. Papierkorb in `--danger`; unter `@3xl` nur Icons, das Wort steht dann im `title` und für Screenreader da.
+  Gewählte Zeilen haben `--muted`, Hover nur `--muted`/60. Während mit einer gewählten Zeile etwas läuft, auch nach dem
+  Ziehen, ist sie gesperrt und zählt mit. Was dabei scheitert, steht gesammelt in einer Meldung mit Namen und
+  Grund; die Zeilen bleiben gewählt. Ein Ziel beim Ziehen zeigt einen Rahmen in `--docx`,
+  eines, das nicht annimmt, einen gestrichelten in `--danger`; auf Touch-Geräten wird nicht gezogen, langes
+  Tippen wählt aus.
 
 ## Barrierefreiheit
 

@@ -34,7 +34,7 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
    */
   const signHere = async (pdfEditor: PdfEditor, request: SigningRequest): Promise<SignedHere> => {
     const { checkSignatures, readIdentity, sha256Hex, signPdf } = await loadPdfSign();
-    const alreadySigned = checkSignatures(bytes).length > 0;
+    const alreadySigned = (await checkSignatures(bytes)).length > 0;
     if (alreadySigned && modifiedNow.current)
       return { ok: false, problem: m.use_digital_signing_signed_changed() };
     const identity = await readIdentity(request.certificate, request.password);

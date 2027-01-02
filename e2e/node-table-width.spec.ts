@@ -78,7 +78,7 @@ test("a column without room is still there to sort by, with the keyboard too", a
   await upload(page, helloDocx, NAME);
   await page.setViewportSize({ width: 820, height: 900 });
   // Ausgeblendete Köpfe hört auch ein Screenreader nicht.
-  await expect(page.getByRole("columnheader")).toHaveText(["Name", "Geändert", /^Aktionen/]);
+  await expect(page.getByRole("columnheader")).toHaveText(["", "Name", "Geändert", /^Aktionen/]);
   const status = page.getByTestId("node-table-status");
   await page.getByRole("columnheader", { name: "Geändert" }).getByRole("button").press("Enter");
   await expect(status).toHaveText("Sortiert nach Geändert, absteigend");
@@ -101,11 +101,12 @@ test("each cell stands under the head of its column, however wide the list", asy
   await page.goto("/");
   await upload(page, helloDocx, NAME);
   const cells = page.locator("tr[data-id]").getByRole("cell");
+  const box = "hello.docx auswählen";
   const actions = "hello.docx teilen Aktionen für hello.docx";
   for (const [width, heads, row] of [
-    [768, ["Name", /^Aktionen/], [NAME, actions]],
-    [820, ["Name", "Geändert", /^Aktionen/], [NAME, /^Heute, /, actions]],
-    [1280, ["Name", "Geändert", "Größe", /^Aktionen/], [NAME, /^Heute, /, /^1,8.KB$/, actions]],
+    [768, ["", "Name", /^Aktionen/], [box, NAME, actions]],
+    [820, ["", "Name", "Geändert", /^Aktionen/], [box, NAME, /^Heute, /, actions]],
+    [1280, ["", "Name", "Geändert", "Größe", /^Aktionen/], [box, NAME, /^Heute, /, /^1,8.KB$/, actions]],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole("columnheader")).toHaveText([...heads]);
@@ -114,14 +115,14 @@ test("each cell stands under the head of its column, however wide the list", asy
   }
   // Genau vor und an jeder Breite, an der eine Spalte dazukommt: ohne und mit Seitenleiste.
   for (const [width, columns] of [
-    [575, 2],
-    [576, 3],
-    [671, 3],
-    [672, 4],
-    [815, 2],
-    [816, 3],
-    [911, 3],
-    [912, 4],
+    [575, 3],
+    [576, 4],
+    [671, 4],
+    [672, 5],
+    [815, 3],
+    [816, 4],
+    [911, 4],
+    [912, 5],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole("columnheader"), `Köpfe, ${width} px`).toHaveCount(columns);

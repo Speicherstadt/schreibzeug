@@ -7,9 +7,11 @@ import { useFileMutation } from "../api/files";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { ContextMenu } from "../ui/context-menu";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
+import { useRowMenu } from "./row-menu";
 import { ShareDialog } from "./share-dialog";
 import { isGone, reportFailure, rowFailure, useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
@@ -51,7 +53,8 @@ const RenameDialog = ({ node, open, onClose }: { node: FileNode; open: boolean; 
  * Anyone who may look downloads and copies a file: the copy goes next to it, or into the user's
  * own files where they may not add (repository.ts copyFile).
  *
- * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone.
+ * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone. The same
+ * entries open at the pointer with a right click on the row, or Shift+F10 (row-menu.ts).
  */
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
@@ -124,6 +127,8 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
     }),
   ];
   const more = m.node_actions_more({ name: node.name });
+  const menuAt = useRowMenu(node.id);
+  const hasMenu = groups.some((group) => group.length > 0);
   return (
     <>
       {owner && server && (
@@ -136,10 +141,13 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
           <Share2 size={15} />
         </Button>
       )}
-      {groups.some((group) => group.length > 0) && (
+      {hasMenu && (
         <MenuButton label={more} variant="ghost" touch align="right" groups={groups}>
           <Ellipsis size={15} />
         </MenuButton>
+      )}
+      {hasMenu && menuAt && (
+        <ContextMenu at={menuAt.at} label={more} groups={groups} onClose={menuAt.close} />
       )}
       <RenameDialog node={node} open={dialog === "rename"} onClose={close} />
       {owner && <MoveDialog node={node} open={dialog === "move"} onClose={close} />}

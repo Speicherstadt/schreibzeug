@@ -102,6 +102,9 @@ pub fn open_window(app: &AppHandle, label: &str, url: WebviewUrl) -> tauri::Resu
         .inner_size(1280.0, 860.0)
         .min_inner_size(800.0, 560.0)
         .initialization_script(DESKTOP_SCRIPT)
+        // Tauri's own handler replaces the one of WebView2 on Windows, and dragging within the page or
+        // dropping files on it (HTML) stops working there; nothing here uses Tauri's drop events.
+        .disable_drag_drop_handler()
         .on_navigation(move |url| match desktop_action(url) {
             Some(action) => {
                 // Not from inside the callback: the command may navigate this very window.

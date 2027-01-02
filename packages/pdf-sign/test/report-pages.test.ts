@@ -91,7 +91,7 @@ describe("pages of text at the end of a PDF", () => {
     );
     expect(stamped.subarray(0, first.length)).toEqual(first);
     const last = await sign(stamped);
-    expect(checkSignatures(last).map((check) => [check.intact, check.coversWholeFile])).toEqual([
+    expect((await checkSignatures(last)).map((check) => [check.intact, check.coversWholeFile])).toEqual([
       [true, false],
       [true, true],
     ]);
