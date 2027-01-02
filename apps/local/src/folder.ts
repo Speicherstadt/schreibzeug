@@ -55,6 +55,12 @@ const shown = (nodes: Result<FileNode>[]): Result<FileNode[]> => {
   return listed.length === 0 && refused && !refused.ok ? refused : ok(listed.sort(inListOrder));
 };
 
+const listingOf = (
+  folder: FileNode | null,
+  path: FileNode[],
+  children: Result<FileNode[]>,
+): Result<FolderListing> => (children.ok ? ok({ folder, path, children: children.value }) : children);
+
 const newest = (files: FileNode[], limit: number): FileNode[] =>
   files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
 
@@ -157,9 +163,9 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const find = async (id: string): Promise<Result<FileNode & { path: string }>> => {
     const path = await pathOf(id);
-    const node = path ? await nodeAt(path) : fail<FileNode>("not_found", "not_found");
-    if (!node.ok) return node;
-    return path ? ok({ ...node.value, path }) : fail("not_found", "not_found");
+    if (path === null) return fail("not_found", "not_found");
+    const node = await nodeAt(path);
+    return node.ok ? ok({ ...node.value, path }) : node;
   };
 
   const findKind = async (id: string, kind: FileNode["kind"]) => {
@@ -219,16 +225,11 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
     findFile: (id: string) => findKind(id, "file"),
 
     listing: async (parentId: string | null): Promise<Result<FolderListing>> => {
-      if (parentId === null) {
-        const children = await list("");
-        return children.ok ? ok({ folder: null, path: [], children: children.value }) : children;
-      }
+      if (parentId === null) return listingOf(null, [], await list(""));
       const folder = await findKind(parentId, "folder");
       if (!folder.ok) return folder;
       const { path, ...node } = folder.value;
-      const children = await list(path);
-      if (!children.ok) return children;
-      return ok({ folder: node, path: await pathTo(path), children: children.value });
+      return listingOf(node, await pathTo(path), await list(path));
     },
 
     createFolder: (parentId: string | null, name: string) =>
