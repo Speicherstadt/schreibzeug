@@ -103,10 +103,14 @@ const arrive = (to = load) =>
   );
 
 it("shows the new version only once it is loaded, and a refusal by the server instead", async () => {
+  const loading = () => dialog()?.querySelector("p[role=status]")?.textContent;
+  expect(loading()).toBe("");
   await reload();
+  expect(loading()).toBe(m.page_states_loading());
   expect(shown).toBe(0);
   await act(async () => load.reject(ownFailure("Gestört.")));
-  expect(message()).toBe("Gestört.");
+  expect(message()).toBe(m.conflict_dialog_not_loaded({ reason: "Gestört." }));
+  expect(loading()).toBe("");
   expect(shown).toBe(0);
 
   await reload();
