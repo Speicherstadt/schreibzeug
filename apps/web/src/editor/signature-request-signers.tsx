@@ -1,7 +1,7 @@
 import { MAX_SIGNERS } from "@schreibzeug/files-api";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { m } from "../paraglide/messages";
-import { Button, WRAPPING } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Input } from "../ui/input";
 import { useFocusLater } from "../ui/use-focus-later";
 import { emptySigner, moveSigner, type SignerDraft, type SignerProblem } from "./signature-fields";
@@ -92,7 +92,7 @@ export const SignerRows = ({
       {signers.length < MAX_SIGNERS && (
         <Button
           variant="ghost"
-          className={`${WRAPPING} self-start`}
+          className={`${PHONE_WRAPPING} self-start`}
           onClick={() => {
             onChange([...signers, emptySigner()]);
             onNotice(null);

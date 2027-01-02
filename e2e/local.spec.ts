@@ -107,7 +107,7 @@ test.describe("files on this computer", () => {
     await page.keyboard.type("Eier");
     await expect(page.getByRole("dialog", { name: "Inzwischen geändert" })).toBeVisible();
     expect(await readFile(path, "utf8")).toBe("- Brot\n");
-    await page.getByRole("button", { name: "Neue Fassung laden" }).click();
+    await page.getByRole("button", { name: "Verwerfen und neu laden" }).click();
     await expect(text).toContainText("Brot");
     await expect(text).not.toContainText("Milch");
   });

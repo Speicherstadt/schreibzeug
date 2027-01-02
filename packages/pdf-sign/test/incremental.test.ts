@@ -61,7 +61,7 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
 
   it("signs a signed PDF again, and both signatures hold", async () => {
     const twice = await sign(await sign(formular, anna, "Angebot"), bernd, "Angenommen");
-    expect(checkSignatures(twice)).toMatchObject([
+    expect(await checkSignatures(twice)).toMatchObject([
       { signer: "Anna Berger", reason: "Angebot", intact: true, coversWholeFile: false, problem: null },
       { signer: "Bernd Krause", reason: "Angenommen", intact: true, coversWholeFile: true, problem: null },
     ]);
@@ -82,7 +82,7 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
     const appended = latin1(twice.subarray(original.length));
     expect(appended).toContain("/Type /XRef");
     expect(appended).not.toMatch(/\bxref\s|\btrailer\b/);
-    expect(checkSignatures(twice).map((check) => check.intact)).toEqual([true, true]);
+    expect((await checkSignatures(twice)).map((check) => check.intact)).toEqual([true, true]);
     expect((await PDFDocument.load(twice)).getPageCount()).toBe(2);
   });
 
@@ -135,7 +135,7 @@ describe("the PDFs in test-files", () => {
       const original = new Uint8Array(readFileSync(join(import.meta.dirname, "../../../test-files", name)));
       for (const pdf of [original, await withXrefStream(original)]) {
         const twice = await sign(await sign(pdf, anna, "A"), bernd, "B");
-        expect(checkSignatures(twice).map((check) => check.intact)).toEqual([true, true]);
+        expect((await checkSignatures(twice)).map((check) => check.intact)).toEqual([true, true]);
       }
     });
   }

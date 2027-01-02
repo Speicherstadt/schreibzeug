@@ -242,7 +242,7 @@ describe("Kommentare in einer Querverweistabelle (7.2.3)", () => {
     const pdf = ascii(text.slice(0, xref) + split);
     const signed = await sign(pdf);
     if (!signed.ok) throw new Error(signed.error);
-    expect(checkSignatures(signed.value)[0]?.intact).toBe(true);
+    expect((await checkSignatures(signed.value))[0]?.intact).toBe(true);
     if (withPoppler) expect(poppler("pdftotext", signed.value)).toContain("Auftragsformular");
   });
 });
@@ -258,7 +258,7 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
     if (!once.ok) throw new Error(once.error);
     const twice = await sign(once.value);
     if (!twice.ok) throw new Error(twice.error);
-    expect(checkSignatures(twice.value).map((check) => check.intact)).toEqual([true, true]);
+    expect((await checkSignatures(twice.value)).map((check) => check.intact)).toEqual([true, true]);
     if (withPoppler) expect(poppler("pdftotext", twice.value)).toContain("Preis 1000");
   });
 

@@ -1,8 +1,10 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import type { Ref } from "react";
 import { m } from "../paraglide/messages";
 import { TOUCH_SIZE } from "../ui/button";
 import { MenuButton } from "../ui/menu";
 import { choiceOf } from "../ui/menu-choice";
+import { SelectBox } from "./select-box";
 import { ariaSortOf, nextSort, SORT_COLUMNS, type Sort, type SortColumn } from "./sort";
 
 export const COLUMN_LABELS: Record<SortColumn, () => string> = {
@@ -102,16 +104,38 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
   );
 };
 
+/** Das Kästchen im Kopf, wo sich Zeilen auswählen lassen: für alle, `some` heißt ein Teil davon. */
+export type HeadSelect = { state: "all" | "some" | "none"; onChange: () => void; ref: Ref<HTMLInputElement> };
+
 /**
  * The heads of the table: name, last change and size sort the list; the last one holds the actions.
  * Which columns there are depends on the room of the page (`@container` in shell.tsx), not of the
  * window: beside the navigation the fixed ones would leave nothing for the name.
  */
-export const NodeTableHead = ({ sort, onSort }: HeadProps) => (
+export const NodeTableHead = ({ sort, onSort, select }: HeadProps & { select: HeadSelect | null }) => (
   <thead>
-    <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--muted-foreground)]">
-      <SortHeader column="name" sort={sort} onSort={onSort} className="pl-1" />
-      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 @xl:table-cell" />
+    {/* Mit einer Auswahl liegt die Leiste darüber: unsichtbar heißt auch ohne Fokus, die Breiten bleiben. */}
+    <tr
+      className={`border-b border-[var(--border)] text-left text-xs text-[var(--muted-foreground)] ${select && select.state !== "none" ? "invisible @max-2xs:visible" : ""}`}
+    >
+      {select && (
+        <th className="visible w-8 font-normal max-sm:w-[44px]">
+          <SelectBox
+            ref={select.ref}
+            label={m.selection_all()}
+            checked={select.state === "all"}
+            indeterminate={select.state === "some"}
+            onChange={select.onChange}
+          />
+        </th>
+      )}
+      <SortHeader
+        column="name"
+        sort={sort}
+        onSort={onSort}
+        className={select ? "[&>button]:-ml-1" : "pl-1"}
+      />
+      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-36 @xl:table-cell" />
       <SortHeader
         column="size"
         sort={sort}

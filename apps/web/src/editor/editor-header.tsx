@@ -14,7 +14,7 @@ import { useEmbed } from "../embed/bridge";
 import { FileBadge } from "../files/file-badge";
 import type { FileKind } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, ButtonLabel } from "../ui/button";
 import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
 import { useClickFocus } from "../ui/return-focus";
@@ -71,11 +71,6 @@ export type EditorHeaderProps = {
   /** The editor's toolbar, under the title row. */
   toolbar: ReactNode;
 };
-
-/** A button's word, kept for screen readers on a phone, where the button shows only its icon. */
-export const ButtonLabel = ({ children }: { children: string }) => (
-  <span className="sr-only sm:not-sr-only">{children}</span>
-);
 
 /** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
 const Failure = ({ id, children }: { id?: string; children: string | null | undefined }) =>

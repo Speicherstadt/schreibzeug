@@ -4,7 +4,7 @@ import { ExternalLink, TabletSmartphone } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button, buttonClass, WRAPPING } from "../ui/button";
+import { Button, buttonClass, PHONE_WRAPPING } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { Input } from "../ui/input";
@@ -120,14 +120,14 @@ const RequestItem = ({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <RequestState request={request} />
         <span className="flex-1" />
-        <Button variant="ghost" className={WRAPPING} busy={busy} onClick={() => onDownload(request)}>
+        <Button variant="ghost" className={PHONE_WRAPPING} busy={busy} onClick={() => onDownload(request)}>
           {busy ? m.signature_request_list_downloading() : m.signature_request_list_download()}
         </Button>
         {open && !confirming && (
           <Button
             ref={trigger}
             variant="ghost"
-            className={WRAPPING}
+            className={PHONE_WRAPPING}
             onClick={() => {
               setConfirming(true);
               focusLater(() => no.current);
@@ -245,7 +245,12 @@ const ConfirmCancel = ({
       <Button ref={no} variant="ghost" onClick={onNo}>
         {m.signature_request_list_confirm_no()}
       </Button>
-      <Button variant="outline" className={`${WRAPPING} text-[var(--danger)]`} busy={pending} onClick={onYes}>
+      <Button
+        variant="outline"
+        className={`${PHONE_WRAPPING} text-[var(--danger)]`}
+        busy={pending}
+        onClick={onYes}
+      >
         {m.signature_request_list_confirm_yes()}
       </Button>
     </div>
@@ -373,7 +378,7 @@ const SignHere = ({ name, token }: { name: string; token: string }) => (
     href={signUrl(token)}
     target="_blank"
     rel="noopener"
-    className={`${buttonClass("ghost")} ${WRAPPING} self-start sm:self-auto`}
+    className={`${buttonClass("ghost")} ${PHONE_WRAPPING} self-start sm:self-auto`}
   >
     <TabletSmartphone size={15} aria-hidden />
     {m.signature_request_list_here()}{" "}

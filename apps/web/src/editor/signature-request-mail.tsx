@@ -1,6 +1,6 @@
 import type { SignerMail } from "@schreibzeug/files-api";
 import { m } from "../paraglide/messages";
-import { Button, WRAPPING } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 
 const MAIL_STATUS: Record<SignerMail, () => string> = {
   planned: m.signature_request_list_mail_planned,
@@ -29,7 +29,12 @@ export const MailStatus = ({
       {MAIL_STATUS[mailing ? "sending" : mail]()}
     </span>
     {onAgain && mail !== "planned" && (
-      <Button variant="outline" className={WRAPPING} busy={mailing || mail === "sending"} onClick={onAgain}>
+      <Button
+        variant="outline"
+        className={PHONE_WRAPPING}
+        busy={mailing || mail === "sending"}
+        onClick={onAgain}
+      >
         {m.signature_request_list_mail_again()}{" "}
         <span className="sr-only">{m.signature_request_list_mail_again_detail({ name })}</span>
       </Button>

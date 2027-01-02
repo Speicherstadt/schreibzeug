@@ -12,7 +12,7 @@ import {
 } from "react";
 import { daysLabel } from "../files/invite-links";
 import { m } from "../paraglide/messages";
-import { Button, WRAPPING } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Select } from "../ui/select";
 import { useFocusLater } from "../ui/use-focus-later";
 import { FieldPage } from "./signature-field-page";
@@ -235,7 +235,7 @@ const PageNavigation = ({ id, page, pages, onPage, onAddField }: PageNavigationP
       <ChevronRight size={15} />
     </Button>
     <span className="flex-1" />
-    <Button id={`${id}-add-field`} variant="outline" className={WRAPPING} onClick={onAddField}>
+    <Button id={`${id}-add-field`} variant="outline" className={PHONE_WRAPPING} onClick={onAddField}>
       {m.signature_request_form_add_field()}
     </Button>
   </div>
@@ -279,7 +279,7 @@ const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooter
     <Button variant="ghost" onClick={onCancel}>
       {m.common_cancel()}
     </Button>
-    <Button type="submit" variant="primary" className={WRAPPING} busy={pending}>
+    <Button type="submit" variant="primary" className={PHONE_WRAPPING} busy={pending}>
       {m.signature_request_form_submit()}
     </Button>
   </div>

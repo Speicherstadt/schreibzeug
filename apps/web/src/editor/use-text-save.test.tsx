@@ -41,6 +41,31 @@ const Probe = ({ revision }: { revision: number }) => {
   return null;
 };
 
+/** Prüfsummen, die noch rechnen: Das geschieht neben der Seite, und die vorgestellte Uhr wartet nicht darauf. */
+const hashing = new Set<Promise<unknown>>();
+const digest = crypto.subtle.digest.bind(crypto.subtle);
+vi.spyOn(crypto.subtle, "digest").mockImplementation((...args) => {
+  const hash = digest(...args);
+  hashing.add(hash);
+  return hash.finally(() => hashing.delete(hash));
+});
+const hashed = async (): Promise<void> => {
+  if (hashing.size === 0) return;
+  await Promise.all(hashing);
+  await vi.advanceTimersByTimeAsync(0);
+  return hashed();
+};
+
+/** Schritt für Schritt: Wie im Browser ist eine Prüfsumme fertig, lange bevor die nächste Sekunde um ist. */
+const wait = async (ms: number): Promise<void> => {
+  const step = Math.min(ms, 1_000);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(step);
+    await hashed();
+  });
+  if (ms > step) await wait(ms - step);
+};
+
 describe("useTextSave: der Speicherfehler", () => {
   let root: Root;
   let revision = 0;
@@ -49,7 +74,6 @@ describe("useTextSave: der Speicherfehler", () => {
     revision += 1;
     return act(async () => root.render(<Probe revision={revision} />));
   };
-  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -111,6 +135,7 @@ describe("useTextSave: der Speicherfehler", () => {
     // Der Versuch gelingt, auch wenn inzwischen schon wieder etwas offen ist.
     await type("ab");
     await act(async () => stored.resolve());
+    await wait(0);
     expect(saving.failure).toBeNull();
   });
 
@@ -124,6 +149,75 @@ describe("useTextSave: der Speicherfehler", () => {
     await act(async () => void saving.save());
     expect(saving.saving).toBe(true);
     expect(saving.failure).toBeNull();
+  });
+});
+
+describe("useTextSave: während ein Speichern läuft", () => {
+  let root: Root;
+  let revision = 0;
+  const answers: Array<() => void> = [];
+  const type = (text: string) => {
+    texts.now = text;
+    revision += 1;
+    return act(async () => root.render(<Probe revision={revision} />));
+  };
+  const saveByHand = () => act(async () => void saving.save());
+  /** Der Server nimmt das `number`-te Speichern an. */
+  const accept = async (number: number) => {
+    await act(async () => answers[number - 1]?.());
+    await wait(0);
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    Object.assign(texts, { now: "", stored: "" });
+    answers.length = 0;
+    store.mockReset().mockImplementation(() => {
+      const answer = Promise.withResolvers<void>();
+      answers.push(answer.resolve);
+      return answer.promise;
+    });
+    root = createRoot(document.createElement("div"));
+    await type("");
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("geht nie mehr als eins zugleich hinaus: Das zweite träfe auf eine Version, die es nicht kennt", async () => {
+    await type("a");
+    await saveByHand();
+    await type("ab");
+    await saveByHand();
+    expect(store).toHaveBeenCalledTimes(1);
+    await accept(1);
+    expect(store).toHaveBeenCalledTimes(2);
+    // Das erste ist fertig, das zweite läuft noch: Auch das dritte wartet.
+    expect(saving.saving).toBe(true);
+    await type("abc");
+    await saveByHand();
+    expect(store).toHaveBeenCalledTimes(2);
+    await accept(2);
+    expect(store).toHaveBeenCalledTimes(3);
+    await accept(3);
+    expect(saving.saving).toBe(false);
+    expect(texts.stored).toBe("abc");
+  });
+
+  it("bestellt der Editor von selbst keins: Er wartet danach wieder zwei Sekunden", async () => {
+    await type("a");
+    await wait(2_000);
+    expect(store).toHaveBeenCalledTimes(1);
+    await type("ab");
+    await wait(5_000);
+    await accept(1);
+    await wait(1_000);
+    expect(store).toHaveBeenCalledTimes(1);
+    await wait(1_000);
+    expect(store).toHaveBeenCalledTimes(2);
+    await accept(2);
+    expect(texts.stored).toBe("ab");
   });
 });
 
@@ -151,7 +245,6 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
     revision += 1;
     return act(async () => root.render(<Probe revision={revision} />));
   };
-  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
   /** Tippt „Weg“ über „Da“; die Antwort auf das Speichern geht verloren. */
   const loseAnswer = async (arrives: boolean) => {
     const server = await serverWith("Da");
@@ -277,10 +370,10 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
   });
 
   it("vergisst den Fehler nach „Rückgängig“ gleich, wenn ohne Netz nichts hinausging", async () => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await loseAnswer(false);
     await type("Da");
     expect(saving.failure).toBeNull();
-    vi.restoreAllMocks();
+    onLine.mockRestore();
   });
 });

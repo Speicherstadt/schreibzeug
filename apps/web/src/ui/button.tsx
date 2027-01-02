@@ -25,11 +25,15 @@ const variants: Record<Variant, string> = {
 /** A finger's size on a phone (44 px, WCAG 2.5.5); from `sm` on the variant's own size. */
 export const TOUCH_SIZE = "max-sm:h-11 max-sm:min-w-11";
 
+/** Für Rückfragen: umbricht in großer Schrift, statt aus dem Dialog zu ragen; am Handy so hoch wie `TOUCH_SIZE`. */
+export const WRAPPING = "h-auto! py-1 min-h-9 max-sm:min-h-11";
+
 /**
- * For a long label on a phone: with larger text it breaks inside the button, if need be within a word, and the
- * button grows from a finger's size.
+ * Unlike `WRAPPING` only on a phone, for a long label in a list or a form: with larger text it breaks inside the
+ * button, if need be within a word, and the button grows from a finger's size.
  */
-export const WRAPPING = "max-sm:h-auto max-sm:min-h-11 max-sm:py-1 hyphens-auto [overflow-wrap:anywhere]";
+export const PHONE_WRAPPING =
+  "max-sm:h-auto max-sm:min-h-11 max-sm:py-1 hyphens-auto [overflow-wrap:anywhere]";
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
@@ -70,4 +74,9 @@ export const Button = ({
     onKeyDown={busy === undefined ? undefined : preventRepeat}
     {...props}
   />
+);
+
+/** A button's word, kept for screen readers on a phone, where the button shows only its icon. */
+export const ButtonLabel = ({ children }: { children: string }) => (
+  <span className="sr-only sm:not-sr-only">{children}</span>
 );

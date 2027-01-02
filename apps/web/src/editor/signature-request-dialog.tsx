@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { useFiles } from "../api/context";
 import { useEmbed } from "../embed/bridge";
 import { m } from "../paraglide/messages";
-import { Button, WRAPPING } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { NotLoaded } from "../ui/not-loaded";
 import { shownPageImage } from "./signature-page-image";
@@ -183,10 +183,10 @@ const Requests = ({
             {failure}
           </p>
         )}
-        <Button variant="ghost" className={WRAPPING} onClick={onClose}>
+        <Button variant="ghost" className={PHONE_WRAPPING} onClick={onClose}>
           {m.common_close()}
         </Button>
-        <Button ref={start} variant="primary" className={WRAPPING} busy={preparing} onClick={onStart}>
+        <Button ref={start} variant="primary" className={PHONE_WRAPPING} busy={preparing} onClick={onStart}>
           {preparing ? m.signature_request_dialog_preparing() : m.signature_request_dialog_new()}
         </Button>
       </div>

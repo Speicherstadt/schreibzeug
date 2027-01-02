@@ -7,7 +7,8 @@ import { isBehindDialog } from "../ui/return-focus";
 
 export type UploadState = { running: number; failures: string[] };
 
-const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+/** Ob etwas vom Rechner gezogen wird, keine Zeile der Liste. */
+export const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
 /**
  * Uploads into a folder, one file after the other, and collects what failed with the server's

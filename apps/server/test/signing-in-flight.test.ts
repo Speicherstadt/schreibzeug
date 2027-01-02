@@ -314,7 +314,9 @@ describe("the last signature", () => {
         const pdf = new Uint8Array(
           await (await call(`/api/files/${done?.resultFileId}/content`, owner)).arrayBuffer(),
         );
-        expect(checkSignatures(pdf).filter(({ intact }) => intact)).toHaveLength(people + (before ? 1 : 0));
+        expect((await checkSignatures(pdf)).filter(({ intact }) => intact)).toHaveLength(
+          people + (before ? 1 : 0),
+        );
         expect(new TextDecoder("latin1").decode(pdf).match(/\/Subtype \/Stamp/g) ?? []).toHaveLength(
           before ? 0 : 1 + (people > 2 ? 1 : 0),
         );
