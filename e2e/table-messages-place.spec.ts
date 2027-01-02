@@ -276,6 +276,19 @@ test("the name of the folder that several were moved to is cut when it is long",
   await expect(status(page)).not.toContainText(name);
 });
 
+test("a confirmation about one entry cuts a long name", async ({ page }, testInfo) => {
+  await openList(page, testInfo, 1);
+  const name = `Bericht ${"sehr lang ".repeat(18)}Ende`;
+  const made = await page.request.post("/api/folders", { data: { parentId: null, name } });
+  expect(made.ok()).toBe(true);
+  await page.reload();
+  await rowAction(page, name, "In den Papierkorb");
+  await expect(status(page)).toHaveText(/^„Bericht .{5,20}….{3,12}Ende“ in den Papierkorb gelegt$/);
+  await page.goto("/trash");
+  await page.getByRole("button", { name: `${name} wiederherstellen` }).click();
+  await expect(status(page)).toHaveText(/^„Bericht .{5,20}….{3,12}Ende“ wiederhergestellt$/);
+});
+
 test("with the keyboard the row with the focus comes out from under a failure", async ({
   page,
 }, testInfo) => {
