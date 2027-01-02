@@ -51,6 +51,7 @@ import { uniqueSorted } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
 import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { holdInput } from "./held-input";
+import { refuseLockedUndo } from "./locked-undo";
 import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
 import { takeBackRefusedCells } from "./refused-cell";
@@ -84,6 +85,8 @@ export type SheetEditor = OpenedDocument<SheetState> & {
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** A click on a column's filter button: show its values (cell-data.ts). */
   onFilter: (listener: (request: FilterRequest) => void) => () => void;
+  /** „Rückgängig“ nahm nichts zurück, weil jemand anderes in einer der Zellen schreibt (locked-undo.ts). */
+  onUndoRefused: (listener: () => void) => () => void;
   lockCells: LockCells;
   /** Ob eine Kopie jetzt nur weniger hätte als die neueste Version: Das Autosave wartet dann. */
   copyLacks: () => boolean;
@@ -214,6 +217,7 @@ const cellBinding: EditorBinding<
     | "search"
     | "onContextMenu"
     | "onFilter"
+    | "onUndoRefused"
     | "lockCells"
     | "copyLacks"
   >
@@ -268,8 +272,10 @@ const cellBinding: EditorBinding<
       showReference(reference);
       dispatch({ type: "reference", value: reference });
     });
+    const undoRefused = createListeners<void>();
     api.asc_registerCallback("asc_onDocumentContentReady", () => {
       takeBackRefusedCells(api.wb, win.AscCommon.History);
+      refuseLockedUndo(win, undoRefused.emit);
       undoPastLines(win as CellWindow & UndoAgainWindow);
     });
     const refreshData = followSheets({ win, api, dispatch });
@@ -309,6 +315,7 @@ const cellBinding: EditorBinding<
       copyLacks: () => isCellOpen(api) && api._haveOtherChanges() && !store.get().document.modified,
       onContextMenu: contextMenu.add,
       onFilter: filter.add,
+      onUndoRefused: undoRefused.add,
       charts: createChartCommands(api, win.Asc),
       rules: createRuleCommands(api, win.Asc),
       pivots: createPivotCommands(api, win.Asc, refreshData, textsOf(options).pivotValueName),

@@ -88,23 +88,6 @@ const Breadcrumb = ({
   </nav>
 );
 
-/** The uploads the server refused, each with why, until they are dismissed. */
-const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss: () => void }) => (
-  <div
-    role="alert"
-    className="flex items-start justify-between gap-3 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]"
-  >
-    <ul className="m-0 list-none p-0">
-      {failures.map((failure) => (
-        <li key={failure}>{failure}</li>
-      ))}
-    </ul>
-    <Button variant="ghost" onClick={onDismiss}>
-      {m.common_close()}
-    </Button>
-  </div>
-);
-
 const uploadingText = (running: number): string => {
   if (running === 0) return "";
   return running === 1
@@ -247,10 +230,10 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const listing = useQuery(queries.folder(folderId));
   const [creating, setCreating] = useState<Creating>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const { upload, state, dragging, dropZone, dismiss } = useUpload(folderId);
+  const { upload, running, dragging, dropZone } = useUpload(folderId);
   const messages = useRef<TableContext>(null);
 
-  const uploading = useFolderStatus(listing, state.running);
+  const uploading = useFolderStatus(listing, running);
 
   const title = useFolderTitle(folderId);
   const role = listing.data?.folder?.role ?? "owner";
@@ -315,7 +298,6 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         )}
 
         {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
-        {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
         <ListFailure query={listing} loading={m.folder_page_loading()} />
         {listing.data && (

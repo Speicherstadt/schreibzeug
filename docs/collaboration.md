@@ -91,7 +91,7 @@ Before the server restarts, for an update for example, the open editors save at 
 ??? note "Why a document sometimes has to be reopened"
     Someone else changed the document while you were away, you were alone in it and everything was saved when the
     connection broke, your right to edit was withdrawn, or the editor stopped after an error. If you only view it,
-    also when someone's last words from before a break arrive.
+    also when someone's last words from before a break arrive, or when someone undid something before it.
 
     The others go on as usual. What had reached the server is there again after **Reload**.
 
@@ -101,7 +101,7 @@ Before the server restarts, for an update for example, the open editors save at 
     If everyone leaves before a version holds all changes, the server keeps them for an hour (the desktop app only
     while it runs). Open the file within that hour and they are there and get saved. After that they are gone.
 
-- **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and have everyone close the file.
+- **Very long sessions:** after 100,000 changes or 64 MiB, which one large paste into a spreadsheet can reach, your editor saves and the file opens anew for everyone. Undo does not go back further than that. What the others had not sent by then, such as text in an open cell, is not saved, and their editor says so. If someone else has just changed something, it is your last paste that is not saved, and your editor says so. Whoever sees “Not saved” should download a copy before reloading.
 - **Cut and paste** are dropped while the editor makes you wait, and in a paragraph someone else is changing. So are bold and other commands.
 - **Same paragraph, same moment:** if two people start typing there at once, the copies can differ until the page is reloaded.
 - **Sheets in a spreadsheet:** while someone else adds, renames or deletes one (a new pivot table adds one, too), or writes in the sheet you rename or delete, your change waits for up to ten seconds. If it did not work, the editor says so.
@@ -111,6 +111,7 @@ Before the server restarts, for an update for example, the open editors save at 
 - **Just before leaving:** if the server has not answered within two seconds, your last words may end up only in an older [version](files.md#versions).
 - **Undo** only takes back your own changes.
 - **Undo in a spreadsheet:** wait until it has taken effect. Change something first, and it is dropped silently; the old change stays.
+- **Undo in a cell someone else is typing in** does nothing, and the editor says so. This does not work for moved cells and for inserted or deleted rows, columns and cells: there, undo can leave two people with different values in that cell.
 
 How it works inside: [relay protocol](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-protocol.md),
 [editing in the engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md) and [saving and reconnecting](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md).

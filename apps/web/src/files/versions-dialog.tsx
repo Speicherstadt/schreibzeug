@@ -18,6 +18,11 @@ export type VersionsDialogProps = {
   file: FileNode;
   open: boolean;
   onClose: () => void;
+  /**
+   * Läuft vor dem Wiederherstellen, etwa um Offenes zu speichern. `false`: Es unterbleibt, weil jetzt etwas anderes
+   * fragt; ein Fehler steht unter der Liste.
+   */
+  beforeRestore?: (() => Promise<boolean>) | undefined;
   /** After a restore, e.g. to open the restored content in the editor. */
   onRestored?: (file: FileNode) => void;
 };
@@ -27,21 +32,34 @@ export type VersionsDialogProps = {
  * one so that thinning out the older versions never drops it. Dazu je Version, wer sie gespeichert
  * hat, und „Ansehen“ im Editor, ohne etwas zu ändern.
  */
-export const VersionsDialog = ({ file, open, onClose, onRestored }: VersionsDialogProps) => (
+export const VersionsDialog = ({ file, open, onClose, beforeRestore, onRestored }: VersionsDialogProps) => (
   <Dialog open={open} title={m.versions_dialog_title({ name: file.name })} onClose={onClose}>
-    {open && <VersionList file={file} onClose={onClose} {...(onRestored ? { onRestored } : {})} />}
+    {open && (
+      <VersionList
+        file={file}
+        onClose={onClose}
+        beforeRestore={beforeRestore}
+        {...(onRestored ? { onRestored } : {})}
+      />
+    )}
   </Dialog>
 );
 
 /** Ein Link, der wie die Knöpfe daneben aussieht, mit demselben Fokusring. */
 const ICON_LINK = `${buttonClass("ghost")} ${TOUCH_SIZE}`;
 
-const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "open">) => {
+const VersionList = ({ file, onClose, beforeRestore, onRestored }: Omit<VersionsDialogProps, "open">) => {
   const { queries, commands } = useFiles();
   const versions = useQuery(queries.versions(file.id));
   const shown = useShownVersion(file.id);
   const stillShown = useShown();
-  const restore = useFileMutation((number: number) => commands.restoreVersion(file.id, number));
+  const restore = useFileMutation(async (number: number) => {
+    const isReady = (await beforeRestore?.()) ?? true;
+    if (isReady) return commands.restoreVersion(file.id, number);
+    // Gleich, nicht erst mit den neuen Listen: Über diesem Dialog steht schon der, der fragt.
+    if (stillShown.current) onClose();
+    return null;
+  });
   const client = useQueryClient();
   const keep = useMutation({
     mutationFn: ([number, kept]: [number, boolean]) => commands.keepVersion(file.id, number, kept),
@@ -115,7 +133,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                     keep.reset();
                     restore.mutateAsync([version.number]).then(
                       (restored) => {
-                        onRestored?.(restored);
+                        if (restored) onRestored?.(restored);
                         if (stillShown.current) onClose();
                       },
                       // Steht als `restore.error` unter der Liste.

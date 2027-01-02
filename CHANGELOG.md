@@ -26,9 +26,17 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   opens its menu ([files](https://schreibzeug.app/files.html#selection)).
 - **Text files, changed by someone else meanwhile**: the question now says that loading the new version loses your text,
   and so does the button ("Discard and reload"). The highlighted button is "Save as copy", which loses nothing.
+  If the new version cannot be loaded, your text now stays. Before, it was gone as well.
+- **Text files, restoring a version**: what you typed just before is now saved first and stays under "Versions". If it
+  cannot be saved, nothing is restored. Before, it was gone without a word.
 - **Leaving a folder while something still runs**: if moving, deleting, copying, downloading, renaming or creating
   fails after you have gone to another folder, the list you are in says so, or the next one you open. A single download
   now arrives even if you have left the folder. Before, both were lost without a word.
+- **Uploads, going elsewhere meanwhile**: if files could not be uploaded, the list you are in says so, or the next one
+  you open, also if you have left the folder. Back in the folder you see again how many are left. The browser or the
+  desktop app asks before the tab or window closes while something is being uploaded. Before, all this happened without a
+  word. A second upload no longer removes the messages of the first. If a folder was dropped, or a file was moved or
+  changed meanwhile, the message says that it could not be read instead of that the server cannot be reached.
 - **Desktop app on Windows**: dragging rows in the list and dropping files on a folder should now work in its window;
   Tauri's own drop handler blocked both.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
@@ -36,11 +44,22 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
   newest version or has changed the file since, or if it has been opened for editing elsewhere since; then download your
   copy.
+- **Large pastes with several people**: when the change log of a file is full, for example after pasting 50,000 cells,
+  what you pasted last stays in the file and everyone goes on with it. Before, it was only in an older version as soon as
+  someone else saved, and nobody was told. What the others had not sent by then, such as text in an open cell, is not
+  saved, and their editor says so. If someone else has just changed something, your editor says that it could not save,
+  and to download a copy.
+- **Undo while someone else is disconnected**: if you undo something while another person's connection is down, it no
+  longer comes back into the file with them. Their editor now asks them to reload. Before, this could happen if what you
+  undid had been sent together with something that stayed, and both of you saw "Saved".
 - **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
   open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
   editor sends about its user.
+- **File lists, messages**: a message above a list no longer pushes the rows down, so a second click does not hit another
+  row. It lies at the top of the page instead and stays there while you scroll, confirmations too. An alert covers the
+  search field until you close it.
 - **Accounts, long lists**: what worked at an account far down the list (locked, unlocked, made admin, deleted) is now
   shown for a few seconds at the top of the window, and no row moves for it. Before, it stood above the list, out of
   sight.
@@ -60,11 +79,17 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Server start**: if the database is still locked for a moment, for example by the old server after a restart, the new
+  one now waits for up to five seconds. Before, it stopped at once with "database is locked".
 - **Spreadsheets, two people in one cell**: if someone else has just finished a cell and you type in it before you see
   their value, both of you now see theirs, and so does the file. Before, you kept seeing different values, and the
   saved file could hold either.
 - **Spreadsheets, inserting or deleting rows and columns together**: a cell that someone else opened at the same moment
   without changing it no longer stays locked for you. Before, what you typed there next was dropped without a word.
+- **Spreadsheets, undo with several people**: if someone else is typing in a cell you undo, nothing is undone and the
+  editor says so; once they are done, undo works. Before, you kept seeing different values.
+- **Still locked after a break in the connection**: if someone else left a cell, paragraph, shape or PDF annotation while
+  your connection was gone for a moment, you can change it again. Before, it stayed locked for you until you reloaded.
 - **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
   still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
   longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
@@ -97,6 +122,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   letters and digits never answer. If you were typing in a field, such as the file's name, you can go on there after you
   answer or close the question. Before, if you clicked in or beside the question in Chrome, Edge or the desktop app, the
   field looked active but took no keys until you clicked it again.
+- **Desktop app, no permission or no space**: if a folder is read-only, a folder or file must not be read, another
+  program has a file open, or the drive is full, the message now says so. Before, it said "Internal error", and a folder
+  you may not read looked empty. On a full drive, "Make a copy" no longer leaves half a file
+  ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
@@ -174,6 +203,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   text in the box could come twice.
 - **E-invoices, address in a text box**: the dialog also finds the buyer when the text box with the address sits at
   the paragraph with the invoice number, if the letter names the seller and the dialog finds no other address in it.
+- **E-invoices, clearer dialog**: when no totals are shown yet, it says what they need. The message about a VAT rate
+  that can't be read gives an example, and the button under the items says “Add item”. Screen readers say which item
+  was removed and how many are left.
+- **E-invoices in English**: the dialog says what is missing, and the units, in the interface's language. Before, they
+  were always in German.
 
 **Upgrading:**
 
@@ -190,6 +224,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   behind a proxy, the editor now says so and makes no PDF. Before, text was missing in it without a word, often all of
   it. This goes for downloading as PDF and PDF/A, printing, the archive, e-invoices and assistants (`export_pdf`). The
   next try loads the fonts again. Without a network a PDF now works if the browser still has the fonts of its text.
+- **Desktop app, a new file with the name of a deleted one**: a window that still has the deleted file open no longer
+  saves over the new one. It says at once that its file no longer exists (Markdown and text files: with the next save)
+  and keeps the text to download. A file deleted while it was being saved stays deleted.
 
 ## 0.1.41 – 2026-12-26
 

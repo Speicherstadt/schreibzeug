@@ -120,7 +120,7 @@ const useMove = (node: FileNode, onClose: () => void): Moving => {
   const moveTo = (parentId: string | null, place: string) => {
     move.mutateAsync([parentId]).then(
       () => {
-        const text = m.move_dialog_moved({ name: node.name, place });
+        const text = m.move_dialog_moved({ name: shortName(node.name), place: shortName(place) });
         table.announce({ look: "shown", text });
         if (shown.current) onClose();
       },

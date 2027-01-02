@@ -19,6 +19,7 @@ export const useEditorPage = ({
   node,
   parentId,
   owned,
+  beforeRestore,
   onRestored,
 }: {
   /** The name the file had when it was opened; the node's, once known, wins. */
@@ -26,9 +27,11 @@ export const useEditorPage = ({
   node: FileNode | undefined;
   parentId: string | null;
   owned: boolean;
+  /** Vor dem Wiederherstellen einer Version (files/versions-dialog.tsx). */
+  beforeRestore?: () => Promise<boolean>;
   onRestored: (stored?: FileNode) => void;
 }) => {
-  const { queries, commands } = useFiles();
+  const { queries, commands, info } = useFiles();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -47,12 +50,18 @@ export const useEditorPage = ({
     ]);
     // Die Sitzung ist vorbei, und die Anmeldung kommt von selbst (main.tsx).
     if (isApiFailure(refusal) && refusal.status === 401) return;
-    return refusal
+    // Auf diesem Computer teilt niemand etwas: Der Ordner sagt selbst, warum er nicht aufgeht.
+    return refusal && info.mode !== "local"
       ? navigate({ to: "/shared" })
       : navigate({ to: "/folders/$folderId", params: { folderId: parentId } });
   };
   useReportTitle(node?.name ?? name);
-  const { actions, onRename, dialogs } = useFileActions({ node, onClose: () => void close(), onRestored });
+  const { actions, onRename, dialogs } = useFileActions({
+    node,
+    onClose: () => void close(),
+    beforeRestore,
+    onRestored,
+  });
 
   /** Stores a new file beside this one (in "Meine Dateien" when the folder is someone else's). */
   const createFile = async (fileName: string, bytes: Uint8Array, type: string) => {

@@ -3,6 +3,7 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useEffect, useSyncExternalStore } from "react";
 import { useAccount } from "../account/context";
 import { isTypingTarget } from "../lib/keys";
+import { rememberPerson } from "../lib/last-person";
 import { textDrafts } from "../lib/text-drafts";
 import type { Embed } from "./embed";
 import { isAppPath, isKontextShortcut, readMessage } from "./messages";
@@ -62,6 +63,7 @@ export const EmbedBridge = () => {
           .then(() => {
             embed.post({ source: "schreibzeug", type: "signed-out" });
             queryClient.clear();
+            rememberPerson(null);
             return router.navigate({ to: "/login" });
           })
           // Erst jetzt: Ein offener Editor gab seinen Text eben noch ab (editor/use-unsaved-text.ts).

@@ -1,9 +1,10 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { X } from "lucide-react";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useUser } from "../account/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { FLOATING_NOTE, FloatingNote, useFloatingMessage } from "../ui/floating-message";
 import { isBehindDialog, useOnceUncovered } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { useShown } from "../ui/use-shown";
@@ -188,7 +189,7 @@ const FailureBar = ({
     <div
       ref={bar}
       role="alert"
-      className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:20rem)]:sticky"
+      className="pointer-events-auto flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] shadow"
     >
       <span className="min-w-0 grow [overflow-wrap:anywhere]">{text}</span>
       <Button
@@ -207,22 +208,28 @@ const FailureBar = ({
 };
 
 /**
- * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
- * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht; nur in sehr
- * niedrigen Fenstern (unter `20rem`, etwa bei 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Solange sie
- * haftet, hält mit `scroll-mt-28` Abstand, was in der Tabelle den Fokus bekommt (node-table.tsx), bei wenig Platz
- * mit `scroll-mt-36`; `max-h-24` und `max-h-32` halten sie darunter. `z-1` liegt über der Tabelle, aber unter den
- * Menüs (ui/use-popover.ts).
+ * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Was sie zeigt, nimmt
+ * keinen Platz, damit keine Zeile rutscht (#348): Es liegt ganz oben auf der Seite, über dem Suchfeld, und haftet dort
+ * beim Scrollen, damit man es auch von einer Zeile weit unten aus sieht; nur in sehr niedrigen Fenstern (unter `20rem`,
+ * etwa bei 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Was in der Tabelle den Fokus bekommt, hält Abstand
+ * (ui/floating-message.tsx). Läge das Suchfeld oder ein Knopf mit dem Fokus darunter, weicht sie zur Liste aus. `z-2`
+ * liegt über der Tabelle und der Leiste der Auswahl, aber unter den Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
   notice,
   failure,
   onDismiss,
+  around,
 }: {
   notice: Confirmed | null;
   failure: Failure | null;
   onDismiss: (options?: FocusOptions) => void;
+  /** Was die Meldung und die Tabelle umschließt. */
+  around: RefObject<HTMLElement | null>;
 }) => {
+  const box = useRef<HTMLDivElement>(null);
+  const shown = [notice?.look === "shown" ? notice.text : "", failure?.text ?? ""].join("\n").trim();
+  useFloatingMessage(around, box, shown || null, { keyboardOnly: true });
   const hadFocus = useRef(false);
   // Jede Meldung ist ein neues Element, und eine kann gehen, ohne dass jemand sie schließt. Lag der Fokus auf
   // „Schließen“, geht er auf das der nächsten, sonst in die Liste.
@@ -234,29 +241,41 @@ export const TableMessages = ({
     else onDismiss();
   });
   return (
-    <>
-      <p
-        role="status"
-        data-testid="node-table-status"
-        className={
-          notice?.look === "shown"
-            ? "m-0 text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
-            : "sr-only"
-        }
+    <div className="relative z-2 h-0 [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[calc(var(--above,0px)+0.5rem)]">
+      <div
+        ref={box}
+        className="pointer-events-none absolute top-[calc(-1*var(--above,0px))] left-0 flex w-full flex-col gap-2 @2xl:w-fit @2xl:max-w-xl"
       >
-        {/* Die Zeile selbst bleibt dieselbe, nur ihr Inhalt ist neu: Sonst hört ein Screenreader nichts. */}
-        {notice && <span key={notice.id}>{notice.text}</span>}
-      </p>
-      {failure && (
-        <FailureBar
-          // Kommt sie nach einem Dialog noch einmal, ist sie für Screenreader eine neue.
-          key={`${failure.id} ${failure.unheard}`}
-          text={failure.text}
-          close={close}
-          onDismiss={onDismiss}
-          onGone={(had) => (hadFocus.current = had)}
-        />
-      )}
-    </>
+        <p
+          role="status"
+          data-testid="node-table-status"
+          // Bei wenig Platz füllten beide die Seite und verdeckten den Fokus: Dann ist sie neben einem Fehler nur zu hören.
+          className={
+            notice?.look === "shown" ? `${FLOATING_NOTE} ${failure ? "@max-[21rem]:sr-only" : ""}` : "sr-only"
+          }
+        >
+          {/* Die Zeile selbst bleibt dieselbe, nur ihr Inhalt ist neu: Sonst hört ein Screenreader nichts. */}
+          {notice && (
+            <Fragment key={notice.id}>
+              {notice.look === "shown" ? (
+                <FloatingNote>{notice.text}</FloatingNote>
+              ) : (
+                <span>{notice.text}</span>
+              )}
+            </Fragment>
+          )}
+        </p>
+        {failure && (
+          <FailureBar
+            // Kommt sie nach einem Dialog noch einmal, ist sie für Screenreader eine neue.
+            key={`${failure.id} ${failure.unheard}`}
+            text={failure.text}
+            close={close}
+            onDismiss={onDismiss}
+            onGone={(had) => (hadFocus.current = had)}
+          />
+        )}
+      </div>
+    </div>
   );
 };

@@ -60,7 +60,13 @@ Otherwise it answers with error 4004, and the document has to be reopened.
 
 The same goes for a copy that may still hold someone else's change that has been taken back since (`struck.ts`), also
 in the next session: only those who left after the last change to the log, an undo included, have the copy the next
-one goes on from (`restart.ts` `endedOf`).
+one goes on from (`restart.ts` `endedOf`). If the log ended up empty, the next session also inherits what was cut, for
+a viewer whose line was dead by then without the relay knowing; otherwise it starts at a newer version, and their channel
+closes before the engine can come back (below).
+
+The `auth` that lets the engine back in names all locks, but the engine only adds what it reads there
+(`common/docscoapi.js` `_onGetLock`). A lock freed during the break would stay until the page is reloaded, so the
+stand-in for the socket sends the engine a `releaseLock` for it right after (`packages/editor-core/src/freed-locks.ts`).
 
 If the relay has started a new session at a different version, or the channel has given up, the channel closes and
 tells the engine that the reconnection failed. If the engine is still loading, the app opens the new version by itself
@@ -309,6 +315,12 @@ with such a version, and the next one starts at it (`saves.ts` `replaced`, for b
   saved or not, or the file still holds one that was undone. Without a connection it goes through if nobody has changed
   anything since. Unlike for a save, it does not matter that the copy may be the only one of its changes: it can still be
   saved itself.
+- **The last copy of an engine the relay sent away** (`use-document-save.ts` `storeLast`), for example because the log
+  is full, is saved the same way if the document still counts as changed: it may hold what the relay no longer took, and
+  the next save of the others would replace it without a word. If the copy lacks a change, the editor saves it like any
+  other. While someone else edits, that is refused too, and the line under the header says to download a copy. If whoever
+  made that change left before it was saved, or its session has expired and another one goes on, it is stored as a
+  version, and the line says that the others may go on without it.
 - **Everything else** is refused with 409 `not_all_saved` while the log is ahead of the newest version and someone who
   may edit takes part, or their editor is still loading the file (`loading.ts`, for at most 75 s): they save within seconds. If that editor hangs, whoever opens the file gets the log and can save it
   instead. If nobody is left who could, it wins over the waiting changes.

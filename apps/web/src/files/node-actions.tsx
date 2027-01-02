@@ -13,7 +13,7 @@ import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
 import { useRowMenu } from "./row-menu";
 import { ShareDialog } from "./share-dialog";
-import { isGone, reportFailure, rowFailure, useTableNotice } from "./table-notice";
+import { isGone, reportFailure, rowFailure, shortName, useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
 
 type ActionDialog = "rename" | "move" | "versions" | "share";
@@ -99,8 +99,8 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
                 // the top level is the same (null) for everyone, but next to the file only for its owner.
                 text:
                   created.parentId === node.parentId && (node.parentId !== null || owner)
-                    ? m.node_actions_copied({ name: created.name })
-                    : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
+                    ? m.node_actions_copied({ name: shortName(created.name) })
+                    : m.node_actions_copied_into({ name: shortName(created.name), place: rootLabel(info) }),
               }),
             reportFailure(table, node, m.node_actions_copy_failed, m.node_actions_copy_unsure),
           ),
@@ -119,7 +119,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         // Before the request: once the list has refreshed, this row and its callbacks are gone.
         leaving(node.id);
         trash.mutateAsync([]).then(
-          () => announce({ look: "shown", text: m.node_actions_trashed({ name: node.name }) }),
+          () => announce({ look: "shown", text: m.node_actions_trashed({ name: shortName(node.name) }) }),
           (error) =>
             announce(rowFailure(error, node, m.node_actions_trash_failed, m.node_actions_trash_unsure)),
         );

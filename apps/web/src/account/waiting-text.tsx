@@ -1,13 +1,10 @@
 import { useLocation } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { answerMayClose, inDesktopApp } from "../desktop";
+import { ANSWER_MS, answerMayClose, inDesktopApp } from "../desktop";
 import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { useNotice } from "../ui/use-notice";
-
-/** So lange gilt „Bleiben“ für alle, die gerade fragen: das Fenster und das Ende der App (use-save-before-close.ts). */
-const STAYS_MS = 1_000;
 
 /**
  * Ob der Dialog offen ist. Solange geht die Seite nicht zum anderen Dienst (lib/text-drafts.ts `hold`), und danach
@@ -30,7 +27,7 @@ const useQuestion = () => {
   }, []);
   const close = useCallback(() => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(letGo, STAYS_MS);
+    timer.current = setTimeout(letGo, ANSWER_MS);
     setIsAsking(false);
   }, [letGo]);
   useEffect(() => letGo, [letGo]);
@@ -59,7 +56,7 @@ export const WaitingText = () => {
     const stopAnswering = inDesktopApp()
       ? answerMayClose(() => {
           if (!textDrafts.isInWindow()) return true;
-          if (stayedAt.current !== null && performance.now() - stayedAt.current <= STAYS_MS) return "stays";
+          if (stayedAt.current !== null && performance.now() - stayedAt.current <= ANSWER_MS) return "stays";
           ask();
           return "asking";
         })

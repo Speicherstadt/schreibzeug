@@ -26,14 +26,29 @@ let root: Root;
 type Access = Pick<FileActions, "noAccess" | "onOnlyViewing" | "onReplaced">;
 
 /** `failed`: Die Engine fällt aus, während gefragt wird. */
-type Change = { access: Access; failed?: boolean; modified?: boolean; saving?: boolean; readOnly?: boolean };
+type Change = {
+  access: Access;
+  failed?: boolean;
+  modified?: boolean;
+  saving?: boolean;
+  isAside?: boolean;
+  readOnly?: boolean;
+};
 
 const opened: { change?: (change: Change) => void } = {};
 
 /** Ein Editor, der endgültig getrennt ist und dessen Rest sich nicht speichern lässt. */
 const Editor = () => {
   const [change, setChange] = useState<Change>({ access: {} });
-  const { access, failed = false, modified = true, saving = false, readOnly = false } = change;
+  const {
+    access,
+    failed = false,
+    modified = true,
+    saving = false,
+    readOnly = false,
+    isAside = false,
+  } = change;
+  const failure = isAside ? m.use_document_save_aside() : RELOAD_ADVICE;
   opened.change = setChange;
   return (
     <EditorHeader
@@ -49,7 +64,7 @@ const Editor = () => {
       }}
       failure={null}
       readOnly={readOnly}
-      saving={{ save: async () => false, saving, failure: RELOAD_ADVICE }}
+      saving={{ save: async () => false, saving, failure, isAside }}
       ready
       file={{ onNew: () => {}, onReopen: () => {}, onClose: () => {}, ...access }}
       onDownload={() => {}}
@@ -149,5 +164,12 @@ describe("wenn eine andere Version an die Stelle der offenen trat", () => {
     );
     expect(await replace({ modified: false, saving: true })).not.toHaveBeenCalled();
     expect(await replace({ modified: false, failed: true })).not.toHaveBeenCalled();
+  });
+
+  it("bleibt es stehen, wenn die letzte Kopie nur eine ältere Version ist: Sonst verschwände der Hinweis darauf", async () => {
+    expect(await replace({ modified: false, isAside: true })).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="save-notice"]')?.textContent).toBe(
+      m.use_document_save_aside(),
+    );
   });
 });

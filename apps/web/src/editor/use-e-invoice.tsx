@@ -53,7 +53,7 @@ export const useEInvoice = (
     try {
       const writer = await loadEinvoiceWriter();
       const made = await writer.zugferdPdf(await exportPdf(true), writer.facturXml(draft));
-      if (!made.ok) return made.error;
+      if (!made.ok) return m.use_e_invoice_no_pdfa();
       if (remember) rememberSeller(seller);
       downloadBytes(made.value, eInvoiceNameFor(name), "application/pdf");
       return null;

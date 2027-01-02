@@ -12,7 +12,7 @@ import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { ListFailure, PageHeader } from "./page";
 import { useListStatus } from "./page-status";
-import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
+import { rowFailure, shortName, type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
   const { commands } = useFiles();
@@ -22,7 +22,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
     // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
     restore.mutateAsync([]).then(
-      () => table.announce({ look: "shown", text: m.trash_page_restored({ name: node.name }) }),
+      () => table.announce({ look: "shown", text: m.trash_page_restored({ name: shortName(node.name) }) }),
       (error) =>
         table.announce(rowFailure(error, node, m.trash_page_restore_failed, m.trash_page_restore_unsure)),
     );
@@ -100,14 +100,14 @@ export const TrashPage = () => {
         )
         // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
         // Nichts, auch wenn es scheitert.
-        .then(() => section.current?.focus());
+        .then(() => section.current?.focus({ preventScroll: true }));
       return;
     }
     const { node, table } = wanted;
     // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
-      () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
+      () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: shortName(node.name) }) }),
       (error) =>
         table.announce(rowFailure(error, node, m.trash_page_delete_failed, m.trash_page_delete_unsure)),
     );

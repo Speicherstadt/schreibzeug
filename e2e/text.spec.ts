@@ -1,7 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
   createFile,
+  hold,
   openFileId,
   openOwnFolder,
   pauseTyping,
@@ -357,6 +359,176 @@ test.describe("text files", () => {
       expect(room).toBeGreaterThanOrEqual(4);
     }
     expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+
+  test("the new version replaces the text only once it is there, and a failure says so in the question", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    await page.route("**/api/files/*/content*", (route) => route.abort());
+    const reload = dialog.getByRole("button", { name: "Verwerfen und neu laden" });
+    await reload.click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Neue Fassung nicht geladen: Der Server ist nicht erreichbar. Dein Text ist noch da.",
+    );
+    expect(await violations(page, "dialog[open]")).toEqual([]);
+    await expect(reload).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+
+    // Der Text lässt sich weiter als Kopie behalten.
+    await page.unroute("**/api/files/*/content*");
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)");
+    expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier");
+  });
+
+  test("the new version loads at the second try", async ({ page }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    await page.route("**/api/files/*/content*", (route) => route.abort(), { times: 1 });
+    const reload = dialog.getByRole("button", { name: "Verwerfen und neu laden" });
+    await reload.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await reload.click();
+    await expect(text(page)).toHaveText("Von nebenan");
+    await expect(dialog).toBeHidden();
+    await expect(text(page)).toBeFocused();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und hier");
+    await expectSaved(page);
+    expect(await stored(page, openFileId(page))).toBe("Von nebenan und hier");
+
+    // Ein zweites Mal: Auch danach steht die neue Fassung da.
+    await page.request.put(`/api/files/${openFileId(page)}/content`, { data: "Noch neuer" });
+    await page.keyboard.type("!");
+    await expect(dialog).toBeVisible();
+    await reload.click();
+    await expect(text(page)).toHaveText("Noch neuer");
+  });
+
+  const restoreFirst = async (page: Page) => {
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Versionen" }).click();
+    await page.getByRole("button", { name: "Version 1 wiederherstellen" }).click();
+  };
+
+  const savedNote = async (page: Page, testInfo: TestInfo) => {
+    await openOwnFolder(page, testInfo);
+    await uploadAndOpen(page, "Notiz.md", new TextEncoder().encode("Eins\n"));
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("Zwei");
+    await expectSaved(page);
+  };
+
+  test("restoring a version first saves what was just typed", async ({ page }, testInfo) => {
+    await savedNote(page, testInfo);
+    await page.keyboard.type(" und drei");
+    await restoreFirst(page);
+    await expect(text(page)).toHaveText("Eins");
+    const fileId = openFileId(page);
+    expect(await stored(page, fileId)).toBe("Eins\n");
+    const before = await page.request.get(`/api/files/${fileId}/content?version=3`);
+    expect(await before.text()).toBe("Eins\nZwei und drei");
+  });
+
+  test("what is typed while a version is being restored stays, and the question comes", async ({
+    page,
+  }, testInfo) => {
+    await savedNote(page, testInfo);
+    const release = await hold(page, "**/versions/1/restore");
+    await restoreFirst(page);
+    await page.keyboard.press("Escape");
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und drei");
+    const restored = page.waitForResponse((response) => response.url().endsWith("/restore"));
+    await release();
+    await restored;
+    await expect(page.getByRole("dialog", { name: "Inzwischen geändert" })).toBeVisible();
+    await expect(text(page)).toHaveText("EinsZwei und drei");
+  });
+
+  test("what is typed while the text is saved over the restored version stays", async ({
+    page,
+  }, testInfo) => {
+    await savedNote(page, testInfo);
+    await restoreFirst(page);
+    await expect(text(page)).toHaveText("Eins");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Noch einmal dieselbe Version: Der Inhalt bleibt gleich, und der Server nimmt ein Speichern darüber an.
+    const release = await hold(page, "**/versions/1/restore");
+    await restoreFirst(page);
+    await page.keyboard.press("Escape");
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    const gate = Promise.withResolvers<void>();
+    const isSaving = Promise.withResolvers<void>();
+    await page.route("**/api/files/*/content", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      isSaving.resolve();
+      await gate.promise;
+      await route.continue();
+    });
+    await page.keyboard.type("abc");
+    await release();
+    await isSaving.promise;
+    await page.keyboard.type(" def");
+    gate.resolve();
+    await expectSaved(page);
+    await expect(text(page)).toHaveText("Einsabc def");
+    expect(await stored(page, openFileId(page))).toBe("Eins\nabc def");
+  });
+
+  test("restoring a version without anything open saves nothing before", async ({ page }, testInfo) => {
+    await savedNote(page, testInfo);
+    const saves: string[] = [];
+    page.on("request", (request) => request.method() === "PUT" && saves.push(request.url()));
+    await restoreFirst(page);
+    await expect(text(page)).toHaveText("Eins");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(saves).toEqual([]);
+  });
+
+  test("a version is not restored over text that someone else's save keeps from being saved", async ({
+    page,
+  }, testInfo) => {
+    await savedNote(page, testInfo);
+    const fileId = openFileId(page);
+    await page.request.put(`/api/files/${fileId}/content`, { data: "Von nebenan" });
+    await page.keyboard.type(" und drei");
+    const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+    await expect(dialog).toBeVisible();
+    await pauseTyping(page);
+    await page.keyboard.press("Escape");
+    await restoreFirst(page);
+
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    expect(await stored(page, fileId)).toBe("Von nebenan");
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Notiz (Kopie)");
+    expect(await stored(page, openFileId(page))).toBe("Eins\nZwei und drei");
+  });
+
+  test("a version is not restored if what was typed cannot be saved", async ({ page }, testInfo) => {
+    await savedNote(page, testInfo);
+    await page.route("**/api/files/*/content", (route) =>
+      route.request().method() === "PUT" ? route.abort() : route.fallback(),
+    );
+    await page.keyboard.type(" und drei");
+    await restoreFirst(page);
+    const versions = page.getByRole("dialog");
+    await expect(versions.getByRole("alert")).toHaveText(
+      "Nicht wiederhergestellt: Dein Text ließ sich vorher nicht speichern. Unter „Datei“ kannst du ihn herunterladen.",
+    );
+    await expect(text(page)).toHaveText("EinsZwei und drei");
+    expect(await stored(page, openFileId(page))).toBe("Eins\nZwei");
+
+    await page.keyboard.press("Escape");
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: "Herunterladen", exact: true }).click();
+    expect(await readFile(await (await download).path(), "utf8")).toBe("Eins\nZwei und drei");
   });
 
   test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {

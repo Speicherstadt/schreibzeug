@@ -9,7 +9,15 @@ import {
   type TextEditorState,
   type TextForm,
 } from "@schreibzeug/text-editor";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useDeferredValue,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { downloadBytes } from "../lib/download";
 import type { UnsavedText } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
@@ -21,7 +29,7 @@ import { ConflictDialog } from "./conflict-dialog";
 import { EditorHeader } from "./editor-header";
 import { tableColumnHeading } from "./engine-texts";
 import type { FileActions } from "./file-menu";
-import { textLeaving } from "./leave-source";
+import { type LeaveSource, textLeaving } from "./leave-source";
 import { LinkDialog } from "./link-dialog";
 import type { DocumentStatus } from "./save-status";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
@@ -38,12 +46,14 @@ export type TextViewProps = {
   name: string;
   markdown: boolean;
   readOnly: boolean;
+  /** Was offen ist und wie es gespeichert wird, auch für das, was den Text gleich ersetzt (use-restore.ts). */
+  openText: RefObject<LeaveSource | null>;
   /** Stores the bytes as the newest version, made over the one with that SHA-256. */
   onStore: (bytes: Uint8Array, over: string) => Promise<unknown>;
   fileActions: FileActions;
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  /** Opens the newest version in place of this text. */
-  onReload: () => void;
+  /** Lädt die neueste Fassung; erst der Aufruf des Ergebnisses öffnet sie anstelle dieses Textes. */
+  onReload: () => Promise<() => void>;
   /** Keeps these bytes as a new file (where: use-editor-page.ts createFile). */
   onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
   /** Opens that file in place of this one. */
@@ -151,6 +161,7 @@ export const TextView = ({
   name,
   markdown,
   readOnly,
+  openText,
   onStore,
   fileActions,
   onRename,
@@ -162,14 +173,13 @@ export const TextView = ({
 }: TextViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useViewMode(markdown);
-  const saveRef = useRef<() => void>(() => {});
   const { editor, state, text, revision } = useTextEditor(container, {
     text: file.text,
     stored: file.unsaved?.stored,
     markdown,
     readOnly,
     mode,
-    onSave: () => saveRef.current(),
+    onSave: () => void openText.current?.save(),
   });
   const saving = useTextSave({
     editor,
@@ -180,8 +190,9 @@ export const TextView = ({
     readOnly,
     store: onStore,
   });
-  saveRef.current = () => void saving.save();
   const discard = useUnsavedText(editor, file.form, saving, { onOpened, onSignedOut });
+  const unsaved = textLeaving(editor, saving, discard);
+  useImperativeHandle<LeaveSource | null, LeaveSource | null>(openText, () => unsaved);
   const [notice, notify] = useTextNotice(file);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
@@ -219,7 +230,7 @@ export const TextView = ({
         document={textStatus(editor !== null, state.modified || saving.unsure)}
         failure={null}
         saving={saving}
-        unsaved={textLeaving(editor, saving, discard)}
+        unsaved={unsaved}
         ready={editor !== null}
         readOnly={readOnly}
         file={fileActions}

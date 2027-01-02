@@ -112,13 +112,17 @@ The server answers in German and names each expected error with a `code` (`API_M
 refusals of `packages/pdf-sign`); `apps/web/src/api/errors.ts` says every code in the interface's language
 (`errors_*`), and an error without a code, or with one the app does not know, in the server's words.
 
+`draftProblems` in `packages/einvoice` does the same for what an e-invoice lacks: a `code` with its values, and the
+text in German for the agent tools. `apps/web/src/editor/e-invoice-words.ts` has the interface's words, also for the
+units.
+
 The app sends its language as `Accept-Language`, so the server names a copy “(Copy)” in English. Words read from
 documents stay German, whatever the interface says (an invoice's “Rechnungsnummer”), as does what the agent tools say.
 
 Not translated yet: the checks the server shares with the app (names in `packages/files-api`, which a request that
-fails its schema also answers with, problems in `packages/einvoice`, what `packages/pdf-sign` finds when it checks a
-signature), Better Auth's refusal of a sign-up without an invitation (`apps/server/src/auth/auth.ts`), and the names
-of the built-in templates (`packages/ooxml`), which are German documents.
+fails its schema also answers with, what `packages/pdf-sign` finds when it checks a signature), Better Auth's refusal
+of a sign-up without an invitation (`apps/server/src/auth/auth.ts`), and the names of the built-in templates
+(`packages/ooxml`), which are German documents.
 
 `apps/web/i18n.test.ts` makes sure in `bun run test` that it stays that way, and with it in the CI: both languages
 carry the same messages with the same placeholders, none is empty, every message is used, and no text is in the code.

@@ -53,6 +53,18 @@ in these cases:
 - **A window no longer answers:** the app goes on without it, after about ten seconds if it ends, otherwise after 20.
 - **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
 
+While files are still being uploaded, the window asks before it closes. If all arrive meanwhile, it closes by itself; if
+one fails, it says so. It also asks if something else failed that no list has shown you yet.
+
+If your computer refuses something, the app says why, and your files stay as they are:
+
+- **The folder is read-only**, or you may not write to it: nothing in it can be saved, created, renamed or copied. To keep
+  what you typed, download a copy. If you delete something there, the app only says that it did not work.
+- **You may not read a folder or a file:** it says so when you open it. Recent files leave out what is in such a folder.
+- **A file is locked:** on Windows it is read-only or another program has it open, on macOS it is locked in the Finder.
+  Close or unlock it there and save again. On Linux, a read-only file in a folder you may write to is replaced.
+- **The drive is full:** free some space and save again.
+
 Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system
 and does not update itself: install a new release yourself. It switches off Chromium's own calls to Google.
 
