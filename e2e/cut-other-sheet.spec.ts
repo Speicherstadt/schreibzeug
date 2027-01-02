@@ -34,17 +34,19 @@ test("a cell cut on one sheet and pasted on another moves for both people, and w
   await anna.keyboard.type("danach");
   await anna.keyboard.press("Enter");
 
-  await ben.bringToFront();
-  for (const [sheet, cell, text] of [
-    ["Tabelle1", "B3", "danach"],
-    ["Tabelle1", "B2", "Februar"],
-    ["Umsatz", "A5", ""],
-  ] as const) {
-    await ben.getByRole("tab", { name: sheet }).click();
-    await expect(async () => {
-      await goTo(ben, "A1");
-      await goTo(ben, cell);
-      await expect(formulaBar(ben)).toHaveValue(text, { timeout: 1_000 });
-    }).toPass({ timeout: 20_000 });
+  for (const person of [ben, anna]) {
+    await person.bringToFront();
+    for (const [sheet, cell, text] of [
+      ["Tabelle1", "B3", "danach"],
+      ["Tabelle1", "B2", "Februar"],
+      ["Umsatz", "A5", ""],
+    ] as const) {
+      await person.getByRole("tab", { name: sheet }).click();
+      await expect(async () => {
+        await goTo(person, "A1");
+        await goTo(person, cell);
+        await expect(formulaBar(person)).toHaveValue(text, { timeout: 1_000 });
+      }).toPass({ timeout: 20_000 });
+    }
   }
 });
