@@ -6,7 +6,7 @@
  * names the one at the active cell, and its methods change it.
  */
 import type { EngineTexts } from "./engine-texts";
-import type { CellEngineApi, CellWindow, EngineCellInfo, EnginePivotTable } from "./engine-types";
+import type { CellEngineApi, CellWindow, EngineCellInfo, EngineList, EnginePivotTable } from "./engine-types";
 import { type SheetOutcome, withSheetLock } from "./sheet-lock";
 
 /** Where a field of the source sits in the table: Excel's four areas. */
@@ -65,8 +65,8 @@ const fieldNames = (pivot: EnginePivotTable): string[] => {
 };
 
 /** PivotSettings.js fillList: the row and column fields, with "Werte" (-2); the filters without. */
-const placed = (fields: Array<{ asc_getIndex(): number }> | null, withValues: boolean): number[] =>
-  (fields ?? [])
+const placed = (fields: EngineList<{ asc_getIndex(): number }>, withValues: boolean): number[] =>
+  (fields || [])
     .map((field) => field.asc_getIndex())
     .filter((index) => index > -1 || (withValues && index === VALUES_FIELD));
 
@@ -80,7 +80,7 @@ export const readPivot = (
   const nameOf = (index: number) => (index === VALUES_FIELD ? "Werte" : (names[index] ?? ""));
   const area = (fields: number[], where: PivotArea): PivotItem[] =>
     fields.map((field) => ({ field, name: nameOf(field), area: where }));
-  const values: PivotItem[] = (pivot.asc_getDataFields() ?? [])
+  const values: PivotItem[] = (pivot.asc_getDataFields() || [])
     .filter((value) => value.asc_getIndex() > -1)
     .map((value, index) => ({
       field: value.asc_getIndex(),
@@ -113,6 +113,38 @@ export type PivotCommands = {
   refresh: () => void;
 };
 
+/** cell/model/PivotTables.js CT_pivotTableDefinition, with what it takes to name a new value. */
+type NamingTable = {
+  dataFields: { checkDuplicateName(name: string): boolean };
+  getPivotFieldName(field: number): string;
+  getNewDataFieldName(value: { subtotal: number }, field: number): string;
+};
+
+export type PivotNamingWindow = {
+  Asc: PivotConstants & { CT_pivotTableDefinition: { prototype: NamingTable } };
+};
+
+/**
+ * Names a new value in the interface's language where the engine makes its name up ("Sum of …", its pattern with the
+ * English function; PivotTables.js addDataField). Renaming it afterwards would come too early with several people, as
+ * the engine waits for its lock first, would be a second step to undo, and could hit names given in Excel. Undoing and
+ * changes of others bring their names along.
+ */
+export const namePivotValues = (
+  { Asc }: PivotNamingWindow,
+  valueName: EngineTexts["pivotValueName"],
+): void => {
+  Asc.CT_pivotTableDefinition.prototype.getNewDataFieldName = function ({ subtotal }, field) {
+    const name = valueName(summaryOf(subtotal, Asc) ?? "sum", this.getPivotFieldName(field));
+    // A number behind it if there is one already, as the engine does.
+    const numbered = (count: number): string => {
+      const next = count === 1 ? name : `${name}${/\d$/.test(name) ? "_" : ""}${count}`;
+      return this.dataFields.checkDuplicateName(next) ? numbered(count + 1) : next;
+    };
+    return numbered(1);
+  };
+};
+
 /** "Pivot1", "Pivot2" …: the first name no sheet has (PivotTable.js createSheetName). */
 export const newSheetName = (taken: string[]): string => {
   const lower = new Set(taken.map((name) => name.toLowerCase()));
@@ -143,18 +175,6 @@ export const createPivotCommands = (
   };
   const sheetNames = () =>
     Array.from({ length: api.asc_getWorksheetsCount() }, (_, index) => api.asc_getWorksheetName(index));
-  /** A new value is named in the interface's language at once; the engine would call it "Sum of …". */
-  const nameValues = (pivot: EnginePivotTable) => {
-    const names = fieldNames(pivot);
-    (pivot.asc_getDataFields() ?? []).forEach((value, index) => {
-      const summary = summaryOf(value.asc_getSubtotal(), Asc) ?? "sum";
-      const name = valueName(summary, names[value.asc_getIndex()] ?? "");
-      if (value.asc_getName() === name) return;
-      const props = new Asc.CT_DataField();
-      props.asc_setName(name);
-      value.asc_set(api, pivot, index, props);
-    });
-  };
   return {
     sourceRange: () => api.asc_getAddPivotTableOptions()?.asc_getRange() ?? "",
     insert: async (source, signal) => {
@@ -177,7 +197,6 @@ export const createPivotCommands = (
       withPivot((pivot) => {
         if (on) pivot.asc_addField(api, field);
         else pivot.asc_removeField(api, field);
-        nameValues(pivot);
       }),
     move: (item, to) =>
       withPivot((pivot) => {
@@ -186,11 +205,10 @@ export const createPivotCommands = (
         else if (to === "columns") pivot.asc_moveToColField(api, item.field, dataIndex);
         else if (to === "filters") pivot.asc_moveToPageField(api, item.field, dataIndex);
         else pivot.asc_moveToDataField(api, item.field, dataIndex);
-        nameValues(pivot);
       }),
     setSummary: (item, summary) =>
       withPivot((pivot) => {
-        const value = item.value && pivot.asc_getDataFields()?.[item.value.index];
+        const value = item.value && (pivot.asc_getDataFields() || [])[item.value.index];
         if (!value || !item.value) return;
         const props = new Asc.CT_DataField();
         props.asc_setSubtotal(SUMMARY_CODES(Asc)[summary]);

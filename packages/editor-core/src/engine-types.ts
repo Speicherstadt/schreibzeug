@@ -780,6 +780,9 @@ export interface EnginePivotValue {
   asc_set(api: CellEngineApi, pivot: EnginePivotTable, index: number, change: EnginePivotValue): void;
 }
 
+/** A list of a pivot table; the engine gives `false` for an empty one (cell/model/PivotTables.js). */
+export type EngineList<T> = T[] | null | false;
+
 /**
  * cell/model/PivotTables.js CT_pivotTableDefinition, the part used here. Field indexes are the
  * source's columns; `dataIndex` is a value's place among the values when it is the one moved.
@@ -787,10 +790,10 @@ export interface EnginePivotValue {
 export interface EnginePivotTable {
   asc_getCacheFields(): Array<{ asc_getName(): string }>;
   asc_getPivotFields(): Array<{ asc_getName(): string | null }>;
-  asc_getRowFields(): Array<{ asc_getIndex(): number }> | null;
-  asc_getColumnFields(): Array<{ asc_getIndex(): number }> | null;
-  asc_getPageFields(): Array<{ asc_getIndex(): number }> | null;
-  asc_getDataFields(): EnginePivotValue[] | null;
+  asc_getRowFields(): EngineList<{ asc_getIndex(): number }>;
+  asc_getColumnFields(): EngineList<{ asc_getIndex(): number }>;
+  asc_getPageFields(): EngineList<{ asc_getIndex(): number }>;
+  asc_getDataFields(): EngineList<EnginePivotValue>;
   /** Numbers go to the values, everything else to the rows (CT_CacheField.isSumSubtotal). */
   asc_addField(api: CellEngineApi, field: number): void;
   asc_removeField(api: CellEngineApi, field: number): void;

@@ -38,8 +38,7 @@ export type SheetLocks = {
 
 /**
  * Sagt zu, ohne das Relay zu fragen, und lässt die Engine dasselbe tun wie nach dessen Ja (`lock`, `onEndCheckLock`).
- * Ohne die Sperre einzutragen, fragte sie für das erste Feld der Tabelle das Relay, und sein Name käme zu früh
- * (cell-pivot.ts `nameValues`).
+ * Ohne die Sperre einzutragen, fragte sie für das erste Feld der Tabelle noch einmal das Relay.
  */
 const grantIn =
   (editing: SheetLocks): SheetLocks["lock"] =>
