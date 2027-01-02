@@ -27,7 +27,8 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
     - The text box holds only the name, perhaps people or departments (“Frau …”, “z. Hd. …”), the street and the
       place, and perhaps the sender line: no label (“Lieferanschrift”), no other details.
     - The name isn't the seller's, and no line of the body, its text boxes and tables but that paragraph looks like
-      the place of another address: five digits and a capitalized word, or a foreign postcode with a street before it.
+      the place of another address, except the seller's: five digits and a capitalized word, or a foreign postcode
+      with a street before it.
     - An address is the seller's if its street and postcode are in the page header, the footer or the sender line. If
       the header or footer names a place, the sender line counts only if its postcode is there, too.
 

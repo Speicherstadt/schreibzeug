@@ -75,7 +75,7 @@ const PLACE = /(?<![\d.,/])\d{5}\s+\p{Lu}/u;
 /** Ein Ort im Ausland; er zählt nur mit einer Straße davor, sonst wäre auch „1000 Flyer“ einer. */
 const PLACE_ABROAD = /(?:^|,\s)(?:[A-Z]{1,3}[- ])?(?:\d[\d-]{3,7}|\d{3} \d{2})\s+\p{Lu}/u;
 /** Wie `STREET`, auch „Ring 12/3“ und vor einem Komma. */
-const STREET_ABROAD = /^\D.*\s\d+[a-z]?(?:\s?[/-]\s?\d+[a-z]?)*(?:$|,)/i;
+const STREET_ABROAD = /^\D.*\s\d+[a-z]?(?:\s?[/-]\s?\d+[a-z]?){0,3}(?:$|,)/i;
 /** Was zwischen Name und Straße stehen kann. Steht dort anderes, ist die erste Zeile vielleicht nicht der Name. */
 const ATTENTION = /^(?:Herrn?|Frau|z\.\s?Hd\.|zu Händen|c\/o|Abt\.|Abteilung|Buchhaltung)(?:\s|$)/i;
 /** Was sagt, dass in einem Textfeld nicht nur Name und Anschrift des Empfängers stehen. */
