@@ -56,18 +56,29 @@ export const createSignatureRequestSchema = z.object({
   version: z.number().int().positive(),
   /** Der Reihe nach unterschreiben, in der Reihenfolge von `signers`. */
   ordered: z.boolean().default(false),
+  /**
+   * Der Server verschickt die Links per E-Mail an alle mit Adresse und gibt sie dann nicht mehr heraus. Nur wo er
+   * einen Mailserver hat (`signatureMail` in GET /info).
+   */
+  mail: z.boolean().default(false),
 });
 
 /** Wie weit ein Vorgang ist; `expired`: noch offen, aber über die Frist. */
 export const signatureRequestStatusSchema = z.enum(["open", "completed", "declined", "cancelled", "expired"]);
 export const signerStatusSchema = z.enum(["pending", "signed", "declined"]);
 
-/** Eine Person im Vorgang, wie die anfordernde Person sie sieht: mit ihrem Link. */
+/** Wie es um die E-Mail mit dem Link steht; `planned`: Sie geht hinaus, wenn die Person an der Reihe ist. `sent`: Der Mailserver hat sie angenommen, mehr weiß der Server nicht. */
+export const signerMailSchema = z.enum(["planned", "sending", "sent", "failed"]);
+
+/** Eine Person im Vorgang, wie die anfordernde Person sie sieht: mit ihrem Link, wenn sie ihn selbst weitergibt. */
 export const signerSchema = z.object({
   name: z.string(),
   /** Leer, wenn keine angegeben ist. */
   email: z.string(),
-  token: z.string(),
+  /** Der Link; null, wenn der Server ihn per E-Mail verschickt: Dann kennt ihn nur, wer sie bekommt. */
+  token: z.string().nullable(),
+  /** null: keine E-Mail, die anfordernde Person gibt den Link weiter. */
+  mail: signerMailSchema.nullable(),
   status: signerStatusSchema,
   signedAt: z.iso.datetime({ offset: true }).nullable(),
   /** Warum die Person ablehnte, wie sie es schrieb; null, wenn sie keinen Grund nannte oder nicht ablehnte. */
@@ -98,7 +109,7 @@ export const signatureRequestSchema = z.object({
  * PDF, wie es bei dem Ereignis vorlag) sind null, wo sie niemand kennt, `ip` auch, wo der Server sie nicht speichert.
  */
 export const signatureEventSchema = z.object({
-  kind: z.enum(["created", "opened", "signed", "declined", "cancelled", "expired"]),
+  kind: z.enum(["created", "mailed", "opened", "signed", "declined", "cancelled", "expired"]),
   at: z.iso.datetime({ offset: true }),
   signerName: z.string().nullable(),
   ip: z.string().nullable(),
@@ -117,6 +128,8 @@ export const signingSchema = z.object({
   waitingFor: z.number().int().min(0),
   /** Ob die anfordernde Person eine E-Mail-Adresse zu ihr eingetragen hat; welche, steht hier nicht. */
   hasEmail: z.boolean(),
+  /** Ob der Server ihr den Link per E-Mail geschickt hat; auch das sagt ihr die Seite. */
+  mailed: z.boolean(),
   /**
    * Ob der Server die IP-Adresse der Person im Protokoll speichert oder von vor dem Ausschalten noch hat.
    * Beides sagt ihr die Seite.
@@ -139,6 +152,9 @@ export const signSchema = z.object({
     .refine((strokes) => strokes.flat().length <= MAX_POINTS, "Die Unterschrift hat zu viele Punkte."),
 });
 
+/** Welche Person, als Stelle in `signers`, ihre E-Mail noch einmal bekommt. */
+export const resendMailSchema = z.object({ signer: z.number().int().min(0) });
+
 export const declineSchema = z.object({ reason: z.string().trim().max(500).optional() });
 
 export type SignatureField = z.infer<typeof signatureFieldSchema>;
@@ -147,6 +163,7 @@ export type SignatureRequest = z.infer<typeof signatureRequestSchema>;
 export type SignatureRequestStatus = z.infer<typeof signatureRequestStatusSchema>;
 export type SignatureEvent = z.infer<typeof signatureEventSchema>;
 export type Signer = z.infer<typeof signerSchema>;
+export type SignerMail = z.infer<typeof signerMailSchema>;
 export type SignerStatus = z.infer<typeof signerStatusSchema>;
 export type Signing = z.infer<typeof signingSchema>;
 export type Sign = z.infer<typeof signSchema>;
