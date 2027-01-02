@@ -118,6 +118,11 @@ export const SheetView = ({
     if (editor && format === "csv" && !readOnly) chrome.notify(m.sheet_view_csv_notice());
   }, [editor]);
 
+  useEffect(
+    () => editor?.onUndoRefused(() => chrome.notify(m.sheet_view_undo_refused())),
+    [editor, chrome.notify],
+  );
+
   const context: SheetMenuContext = {
     state,
     commands: editor?.commands ?? null,

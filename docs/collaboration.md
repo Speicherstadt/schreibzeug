@@ -107,6 +107,7 @@ Before the server restarts, for an update for example, the open editors save at 
 - **Just before leaving:** if the server has not answered within two seconds, your last words may end up only in an older [version](files.md#versions).
 - **Undo** only takes back your own changes.
 - **Undo in a spreadsheet:** wait until it has taken effect. Change something first, and it is dropped silently; the old change stays.
+- **Undo in a cell someone else is typing in** does nothing, and the editor says so. This does not work for moved cells and for inserted or deleted rows, columns and cells: there, undo can leave two people with different values in that cell.
 
 How it works inside: [relay protocol](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-protocol.md),
 [editing in the engine](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-editing.md) and [saving and reconnecting](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md).
