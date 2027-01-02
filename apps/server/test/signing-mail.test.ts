@@ -532,6 +532,23 @@ describe("the limit per account and day", () => {
     expect(mails.received).toEqual([]);
   });
 
+  it("keeps no one from asking without email, even when a transfer brought more than a day's worth", async () => {
+    const ORDERED = { mail: true, ordered: true };
+    await created([EMIL, CLARA], ORDERED);
+    pretend(MAILS_PER_DAY - 1);
+    const olga = owner;
+    owner = await server.signUp("Paul");
+    await created([EMIL, DORA], ORDERED);
+    const idOf = (name: string) =>
+      server.db.select().from(user).where(eq(user.name, name)).get()?.id as string;
+    const files = { action: "transfer", to: idOf("Olga") } as const;
+    const plan = { actor: idOf("Olga"), target: idOf("Paul"), files, folderName: (name: string) => name };
+    expect(deleteAccount(server.db, plan)).toMatchObject({ ok: true });
+    owner = olga;
+    expect((await ask([CLARA])).status).toBe(429);
+    expect((await ask([CLARA], {})).status).toBe(201);
+  });
+
   it("counts an email in order only once when it goes out on the day it was planned", async () => {
     const request = await created([EMIL, CLARA], { mail: true, ordered: true });
     pretend(MAILS_PER_DAY - 1);
