@@ -19,6 +19,7 @@ import { trashRoutes } from "./files/trash-routes";
 import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
 import { type AuthEnv, requireSession } from "./session/context";
+import type { SigningMail } from "./signing/delivery";
 import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
 import type { ServerSignature } from "./signing/server-signature";
 import { bindSignInSession, type OpenSockets, openSockets } from "./sockets";
@@ -32,6 +33,8 @@ export type AppDeps = FilesDeps & {
   logSigningIp: boolean;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;
+  /** Der Mailserver für die Links zum Unterschreiben (signing/delivery.ts); ohne ihn verschickt der Server nichts. */
+  mail?: SigningMail | undefined;
   /** Requests from Kontext on someone's behalf (auth/bearer.ts); absent: sessions only. */
   bearer?: Bearer;
   log?: (message: string, error: unknown) => void;
@@ -54,6 +57,10 @@ export type AppDeps = FilesDeps & {
 /** Whether there is an archive, and its name; its address and its token stay on the server. */
 export const withArchive = (info: ServerInfo, archive: ArchiveConfig | undefined): ServerInfo =>
   archive && info.mode === "server" ? { ...info, archive: archive.name ? { name: archive.name } : {} } : info;
+
+/** Whether the server sends the links to sign itself; with what stays on the server. */
+const withMail = (info: ServerInfo, mail: SigningMail | undefined): ServerInfo =>
+  mail && info.mode === "server" ? { ...info, signatureMail: true } : info;
 
 /** Was die Kontenverwaltung von Better Auth und den offenen Sockets braucht. */
 const accountDeps = (db: FilesDeps["db"], auth: Auth, sockets: OpenSockets): AccountDeps => ({
@@ -87,6 +94,7 @@ export const createApp = ({
   auth,
   dataDir,
   info = { mode: "server" },
+  mail,
   bearer,
   agent = createAgentHub(),
   trustedOrigins = [],
@@ -104,7 +112,7 @@ export const createApp = ({
       const failed = await failedHealthChecks(deps.db, dataDir);
       return failed.length ? c.json({ ok: false, failed }, 503) : c.json({ ok: true });
     })
-    .get("/info", (c) => c.json(withArchive(info, archive)))
+    .get("/info", (c) => c.json(withMail(withArchive(info, archive), mail)))
     .on(["GET", "POST"], "/auth/*", authBodyLimit, (c) => auth.handler(c.req.raw))
     .use(defaultBodyLimit)
     .route("/", invitationRoutes(deps))
@@ -112,6 +120,8 @@ export const createApp = ({
       "/",
       signingRoutes({
         ...deps,
+        mail,
+        log,
         trustedOrigins,
         signedInUser: async (headers) => (await sessionUser(auth, headers))?.id ?? null,
       }),
@@ -150,7 +160,7 @@ export const createApp = ({
         ...(archiveTimeoutMs === undefined ? {} : { archiveTimeoutMs }),
       }),
     )
-    .route("/", signatureRequestRoutes({ ...deps, storedVersion: collab?.hub.storedVersion }))
+    .route("/", signatureRequestRoutes({ ...deps, mail, log, storedVersion: collab?.hub.storedVersion }))
     .route("/", agentRoutes({ db: deps.db, hub: agent }))
     .use("/collab/*", requireSession, bindSignInSession(auth))
     .use("/agent/*", requireSession, bindSignInSession(auth))

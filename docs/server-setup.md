@@ -116,13 +116,48 @@ SCHREIBZEUG_SIGNING_PASSWORD='…'
 
   A name and password for it go into the address (`https://name:password@…`); the address never appears in the log.
 
+## Links to sign by email { #email }
+
+With a mail server, Schreibzeug sends each person their [link to sign](pdf.md#signatures-from-others) itself. That is
+the only email it sends. It needs `SCHREIBZEUG_URL`, because the links start with it. With Compose, set this in
+`deploy/.env`:
+
+```bash
+SCHREIBZEUG_SMTP_URL=smtp://user@mail.example.org
+SCHREIBZEUG_SMTP_PASSWORD='…'
+SCHREIBZEUG_SMTP_FROM='Schreibzeug <noreply@example.org>'
+```
+
+| Address | Connection |
+|---|---|
+| `smtp://user@host` | STARTTLS, port 587 |
+| `smtps://user@host` | TLS from the start, port 465 |
+| `smtp://host?tls=no` | Not encrypted, port 25, without a user: only for a server in your own network |
+
+- **The user** may be an address: write its `@` as `%40`, as in `smtp://office%40example.org@mail.example.org`.
+- **The password** goes into its own variable, never into the address. A server without sign-in needs neither.
+- **The sender** must be an address the mail server lets this user send from.
+- **Encryption is required.** If the server offers none, or its certificate is not valid, the email is not sent and the
+  password stays here.
+- **Incomplete or wrong settings** stop the server on startup. It does not try the connection then; if sending fails
+  later, the reason is in the server's output, without address and link.
+- **At most 50 emails per account in 24 hours,** sent again and failed ones included. An email
+  [in order](pdf.md#links-by-email) that would exceed it when it is due is not sent; the requester can send it again
+  later. The number is in the database, so a restart does not reset it. It is per account: with `SCHREIBZEUG_OPEN_SIGNUP=true` anyone can create more accounts and
+  send from your address, so better leave that off.
+- **What is in it:** who asks, the name of the document, the link and the deadline, as text, in the language that person
+  uses, without “du” or “Sie”. Apart from their own name and
+  the document's, at most 80 characters each, they cannot add text.
+
+The mail provider learns the address, both names and the link. Name it in your [privacy notice](#signing-privacy).
+
 ## Signature requests and privacy { #signing-privacy }
 
 Whoever gets a [link to sign](pdf.md#signatures-from-others) needs no account, and the page lists what the server stores
 about them. **Your privacy notice should name:** name, email address if the requester entered one, when the link was
 first opened, whether and when they signed or declined, whether the browser was signed in as the requester, a reason
-for declining, the drawn signature in the PDF, IP addresses if you turn them on, the purpose (evidence), who can see
-it, and how long it stays.
+for declining, the drawn signature in the PDF, IP addresses if you turn them on, when an [email](#email) with the link
+went out and through which mail provider, the purpose (evidence), who can see it, and how long it stays.
 
 - **It stays** until the file is deleted for good. The signed PDF and a separate audit report are files of their own, so
   name, times, signature and the note on the browser stay there longer, also with everyone who got them. Those who open

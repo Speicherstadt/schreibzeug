@@ -36,15 +36,19 @@
     "@schreibzeug/pdf-sign": "workspace:*",
     "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.71/auth-baseline.tgz",
     "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
+    "@speicherstadt/mail": "https://github.com/Speicherstadt/bausteine/releases/download/mail-v0.2.13/mail.tgz",
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.1",
     "jose": "6.2.18",
+    "nodemailer": "10.6.11",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",
+    "@types/smtp-server": "3.5.13",
     "drizzle-kit": "0.31.11",
-    "fflate": "0.8.3"
+    "fflate": "0.8.3",
+    "smtp-server": "3.23.5"
   }
 }
