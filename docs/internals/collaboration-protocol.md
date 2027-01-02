@@ -49,7 +49,7 @@ in `unLockDocument` or at the end of a `saveChanges`.
 
 Only then does everyone waiting get the log (`src/collab/joining.ts`).
 
-- Viewers do not wait: their engine follows a cut. Nor does anyone who joins two or more editors, unless
+- Viewers do not wait: their engine follows a cut (a spreadsheet [opens anew](#undo-for-viewers) for it). Nor does anyone who joins two or more editors, unless
   the first one is still being waited for: then they wait along (with DocsCoServer they get the log at once).
 - An engine answers as soon as it is not busy: usually within milliseconds, also in a hidden tab. On a slow device in
   the middle of typing in a large document it took up to 18 seconds.
@@ -116,6 +116,26 @@ Two gaps are left, both only when a connection breaks at the wrong moment. Nobod
 
   If the cut left nothing of anyone else in the log, they get back in with the undone change: the relay keeps the
   refusal and what was cut only in memory (`save-lock.ts` `refused`, `struck`).
+
+### Undo for viewers of a spreadsheet { #undo-for-viewers }
+
+Text and slides take back what was cut themselves. The spreadsheet engine cannot, because a change that came from someone
+else does not hold the old value. It closes the file and opens it again in the same frame, over a new connection
+(`cell/api.js` `onChangesIndex`, `common/apiBase.js` `reopenFileWithReconnection`).
+
+- **Connection:** the stand-in for socket.io ends the channel only if the engine does not ask for a new one right away;
+  otherwise the channel joins again (`frame-socket.ts` `leaveUnlessBack`, `collab.ts` `rejoin`). For the relay that is a
+  new connection: it checks the rights again and sends the whole log.
+- **What stays:** sheet, position, selection, zoom and images (`src/cell-reopen.ts`); of several selected ranges only the
+  last one, and nothing on the other sheets. Comments that were undone leave the list. The old picture stands until the new
+  one is drawn, measured at about 0.2 seconds, and up to 0.5 seconds with 350,000 cells.
+- **Without network just then:** the old picture stands until the connection is back. The channel tells the engine of the
+  first failed attempt, so the editor says that it is reconnecting. The engine would end that state only at its second
+  `auth` (`common/docscoapi.js` `_onAuth`), so `cell-reopen.ts` ends it at the first.
+- **Several undos in a row:** after reopening, the next one waits a second and then catches up with all of them, also
+  with what was cut while the file was opening.
+- **Cleaning up:** the engine was not made to do this often. Without `cell-reopen.ts`, each time would leave an interval,
+  listeners for the mouse that count every click twice, and the old sheet in memory.
 
 ## The engine side
 

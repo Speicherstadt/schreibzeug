@@ -74,6 +74,7 @@ const testChannel = () => {
         observers.add(observer);
         return () => observers.delete(observer);
       },
+      rejoin: () => {},
       close: () => {},
     },
   };
@@ -101,6 +102,13 @@ describe("openWordDocument in a shared session", () => {
     const { engine } = await openShared();
     expect(engine.api().docInfo).toMatchObject({ Id: "file-1", Url: "blob:document", CoEditingMode: "fast" });
     expect(engine.api().calls.some(([name]) => name === "asc_openDocumentFromBytes")).toBe(false);
+  });
+
+  it("richtet sich nur einmal ein, auch wenn sich die Datei im selben Rahmen neu öffnet (cell-reopen.ts)", async () => {
+    const { engine } = await openShared();
+    const before = engine.api().calls.length;
+    engine.api().emit("asc_onDocumentContentReady");
+    expect(engine.api().calls.slice(before)).toEqual([]);
   });
 
   it("gives the engine a socket.io stand-in", async () => {

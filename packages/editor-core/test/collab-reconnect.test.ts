@@ -184,3 +184,104 @@ describe("joinSession, solange die Engine noch lädt", () => {
     expect(at.events).toEqual(["restarted"]);
   });
 });
+
+/** Eine Engine öffnet die Datei in ihrem Rahmen neu (cell-reopen.ts). */
+describe("rejoin", () => {
+  const rejoined = async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    const stop = channel.listen(at.listener);
+    stop();
+    channel.rejoin();
+    at.events.length = 0;
+    return { ...at, channel };
+  };
+
+  it("fängt mit einer neuen Verbindung an und verbindet die alte nicht wieder", async () => {
+    const at = await rejoined();
+    expect(at.opened).toHaveLength(2);
+    expect(at.opened[0]?.closed).toBe(true);
+    at.opened[0]?.onclose?.({ code: 1006 });
+    at.retry();
+    expect(at.opened).toHaveLength(2);
+    at.receive(session(1));
+    at.channel.listen(at.listener);
+    expect(at.events).toEqual(["open"]);
+    expect(at.told).toEqual([]);
+  });
+
+  it("fängt auch ohne Netz nur einmal an, wenn schon ein neuer Versuch ansteht", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    at.drop(1006);
+    channel.rejoin();
+    at.retry();
+    expect(at.opened).toHaveLength(2);
+    // Bricht auch die neue ab, geht es wie sonst weiter.
+    at.drop(1006);
+    at.retry();
+    expect(at.opened).toHaveLength(3);
+  });
+
+  it("bringt der Engine nichts mehr aus der alten Verbindung", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    at.receive({ type: "license" });
+    channel.rejoin();
+    channel.listen(at.listener);
+    expect(at.events).toEqual([]);
+  });
+
+  it("sagt es der Engine einmal, wenn die neue Verbindung nicht zustande kommt", async () => {
+    const at = await rejoined();
+    at.channel.listen(at.listener);
+    for (let failed = 0; failed < 3; failed += 1) {
+      at.drop(1006);
+      at.retry();
+    }
+    expect(at.events).toEqual(["lost"]);
+    at.receive(session(1));
+    expect(at.events).toEqual(["lost", "open"]);
+  });
+
+  it("sagt es auch, wenn das Netz schon vorher weg war", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    for (let failed = 0; failed < 3; failed += 1) {
+      at.drop(1006);
+      at.retry();
+    }
+    channel.rejoin();
+    channel.listen(at.listener);
+    at.drop(1006);
+    expect(at.events).toEqual(["lost"]);
+  });
+
+  it("ist zu Ende, wenn das Relay sie nicht mehr hineinlässt", async () => {
+    const at = await rejoined();
+    at.channel.listen(at.listener);
+    at.drop(4403);
+    at.retry();
+    expect(at.opened).toHaveLength(2);
+    expect(at.events).toEqual(["restarted"]);
+  });
+
+  it("öffnet die Seite neu, wenn inzwischen eine andere Version gilt", async () => {
+    const at = await rejoined();
+    at.receive(session(2));
+    expect(at.told).toEqual(["outdated"]);
+  });
+
+  it("tut nichts mehr, wenn die Seite verlassen ist", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    channel.close();
+    channel.rejoin();
+    expect(at.opened).toHaveLength(1);
+  });
+});

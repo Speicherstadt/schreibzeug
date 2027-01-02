@@ -13,10 +13,15 @@ export const cuttableConnection = async (page: Page) => {
   const allow = () => {
     network.up = true;
   };
+  /** Die bestehende Verbindung bleibt, nur eine neue kommt nicht zustande. */
+  const refuse = () => {
+    network.up = false;
+  };
   return {
     allow,
+    refuse,
     cut: async () => {
-      network.up = false;
+      refuse();
       await links.at(-1)?.close();
       await expect(status).toHaveAttribute("data-connected", "false");
     },

@@ -1,6 +1,7 @@
 import type { CollaborativeUndo, SendingHistory } from "./blocked-undo";
 import type { CellEditorView, CellFormula, CellFragment, CellSheet } from "./cell-engine-types";
 import type { FontLoadingApi } from "./cell-fonts";
+import type { Commented, EventsController, RetiringView, SheetPlace } from "./cell-reopen";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { ChartClass } from "./chart-font-size";
 import type { CommentWindow } from "./comment-changes";
@@ -316,6 +317,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
     getParticipantName(id: string): string;
     askLock(...args: unknown[]): void;
     unSaveLock(): void;
+    /** Wie lang das Protokoll jetzt ist; wer nur ansieht, nimmt den Rest zurück. */
+    onChangesIndex?(length: number): void;
   } & SendingRelay;
   /** common/apiBase.js: Das nächste Speichern nimmt die letzte eigene, schon gesendete Änderung zurück. */
   forceSaveUndoRequest?: boolean;
@@ -386,8 +389,11 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   ThemeLoader?: { ThemesUrlAbs: string };
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
   sync_StartAction(type: number, id: number): void;
-  sync_EndAction(type: number, id: number): void;
+  sync_EndAction(type: number, id: number, restriction?: number): void;
+  /** common/apiBase.js: ob eine Aktion läuft, die das Bearbeiten sperrt, wie „Verbindung weg“. */
+  isActionWithRestriction(): boolean;
   asc_CloseFile?(): void;
+  onDocumentContentReady(): void;
 }
 
 /** Character formatting, named the same in the text and the presentation editor. */
@@ -600,7 +606,8 @@ export interface EngineWindow extends Window {
     asc_CColor: EngineColorConstructor;
     /** common/commonDefines.js */
     c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
-    c_oAscAsyncActionType: { BlockInteraction: number };
+    c_oAscAsyncActionType: { BlockInteraction: number; Information: number };
+    c_oAscRestrictionType: { View: number };
   };
   AscFonts: FallbackFontWindow["AscFonts"] & {
     g_fonts_streams: FontStream[];
@@ -1040,41 +1047,50 @@ export interface CellEngineApi
   asc_endFindText(): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
+  controller: EventsController;
+  /** common/editorscommon.js: ob die Engine selbst auf Maus und Fenster hört. */
+  frameManager: { isInitFrameManager: boolean };
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
-  wb: EditedWorkbook & {
-    /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
-    wsActive: number;
-    /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: BarCursorEditor & CellTextEditor & CellEditorView;
-    /** cell/view/WorkbookView.js: the sheet with the open cell, also while another is shown for a formula. */
-    getActiveWS(): CellSheet;
-    calcPagesPrint(): unknown;
-    printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
-    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
-    getWorksheet(
-      index?: number,
-    ): LockableSheet &
-      CommentedSheet &
-      ScrolledSheet &
-      EngineSheetPlace & { _scrollToRange(range: object): void };
-    /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
-    Search(options: CellFindOptions): {
-      Count: number;
-      Elements: Record<number, { col: number; row: number }>;
-      /** Meldet den Treffer mit `asc_onSetSearchCurrent`. */
-      SetCurrent(id: number): void;
+  wb: EditedWorkbook &
+    RetiringView & {
+      /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
+      wsActive: number;
+      /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
+      cellEditor: BarCursorEditor & CellTextEditor & CellEditorView;
+      /** cell/view/WorkbookView.js: the sheet with the open cell, also while another is shown for a formula. */
+      getActiveWS(): CellSheet;
+      calcPagesPrint(): unknown;
+      printSheets(
+        pages: unknown,
+        renderer: null,
+      ): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
+      /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
+      getWorksheet(
+        index?: number,
+      ): LockableSheet &
+        CommentedSheet &
+        ScrolledSheet &
+        EngineSheetPlace &
+        SheetPlace & { _scrollToRange(range: object): void };
+      /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
+      Search(options: CellFindOptions): {
+        Count: number;
+        Elements: Record<number, { col: number; row: number }>;
+        /** Meldet den Treffer mit `asc_onSetSearchCurrent`. */
+        SetCurrent(id: number): void;
+      };
+      GetSearchElementId(isNext: boolean): number | null;
+      /** Wählt den Treffer aus; ohne einen mit dieser Nummer nichts. */
+      SelectSearchElement(id: number): void;
+      /** `GetCurrent`: die Nummer des aktuellen Treffers, -1 ohne einen. */
+      SearchEngine: { GetCurrent(): number };
+      controller: SheetScroller;
     };
-    GetSearchElementId(isNext: boolean): number | null;
-    /** Wählt den Treffer aus; ohne einen mit dieser Nummer nichts. */
-    SelectSearchElement(id: number): void;
-    /** `GetCurrent`: die Nummer des aktuellen Treffers, -1 ohne einen. */
-    SearchEngine: { GetCurrent(): number };
-    controller: SheetScroller;
-  };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
   /** cell/model/Workbook.js: calculates what depends on a changed cell. */
-  wbModel: {
+  wbModel: Commented & {
+    getWorksheet(index: number): Commented;
     dependencyFormulas: { addToChangedCell2(sheetId: string, row: number, column: number): void };
     sortDependency(): void;
     getAllFormulas(): CellFormula[];

@@ -52,6 +52,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Undo while someone else is disconnected**: if you undo something while another person's connection is down, it no
   longer comes back into the file with them. Their editor now asks them to reload. Before, this could happen if what you
   undid had been sent together with something that stayed, and both of you saw "Saved".
+- **Spreadsheets, looking on while someone undoes**: whoever may only view a spreadsheet now sees an undo and everything
+  after it. Before, their sheet stood still from then on, without a word, until they reloaded the page. Sheet, position
+  and selection stay.
 - **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
   open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).

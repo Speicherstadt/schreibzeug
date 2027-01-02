@@ -190,6 +190,7 @@ export const createFakeEngine = (): FakeEngine => {
       const api: FakeApi = {
         calls,
         docInfo,
+        onDocumentContentReady: () => {},
         nativeFile: "DOCY;v5;4;AAAA",
         modified: false,
         unsent: false,

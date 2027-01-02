@@ -18,6 +18,7 @@ import { keepWaitingForFonts } from "./cell-fonts";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
+import { reopenAfterCuts } from "./cell-reopen";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { openCell } from "./cell-saving";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
@@ -272,10 +273,12 @@ const cellBinding: EditorBinding<
       dispatch({ type: "reference", value: reference });
     });
     const undoRefused = createListeners<void>();
-    api.asc_registerCallback("asc_onDocumentContentReady", () => {
-      takeBackRefusedCells(api.wb, win.AscCommon.History);
-      refuseLockedUndo(win, undoRefused.emit);
-    });
+    if (options.mode === "view") reopenAfterCuts(win, api, store, dispatch);
+    else
+      api.asc_registerCallback("asc_onDocumentContentReady", () => {
+        takeBackRefusedCells(api.wb, win.AscCommon.History);
+        refuseLockedUndo(win, undoRefused.emit);
+      });
     const refreshData = followSheets({ win, api, dispatch });
     const gridCorner = () =>
       win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {

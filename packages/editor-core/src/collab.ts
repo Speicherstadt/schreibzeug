@@ -43,6 +43,11 @@ export type CollabChannel = {
    * erste wieder `schreibzeug:session`: Ihr Schlüssel sagt, ob es noch dieselbe Sitzung ist.
    */
   observe: (observer: (json: string) => void) => () => void;
+  /**
+   * Beginnt mit einer neuen Verbindung von vorn, als wäre die Datei gerade erst geöffnet: für eine Engine, die sie
+   * selbst neu öffnet (frame-socket.ts). Wer schon mitliest (`observe`), liest weiter mit.
+   */
+  rejoin: () => void;
   close: () => void;
 };
 
@@ -105,6 +110,13 @@ export type JoinOptions = {
   onReplaced?: (version: number) => void;
 };
 
+/** Beendet eine Verbindung, die nichts mehr zu sagen hat; sonst verbände sie sich nach ihrem Ende noch einmal. */
+const discard = (socket: SocketLike): void => {
+  socket.onmessage = null;
+  socket.onclose = null;
+  socket.close();
+};
+
 /**
  * Connects to a file's session and resolves once the relay said which version to open. Messages
  * before the engine listens (the license comes right after) are kept for it.
@@ -164,6 +176,14 @@ export const joinSession = (
         observers.add(observer);
         return () => observers.delete(observer);
       },
+      // Ist hier schon Schluss, verbindet `connect` nicht mehr.
+      rejoin: () => {
+        discard(socket);
+        open = false;
+        attempt = 0;
+        pending.length = 0;
+        connect();
+      },
       close: () => {
         closed = "left";
         socket.close();
@@ -220,7 +240,11 @@ export const joinSession = (
           end();
           return;
         }
-        setTimer(connect, reconnectDelay(attempt));
+        // Der erste Versuch nach `rejoin`: Die Engine hält sich noch für verbunden, und niemand sähe, dass es hakt.
+        if (!wasOpen && attempt === 0) listener?.lost();
+        // Hat sie inzwischen neu angefangen (`rejoin`), gibt es schon eine andere.
+        const lost = socket;
+        setTimer(() => socket === lost && connect(), reconnectDelay(attempt));
         attempt += 1;
       };
     };

@@ -376,6 +376,75 @@ describe("createFrameSocketIO", () => {
     expect(failed).toEqual(["reconnect_failed"]);
   });
 
+  describe("when the engine disconnects", () => {
+    const disconnected = async () => {
+      const sockets = fakeSockets();
+      const joining = joinSession("ws://x", { createSocket: sockets.create });
+      sockets.receive(session(1));
+      const io = createFrameSocketIO({ JSON, reportError: () => {} }, await joining);
+      const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const connect = () => {
+        const events: unknown[][] = [];
+        const socket = io({});
+        for (const name of ["connect", "message"]) socket.on(name, (...args) => events.push([name, ...args]));
+        return { socket, events };
+      };
+      const first = connect();
+      await later();
+      return { sockets, first, connect, later };
+    };
+
+    it("joins it again if the engine wants a new connection right away: it opens a spreadsheet anew (#768)", async () => {
+      const { sockets, first, connect, later } = await disconnected();
+      const old = sockets.last();
+      first.socket.disconnect();
+      const second = connect();
+      await later();
+      expect(old.closed).toBe(true);
+      expect(sockets.opened).toHaveLength(2);
+      sockets.receive(session(1));
+      sockets.receive({ type: "license" });
+      await later();
+      expect(second.events).toEqual([["connect"], ["message", { type: "license" }]]);
+      expect(first.events).toEqual([["connect"]]);
+      expect(sockets.last().closed).toBe(false);
+    });
+
+    it("sagt es der Engine auch, wenn die neue Verbindung scheitert, bevor sie zuhört", async () => {
+      const sockets = fakeSockets();
+      const network = { up: true };
+      const createSocket: CreateSocket = (url) => {
+        const socket = sockets.create(url);
+        // Firefox hält `setTimeout(…, 0)` in einem Tab im Hintergrund eine Sekunde zurück, `onclose` nicht.
+        if (!network.up) queueMicrotask(() => socket.onclose?.({ code: 1006 }));
+        return socket;
+      };
+      const timers = manualTimers();
+      const joining = joinSession("ws://x", { createSocket, setTimer: timers.setTimer });
+      sockets.receive(session(1));
+      const io = createFrameSocketIO({ JSON, reportError: () => {} }, await joining);
+      const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const first = io({});
+      await later();
+      network.up = false;
+      first.disconnect();
+      const events: unknown[][] = [];
+      const second = io({});
+      for (const name of ["connect", "disconnect"])
+        second.on(name, (...args) => events.push([name, ...args]));
+      await later();
+      for (let failed = 0; failed < 3; failed += 1) {
+        timers.runAll();
+        await later();
+      }
+      expect(events).toEqual([["disconnect", "transport close"]]);
+      network.up = true;
+      timers.runAll();
+      sockets.receive(session(1));
+      expect(events.at(-1)).toEqual(["connect"]);
+    });
+  });
+
   it("reports what the engine throws in its own frame, where it notices that it failed (#658)", async () => {
     const { sockets, socket, events } = await connected();
     const error = new Error("no paragraph left");
@@ -549,6 +618,8 @@ describe("createFrameSocketIO", () => {
   it("closes the channel when the engine disconnects", async () => {
     const { sockets, socket, events } = await connected();
     socket.disconnect();
+    // Am Ende des Zugs: Vorher kann sie noch eine neue wollen (frame-socket.ts `leaveUnlessBack`).
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(sockets.last().closed).toBe(true);
     expect(events.at(-1)).toEqual(["disconnect", "io client disconnect"]);
   });
