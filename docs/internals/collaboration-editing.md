@@ -427,3 +427,15 @@ someone joins. The cut came only with the next save, too late for the other pers
 In a spreadsheet the engine also cut the log a second time after someone joined, down to where the person had started
 alone (`cell/model/History.js` `RemovePointsByDeleteIndex` keeps `SavedIndex`). Whoever came next opened the file
 without it. `own-changes.ts` clears that index, as a text document does itself.
+
+An undone step stays in the shared history, and its counterpart is added behind it. The engine rewrites what others have
+inserted or deleted since then as if the step had never happened, and means to skip both for the steps before it. In a
+spreadsheet two things went wrong there, and `undo-again.ts` corrects them:
+
+- It creates the counterpart anew and loses the mark to skip it, so a row that was inserted and removed again still moved
+  the cells of earlier steps, and their old values landed next to them.
+- It rewrote the rows and columns of others with a wrong sign and their height instead of the step's. Even the content
+  of one deleted row could come back over the next one.
+
+If someone has deleted cells of a step, or moved cells that lie only partly in its rows, nothing of it is undone, and what
+had been rewritten until then is put back. The engine looked for a cell among several deleted rows only in the first one.
