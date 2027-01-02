@@ -18,7 +18,7 @@ import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } fr
 import { colorOf } from "./cursor-labels";
 import { takeOverInput } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
-import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
+import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow, FontStream } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
@@ -400,7 +400,7 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   });
   return async (pdfa = false) => {
     const { binary, commands } = draw(win.AscCommon.g_oDocumentUrls);
-    const fonts = await engineFonts(win, expectReply);
+    const fonts = await engineFonts(win, expectReply, win.AscFonts.g_fonts_streams);
     return withMedia(
       (media) => renderPdf(binary, commands, fonts, media, pdfa),
       async (media) => {
@@ -413,9 +413,9 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   };
 };
 
-/** The fonts the engine has drawn with, as x2t embeds them (print.ts), read with the frame's own fetch. */
-const engineFonts = (win: EngineWindow, expectReply: ExpectReply | undefined) =>
-  fontsForPdf(win.AscCommon.g_font_loader, win.AscFonts.g_fonts_streams, win.location.href, (url) =>
+/** The fonts the engine has loaded, as x2t embeds them (print.ts), read with the frame's own fetch. */
+const engineFonts = (win: EngineWindow, expectReply: ExpectReply | undefined, streams?: FontStream[]) =>
+  fontsForPdf(win.AscCommon.g_font_loader, streams, win.location.href, (url) =>
     readFile(win, url, expectReply),
   );
 
@@ -439,6 +439,8 @@ const fileExport =
     await arrived?.();
     if (!pdfa) return saveFile(api, options, withMedia);
     if (!pdfA) throw new Error("This editor makes no PDF/A of a PDF.");
+    // Jede zählt: Die Seiten zeichnet ein eigenes Modul, das nicht vermerkt, welche es öffnet (sdkjs
+    // pdf/src/engine/drawingfile.js fontToMemory), und die noch niemand angesehen hat, noch gar nicht.
     const fonts = await engineFonts(win, options.expectReply);
     return withMedia((media) => pdfA(api, options, fonts, media));
   };

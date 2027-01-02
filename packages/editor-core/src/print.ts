@@ -17,9 +17,8 @@ export const decodeWebFont = (bytes: Uint8Array): Uint8Array => {
 };
 
 /**
- * The font files the document has drawn with: the ones the engine loaded (common/Drawings/
- * Externals.js CFontFileLoader, Status 0), not those it gave up (engine-errors.ts). Exactly these end up in
- * a PDF of it.
+ * The font files the engine loaded for the document (common/Drawings/Externals.js CFontFileLoader,
+ * Status 0), not those it gave up (engine-errors.ts). x2t takes from these what a PDF of it needs.
  */
 export const loadedFontFiles = (loader: Pick<FontLoader, "fontFiles">): string[] =>
   loader.fontFiles
@@ -35,18 +34,19 @@ const PAGE_START = "<".charCodeAt(0);
  * Fetches the loaded fonts from where the engine got them (common/GlobalLoaders.js
  * `fontFilesPath`, relative to the frame's page), decoded for x2t. The browser has them cached.
  *
- * Fehlt x2t eine Schrift, lässt es deren Zeichen ohne ein Wort weg (#770). Deshalb wirft eine, mit der die Engine das
- * Dokument gezeichnet hat (`streams`, nach dem Zeichnen fürs PDF gefragt). Sie lädt aber auch viele, die im Dokument
- * nicht vorkommen, etwa alle Schnitte einer Schrift; eine solche fehlt dem PDF nicht. Zu einer Datei, die es nicht
+ * Fehlt x2t eine Schrift, lässt es deren Zeichen ohne ein Wort weg (#770), deshalb wirft eine, die
+ * nicht kommt. Die Engine lädt aber auch viele, die im Dokument nicht vorkommen, etwa alle Schnitte einer Schrift:
+ * Mit `streams`, nach dem Zeichnen fürs PDF gefragt, darf fehlen, was sie nie geöffnet hat. Zu einer Datei, die es nicht
  * gibt, schickt der Server index.html (apps/server src/web.ts).
  */
 export const fontsForPdf = async (
   loader: Pick<FontLoader, "fontFiles" | "fontFilesPath">,
-  streams: FontStream[],
+  streams: FontStream[] | undefined,
   base: string,
   fetchFont: (url: string) => Promise<Uint8Array>,
 ): Promise<FontFile[]> => {
-  const isDrawnWith = (name: string) =>
+  const isNeeded = (name: string) =>
+    !streams ||
     loader.fontFiles.some((file) => file.Id === name && streams[file.stream_index ?? -1]?.asc_marker);
   const fetched = await Promise.all(
     loadedFontFiles(loader).map(async (name) => {
@@ -55,7 +55,7 @@ export const fontsForPdf = async (
         if (bytes[0] === PAGE_START) throw new Error(`The server sent a page instead of the font ${name}.`);
         return [{ name, bytes: decodeWebFont(bytes) }];
       } catch (error) {
-        if (isDrawnWith(name)) throw error;
+        if (isNeeded(name)) throw error;
         return [];
       }
     }),
