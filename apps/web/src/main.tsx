@@ -49,9 +49,11 @@ const onRequestError = (error: unknown) => {
 };
 /**
  * Ging eine Seite ohne Antwort auf, wer angemeldet ist (router.tsx `whoIsSignedIn`), fragt sie neu, sobald der Server
- * wieder etwas beantwortet: Sonst stünden die Dateien der einen Person unter dem Namen der anderen.
+ * wieder etwas beantwortet: Sonst stünden die Dateien der einen Person unter dem Namen der anderen. Im Editor erst beim
+ * Verlassen: Eine andere Person darin baute die Engine unter dem offenen Dokument neu auf (use-engine-editor.ts).
  */
 const onAnswer = () => {
+  if (router.state.location.pathname.startsWith("/edit/")) return;
   const asked = queryClient.getQueryState(account.session.queryKey);
   if (asked?.status === "error" && asked.data) void router.invalidate();
 };
