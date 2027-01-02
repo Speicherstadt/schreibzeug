@@ -162,6 +162,7 @@ test("the page to sign, which never asks who is signed in, comes with a reload, 
     fields: [],
     waitingFor: 0,
     hasEmail: false,
+    mailed: false,
     logsIp: false,
   };
   await page.route("**/api/sign/*", async (route) => {

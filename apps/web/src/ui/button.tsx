@@ -28,6 +28,13 @@ export const TOUCH_SIZE = "max-sm:h-11 max-sm:min-w-11";
 /** Für Rückfragen: umbricht in großer Schrift, statt aus dem Dialog zu ragen; am Handy so hoch wie `TOUCH_SIZE`. */
 export const WRAPPING = "h-auto! py-1 min-h-9 max-sm:min-h-11";
 
+/**
+ * Unlike `WRAPPING` only on a phone, for a long label in a list or a form: with larger text it breaks inside the
+ * button, if need be within a word, and the button grows from a finger's size.
+ */
+export const PHONE_WRAPPING =
+  "max-sm:h-auto max-sm:min-h-11 max-sm:py-1 hyphens-auto [overflow-wrap:anywhere]";
+
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   /**

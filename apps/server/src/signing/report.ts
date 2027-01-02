@@ -26,6 +26,8 @@ export type Report = {
   events: Pick<LoggedEvent, "kind" | "at" | "sha256" | "byRequester" | "signerName">[];
   /** Nur im Bericht neben dem PDF: der SHA-256 der fertigen Datei, zu der er gehört. */
   signedSha256?: string;
+  /** Ob Schreibzeug Links verschickt hat, auch wenn keine E-Mail angenommen wurde. */
+  byMail?: boolean;
 };
 
 const MARGIN = 56;
@@ -108,6 +110,7 @@ const fact = (label: string, value: string): Block => [
 
 const EVENTS: Record<LoggedEvent["kind"], string> = {
   created: "Vorgang angelegt / Request created",
+  mailed: "E-Mail mit dem Link vom Mailserver angenommen / Email with the link accepted by the mail server",
   opened: "Link geöffnet / Link opened",
   signed: "Unterschrieben / Signed",
   declined: "Abgelehnt / Declined",
@@ -135,19 +138,24 @@ const SHA_NOTE =
   "SHA-256: die Prüfsumme des PDFs, wie es bei dem Ereignis vorlag, beim Unterschreiben also vor der Unterschrift. Ändert sich ein Zeichen, ändert sie sich. / The checksum of the PDF as it was at the event, so before the signature when signing. If one character changes, it changes.";
 const PAGES_NOTE =
   "Ab dem ersten Öffnen gehören die Seiten dieses Berichts dazu. / From the first opening on it includes the pages of this report.";
+const PASSED_ON =
+  "Die Links hat die anfordernde Person weitergegeben, nicht Schreibzeug. Geprüft wurde nicht, wer sie benutzt hat. / The requester passed on the links, not Schreibzeug. Who used them was not verified.";
+/** Steht statt `PASSED_ON`, sobald Schreibzeug Links verschickt (`byMail`). */
+const MAILED =
+  "Steht oben eine E-Mail zu einer Person, hat Schreibzeug ihr den Link an die Adresse geschickt, die die anfordernde Person eingetragen hat, ohne ihn der anfordernden Person zu zeigen. Die übrigen Links hat sie selbst weitergegeben, oder der Mailserver hat die Annahme nicht bestätigt. Geprüft wurde nicht, ob eine E-Mail ankam, wem die Adresse gehört und wer einen Link benutzt hat. / Where an email is listed above, Schreibzeug sent that person's link to the address the requester had entered, without showing the link to the requester. The requester passed on the other links, or the mail server did not confirm accepting the email. Whether an email arrived, who owns the address and who used a link was not verified.";
 const NOTES = [
-  "Die Links hat die anfordernde Person weitergegeben, nicht Schreibzeug. Geprüft wurde nicht, wer sie benutzt hat. Die Zeiten sind die der Uhr des Servers, in UTC: In Deutschland ist es eine Stunde später, im Sommer zwei. / The requester passed on the links, not Schreibzeug. Who used them was not verified. Times are those of the server's clock, in UTC: Germany is one hour ahead, two in summer.",
+  "Die Zeiten sind die der Uhr des Servers, in UTC: In Deutschland ist es eine Stunde später, im Sommer zwei. / Times are those of the server's clock, in UTC: Germany is one hour ahead, two in summer.",
   "Einfache elektronische Signatur (eIDAS, Art. 3 Nr. 10 VO (EU) 910/2014). Sie ersetzt nicht die Schriftform (§ 126 BGB); dafür braucht es eine qualifizierte elektronische Signatur (§ 126a BGB). / Simple electronic signature (eIDAS, Art. 3(10) Regulation (EU) 910/2014). It does not replace written form (§ 126 BGB), which takes a qualified electronic signature (§ 126a BGB).",
 ];
 
-const blocksOf = ({ document, requester, events, signedSha256 }: Report): Block[] => [
+const blocksOf = ({ document, requester, events, signedSha256, byMail }: Report): Block[] => [
   fact("Dokument / Document", document),
   ...(signedSha256 ? [fact("Unterschriebenes PDF, SHA-256 / Signed PDF, SHA-256", signedSha256)] : []),
   fact("Angefordert von / Requested by", requester),
   [{ text: "Verlauf / History", x: MARGIN, size: 11, drop: 28 }],
   ...events.map(eventBlock),
-  ...[SHA_NOTE, ...(signedSha256 ? [] : [PAGES_NOTE]), ...NOTES].map((note, index) =>
-    paragraph(note, SMALL, MARGIN, index === 0 ? 26 : 14),
+  ...[SHA_NOTE, ...(signedSha256 ? [] : [PAGES_NOTE]), byMail ? MAILED : PASSED_ON, ...NOTES].map(
+    (note, index) => paragraph(note, SMALL, MARGIN, index === 0 ? 26 : 14),
   ),
 ];
 
@@ -208,9 +216,10 @@ const LONGEST = "W".repeat(500);
 /**
  * Wie viele Seiten der Bericht höchstens braucht, wenn diese Personen alle unterschreiben, gleich in
  * welcher Reihenfolge: Bleibt ein Block zusammen, ist unten auf einer vollen Seite weniger Platz frei, als
- * der höchste Block hoch ist. Jede volle Seite trägt also mindestens den Rest.
+ * der höchste Block hoch ist. Jede volle Seite trägt also mindestens den Rest. `mailed` sind die, denen der Server
+ * den Link schickt: Für jede kommt eine Zeile dazu.
  */
-export const reportPagesFor = (signerNames: string[]): number => {
+export const reportPagesFor = (signerNames: string[], mailed: string[] = []): number => {
   const event = { at: new Date(0), sha256: "0".repeat(64) };
   const events = signerNames.flatMap((signerName) =>
     // Geöffnet zählt je Person bis zu zweimal (db/schema.ts, signature_events_opened).
@@ -222,7 +231,19 @@ export const reportPagesFor = (signerNames: string[]): number => {
     })),
   );
   const created = { ...event, kind: "created" as const, signerName: null, byRequester: true };
-  const report = { document: LONGEST, requester: LONGEST, events: [created, ...events] };
+  const mails = mailed.map((signerName) => ({
+    ...event,
+    kind: "mailed" as const,
+    signerName,
+    sha256: null,
+    byRequester: false,
+  }));
+  const report = {
+    document: LONGEST,
+    requester: LONGEST,
+    events: [created, ...mails, ...events],
+    byMail: mailed.length > 0,
+  };
   const heights = blocksOf(report).map(heightOf);
   const total = heights.reduce((sum, height) => sum + height, 0);
   const usable = BOTTOM - TOP;
@@ -233,9 +254,9 @@ export const reportPagesFor = (signerNames: string[]): number => {
  * Die Kopie, auf der ein Vorgang arbeitet: das PDF mit den leeren Seiten für den Bericht am Ende. War es
  * schon signiert, bleibt es, wie es ist, denn neue Seiten machten diese Signaturen ungültig.
  */
-export const withReportPages = async (pdf: Uint8Array, signerNames: string[]) => {
+export const withReportPages = async (pdf: Uint8Array, signerNames: string[], mailed: string[] = []) => {
   if (hasSignature(pdf)) return { ok: true as const, value: { pdf, pages: 0 } };
-  const count = reportPagesFor(signerNames);
+  const count = reportPagesFor(signerNames, mailed);
   const blank = Array.from({ length: count }, (_, index) => heading(index + 1, count, ENTERED_LATER));
   const added = await addTextPages(pdf, blank, font);
   return added.ok ? { ok: true as const, value: { pdf: added.value, pages: count } } : added;

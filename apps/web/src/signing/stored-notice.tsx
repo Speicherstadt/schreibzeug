@@ -35,6 +35,7 @@ export const StoredNotice = ({ signing }: { signing: Signing }) => (
         <p className="m-0">
           {m.sign_page_stored_browser()} {m.sign_page_stored_reason()}
         </p>
+        {signing.mailed && <p className="m-0">{m.sign_page_stored_mailed()}</p>}
         <p className="m-0">{m.sign_page_stored_readers()}</p>
         <p className="m-0">{m.sign_page_stored_until()}</p>
         <p className="m-0">{m.sign_page_stored_result()}</p>

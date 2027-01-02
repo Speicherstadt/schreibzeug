@@ -150,3 +150,34 @@ export type SignatureEventRow = typeof signatureEvents.$inferSelect;
 export type SignatureRequestRow = typeof signatureRequests.$inferSelect;
 export type SignatureSignerRow = typeof signatureSigners.$inferSelect;
 export type SignatureFieldRow = typeof signatureFields.$inferSelect;
+
+export const MAIL_STATUSES = ["planned", "sending", "sent", "failed"] as const;
+
+/**
+ * Die E-Mails mit den Links zum Unterschreiben (signing/mails.ts), eine Zeile je Versand. Hat eine Person eine,
+ * zeigt der Server ihren Link niemandem sonst. Geht der Vorgang, bleibt die Zeile ohne ihn stehen, nur mit
+ * Konto und Zeit: Sie zählt für die Grenze je Tag. Ist sie älter, geht sie mit der nächsten E-Mail dieses Servers.
+ */
+export const signatureMails = sqliteTable(
+  "signature_mails",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** Das Konto, das sie verschickte; null, wenn es das Konto nicht mehr gibt (accounts/delete.ts). */
+    sentBy: text("sent_by").references(() => user.id, { onDelete: "set null" }),
+    /** Wer sie bekommt; null, wenn der Vorgang mit seiner Datei gelöscht ist. */
+    signerId: text("signer_id").references(() => signatureSigners.id, { onDelete: "set null" }),
+    /** Die Sprache der anfordernden Person: Der Reihe nach geht die E-Mail erst hinaus, wenn eine andere Person unterschreibt. */
+    language: text("language", { enum: ["de", "en"] }).notNull(),
+    /** Vorgemerkt, und sobald der Mailserver sie annahm, wann das war. */
+    at: timestamp("at").notNull(),
+    /** `planned`: noch nicht an der Reihe. `sent`: Der Mailserver hat sie angenommen; ob sie ankam, weiß der Server nicht. */
+    status: text("status", { enum: MAIL_STATUSES }).notNull(),
+  },
+  (table) => [
+    index("signature_mails_signer").on(table.signerId),
+    index("signature_mails_sender").on(table.sentBy, table.at),
+    check("signature_mails_status", sql`${table.status} in ('planned', 'sending', 'sent', 'failed')`),
+  ],
+);
+
+export type SignatureMailRow = typeof signatureMails.$inferSelect;
