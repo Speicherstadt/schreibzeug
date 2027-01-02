@@ -47,7 +47,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
       if (tries.current === current) show();
     } catch (error) {
       if (tries.current !== current) return;
-      setFailure(messageOf(error));
+      setFailure(m.conflict_dialog_not_loaded({ reason: messageOf(error) }));
       setBusy(null);
     }
   };
@@ -68,6 +68,10 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
           </p>
         )}
       </div>
+      {/* Eine eigene Zeile, schon vorher da: Den neuen Namen des Knopfs sagt nicht jeder Screenreader an. */}
+      <p role="status" className="sr-only">
+        {busy === "reload" && m.page_states_loading()}
+      </p>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}

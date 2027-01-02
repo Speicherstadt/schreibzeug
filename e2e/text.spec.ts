@@ -279,7 +279,10 @@ test.describe("text files", () => {
     await page.route("**/api/files/*/content*", (route) => route.abort());
     const reload = dialog.getByRole("button", { name: "Verwerfen und neu laden" });
     await reload.click();
-    await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Neue Fassung nicht geladen: Der Server ist nicht erreichbar. Dein Text ist noch da.",
+    );
+    expect(await violations(page, "dialog[open]")).toEqual([]);
     await expect(reload).toBeFocused();
     await expect(text(page)).toHaveText("AnfangVon hier");
 
@@ -299,7 +302,7 @@ test.describe("text files", () => {
     await reload.click();
     await expect(text(page)).toHaveText("Von nebenan");
     await expect(dialog).toBeHidden();
-    await text(page).click();
+    await expect(text(page)).toBeFocused();
     await page.keyboard.press("Control+End");
     await page.keyboard.type(" und hier");
     await expectSaved(page);
