@@ -40,13 +40,13 @@ describe("Anmeldung ohne Nachfrage im Frame von Kontext", () => {
     // Die neu geladene Seite fängt mit leerem Arbeitsspeicher an.
     const reloaded = createTextDrafts();
     reloaded.keepOnlyFor("anna");
-    expect(reloaded.take("notiz")?.text).toBe("nur hier");
+    expect(reloaded.read("notiz")?.text).toBe("nur hier");
   });
 
   it("behält ihn, wenn Kontext nicht zu erreichen ist", async () => {
     textDrafts.keep({ ...draft, bases: [...draft.bases] });
     const router = backToFile(() => Promise.reject(new Error("weg")));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/login"));
-    expect(textDrafts.take("notiz")?.text).toBe("nur hier");
+    expect(textDrafts.read("notiz")?.text).toBe("nur hier");
   });
 });

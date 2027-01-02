@@ -80,12 +80,12 @@ describe("Text, der auf die Anmeldung wartet", () => {
     await act(async () => keep());
     await act(async () => keep("plan", "Plan.md"));
     await ask();
-    expect(dialog()?.textContent).toContain("Hier ist Text noch nicht gespeichert.");
+    expect(dialog()?.textContent).toContain("Dein ungespeicherter Text wartet in diesem Fenster");
   });
 
   it("fragt nicht mehr, sobald die geöffnete Datei ihn übernommen hat", async () => {
     await act(async () => keep());
-    await act(async () => void textDrafts.take("notiz"));
+    await act(async () => textDrafts.drop("notiz"));
     expect(desktop.schreibzeugMayClose).toBeUndefined();
     expect(warns()).toBe(false);
   });

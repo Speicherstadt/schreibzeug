@@ -25,15 +25,17 @@ const tabStorage = ({ full = false } = {}) => {
 };
 
 describe("createTextDrafts", () => {
-  it("gibt den Text demselben Konto einmal zurück und legt dafür nichts im Browser ab", () => {
+  it("gibt den Text demselben Konto zurück, bis der Editor ihn hat, und legt dafür nichts im Browser ab", () => {
     const { values, storage } = tabStorage();
     const drafts = createTextDrafts(storage);
     drafts.keep(draft);
     expect(values.size).toBe(0);
     drafts.keepOnlyFor("anna");
-    expect(drafts.take("andere")).toBeNull();
-    expect(drafts.take("notiz")).toMatchObject({ text: "nur hier", bases: ["alt", "verloren"] });
-    expect(drafts.take("notiz")).toBeNull();
+    expect(drafts.read("andere")).toBeNull();
+    expect(drafts.read("notiz")).toMatchObject({ text: "nur hier", bases: ["alt", "verloren"] });
+    expect(drafts.isWaiting()).toBe(true);
+    drafts.drop("notiz");
+    expect(drafts.read("notiz")).toBeNull();
     expect(drafts.isWaiting()).toBe(false);
   });
 
@@ -42,7 +44,7 @@ describe("createTextDrafts", () => {
     drafts.keep(draft);
     drafts.keepOnlyFor("ben");
     drafts.keepOnlyFor("anna");
-    expect(drafts.take("notiz")).toBeNull();
+    expect(drafts.read("notiz")).toBeNull();
   });
 
   it("trägt ihn über das Neuladen der Seite und löscht ihn dann im Browser, auch bei jemand anderem", async () => {
@@ -59,7 +61,7 @@ describe("createTextDrafts", () => {
       const after = createTextDrafts(storage);
       after.keepOnlyFor(userId);
       expect(values.size).toBe(0);
-      expect(after.take("notiz")?.text).toBe(text);
+      expect(after.read("notiz")?.text).toBe(text);
     }
   });
 
@@ -85,7 +87,7 @@ describe("createTextDrafts", () => {
     const stop = drafts.subscribe(() => seen.push(drafts.fileName()));
     drafts.keep(draft);
     drafts.keep({ ...draft, fileId: "plan", name: "Plan.md" });
-    drafts.take("notiz");
+    drafts.drop("notiz");
     drafts.forget();
     expect(seen.filter((name, index) => name !== seen[index - 1])).toEqual([
       "Notiz.txt",

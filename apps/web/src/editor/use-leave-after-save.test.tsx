@@ -453,6 +453,24 @@ describe("Verlassen einer Textdatei", () => {
     expect([href(), question(), isLeaving()]).toEqual(["/edit", null, false]);
   });
 
+  it("sagt dem Editor nur dann, dass sein Text verworfen ist, wenn die Person ohne Speichern geht", async () => {
+    const onDiscard = vi.fn();
+    const saved = await openEditor({
+      ...text("stored").source,
+      isTypedOn: () => false,
+      onDiscard,
+    } as LeaveSource);
+    await saved.go("/folder");
+    expect(saved.href()).toBe("/folder");
+    expect(onDiscard).not.toHaveBeenCalled();
+    const failed = await openEditor({ ...text("failed").source, onDiscard } as LeaveSource);
+    await failed.go("/folder");
+    expect(onDiscard).not.toHaveBeenCalled();
+    await failed.leaveAnyway();
+    expect(failed.href()).toBe("/folder");
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+  });
+
   it("fragt gleich, wenn der Konflikt schon bekannt ist", async () => {
     const { source, save } = text("asked", true);
     const { go, question } = await openEditor(source);

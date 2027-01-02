@@ -172,6 +172,14 @@ test("the desktop app asks before it closes the sign-in while text waits for it 
   await expect(question(page)).not.toContainText("Kopie");
   await question(page).getByRole("button", { name: "Bleiben" }).click();
   expect(await mayClose(page)).toBe("stays");
+  // Kam die Frage mitten im Tippen, geht es nach einem Mausklick dort weiter.
+  await page.waitForTimeout(1_100);
+  await page.getByLabel("Passwort").click();
+  await page.keyboard.type("geheim");
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await page.keyboard.type("nis");
+  await expect(page.getByLabel("Passwort")).toHaveValue("geheimnis");
 
   await signInAgain(page, person);
   await expect(text(page)).toHaveText("nur hier");
@@ -201,4 +209,49 @@ test("the text still waits when the file does not load after signing in (#762)",
   await expect(page).toHaveURL(/\/edit\//);
   await expect(text(page)).toHaveCount(0);
   expect(await mayClose(page)).toBe("asking");
+});
+
+test("closing the editor without saving asks only once, however old the session is (#762)", async ({
+  page,
+}, testInfo) => {
+  await page.clock.install();
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Textdatei", "Notiz");
+  await expect(text(page)).toBeVisible();
+  // So lange hält TanStack Query, was niemand mehr braucht (gcTime): Danach fragt jeder Weg neu nach der Sitzung.
+  await page.clock.fastForward("06:00");
+  endSessions(credentialsFor(testInfo).email);
+  await text(page).click();
+  await page.keyboard.type("nur hier");
+  await expect(page.getByTestId("save-notice")).toContainText("melde dich an");
+  await expect.poll(() => mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Ohne Speichern schließen" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(text(page)).toHaveCount(0);
+  expect(await mayClose(page)).toBeUndefined();
+  await expect(question(page)).toHaveCount(0);
+});
+
+test("says that the text is gone when the person may only read the file after signing in (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  // Wie eine fremde Datei, für die es inzwischen nur noch ein Leserecht gibt.
+  await page.route("**/api/**", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.text();
+    await route.fulfill({
+      response,
+      body: body.includes(fileId) ? body.replaceAll('"role":"owner"', '"role":"view"') : body,
+    });
+  });
+  await signInAgain(page, person);
+  await expect(page.getByTestId("editor-notice")).toContainText("Du darfst diese Datei nur noch ansehen");
+  await expect(text(page)).not.toContainText("nur hier");
+  expect(await mayClose(page)).toBe(true);
 });
