@@ -52,9 +52,7 @@ export const accountMessage = (error: AuthError): string =>
 /** Warum sich nicht sagen lässt, wer angemeldet ist. Danach fragt die App selbst: Es gibt nichts, was die Person änderte. */
 const sessionFailure = (error: AuthError): Error =>
   ownFailure(
-    error.status >= 500
-      ? m.client_unexpected_reply({ status: String(error.status) })
-      : accountMessage(error),
+    error.status >= 500 ? m.client_unexpected_reply({ status: String(error.status) }) : accountMessage(error),
   );
 
 /** Wirft bei einer gescheiterten Konto-Anfrage die Meldung zum Anzeigen, Better Auths Code als `cause`. */

@@ -31,6 +31,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
   editor sends about its user.
+- **Without the server or a network**: after more than five minutes in a document, "Back" now leads to the folder.
+  Before, the document stayed open without a word, or an English error page took the place of the app. If a page
+  cannot open, it now says why, with a button to try again, and tries by itself once the network is back.
 - **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
