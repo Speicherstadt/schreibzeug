@@ -47,7 +47,15 @@ export const DoneNotice = ({
     if (shown === null || !around || !line.current) return;
     around.style.setProperty("--done", `calc(${line.current.offsetHeight}px + 0.75rem)`);
     uncoverFocus(around);
-    return () => void around.style.removeProperty("--done");
+    // Ging mit Escape das Menü zu, das die Zeile eben noch hielt. Andere Tasten nicht: Wer damit scrollt, käme nicht weg.
+    const onKey = ({ key }: KeyboardEvent) => {
+      if (key === "Escape") uncoverFocus(around);
+    };
+    around.addEventListener("keyup", onKey);
+    return () => {
+      around.removeEventListener("keyup", onKey);
+      around.style.removeProperty("--done");
+    };
   }, [shown, section]);
   return (
     <div className="sticky top-2 z-1 -mb-3 h-0">
