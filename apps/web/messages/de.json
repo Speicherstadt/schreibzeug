@@ -603,7 +603,7 @@
   "login_page_sign_in": "Anmelden",
   "login_page_sign_up_hint": "Mit deinem Namen sehen dich die anderen beim Bearbeiten.",
   "login_page_sign_in_hint": "Melde dich mit deiner E-Mail an.",
-  "login_page_waiting_text": "Deine letzten Änderungen in einer Textdatei sind noch nicht gespeichert. Melde dich mit demselben Konto an, dann sind sie wieder da.",
+  "login_page_waiting_text": "Deine letzten Änderungen in einer Textdatei sind noch nicht gespeichert. Mit demselben Konto sind sie nach der Anmeldung wieder da. Lass diese Seite bis dahin offen.",
   "login_page_link_provider": "Für diese Adresse gibt es hier schon ein Konto mit Passwort. Melde dich damit an, dann wird es mit {provider} verbunden.",
   "login_page_name": "Name",
   "login_page_email": "E-Mail",

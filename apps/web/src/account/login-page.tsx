@@ -38,22 +38,16 @@ const Field = ({ label, ...input }: { label: string } & InputProps) => (
   </label>
 );
 
-const NOTE = "m-0 rounded-md border border-[var(--border)] p-3 text-sm";
+const NOTE = "m-0 rounded-md border border-[var(--border)] bg-[var(--muted)] p-3 text-sm";
 
 /**
- * Was vor dem Anmelden zu wissen ist: dass ungespeicherter Text wartet (lib/text-drafts.ts), und mit `provider`,
- * dass es das Konto mit Passwort schon gibt. Immer da, auch leer: Der Text kommt erst dazu, wenn der Editor zu ist,
- * und ein Screenreader sagt ihn dann an. Ohne Dateinamen, weil ihn hier auch lesen kann, wer nicht angemeldet ist.
+ * Dass ungespeicherter Text wartet (lib/text-drafts.ts). Ohne Dateinamen, weil ihn hier auch lesen kann, wer nicht
+ * angemeldet ist. Angesagt wird er in `WaitingTextStatus`.
  */
-const Notes = ({ provider }: { provider: string | undefined }) => {
-  const isTextWaiting = useSyncExternalStore(textDrafts.subscribe, textDrafts.isInWindow);
-  return (
-    <div role="status" className="flex flex-col gap-3 empty:sr-only">
-      {isTextWaiting && <p className={NOTE}>{m.login_page_waiting_text()}</p>}
-      {provider && <p className={NOTE}>{m.login_page_link_provider({ provider })}</p>}
-    </div>
+const WaitingTextNote = () =>
+  useSyncExternalStore(textDrafts.subscribe, textDrafts.isInWindow) && (
+    <p className={NOTE}>{m.login_page_waiting_text()}</p>
   );
-};
 
 /** "Anmelden mit Kontext": the way in with the company account, when the server has it. */
 const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | undefined }) => {
@@ -162,7 +156,12 @@ export const LoginPage = ({
             {signingUp ? m.login_page_sign_up_hint() : m.login_page_sign_in_hint()}
           </p>
         </div>
-        <Notes provider={connect ? provider?.name : undefined} />
+        <WaitingTextNote />
+        {connect && provider && (
+          <p role="status" className={NOTE}>
+            {m.login_page_link_provider({ provider: provider.name })}
+          </p>
+        )}
         {provider && !connect && !signingUp && <ProviderSignIn name={provider.name} redirect={redirect} />}
         <form
           key={mode}

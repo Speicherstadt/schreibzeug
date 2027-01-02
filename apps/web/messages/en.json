@@ -603,7 +603,7 @@
   "login_page_sign_in": "Sign in",
   "login_page_sign_up_hint": "Others see your name while you edit.",
   "login_page_sign_in_hint": "Sign in with your email.",
-  "login_page_waiting_text": "Your last changes to a text file aren't saved yet. Sign in with the same account and they'll be back.",
+  "login_page_waiting_text": "Your last changes to a text file aren't saved yet. Sign in with the same account to get them back, and keep this page open until then.",
   "login_page_link_provider": "There is already an account with a password for this address. Sign in with it, and it will be connected to {provider}.",
   "login_page_name": "Name",
   "login_page_email": "Email",
