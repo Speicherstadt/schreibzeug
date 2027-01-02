@@ -225,9 +225,9 @@ asks on every page before the tab closes or reloads. The desktop app shows a dia
 arrives while it asks, the window closes; if something fails, the dialog says so. It also asks for failures of any kind
 that no list has shown yet. Whoever closes anyway stops the upload.
 
-If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
-sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`), and
-the list loads again to show what holds.
+If the browser was online when a request to create, upload, copy, move, rename, trash, restore from the trash or
+delete was sent, but no answer came back, the message says that it may have worked (`wasLost` in
+`apps/web/src/api/lost.ts`), and the list loads again to show what holds.
 
 While the dialog for a new entry or for renaming is open, it says so there; a move says so in its dialog and above the
 list, because the dialog may go with its row.
