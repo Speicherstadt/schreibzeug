@@ -9,11 +9,21 @@
  * davor, in `UndoRedoItemSerializable.CommuteRelated`.
  */
 
+type Range = { r1: number; c1: number; r2: number; c2: number };
+
 /** cell/model/UndoRedo.js UndoRedoItemSerializable. Das Blatt steht je nach Art an einer anderen Stelle. */
 type SheetChange = {
   nSheetId?: string | null;
-  /** Die Auswahl vor dem Schritt (CChangesPointChange); in der Umkehrung steht ihr Blatt unter `RedoSheetId`. */
-  oData?: { Point?: { RedoSheetId?: string | null } | null } | null;
+  oData?: {
+    /** Die Auswahl vor dem Schritt (CChangesPointChange); in der Umkehrung steht ihr Blatt unter `RedoSheetId`. */
+    Point?: { RedoSheetId?: string | null } | null;
+    /** Der Platz einer Zelle. */
+    nRow?: number;
+    nCol?: number;
+    /** Verschobene Zellen (UndoRedoData_FromTo); `nSheetId` nennt nur das Blatt, von dem sie kommen. */
+    from?: Range | null;
+    sheetIdTo?: string | null;
+  } | null;
   /** Ein Diagramm, ein Bild oder eine Form (common/Drawings/DrawingsChanges.js). */
   oClass?: { Class?: { worksheet?: { Id: string } | null } | null } | null;
 };
@@ -37,6 +47,15 @@ const mayShareSheet = (change: SheetChange, later: SheetChange): boolean => {
   return !sheet || !other || sheet === other;
 };
 
+/** Die Zellen, die `later` auf ein anderes Blatt bringt: ausgeschnitten und dort eingefügt. */
+const takenAway = ({ nSheetId, oData }: SheetChange): Range | null =>
+  oData?.from && oData.sheetIdTo && oData.sheetIdTo !== nSheetId ? oData.from : null;
+
+const isIn = ({ r1, c1, r2, c2 }: Range, { oData }: SheetChange): boolean => {
+  const { nRow, nCol } = oData ?? {};
+  return nRow !== undefined && nCol !== undefined && r1 <= nRow && nRow <= r2 && c1 <= nCol && nCol <= c2;
+};
+
 export const undoOnOwnSheet = ({ AscCommonExcel, AscDFH }: UndoSheetsWindow): void => {
   for (const { prototype } of [
     AscCommonExcel.UndoRedoCell,
@@ -48,7 +67,10 @@ export const undoOnOwnSheet = ({ AscCommonExcel, AscDFH }: UndoSheetsWindow): vo
   ]) {
     const { CommuteRelated: follow } = prototype;
     prototype.CommuteRelated = function (undone, later) {
-      return mayShareSheet(undone, later) ? follow.call(this, undone, later) : true;
+      if (!mayShareSheet(undone, later)) return true;
+      // Die Engine rückte auf dem alten Blatt nach. Die Zelle ist dort weg wie nach dem Löschen ihrer Zeile.
+      const taken = takenAway(later);
+      return taken ? !isIn(taken, undone) : follow.call(this, undone, later);
     };
   }
 };
