@@ -259,6 +259,15 @@ const openBox = (scopes: Scope[], part: Part) => {
   }
 };
 
+/** Ein Textfeld endet. Ein tieferes hat den Absatz darum beendet: Was darin noch kommt, steht in einem neuen. */
+const closeBox = (scopes: Scope[], part: Part) => {
+  const scope = scopes.at(-1);
+  if (part.deeper > 0) {
+    part.deeper -= 1;
+    if (scope && !scope.paragraph) startParagraph(scope);
+  } else if (scopes.length > 1) scopes.pop();
+};
+
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
 export const blocksOf = (part: string, headings: Map<string, number> = new Map()): DocxBlock[] => {
   const xml = withoutAlternatives(withoutDeleted(part));
@@ -284,9 +293,8 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
       if (closing || selfClosing) finishParagraph(scope, headings);
     } else if (tag === "txbxContent") {
       if (selfClosing) continue;
-      if (!closing) openBox(scopes, state);
-      else if (state.deeper > 0) state.deeper -= 1;
-      else if (scopes.length > 1) scopes.pop();
+      if (closing) closeBox(scopes, state);
+      else openBox(scopes, state);
     } else if (tag === "tbl" || tag === "tr" || tag === "tc") followTable(scope, tag, closing);
     else if (tag === "fldChar") followField(fields, whole);
     else if (!paragraph) continue;
