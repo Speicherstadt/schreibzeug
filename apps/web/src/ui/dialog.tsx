@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { isHostPageFocused, useReturnFocus } from "./return-focus";
+import { useReturnFocus } from "./return-focus";
 
 export type DialogProps = {
   open: boolean;
@@ -30,15 +30,14 @@ const widths = {
 };
 
 /**
- * `close()` gibt den Fokus an das Feld zurück, das ihn vorher hatte. Nach einem Mausklick im Dialog bleibt die
- * Schreibmarke in Chromium aber dort: Das Feld hat den Ring und nimmt keine Taste an. Ein neuer Fokus holt sie zurück.
+ * Vor dem Schließen: Der Browser gibt den Fokus danach an das Feld zurück, das ihn vorher hatte. Nach einem
+ * Mausklick im Dialog ließe Chromium die Schreibmarke aber dort: Das Feld hätte den Ring und nähme keine Taste an.
+ * Ohne Auswahl kommt sie mit. `blur()` und `focus()` danach täten es auch, aber ein Feld zu verlassen hat Folgen:
+ * Der Dateiname benennt dann um (editor/file-title.tsx).
  */
-const restoreCaret = () => {
-  const field = document.activeElement;
-  const isField = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
-  if (!isField || isHostPageFocused()) return;
-  field.blur();
-  field.focus();
+const releaseCaret = (behind: Element | null) => {
+  if (behind instanceof HTMLInputElement || behind instanceof HTMLTextAreaElement)
+    document.getSelection()?.removeAllRanges();
 };
 
 /**
@@ -58,14 +57,18 @@ export const Dialog = ({
   children,
 }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
+  const behind = useRef<Element | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      behind.current = document.activeElement;
+      dialog.showModal();
+    }
     if (!open && dialog.open) {
+      releaseCaret(behind.current);
       dialog.close();
-      restoreCaret();
     }
   }, [open]);
   useReturnFocus(open);
@@ -81,6 +84,7 @@ export const Dialog = ({
       closedby={locked ? "none" : undefined}
       onCancel={(event) => {
         if (locked) event.preventDefault();
+        else releaseCaret(behind.current);
       }}
       onClose={onClose}
       onClick={(event) => {
