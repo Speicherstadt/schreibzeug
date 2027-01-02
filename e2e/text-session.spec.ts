@@ -308,6 +308,10 @@ test("the text still waits when the file does not load after signing in (#762)",
   await page.route(`**/api/files/${fileId}/content*`, (route) => route.abort());
   await signInAgain(page, person);
   await expect(page).toHaveURL(/\/edit\//);
+  // Die Ansage gilt nur vor der Anmeldung: Danach riete sie, was schon getan ist, obwohl der Text noch wartet.
+  await expect(page.getByRole("status").filter({ hasText: "Deine letzten Änderungen" })).toHaveCount(0, {
+    timeout: 3_000,
+  });
   await expect(text(page)).toHaveCount(0);
   expect(await mayClose(page)).toBe("asking");
 });
