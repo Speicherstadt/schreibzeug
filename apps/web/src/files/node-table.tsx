@@ -136,10 +136,10 @@ export const NodeTable = <N extends FileNode>({
               {selection.selected.length > 0 && (
                 // Ohne eigene Höhe, damit keine Zeile rutscht: Sie liegt über den Köpfen neben dem Kästchen für alle und
                 // haftet beim Scrollen oben, unter einer Meldung, die dort auch haftet. Große Schrift am Handy: Sie
-                // bricht um und bekommt ihren Platz.
+                // bricht um und bekommt ihren Platz. Neben einem Fehler scrollt sie dort mit, sonst bliebe der Liste keiner.
                 <div
                   ref={selection.bar}
-                  className="relative z-1 h-0 @max-2xs:h-auto [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[var(--done,0.5rem)]"
+                  className={`relative z-1 h-0 @max-2xs:h-auto [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[var(--done,0.5rem)] ${failure ? "@max-[21rem]:static!" : ""}`}
                 >
                   <div className="absolute inset-x-0 top-0 ml-8 max-sm:ml-[44px] @max-2xs:static @max-2xs:ml-0">
                     <SelectionBar selected={selection.selected} onClear={selection.clear} />

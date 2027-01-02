@@ -175,7 +175,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Es liegt oben auf der Seite über dem Suchfeld, unter den Menüs, und haftet ab `20rem` Fensterhöhe beim Scrollen
   (`ui/floating-message.tsx`). Kopf und Zeilen halten mit `scroll-mt-*` Abstand, außer nach einem Mausklick: Dann
   bleibt die Liste stehen, auch wenn die Zeile darunter liegt. Hat dort oben etwas den Fokus, weicht die Meldung zur
-  Liste aus. Ist die Seite schmaler als `21rem`, darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/internals/files-internals.md`,
+  Liste aus. Ist die Seite schmaler als `21rem`, darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“;
+  eine Bestätigung ist daneben nur zu hören. Wann sie kommt und geht: `docs/internals/files-internals.md`,
   „The file list“. Liegt der Fokus darin, geht er mit zur nächsten Meldung oder in die Liste), Ordner oben. Je Zeile
   höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
@@ -190,7 +191,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   `aria-label`, unter `sm` 44 px) und eines im Kopf; die Zahl der Auswahl sagt die `role="status"`-Zeile.
   Solange etwas gewählt ist, liegt eine Leiste (`role="group"`) mit Zahl und `ghost`-Knöpfen über den Spaltenköpfen,
   die solange unsichtbar sind: Keine Zeile rutscht, und beim Scrollen haftet sie oben, unter einer Meldung, die dort
-  auch haftet. Papierkorb in `--danger`; unter `@3xl` nur Icons, das Wort steht dann im `title` und für Screenreader da.
+  auch haftet (schmaler als `21rem` scrollt sie neben einem Fehler mit). Papierkorb in `--danger`; unter `@3xl` nur Icons, das Wort steht dann im `title` und für Screenreader da.
   Gewählte Zeilen haben `--muted`, Hover nur `--muted`/60. Während mit einer gewählten Zeile etwas läuft, auch nach dem
   Ziehen, ist sie gesperrt und zählt mit. Was dabei scheitert, steht gesammelt in einer Meldung mit Namen und
   Grund; die Zeilen bleiben gewählt. Ein Ziel beim Ziehen zeigt einen Rahmen in `--docx`,

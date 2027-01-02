@@ -98,6 +98,5 @@ export const useFloatingMessage = (
       document.removeEventListener("focusin", onPlace);
       area.removeEventListener("keyup", onKey);
       area.style.removeProperty("--done");
-      area.style.removeProperty("--above");
     };
   }, [around, message, shown, keyboardOnly]);

@@ -249,7 +249,10 @@ export const TableMessages = ({
         <p
           role="status"
           data-testid="node-table-status"
-          className={notice?.look === "shown" ? FLOATING_NOTE : "sr-only"}
+          // Bei wenig Platz füllten beide die Seite und verdeckten den Fokus: Dann ist sie neben einem Fehler nur zu hören.
+          className={
+            notice?.look === "shown" ? `${FLOATING_NOTE} ${failure ? "@max-[21rem]:sr-only" : ""}` : "sr-only"
+          }
         >
           {/* Die Zeile selbst bleibt dieselbe, nur ihr Inhalt ist neu: Sonst hört ein Screenreader nichts. */}
           {notice && (
