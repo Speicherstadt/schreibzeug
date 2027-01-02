@@ -152,6 +152,75 @@ describe("useTextSave: der Speicherfehler", () => {
   });
 });
 
+describe("useTextSave: während ein Speichern läuft", () => {
+  let root: Root;
+  let revision = 0;
+  const answers: Array<() => void> = [];
+  const type = (text: string) => {
+    texts.now = text;
+    revision += 1;
+    return act(async () => root.render(<Probe revision={revision} />));
+  };
+  const saveByHand = () => act(async () => void saving.save());
+  /** Der Server nimmt das `number`-te Speichern an. */
+  const accept = async (number: number) => {
+    await act(async () => answers[number - 1]?.());
+    await wait(0);
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    Object.assign(texts, { now: "", stored: "" });
+    answers.length = 0;
+    store.mockReset().mockImplementation(() => {
+      const answer = Promise.withResolvers<void>();
+      answers.push(answer.resolve);
+      return answer.promise;
+    });
+    root = createRoot(document.createElement("div"));
+    await type("");
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("geht nie mehr als eins zugleich hinaus: Das zweite träfe auf eine Version, die es nicht kennt", async () => {
+    await type("a");
+    await saveByHand();
+    await type("ab");
+    await saveByHand();
+    expect(store).toHaveBeenCalledTimes(1);
+    await accept(1);
+    expect(store).toHaveBeenCalledTimes(2);
+    // Das erste ist fertig, das zweite läuft noch: Auch das dritte wartet.
+    expect(saving.saving).toBe(true);
+    await type("abc");
+    await saveByHand();
+    expect(store).toHaveBeenCalledTimes(2);
+    await accept(2);
+    expect(store).toHaveBeenCalledTimes(3);
+    await accept(3);
+    expect(saving.saving).toBe(false);
+    expect(texts.stored).toBe("abc");
+  });
+
+  it("bestellt der Editor von selbst keins: Er wartet danach wieder zwei Sekunden", async () => {
+    await type("a");
+    await wait(2_000);
+    expect(store).toHaveBeenCalledTimes(1);
+    await type("ab");
+    await wait(5_000);
+    await accept(1);
+    await wait(1_000);
+    expect(store).toHaveBeenCalledTimes(1);
+    await wait(1_000);
+    expect(store).toHaveBeenCalledTimes(2);
+    await accept(2);
+    expect(texts.stored).toBe("ab");
+  });
+});
+
 /** Ein Server, der wie `saveContent` nur über die neueste Version speichert, und dessen Antwort ausbleiben kann. */
 const serverWith = async (first: string) => {
   const file = { text: first, sha256: await sha256Hex(new TextEncoder().encode(first)) };
