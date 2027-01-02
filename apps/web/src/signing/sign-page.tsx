@@ -45,7 +45,7 @@ export const SignPage = ({ token }: { token: string }) => {
     return <EndPage done={done} failure={signing.error} pending={signing.isPending} />;
   const current = signing.data;
   return (
-    <main className="flex min-h-full flex-col md:h-full md:flex-row">
+    <main className="flex min-h-full flex-col [overflow-wrap:anywhere] md:h-full md:flex-row">
       <aside className="flex flex-col gap-5 border-b border-[var(--border)] p-4 md:w-80 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-6">
         <Brand />
         <h1 className="m-0 text-xl font-semibold">{m.sign_page_title()}</h1>
@@ -95,7 +95,7 @@ const EndPage = ({ done, failure, pending }: { done: Done | null; failure: unkno
     if (done) heading.current?.focus();
   }, [done]);
   return (
-    <main className="flex min-h-full items-center justify-center p-4">
+    <main className="flex min-h-full items-center justify-center p-4 [overflow-wrap:anywhere]">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Brand />
         <h1 ref={heading} tabIndex={-1} className="m-0 text-xl font-semibold outline-none">

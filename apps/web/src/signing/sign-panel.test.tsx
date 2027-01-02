@@ -29,6 +29,7 @@ const signing: Signing = {
   fields: [],
   waitingFor: 0,
   hasEmail: false,
+  mailed: false,
   logsIp: false,
   expiresAt: "2027-01-24T10:00:00Z",
 };
@@ -171,6 +172,11 @@ it("says in the details what else is stored, who can see it, how long it stays, 
   expect(text).toContain("Das erste Öffnen dort zählt getrennt");
   expect(text).not.toContain(signing.requesterName);
   expect(text).toContain("Nennst du beim Ablehnen einen Grund, wird auch er gespeichert.");
+  expect(text).not.toContain("Mailserver");
+  await showPanel({ ...signing, hasEmail: true, mailed: true });
+  expect(details()?.textContent).toContain(
+    "Schreibzeug hat dir den Link per E-Mail geschickt. Dafür ging deine Adresse auch an den Mailserver",
+  );
   expect(text).toContain(
     "Sehen können das die Person, der die Datei gehört, und wer diesen Server betreibt.",
   );

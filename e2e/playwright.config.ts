@@ -4,6 +4,7 @@ import { CSP_REPORTS } from "./csp-reports";
 import { E2E_DEMO_URL, E2E_DEMO_WEB_PORT } from "./demo";
 import { E2E_EMBEDDED_PORT, E2E_EMBEDDED_WEB_PORT, E2E_KONTEXT_PORT, E2E_KONTEXT_URL } from "./kontext";
 import { E2E_LOCAL_PORT as localPort, E2E_LOCAL_WEB_PORT as localWebPort } from "./local";
+import { E2E_MAIL_PORT, E2E_MAIL_REFUSES, E2E_MAIL_URL, E2E_SMTP_PORT } from "./mail";
 import { PICTURE_LOCALE } from "./ui-text";
 
 /** Ports of their own, so a development server that is already running does not get in the way. */
@@ -157,6 +158,19 @@ export default defineConfig({
       cwd: "..",
       url: `http://localhost:${E2E_KONTEXT_PORT}/health`,
       env: { E2E_KONTEXT_PORT: String(E2E_KONTEXT_PORT) },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      // The mail server the one below sends through (mail.ts).
+      command: "bun apps/server/test/fake-mail-server.ts",
+      cwd: "..",
+      url: `${E2E_MAIL_URL}/health`,
+      env: {
+        E2E_SMTP_PORT: String(E2E_SMTP_PORT),
+        E2E_MAIL_PORT: String(E2E_MAIL_PORT),
+        E2E_MAIL_REFUSES,
+      },
       reuseExistingServer: false,
       timeout: 60_000,
     },

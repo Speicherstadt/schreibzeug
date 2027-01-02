@@ -299,6 +299,7 @@ describe("signing with a link, without an account", () => {
       fields: SIGNERS[1]?.fields,
       waitingFor: 0,
       hasEmail: true,
+      mailed: false,
       logsIp: false,
     });
     expect(JSON.stringify(body)).not.toMatch(/anna|example\.org|token/i);

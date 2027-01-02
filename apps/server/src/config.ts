@@ -1,5 +1,6 @@
 import { parseNetwork } from "@speicherstadt/auth-security";
 import { z } from "zod";
+import { type MailConfig, mailConfigOf, mailEnv, mailGap } from "./mail/env";
 
 const MEGABYTE = 1024 * 1024;
 
@@ -122,6 +123,7 @@ const configSchema = z.object({
   SCHREIBZEUG_SIGNING_PASSWORD: z.preprocess(unsetIfEmpty, z.string().optional()),
   SCHREIBZEUG_TSA_URL: tsaUrl,
   SCHREIBZEUG_SIGNING_LOG_IP: z.preprocess(unsetIfEmpty, flag),
+  ...mailEnv,
 });
 
 /** Signing in through another service (OpenID Connect), e.g. Kontext. */
@@ -185,6 +187,8 @@ export type Config = {
   tsaUrl: string | undefined;
   /** Ob das Protokoll der Vorgänge zum Unterschreiben IP-Adressen speichert und zeigt (signing/events.ts). */
   logSigningIp: boolean;
+  /** Der Mailserver für die Links zum Unterschreiben (mail/mailer.ts); fehlt er, verschickt der Server nichts. */
+  mail: MailConfig | undefined;
 };
 
 type ParsedConfig = z.infer<typeof configSchema>;
@@ -228,6 +232,8 @@ export const readConfig = (env: Record<string, string | undefined>) => {
       error: "SCHREIBZEUG_SIGNING_PASSWORD needs SCHREIBZEUG_SIGNING_P12, the file it opens.",
     };
   }
+  const gap = mailGap(value);
+  if (gap) return { ok: false as const, error: gap };
   const config: Config = {
     dataDir: value.SCHREIBZEUG_DATA_DIR,
     port: value.PORT,
@@ -256,6 +262,7 @@ export const readConfig = (env: Record<string, string | undefined>) => {
       : undefined,
     tsaUrl: value.SCHREIBZEUG_TSA_URL,
     logSigningIp: value.SCHREIBZEUG_SIGNING_LOG_IP,
+    mail: mailConfigOf(value),
   };
   return { ok: true as const, value: config };
 };
