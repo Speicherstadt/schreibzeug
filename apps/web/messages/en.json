@@ -1054,7 +1054,7 @@
   "mail_merge_unnamed_column": "Column {column} has no name in the first row.",
   "mail_merge_merged_name": "{name} – Mail merge.docx",
   "open_failure_file": "The file could not be opened. It may be damaged or protected with a password.",
-  "open_failure_engine": "The editor did not load completely. Reload the page.",
+  "open_failure_engine": "The page did not load completely. Reload it.",
   "page_states_loading": "Loading…",
   "page_states_back_to_files": "Back to my files",
   "recipients_dialog_title": "Choose recipients",

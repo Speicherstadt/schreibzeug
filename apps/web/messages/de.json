@@ -1054,7 +1054,7 @@
   "mail_merge_unnamed_column": "Spalte {column} hat in der ersten Zeile keinen Namen.",
   "mail_merge_merged_name": "{name} – Serienbrief.docx",
   "open_failure_file": "Die Datei ließ sich nicht öffnen. Vielleicht ist sie beschädigt oder mit einem Passwort geschützt.",
-  "open_failure_engine": "Der Editor hat nicht vollständig geladen. Lade die Seite neu.",
+  "open_failure_engine": "Die Seite hat nicht vollständig geladen. Lade sie neu.",
   "page_states_loading": "Lädt …",
   "page_states_back_to_files": "Zu meinen Dateien",
   "recipients_dialog_title": "Empfänger wählen",

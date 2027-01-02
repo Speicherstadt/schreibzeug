@@ -59,7 +59,7 @@ const MISSING = [
     what: "the scripts of the engine",
     path: "**/sdkjs/**",
     status: 503,
-    says: "Der Editor hat nicht vollständig geladen. Lade die Seite neu.",
+    says: "Die Seite hat nicht vollständig geladen. Lade sie neu.",
   },
   { what: "the converter", path: "**/x2t/x2t.js", status: null, says: UNREACHABLE },
   {
