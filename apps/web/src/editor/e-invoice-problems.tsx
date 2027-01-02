@@ -37,7 +37,8 @@ export const ProblemList = ({ of }: { of: Group | null }) => {
   return (
     <ul className="m-0 flex flex-col gap-0.5 p-0 text-sm text-[var(--danger)]">
       {listed.map(({ at, ...problem }) => (
-        <li key={at} id={`${id}-${at}`}>
+        // Nicht der Platz: Er verschiebt sich, sobald eine andere Meldung wegfällt, und die Alert-Region läse neu vor.
+        <li key={problem.text} id={`${id}-${at}`}>
           {sayProblem(problem)}
         </li>
       ))}
