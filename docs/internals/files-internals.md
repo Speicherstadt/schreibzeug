@@ -282,7 +282,12 @@ them, as `updateNode` in `files/repository.ts` moves only within one owner's fil
 
 The bar takes no room of its own, so that no row moves under the pointer: it lies over the heads, which are hidden
 meanwhile (sorting waits until the selection is cleared), and stays in view while the list scrolls. While an action
-runs, also behind a dialog that was closed, it is locked and counts the entries done.
+runs with one of the selected entries, it is locked and counts the entries done. What runs is kept outside the list
+(`running.ts`): also after the selection was cleared, the dialog closed or the folder left, no second action for several
+entries starts with the same ones, and they cannot be dragged.
+
+An entry that leaves the list is no longer selected, also if it comes back, and is not moved by a drag that started
+before.
 
 Where a finger is the main pointer nothing is dragged; a long press (`use-long-press.ts`) selects the row instead.
 
