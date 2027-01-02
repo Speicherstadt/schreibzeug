@@ -14,10 +14,12 @@ const ASK_MS = 10_000;
 
 /**
  * So sagt es editor-core, wenn nicht alles da ist (frame.ts, document.ts), und so die Engine, wenn ihr ein Skript oder
- * eine Schrift fehlt (common/errorCodes.js `LoadingScriptError`, `LoadingFontError`).
+ * eine Schrift fehlt (common/errorCodes.js `LoadingScriptError`, `LoadingFontError`) oder das Relay sie wegschickt,
+ * während sie noch lädt (`CoAuthoringDisconnect`, `AccessDeny`, `UserDrop`, `SessionAbsolute`; apps/server
+ * collab/limits.ts ENGINE_CLOSE).
  */
 const INCOMPLETE =
-  /^The (editor engine (is missing|did not load)|document did not open in time|engine reported error -2[46]\b)/;
+  /^The (editor engine (is missing|did not load)|document did not open in time|engine reported error -(2[46]|18|23|100|120)\b)/;
 
 /** Ob etwas nicht geladen ist, das zum Öffnen nötig ist. Dann sagt der Fehler nichts über die Datei. */
 const isIncomplete = (error: unknown): boolean =>
