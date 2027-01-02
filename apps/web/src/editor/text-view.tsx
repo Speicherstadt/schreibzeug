@@ -136,6 +136,15 @@ const TableDialog = ({
   </Dialog>
 );
 
+/** Die Meldung über dem Text. Sie sagt zuerst, wenn er ohne das aufging, was auf die Anmeldung wartete. */
+const useTextNotice = (file: TextFile) => {
+  const [notice, notify] = useNotice(NOTICE_MS);
+  useEffect(() => {
+    if (file.hasLostText) notify(m.text_view_lost_text());
+  }, [file, notify]);
+  return [notice, notify] as const;
+};
+
 /** A Markdown note or a plain text file: title and menus, the toolbar, the text, its status. */
 export const TextView = ({
   file,
@@ -173,10 +182,7 @@ export const TextView = ({
   });
   saveRef.current = () => void saving.save();
   const discard = useUnsavedText(editor, file.form, saving, { onOpened, onSignedOut });
-  const [notice, notify] = useNotice(NOTICE_MS);
-  useEffect(() => {
-    if (file.hasLostText) notify(m.text_view_lost_text());
-  }, [file, notify]);
+  const [notice, notify] = useTextNotice(file);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
 
