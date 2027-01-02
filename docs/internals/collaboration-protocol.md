@@ -101,7 +101,8 @@ Whoever is away while the log is cut is refused when they come back
 ([Losing the connection](collaboration-saving.md#losing-the-connection)), viewers too. The engine names only the time of
 the last change of someone else it has, so the relay gives every change of a session a time of its own, also within one
 save (`struck.ts` `nextTime`); DocsCoServer gives all changes of a save the same one. A viewer who was there for the cut
-and then loses the connection is refused as well, because the relay does not see whether their engine still got it.
+and then loses the connection is refused as well, unless someone has changed something since, because the relay does not
+see whether their engine still got it.
 
 Two gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
 
