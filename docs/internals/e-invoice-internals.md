@@ -23,7 +23,7 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
    If neither that nor the first block of text gives an address, one in a text box at the paragraph with the invoice
    number is the buyer's, if that paragraph is the first text after the sender line. The seller has to be known from
    the sender line, or from a line like it in the page header or footer. The address has to have three lines (name,
-   street, place), nothing else in its text box, and another name and postcode than the seller's. Any other postcode
+   street, place), nothing else in its text box, and another name and postcode than the seller's. Any further postcode
    in the body that isn't the seller's leaves the buyer empty: five digits before a capitalized word, or four at the
    start of a line.
 

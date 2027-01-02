@@ -235,6 +235,21 @@ describe("an invoice read from a .docx with text boxes", () => {
       expect((await draftOf(before, above, body)).buyer.name).toBe("");
     });
 
+    it("leaves the buyer open when a table has the seller's address beside another one", async () => {
+      const rows = own.map((line, index) => {
+        const other = ["Kunde AG", "Marktweg 5", "80331 München"][index] ?? "";
+        return `<w:tr><w:tc>${p(r(line))}</w:tc><w:tc>${p(r(other))}</w:tc></w:tr>`;
+      });
+      const table = `<w:tbl>${rows.join("")}</w:tbl>`;
+      expect((await draftOf(above, heading(box(...site)), table)).buyer.name).toBe("");
+    });
+
+    it("knows the seller when the page header has another address first", async () => {
+      const header = p(r("Lager Süd, Bergstraße 2, 70173 Stuttgart")) + above;
+      expect((await withHeader(heading(box(...own)), header)).buyer.name).toBe("");
+      expect((await withHeader(heading(customer), header)).buyer.name).toBe("Kunde AG");
+    });
+
     it("knows the seller from the sender's line when another line looks like one", async () => {
       const place = p(r("Leistungsort: Baustelle Nord, Weg 3, 22222 Ort"));
       expect((await draftOf(above, heading(box(...own)), place)).buyer.name).toBe("");
