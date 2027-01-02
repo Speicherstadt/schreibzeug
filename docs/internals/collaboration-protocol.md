@@ -270,7 +270,8 @@ font size; moving, typing in and deleting a shape), both copies ended up the sam
 Undo in a spreadsheet asks for no lock at all. While someone else is typing in one of the cells of the last step,
 `locked-undo.ts` leaves the step as it is and tells the app. It works out where the cells are now on copies, the way the
 engine does when it undoes (`common/collaborativeHistory.js` `CommuteRelated`): `GetReverseOwnChanges` itself changes the
-history, formulas included, and can run only once per step.
+history, formulas included, and can run only once per step. Changes on other sheets do not count
+([Undo with several people](collaboration-editing.md#undo-with-several-people)).
 
 Steps that move, insert or delete cells, and the format of whole rows or columns, are undone without that check. And if
 the other person starts typing while the undo is already on its way, the check comes too early. In these cases the

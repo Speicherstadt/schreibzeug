@@ -58,6 +58,7 @@ import { takeBackRefusedCells } from "./refused-cell";
 import { selectingResolved } from "./resolved-comments";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
+import { type UndoSheetsWindow, undoOnOwnSheet } from "./undo-sheets";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -239,6 +240,7 @@ const cellBinding: EditorBinding<
       const commentWindow = win as CellWindow & CellCommentWindow & SameCellWindow;
       mergeCellCommentChanges(commentWindow, api);
       joinCommentsOnSameCell(commentWindow);
+      undoOnOwnSheet(win as CellWindow & UndoSheetsWindow);
     });
   },
   initialState: initialSheetState,
