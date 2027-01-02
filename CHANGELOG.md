@@ -52,6 +52,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
   is gone from the computer, and offers another try when a folder does not load.
+- **A file that does not open**: the editor and the page to sign now say in plain words why, and what to do: the
+  server cannot be reached, something did not load, or the file may be damaged or protected with a password. Before,
+  they showed technical text. Without a connection, the file could stay at "Opening …" forever, and a PDF that needs a
+  password for a minute.
 - **Server updates with open documents**: before it stops, the server has the open editors save, for five seconds at
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
@@ -95,6 +99,13 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
   addresses. A PDF that was digitally signed before is left as it is and gets the report as a second file. Open
   requests go on and get theirs as a second file too.
+- **Signature requests, links by email**: if you enter a mail server (`SCHREIBZEUG_SMTP_URL`, `SCHREIBZEUG_SMTP_PASSWORD`,
+  `SCHREIBZEUG_SMTP_FROM`), Schreibzeug sends everyone with an email address their link to sign, and whoever asked never
+  sees it. The list says whether the mail server took each email, and can send it again. Without these settings
+  nothing changes, and inside Kontext neither
+  ([how to set it up](https://schreibzeug.app/server-setup.html#email)). In the API, `token` is `null` for a link sent this way.
+- **Signature requests on a phone**: with text at 200 % nothing sticks out of the dialog any more, and long names
+  without a space wrap on the page to sign.
 - **Signature requests for Kontext and other programs**: the API reads one request (`GET /signature-requests/:id`) or
   a person's newest 100 (`GET /signature-requests`), with links, state and deadline, but not with a read-only
   token. Inside Kontext's window, Schreibzeug tells Kontext the id of a new request, so that Kontext can send the links
@@ -163,11 +174,13 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 - Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
   of signature requests (migration 0013) and a column that says whether the owner may read a reason for declining
-  (migration 0014), and never goes back.
+  (migration 0014) and a table for the emails with links (migration 0015), and never goes back.
 - The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only
   with `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
+- Links to sign go out by email only once you set the three `SCHREIBZEUG_SMTP_*` settings. With `deploy/`, take the new
+  `compose.yaml`, or they do not reach the server. Then name the mail provider in your privacy notice.
 - **No more empty PDFs**: if the server answers with an error for the fonts of a PDF, for instance while it restarts
   behind a proxy, the editor now says so and makes no PDF. Before, text was missing in it without a word, often all of
   it. This goes for downloading as PDF and PDF/A, printing, the archive, e-invoices and assistants (`export_pdf`). The

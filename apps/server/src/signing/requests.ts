@@ -1,4 +1,4 @@
-import type { SignatureField, SignatureRequestStatus } from "@schreibzeug/files-api";
+import type { SignatureField, SignatureRequestStatus, SignerMail } from "@schreibzeug/files-api";
 import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, notExists, or } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import {
@@ -16,6 +16,7 @@ import { requireRole, type UserId } from "../files/access";
 import { DAY, newToken } from "../files/invites";
 import { fail, ok, type Result } from "../result";
 import { recordEvent, type Visitor } from "./events";
+import { lastMails } from "./mails";
 
 /**
  * Der Vorgang in der Datenbank: anlegen, lesen, abbrechen, und was eine Person über ihren Link tut.
@@ -24,7 +25,11 @@ import { recordEvent, type Visitor } from "./events";
 
 export type SignerInput = { name: string; email: string; fields: SignatureField[] };
 
-export type SignerView = SignatureSignerRow & { fields: SignatureField[] };
+export type SignerView = SignatureSignerRow & {
+  fields: SignatureField[];
+  /** Ihre letzte E-Mail mit dem Link; null, wenn die anfordernde Person ihn selbst weitergibt. */
+  mail: SignerMail | null;
+};
 export type RequestView = SignatureRequestRow & {
   signers: SignerView[];
   shownStatus: SignatureRequestStatus;
@@ -70,16 +75,19 @@ const viewsOf = (db: Queryable, requests: SignatureRequestRow[], now: Date): Req
     )
     .orderBy(asc(signatureSigners.position))
     .all();
-  const fields = fieldsBySigner(
-    db,
-    signers.map((signer) => signer.id),
-  );
+  const signerIds = signers.map((signer) => signer.id);
+  const fields = fieldsBySigner(db, signerIds);
+  const mails = lastMails(db, signerIds);
   return requests.map((request) => ({
     ...request,
     shownStatus: shownStatusOf(request, now),
     signers: signers
       .filter((signer) => signer.requestId === request.id)
-      .map((signer) => ({ ...signer, fields: fields.get(signer.id) ?? [] })),
+      .map((signer) => ({
+        ...signer,
+        fields: fields.get(signer.id) ?? [],
+        mail: mails.get(signer.id) ?? null,
+      })),
   }));
 };
 
@@ -214,6 +222,8 @@ export type Signing = {
   waitingFor: number;
   /** Wie viele außer der Person noch unterschreiben müssen; 0: Mit ihr ist der Vorgang fertig. */
   othersPending: number;
+  /** Ob der Server ihr den Link geschickt hat, statt dass ihn die anfordernde Person weitergab. */
+  mailed: boolean;
 };
 
 /**
@@ -244,6 +254,7 @@ export const findSigning = (db: Queryable, token: string, now: Date): Result<Sig
     fields: fieldsBySigner(db, [found.signer.id]).get(found.signer.id) ?? [],
     waitingFor: found.request.ordered ? pendingIn(db, found.signer, "before") : 0,
     othersPending: pendingIn(db, found.signer, "others"),
+    mailed: lastMails(db, [found.signer.id]).size > 0,
   });
 };
 

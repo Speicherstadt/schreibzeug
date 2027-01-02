@@ -1,7 +1,7 @@
 import { MAX_SIGNERS } from "@schreibzeug/files-api";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Input } from "../ui/input";
 import { useFocusLater } from "../ui/use-focus-later";
 import { emptySigner, moveSigner, type SignerDraft, type SignerProblem } from "./signature-fields";
@@ -64,7 +64,7 @@ export const SignerRows = ({
     focusLater(() => document.getElementById(`${id}-${direction}-${to}`));
   };
   return (
-    <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
       <legend className="mb-2 text-sm font-medium">{m.signature_request_form_people()}</legend>
       {signers.map((signer, at) => (
         <SignerRow
@@ -92,7 +92,7 @@ export const SignerRows = ({
       {signers.length < MAX_SIGNERS && (
         <Button
           variant="ghost"
-          className="self-start"
+          className={`${PHONE_WRAPPING} self-start`}
           onClick={() => {
             onChange([...signers, emptySigner()]);
             onNotice(null);
@@ -223,14 +223,17 @@ const SignerRow = ({
 export const OrderChoice = ({
   id,
   ordered,
+  mail,
   onOrdered,
 }: {
   id: string;
   ordered: boolean;
+  /** Schreibzeug verschickt die Links. */
+  mail: boolean;
   onOrdered: (ordered: boolean) => void;
 }) => (
   <div className="flex flex-col gap-1">
-    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm hyphens-auto [overflow-wrap:anywhere]">
       <input
         type="checkbox"
         checked={ordered}
@@ -240,7 +243,33 @@ export const OrderChoice = ({
       {m.signature_request_form_ordered()}
     </label>
     <p id={`${id}-ordered-hint`} className="m-0 text-xs text-[var(--muted-foreground)]">
-      {m.signature_request_form_ordered_hint()}
+      {mail ? m.signature_request_form_ordered_hint_mail() : m.signature_request_form_ordered_hint()}
+    </p>
+  </div>
+);
+
+/** Ob Schreibzeug die Links verschickt (#751), und was das heißt. */
+export const MailChoice = ({
+  id,
+  mail,
+  onMail,
+}: {
+  id: string;
+  mail: boolean;
+  onMail: (mail: boolean) => void;
+}) => (
+  <div className="flex flex-col gap-1">
+    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm hyphens-auto [overflow-wrap:anywhere]">
+      <input
+        type="checkbox"
+        checked={mail}
+        aria-describedby={`${id}-mail-hint`}
+        onChange={(event) => onMail(event.target.checked)}
+      />
+      {m.signature_request_form_mail()}
+    </label>
+    <p id={`${id}-mail-hint`} className="m-0 text-xs text-[var(--muted-foreground)]">
+      {m.signature_request_form_mail_hint()}
     </p>
   </div>
 );
