@@ -4,6 +4,7 @@ import { chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { folderListingSchema } from "@schreibzeug/files-api";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { writeWhole } from "../src/disk-steps";
 import { type Local, startLocal } from "./harness";
 
 /** Gespeichert wird in eine neue Datei, die den Platz der alten einnimmt. Wer die alte lesen darf, darf die neue lesen, sonst niemand. */
@@ -79,6 +80,34 @@ onPosix("leaves the file to its group", async () => {
   await save();
   expect(vi.mocked(fs.chown).mock.calls.map(([, , gid]) => gid)).toEqual([OTHER_GROUP]);
   expect(await rightsOf(target)).toBe("660");
+});
+
+onPosix("is still private when it is left to its group", async () => {
+  await chmod(target, 0o660);
+  await belongsToOtherGroup();
+  const seen: string[] = [];
+  vi.mocked(fs.chown).mockImplementation(async (path) => {
+    seen.push(await rightsOf(String(path)));
+  });
+  await save();
+  expect(seen).toEqual(["600"]);
+});
+
+// Wer in der alten Gruppe war, zählt danach zu allen anderen.
+onPosix("keeps a group locked out when the file cannot be left to it", async () => {
+  await chmod(target, 0o604);
+  await belongsToOtherGroup();
+  vi.mocked(fs.chown).mockRejectedValue(Object.assign(new Error("EPERM"), { code: "EPERM" }));
+  await save();
+  expect(await rightsOf(target)).toBe("600");
+});
+
+it("saves nothing when the rights of the file cannot be read", async () => {
+  await chmod(target, 0o600);
+  vi.mocked(fs.stat).mockRejectedValue(Object.assign(new Error("EIO"), { code: "EIO" }));
+  await expect(writeWhole(target, new TextEncoder().encode("neu"))).rejects.toThrow("EIO");
+  expect(await readdir(local.root)).toEqual(["a.md"]);
+  expect(await readFile(target, "utf8")).toBe("alt");
 });
 
 // Die Gruppe darf nur setzen, wer selbst darin ist (chown(2)).
