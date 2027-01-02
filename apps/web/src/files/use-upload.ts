@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, useState } from "react";
 import { useUser } from "../account/context";
-import { isApiFailure, messageOf } from "../api/client";
+import { isApiFailure, messageOf, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { sending, wasLost } from "../api/lost";
@@ -28,6 +28,21 @@ const refusedText = (refusals: readonly Refusal[]): string => {
 };
 
 /**
+ * Liest den Anfang, bevor die Datei hinausgeht: Ein Ordner, den jemand hereinzog, oder eine Datei, die inzwischen weg
+ * oder geändert ist, scheitert sonst wie eine verlorene Antwort und hieße „vielleicht schon angelegt“.
+ */
+const checkReadable = async (file: File): Promise<void> => {
+  // Nicht `slice`: Von einer Datei, die weg ist, hält Chromium die Größe für 0 und liest ohne Fehler nichts.
+  const reader = file.stream().getReader();
+  try {
+    await reader.read();
+    await reader.cancel();
+  } catch (error) {
+    throw ownFailure(m.use_upload_unreadable(), error);
+  }
+};
+
+/**
  * Uploads into a folder, one file after the other. Was scheiterte, steht am Ende in einer Meldung: über der Liste, die
  * dann offen ist, dieselbe oder eine andere, oder über der nächsten (missed-failures.ts). Also the drag-and-drop
  * handlers for the area that accepts files.
@@ -42,6 +57,7 @@ export const useUpload = (parentId: string | null) => {
   /** Woran es scheiterte; leer, wenn die Datei da ist oder die Person abgebrochen hat. */
   const send = async (file: File, signal: AbortSignal): Promise<Refusal | null> => {
     try {
+      await checkReadable(file);
       await sending(() => commands.upload(parentId, file, signal));
       return null;
     } catch (error) {
