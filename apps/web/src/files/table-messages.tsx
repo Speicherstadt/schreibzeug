@@ -209,10 +209,10 @@ const FailureBar = ({
 
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Was sie zeigt, nimmt
- * keinen Platz, damit keine Zeile rutscht (#348): Es liegt über dem, was über der Liste steht, und haftet beim Scrollen
- * oben, damit man es auch von einer Zeile weit unten aus sieht; nur in sehr niedrigen Fenstern (unter `20rem`, etwa bei
+ * keinen Platz, damit keine Zeile rutscht (#348): Es liegt ganz oben auf der Seite, über dem Suchfeld, und haftet dort
+ * beim Scrollen, damit man es auch von einer Zeile weit unten aus sieht; nur in sehr niedrigen Fenstern (unter `20rem`, etwa bei
  * 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Was in der Tabelle den Fokus bekommt, hält Abstand
- * (ui/floating-message.ts). Bekommt ihn etwas darüber, weicht die Meldung nach unten aus. `z-1` liegt über der
+ * (ui/floating-message.ts). Läge das Suchfeld oder ein Knopf mit dem Fokus darunter, weicht sie zur Liste aus. `z-1` liegt über der
  * Tabelle, aber unter den Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
@@ -241,10 +241,10 @@ export const TableMessages = ({
     else onDismiss();
   });
   return (
-    <div className="relative z-1 h-0 [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[calc(var(--message,0px)+1.5rem)]">
+    <div className="relative z-1 h-0 [@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-[calc(var(--above,0px)+0.5rem)]">
       <div
         ref={box}
-        className="absolute bottom-4 left-0 flex w-full flex-col gap-2 @2xl:w-fit @2xl:max-w-xl [main:has(:is(a,button,input):focus):not(:has([data-list]_:focus))_&]:top-0 [main:has(:is(a,button,input):focus):not(:has([data-list]_:focus))_&]:bottom-auto"
+        className="absolute top-[calc(-1*var(--above,0px))] left-0 flex w-full flex-col gap-2 @2xl:w-fit @2xl:max-w-xl [[data-below]_&]:top-0"
       >
         <p
           role="status"

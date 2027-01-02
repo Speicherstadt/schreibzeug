@@ -591,7 +591,8 @@ test("in the search a message keeps its distance from the table", async ({ page 
   await rowAction(page, "hello.docx", "Kopie erstellen");
   const alert = await page.getByRole("alert").boundingBox();
   const table = await page.getByTestId("node-table").boundingBox();
-  expect((table?.y ?? 0) - (alert?.y ?? 0) - (alert?.height ?? 0)).toBe(16);
+  // Sie liegt über der Seite (#348), aber nie dichter an der Tabelle als ein Abstand.
+  expect((table?.y ?? 0) - (alert?.y ?? 0) - (alert?.height ?? 0)).toBeGreaterThanOrEqual(16);
 });
 
 /** Benennt „Eins“ um, bricht ab und lässt den Server erst danach nicht antworten; dazwischen läuft `before`. */

@@ -118,7 +118,7 @@ export const NodeTable = <N extends FileNode>({
   };
   return (
     <TableNotice.Provider value={context}>
-      <div ref={around} data-list>
+      <div ref={around}>
         <TableMessages notice={notice} failure={failure} onDismiss={dismiss} around={around} />
         {nodes.length === 0 ? (
           <div
