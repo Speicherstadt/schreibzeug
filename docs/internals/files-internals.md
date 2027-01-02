@@ -199,7 +199,8 @@ entry, and so does a failed *Empty trash*.
 
 Alerts and confirmations take no room, so no row moves when one comes or goes. They lie at the top of the page, over the
 search field, and stay in view while the list scrolls (not in a very low window, as at 400 % zoom, where they would
-leave no room for the list). A long one also covers the title and, on a phone, the buttons below it.
+leave no room for the list; there the page scrolls up to an alert when one comes). A long one also covers the
+title and, on a phone, the buttons below it.
 
 If the search field or a button with the focus would be covered, the message moves down to the list. With the keyboard,
 a row with the focus comes out from under it; after a click the list stays where it is, so that a second click hits the

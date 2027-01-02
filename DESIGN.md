@@ -173,9 +173,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   gelöscht ist;
   Fehler darunter als `role="alert"`, höchstens `max-h-24` hoch. Beides nimmt keinen Platz, damit keine Zeile rutscht:
   Es liegt oben auf der Seite über dem Suchfeld, unter den Menüs, und haftet ab `20rem` Fensterhöhe beim Scrollen
-  (`ui/floating-message.tsx`); Kopf und Zeilen halten mit `scroll-mt-*` Abstand, und hat dort oben etwas den Fokus,
-  weicht die Meldung zur Liste aus. Nach einem Mausklick bleibt die Liste stehen, auch wenn die Zeile darunter liegt. Ist die Seite schmaler als `21rem`,
-  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/internals/files-internals.md`,
+  (`ui/floating-message.tsx`). Kopf und Zeilen halten mit `scroll-mt-*` Abstand, außer nach einem Mausklick: Dann
+  bleibt die Liste stehen, auch wenn die Zeile darunter liegt. Hat dort oben etwas den Fokus, weicht die Meldung zur
+  Liste aus. Ist die Seite schmaler als `21rem`, darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/internals/files-internals.md`,
   „The file list“. Liegt der Fokus darin, geht er mit zur nächsten Meldung oder in die Liste), Ordner oben. Je Zeile
   höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und

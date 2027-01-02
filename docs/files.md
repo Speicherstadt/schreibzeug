@@ -30,7 +30,8 @@ Names are unique per folder, regardless of upper and lower case. They may not co
 If moving, deleting, copying, downloading, renaming or creating something fails after you have gone to another folder,
 the message shows there.
 If a request got no answer, the message says that it **may have worked**, and the list reloads.
-Messages lie at the top of the page and move no row. One about a failure stays until you close it or the next action works.
+Messages lie at the top of the page and move no row. One about a failure stays until you close it, the next
+action works or you open another folder.
 
 ## Move, download or delete several at once { #selection }
 
