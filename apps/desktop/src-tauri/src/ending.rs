@@ -1,37 +1,28 @@
-//! Bevor ein Fenster schließt, die App endet, das Hauptfenster weitergeht oder der lokale Server für
-//! einen anderen Ordner endet, speichern die offenen Editoren, was zuletzt getippt wurde. Beim
-//! Schließen fragt keine Laufzeit nach `beforeunload`, deshalb fragt die App selbst jede Seite, ob ihr
-//! Fenster zugehen darf (apps/web use-save-before-close.ts). Der Server allein könnte es nicht sagen:
-//! Text, den die Engine noch nicht gesendet hat, und Textdateien kennen seine Sitzungen nicht.
+//! Das Ende: ein Fenster schließt, die App endet, der lokale Server endet. Vorher speichern die offenen
+//! Editoren, was zuletzt getippt wurde (asking.rs); bleibt die Person in einem, endet nichts davon.
 //!
 //! Gewartet wird in eigenen Threads, die Fenster bleiben bedienbar. Eine Seite oder ein Server, der
 //! hängt, hält das Ende der App höchstens local::STOP_TIMEOUT und EXIT_TIMEOUT auf.
 
 use std::collections::HashSet;
-use std::sync::{mpsc, Mutex, OnceLock, TryLockError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, CloseRequestApi, Manager, WebviewWindow};
 
+use crate::asking::{save_in, save_page, Haste, Outcome, SAVE_TIMEOUT};
+use crate::rounds::in_rounds;
 use crate::{local, LocalState};
 
-/// So lange haben die Seiten, wie SAVE_GRACE_MS des Servers (apps/server/src/shutdown.ts); der Rest
-/// von local::STOP_TIMEOUT gehört dem Server.
-const SAVE_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// So lange hat ein Fenster, mit dem die App nicht endet: Hier drängt nichts, und die Engine ist in
-/// einem großen Dokument so lange beschäftigt (docs/internals/collaboration-protocol.md, JOIN_WAIT_MS).
-const WINDOW_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(20);
 
 /// So lange nach der Frist hat die Laufzeit noch, um ihre Fenster abzubauen; meist braucht sie 0,2 Sekunden.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Jede Seite ohne offene Datei lässt die Frage unbeantwortet: Sie darf zugehen. Ein Wort statt eines
-/// Wahrheitswerts, den ein Webview auch als 0 übergeben könnte.
-const ASK: &str = "window.schreibzeugMayClose?.() === false ? 'saving' : 'free'";
-
 #[derive(Default)]
 pub struct Ending {
+    /// Ob ein Versuch läuft, die App zu beenden; die Person kann ihn noch abbrechen.
+    quitting: AtomicBool,
     /// Gesetzt, sobald die App endet: bis wann sie auf den lokalen Server wartet.
     deadline: OnceLock<Instant>,
     /// Die Fenster, die zugehen, sobald ihr Editor gespeichert hat.
@@ -39,58 +30,89 @@ pub struct Ending {
 }
 
 impl Ending {
+    /// Falsch, wenn schon ein Versuch läuft.
+    fn try_quit(&self) -> bool {
+        !self.quitting.swap(true, Ordering::SeqCst)
+    }
+
+    fn give_up(&self) {
+        self.quitting.store(false, Ordering::SeqCst);
+    }
+
     pub fn has_begun(&self) -> bool {
         self.deadline.get().is_some()
     }
 
-    /// Falsch, wenn es schon begonnen hatte; es gilt die erste Frist.
-    fn begin(&self) -> bool {
-        self.deadline
-            .set(Instant::now() + local::STOP_TIMEOUT)
-            .is_ok()
+    fn deadline_or(&self, deadline: Instant) -> Instant {
+        *self.deadline.get_or_init(|| deadline)
     }
 
-    fn deadline(&self) -> Instant {
-        *self
-            .deadline
-            .get_or_init(|| Instant::now() + local::STOP_TIMEOUT)
+    fn stays_open(&self, label: &str) {
+        if let Ok(mut closing) = self.closing.lock() {
+            closing.remove(label);
+        }
+    }
+
+    fn is_closing(&self, label: &str) -> bool {
+        self.closing
+            .lock()
+            .is_ok_and(|closing| closing.contains(label))
+    }
+
+    /// Was geschieht, wenn `label` zugehen soll und `open` die offenen Fenster sind.
+    fn close<'a>(&self, label: &str, open: impl Iterator<Item = &'a str>) -> Closing {
+        let Ok(mut closing) = self.closing.lock() else {
+            return Closing::Already;
+        };
+        let is_first = closing.insert(label.to_owned());
+        if ends_app(open, &closing) && self.try_quit() {
+            Closing::EndsApp
+        } else if is_first {
+            Closing::Alone
+        } else {
+            Closing::Already
+        }
     }
 }
 
-/// Fragt mit `ask`, das die Antwort weitergibt, bis sie nicht mehr „saving“ ist oder `deadline` vorbei.
-fn wait_until_free(ask: impl Fn(mpsc::Sender<String>), deadline: Instant) {
-    let is_saving = || {
-        let (answer, answered) = mpsc::channel();
-        ask(answer);
-        let left = deadline.saturating_duration_since(Instant::now());
-        matches!(answered.recv_timeout(left), Ok(answer) if answer.contains("saving"))
-    };
-    while is_saving() && Instant::now() < deadline {
+#[derive(Debug, PartialEq)]
+enum Closing {
+    EndsApp,
+    /// Das Fenster schließt für sich.
+    Alone,
+    /// Es wartet schon darauf.
+    Already,
+}
+
+/// Lässt die Editoren in allen Fenstern speichern, gleichzeitig. Scheitert, wenn die Person in einem
+/// bleibt, mit dessen Namen: Es schließt dann auch nicht mehr.
+pub fn save_all(app: &AppHandle, haste: Haste) -> Result<(), Vec<String>> {
+    in_rounds(haste, |patience, gave_up| {
+        let windows = app.webview_windows();
+        let save = |label: &String, window: &WebviewWindow| {
+            let outcome = save_in(window, haste, patience);
+            // Gleich, nicht erst nach den anderen: Die Person kann es inzwischen wieder schließen wollen.
+            if outcome == Outcome::Stays {
+                app.state::<Ending>().stays_open(label);
+            }
+            (label.clone(), outcome)
+        };
+        std::thread::scope(|scope| {
+            let pages: Vec<_> = windows
+                .iter()
+                .filter(|(label, _)| !gave_up.contains(*label))
+                .map(|(label, window)| scope.spawn(move || save(label, window)))
+                .collect();
+            pages.into_iter().flat_map(|page| page.join()).collect()
+        })
+    })
+}
+
+/// Wartet, falls das Fenster gerade zugeht, bis es zu ist oder die Person darin bleibt.
+pub fn wait_while_closing(app: &AppHandle, label: &str) {
+    while app.state::<Ending>().is_closing(label) {
         std::thread::sleep(POLL);
     }
-}
-
-fn save_page_by(window: &WebviewWindow, deadline: Instant) {
-    let ask = |answer: mpsc::Sender<String>| {
-        let _ = window.eval_with_callback(ASK, move |text| {
-            let _ = answer.send(text);
-        });
-    };
-    wait_until_free(ask, deadline);
-}
-
-/// Lässt den Editor in diesem Fenster speichern. Nie auf dem Hauptthread: Dort käme keine Antwort an.
-pub fn save_page(window: &WebviewWindow) {
-    save_page_by(window, Instant::now() + SAVE_TIMEOUT);
-}
-
-/// Lässt die Editoren in allen Fenstern speichern, gleichzeitig.
-pub fn save_pages(app: &AppHandle) {
-    std::thread::scope(|scope| {
-        for window in app.webview_windows().into_values() {
-            scope.spawn(move || save_page(&window));
-        }
-    });
 }
 
 /// Beendet den Server bis `deadline`. Ein anderer Thread kann ihn halten, der ihn für einen neuen
@@ -117,20 +139,41 @@ fn stop_server(running: &Mutex<Option<local::Running>>, deadline: Instant) {
 pub fn stop_local(app: &AppHandle) {
     stop_server(
         &app.state::<LocalState>().running,
-        app.state::<Ending>().deadline(),
+        app.state::<Ending>()
+            .deadline_or(Instant::now() + local::STOP_TIMEOUT),
     );
 }
 
-/// Beendet die App, sobald die Editoren gespeichert haben und der lokale Server zu Ende ist.
+/// Beendet die App über das Menü; kein Fenster hat es ausgelöst.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn quit(app: &AppHandle) {
-    if !app.state::<Ending>().begin() {
-        return;
+    if app.state::<Ending>().try_quit() {
+        end(app, None);
     }
+}
+
+/// Beendet die App, sobald die Editoren gespeichert haben und der lokale Server zu Ende ist. Bleibt die
+/// Person in einem Fenster, endet sie nicht. `last`, mit dem sie geendet hätte, schließt dann für sich,
+/// außer die Person bleibt gerade darin.
+fn end(app: &AppHandle, last: Option<WebviewWindow>) {
     let app = app.clone();
     std::thread::spawn(move || {
-        save_pages(&app);
+        let ending = app.state::<Ending>();
+        let start = Instant::now();
+        if let Err(staying) = save_all(&app, Haste::Ends) {
+            ending.give_up();
+            if let Some(window) =
+                last.filter(|last| !staying.iter().any(|label| label == last.label()))
+            {
+                close(&app, &window);
+            }
+            return;
+        }
+        // Nach einer Rückfrage ist die Frist ab dem Start längst vorbei; dem Server bleibt immer sein Teil.
+        let server = Instant::now() + local::STOP_TIMEOUT - SAVE_TIMEOUT;
+        let deadline = ending.deadline_or(server.max(start + local::STOP_TIMEOUT));
         stop_local(&app);
-        exit_by(|| app.exit(0), app.state::<Ending>().deadline());
+        exit_by(|| app.exit(0), deadline);
     });
 }
 
@@ -147,32 +190,41 @@ fn ends_app<'a>(mut open: impl Iterator<Item = &'a str>, closing: &HashSet<Strin
     open.all(|label| closing.contains(label))
 }
 
-/// Schließt ein Fenster, sobald sein Editor gespeichert hat; bleibt kein anderes, endet die App.
+/// Schließt das Fenster, sobald sein Editor gespeichert hat, oder lässt es offen, wenn die Person bleibt.
+fn close(app: &AppHandle, window: &WebviewWindow) {
+    if save_page(window) {
+        let _ = window.destroy();
+    } else {
+        app.state::<Ending>().stays_open(window.label());
+    }
+}
+
+/// Ein Fenster soll zugehen; bleibt kein anderes, endet die App.
 pub fn on_close_requested(app: &AppHandle, label: &str, api: &CloseRequestApi) {
     let windows = app.webview_windows();
     let Some(window) = windows.get(label).cloned() else {
         return;
     };
-    let ending = app.state::<Ending>();
-    let Ok(mut closing) = ending.closing.lock() else {
-        return;
-    };
     api.prevent_close();
-    let is_first = closing.insert(label.to_owned());
-    if ends_app(windows.keys().map(String::as_str), &closing) {
-        quit(app);
-    } else if is_first {
-        std::thread::spawn(move || {
-            save_page_by(&window, Instant::now() + WINDOW_TIMEOUT);
-            let _ = window.destroy();
-        });
+    let open = windows.keys().map(String::as_str);
+    match app.state::<Ending>().close(label, open) {
+        Closing::EndsApp => end(app, Some(window)),
+        Closing::Alone => {
+            let app = app.clone();
+            std::thread::spawn(move || close(&app, &window));
+        }
+        Closing::Already => {}
     }
+}
+
+/// Ein Fenster ist zu. Das Hauptfenster kann unter demselben Namen wiederkommen (windows.rs).
+pub fn on_destroyed(app: &AppHandle, label: &str) {
+    app.state::<Ending>().stays_open(label);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
 
     const SOON: Duration = Duration::from_millis(300);
     /// Viel mehr als SOON und viel weniger als ein Warten ohne Frist.
@@ -194,14 +246,40 @@ mod tests {
     #[test]
     fn begins_to_end_once_and_keeps_the_first_deadline() {
         let ending = Ending::default();
+        assert!(ending.try_quit());
         assert!(!ending.has_begun());
-        assert!(ending.begin());
-        let first = ending.deadline();
+        let first = Instant::now();
+        assert_eq!(ending.deadline_or(first), first);
         // Cmd+Q und gleich darauf das letzte Fenster: Das zweite Ende verlängert nichts.
-        std::thread::sleep(POLL);
-        assert!(!ending.begin());
-        assert_eq!(ending.deadline(), first);
+        assert!(!ending.try_quit());
+        assert_eq!(ending.deadline_or(first + LATE), first);
         assert!(ending.has_begun());
+    }
+
+    /// Volle Platte, beide Fenster fragen: In dem einen bleibt die Person, schließt es aber gleich wieder.
+    #[test]
+    fn a_window_closes_alone_while_the_app_still_waits_for_another() {
+        let ending = Ending::default();
+        let open = || ["main", "window-0"].into_iter();
+        assert_eq!(ending.close("main", open()), Closing::Alone);
+        assert_eq!(ending.close("main", open()), Closing::Already);
+        assert_eq!(ending.close("window-0", open()), Closing::EndsApp);
+        ending.stays_open("main");
+        assert!(!ending.is_closing("main"));
+        assert_eq!(ending.close("main", open()), Closing::Alone);
+        // Auch in dem anderen bleibt sie: Danach geht alles wieder von vorn.
+        ending.stays_open("window-0");
+        ending.give_up();
+        assert_eq!(ending.close("window-0", open()), Closing::EndsApp);
+    }
+
+    #[test]
+    fn can_end_later_after_the_person_stayed() {
+        let ending = Ending::default();
+        assert!(ending.try_quit());
+        ending.give_up();
+        assert!(!ending.has_begun());
+        assert!(ending.try_quit());
     }
 
     /// Läuft in einem eigenen Prozess, den es beendet: diesem Testprogramm mit nur diesem Test.
@@ -244,29 +322,6 @@ mod tests {
             "the runtime was not asked to end"
         );
         assert!(took >= EXIT_TIMEOUT, "ended hard after {took:?}");
-    }
-
-    #[test]
-    fn asks_until_the_page_has_saved() {
-        let asked = Cell::new(0);
-        let ask = |answer: mpsc::Sender<String>| {
-            asked.set(asked.get() + 1);
-            let text = if asked.get() < 3 { "saving" } else { "free" };
-            answer.send(format!("\"{text}\"")).unwrap();
-        };
-        wait_until_free(ask, Instant::now() + LATE);
-        assert_eq!(asked.get(), 3);
-    }
-
-    #[test]
-    fn does_not_wait_for_a_page_that_never_saves_or_never_answers() {
-        let start = Instant::now();
-        let saving = |answer: mpsc::Sender<String>| answer.send("\"saving\"".to_owned()).unwrap();
-        wait_until_free(saving, start + SOON);
-        assert!(start.elapsed() >= SOON);
-        let kept = Cell::new(None);
-        wait_until_free(|answer| kept.set(Some(answer)), Instant::now() + SOON);
-        assert!(start.elapsed() < LATE);
     }
 
     #[test]

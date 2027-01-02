@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import forge from "node-forge";
 import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { checkSignatures, MAX_SIGNATURES, readIdentity, type SigningIdentity, signPdf } from "../src";
 import { makeP12 } from "./identity";
 
@@ -65,7 +65,7 @@ describe("readIdentity", () => {
 describe("signPdf and checkSignatures", () => {
   it("signs the whole file and the signature holds", async () => {
     const pdf = await signed();
-    expect(checkSignatures(pdf)).toEqual([
+    expect(await checkSignatures(pdf)).toEqual([
       {
         signer: "Anna Berger",
         signedAt: details.date,
@@ -91,7 +91,7 @@ describe("signPdf and checkSignatures", () => {
     const text = new TextDecoder("latin1").decode(pdf);
     const changed = pdf.slice();
     changed[text.indexOf("Auftragsformular")] = "B".charCodeAt(0);
-    const [check] = checkSignatures(changed);
+    const [check] = await checkSignatures(changed);
     expect(check?.intact).toBe(false);
     expect(check?.problem).toBe("Das PDF wurde nach dem Signieren verändert.");
   });
@@ -99,7 +99,7 @@ describe("signPdf and checkSignatures", () => {
   it("notices what was added after signing", async () => {
     const pdf = await signed();
     const appended = new Uint8Array([...pdf, ...new TextEncoder().encode("\n% später\n")]);
-    const [check] = checkSignatures(appended);
+    const [check] = await checkSignatures(appended);
     expect(check?.intact).toBe(true);
     expect(check?.coversWholeFile).toBe(false);
   });
@@ -107,7 +107,7 @@ describe("signPdf and checkSignatures", () => {
   it("keeps parentheses and backslashes in the reason and location", async () => {
     const pdf = await signed({ reason: "Punkt 1) erledigt", location: "Pfad C:\\Akten (alt" });
     expect(await signatureEntry(pdf, "Reason")).toBe("Punkt 1) erledigt");
-    expect(checkSignatures(pdf)[0]).toMatchObject({
+    expect((await checkSignatures(pdf))[0]).toMatchObject({
       reason: "Punkt 1) erledigt",
       location: "Pfad C:\\Akten (alt",
       intact: true,
@@ -117,7 +117,7 @@ describe("signPdf and checkSignatures", () => {
   it("keeps a signer's name and a reason beyond Latin-1", async () => {
     const pdf = await signed({ reason: "Zgoda – Łódź" }, { ...identity, name: "Łukasz Dvořák" });
     expect(await signatureEntry(pdf, "Name")).toBe("Łukasz Dvořák");
-    expect(checkSignatures(pdf)[0]?.reason).toBe("Zgoda – Łódź");
+    expect((await checkSignatures(pdf))[0]?.reason).toBe("Zgoda – Łódź");
   });
 
   it("reads a signature whose DER ends in a zero byte", async () => {
@@ -148,7 +148,7 @@ describe("signPdf and checkSignatures", () => {
     expect(hex.endsWith("00")).toBe(true);
     const changed = pdf.slice();
     changed.set(new TextEncoder().encode(hex.padEnd(end - start - 2, "0")), start + 1);
-    expect(checkSignatures(changed)[0]).toMatchObject({ intact: true, problem: null });
+    expect((await checkSignatures(changed))[0]).toMatchObject({ intact: true, problem: null });
   });
 
   it("takes the time from /M when signingTime is no date", async () => {
@@ -175,37 +175,37 @@ describe("signPdf and checkSignatures", () => {
     const changed = pdf.slice();
     changed.set(new TextEncoder().encode(hex.padEnd(end - start - 2, "0")), start + 1);
     // An invalid Date would throw where the interface and read_pdf format it.
-    expect(checkSignatures(changed)[0]).toMatchObject({ signedAt: details.date, intact: false });
+    expect((await checkSignatures(changed))[0]).toMatchObject({ signedAt: details.date, intact: false });
   });
 
   it("refuses anything but zero padding after the signature, and reads the reason only from signed bytes", async () => {
     const pdf = await signed();
     const text = new TextDecoder("latin1").decode(pdf);
     const [, , end = 0] = (/\/ByteRange \[0 (\d+) (\d+) \d+\]/.exec(text) ?? []).map(Number);
-    const plant = (planted: string) => {
+    const plant = async (planted: string) => {
       const changed = pdf.slice();
       changed.set(new TextEncoder().encode(planted), end - 1 - planted.length);
-      return checkSignatures(changed)[0];
+      return (await checkSignatures(changed))[0];
     };
-    expect(plant("1")).toMatchObject({
+    expect(await plant("1")).toMatchObject({
       intact: false,
       problem: "Neben der Signatur stehen ungeprüfte Daten.",
     });
-    expect(plant("/Reason (Gefälscht)")).toMatchObject({ intact: false, reason: "Auftrag bestätigt" });
+    expect(await plant("/Reason (Gefälscht)")).toMatchObject({ intact: false, reason: "Auftrag bestätigt" });
   });
 
-  it("checks only ByteRanges a signer writes, and only a bounded number of them", () => {
+  it("checks only ByteRanges a signer writes, and only a bounded number of them", async () => {
     const junk = new TextEncoder().encode(
       `%PDF-1.7\n${"<</ByteRange[0 0 99999999 0]/Reason(x)>>\n".repeat(5000)}%%EOF`,
     );
     const started = performance.now();
-    const checks = checkSignatures(junk);
+    const checks = await checkSignatures(junk);
     expect(performance.now() - started).toBeLessThan(1000);
     expect(checks).toHaveLength(MAX_SIGNATURES);
     expect(checks.every((check) => !check.intact && check.reason === null)).toBe(true);
   });
 
-  it("reads dictionaries with many strings without an end in linear time, and none of them counts", () => {
+  it("reads dictionaries with many strings without an end in linear time, and none of them counts", async () => {
     const gap = "<00>";
     const reasons = `${"/Reason(".repeat(40_000)}>>`;
     const ranges = (gapStart: number, size: number) =>
@@ -217,19 +217,19 @@ describe("signPdf and checkSignatures", () => {
       head + ranges(gapStart, size).repeat(MAX_SIGNATURES) + gap + reasons,
     );
     const started = performance.now();
-    const checks = checkSignatures(pdf);
+    const checks = await checkSignatures(pdf);
     // Linear sind es Millisekunden, quadratisch Minuten.
     expect(performance.now() - started).toBeLessThan(5_000);
     expect(checks.map(({ reason }) => reason)).toEqual(Array(MAX_SIGNATURES).fill(null));
   });
 
   // Ein Backslash vor einem Zeilenende setzt die Zeichenkette fort (ISO 32000-1, 7.3.4.2).
-  it("reads a reason that goes on in the next line", () => {
+  it("reads a reason that goes on in the next line", async () => {
     const head = "%PDF-1.7\n<</Reason(Auftrag \\\nbest\\344tigt \\(1\\))";
     const range = (size: number) =>
       `/ByteRange [0 ${head.length + 60} ${head.length + 64} ${size}]`.padEnd(60);
     const pdf = new TextEncoder().encode(`${head}${range(2)}<00>>>`);
-    expect(checkSignatures(pdf).map(({ reason }) => reason)).toEqual(["Auftrag bestätigt (1)"]);
+    expect((await checkSignatures(pdf)).map(({ reason }) => reason)).toEqual(["Auftrag bestätigt (1)"]);
   });
 
   it("refuses a ByteRange that reaches beyond the file", async () => {
@@ -241,11 +241,52 @@ describe("signPdf and checkSignatures", () => {
         /(\/ByteRange \[0 \d+ \d+ )(\d+)\]/,
         (_, head: string, last: string) => `${head}${"9".repeat(last.length)}]`,
       );
-    const [check] = checkSignatures(Uint8Array.from(text, (char) => char.charCodeAt(0)));
+    const [check] = await checkSignatures(Uint8Array.from(text, (char) => char.charCodeAt(0)));
     expect(check).toMatchObject({ intact: false, problem: "Die Signatur lässt sich nicht lesen." });
   });
 
-  it("finds no signature in an unsigned PDF", () => {
-    expect(checkSignatures(formular)).toEqual([]);
+  it("finds no signature in an unsigned PDF", async () => {
+    expect(await checkSignatures(formular)).toEqual([]);
+  });
+
+  /** Ein PDF mit der Signatur aus `signed`, je Zahl in `ranges` an eigener Stelle und so oft genannt, dahinter `tail`. */
+  const withSignatures = async (ranges: number[], tail: number): Promise<Uint8Array> => {
+    const text = new TextDecoder("latin1").decode(await signed());
+    const contents = /\/Contents\s*(<[0-9a-fA-F]+>)/.exec(text)?.[1] ?? "";
+    const named = (start: number, size: number) =>
+      `/ByteRange [0 ${start} ${start + contents.length} ${size - start - contents.length}]`.padEnd(60);
+    const lengths = ranges.map((times) => 2 + times * 60 + contents.length + 3);
+    const head = "%PDF-1.7\n";
+    const end = head.length + lengths.reduce((sum, length) => sum + length, 0);
+    const pdf = new Uint8Array(end + tail);
+    const dictionaries = ranges.map((times, at) => {
+      const start =
+        head.length + lengths.slice(0, at).reduce((sum, length) => sum + length, 0) + 2 + times * 60;
+      return `<<${named(start, pdf.length).repeat(times)}${contents}>>\n`;
+    });
+    pdf.set(new TextEncoder().encode(head + dictionaries.join("")));
+    return pdf;
+  };
+
+  it("checks many signatures of a large PDF without keeping the thread busy", {
+    timeout: 120_000,
+  }, async () => {
+    const pdf = await withSignatures(Array(8).fill(1), 20 * 1024 * 1024);
+    const started = performance.now();
+    const checks = await checkSignatures(pdf);
+    // In JavaScript gerechnet waren es rund 9 Sekunden, in denen der Thread nichts anderes tat.
+    expect(performance.now() - started).toBeLessThan(4_000);
+    expect(checks.map(({ problem }) => problem)).toEqual(
+      Array(8).fill("Das PDF wurde nach dem Signieren verändert."),
+    );
+  });
+
+  it("reads the same bytes once, however many signatures name them", async () => {
+    const digest = vi.spyOn(crypto.subtle, "digest");
+    const pdf = await withSignatures([5, 1], 1_000);
+    digest.mockClear();
+    expect(await checkSignatures(pdf)).toHaveLength(6);
+    expect(digest).toHaveBeenCalledTimes(2);
+    digest.mockRestore();
   });
 });

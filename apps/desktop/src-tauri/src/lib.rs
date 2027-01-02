@@ -4,15 +4,18 @@
 //! browser, and the app's own menu (in the page, see windows.rs desktop_action) switches between
 //! this computer and a server; only macOS keeps a menu bar of its own, at the top of the screen.
 
+mod asking;
 mod downloads;
 mod ending;
 mod local;
 mod opened;
 mod opening;
+mod rounds;
 mod settings;
 mod texts;
 mod windows;
 
+use asking::Haste;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -20,7 +23,7 @@ use std::time::Instant;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
-use windows::navigate_main;
+use windows::{choice_page, close_other_windows, navigate_main};
 
 const MAIN_WINDOW: &str = "main";
 const WORK_LOCALLY: &str = "work-locally";
@@ -90,21 +93,39 @@ fn local_config(app: &AppHandle, token: &str) -> Result<local::Config, String> {
     })
 }
 
-/// The local server's address, started first if it is not running or shows another folder.
-fn ensure_local(app: &AppHandle) -> Result<String, String> {
+/// The running server's address if it shows `root`.
+fn url_for(running: &mut Option<local::Running>, root: &Path) -> Option<String> {
+    let current = running.as_mut()?;
+    (current.root == root && current.is_alive()).then(|| current.url.clone())
+}
+
+/// The local server's address, started first if it is not running or shows another folder; None if
+/// the person stays with a file that could not be saved: then the folder stays, too.
+fn ensure_local(app: &AppHandle) -> Result<Option<String>, String> {
     let state = app.state::<LocalState>();
     let config = local_config(app, &state.token)?;
-    let mut running = state.running.lock().map_err(|error| error.to_string())?;
-    if let Some(mut current) = running.take() {
-        if current.is_alive() && current.root == config.root {
-            let url = current.url.clone();
-            *running = Some(current);
-            return Ok(url);
+    let lock = || state.running.lock().map_err(|error| error.to_string());
+    let shown = {
+        let mut running = lock()?;
+        if let Some(url) = url_for(&mut running, &config.root) {
+            return Ok(Some(url));
         }
-        let deadline = Instant::now() + local::STOP_TIMEOUT;
-        // Also if it has crashed: a window can show a Schreibzeug server instead, which still saves.
-        ending::save_pages(app);
-        current.stop(deadline);
+        running.as_ref().map(|current| current.root.clone())
+    };
+    if let Some(shown) = shown {
+        // Without the lock: the person may take their time, and the app must still be able to end.
+        // Also if the server has crashed: a window can show a Schreibzeug server instead.
+        if ending::save_all(app, Haste::Calm).is_err() {
+            keep_folder(app, &shown)?;
+            return Ok(None);
+        }
+    }
+    let mut running = lock()?;
+    if let Some(url) = url_for(&mut running, &config.root) {
+        return Ok(Some(url));
+    }
+    if let Some(current) = running.take() {
+        current.stop(Instant::now() + local::STOP_TIMEOUT);
         close_other_windows(app);
     }
     if app.state::<ending::Ending>().has_begun() {
@@ -113,22 +134,22 @@ fn ensure_local(app: &AppHandle) -> Result<String, String> {
     let started = local::start(&config, texts_of(app).local_not_started)?;
     let url = started.url.clone();
     *running = Some(started);
-    Ok(url)
+    Ok(Some(url))
 }
 
-/// Windows on a server that was stopped show nothing any more; only the main window stays. Their
-/// editors have saved (ending.rs), so they go without the question of a close.
-fn close_other_windows(app: &AppHandle) {
-    for (label, window) in app.webview_windows() {
-        if label != MAIN_WINDOW {
-            let _ = window.destroy();
-        }
+fn local_start_url(app: &AppHandle) -> Result<Option<String>, String> {
+    let token = &app.state::<LocalState>().token;
+    Ok(ensure_local(app)?.map(|base| local::unlock_url(&base, token)))
+}
+
+/// Shows the files on this computer in the main window, or why it cannot; nothing if the person
+/// stays where they are.
+fn show_local(app: &AppHandle, start: &Url) {
+    match local_start_url(app) {
+        Ok(Some(url)) => navigate_main(app, &url),
+        Ok(None) => {}
+        Err(error) => navigate_main(app, &choice_page(start, Some(&error))),
     }
-}
-
-fn local_start_url(app: &AppHandle) -> Result<String, String> {
-    let base = ensure_local(app)?;
-    Ok(local::unlock_url(&base, &app.state::<LocalState>().token))
 }
 
 /// Asks for the folder to show and keeps it; None when the dialog was closed.
@@ -157,9 +178,11 @@ fn keep_folder(app: &AppHandle, folder: &Path) -> Result<(), String> {
 /// From the start page: the address to open for working on this computer.
 #[tauri::command]
 async fn open_local(app: AppHandle) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || local_start_url(&app))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        local_start_url(&app)?.ok_or_else(|| texts_of(&app).folder_kept.to_owned())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// From the start page: the folder shown when working on this computer.
@@ -229,17 +252,6 @@ fn menu(app: &AppHandle, texts: &texts::Texts) -> tauri::Result<Menu<tauri::DynR
     Menu::with_items(app, &[&file, &edit])
 }
 
-/// The start page showing the choice instead of going on by itself, with what went wrong if anything.
-fn start_page(start: &Url, error: Option<&str>) -> String {
-    let mut url = start.clone();
-    url.set_query(None);
-    url.query_pairs_mut().append_pair("choose", "");
-    if let Some(error) = error {
-        url.query_pairs_mut().append_pair("error", error);
-    }
-    url.to_string()
-}
-
 fn on_menu(app: &AppHandle, id: &str) {
     let Some(start) = windows::start_page() else {
         return;
@@ -248,21 +260,15 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         // Saving, starting the server and the folder dialog wait; the menu does not.
         CHOOSE_SERVER => {
-            std::thread::spawn(move || navigate_main(&app, &start_page(start, None)));
+            std::thread::spawn(move || navigate_main(&app, &choice_page(start, None)));
         }
         WORK_LOCALLY => {
-            let start = start.clone();
-            std::thread::spawn(move || match local_start_url(&app) {
-                Ok(url) => navigate_main(&app, &url),
-                Err(error) => navigate_main(&app, &start_page(&start, Some(&error))),
-            });
+            std::thread::spawn(move || show_local(&app, start));
         }
         CHOOSE_FOLDER => {
             std::thread::spawn(move || {
                 if let Ok(Some(_)) = pick_folder(&app) {
-                    if let Ok(url) = local_start_url(&app) {
-                        navigate_main(&app, &url);
-                    }
+                    show_local(&app, start);
                 }
             });
         }
@@ -370,26 +376,13 @@ pub fn run() {
                 event: WindowEvent::CloseRequested { api, .. },
                 ..
             } => ending::on_close_requested(app, &label, &api),
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::Destroyed,
+                ..
+            } => ending::on_destroyed(app, &label),
             RunEvent::Exit => ending::stop_local(app),
             _ => {}
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn goes_back_to_the_choice_with_the_error() {
-        let start = Url::parse("tauri://localhost/index.html?choose").unwrap();
-        assert_eq!(
-            start_page(&start, None),
-            "tauri://localhost/index.html?choose="
-        );
-        assert_eq!(
-            start_page(&start, Some("kein Server")),
-            "tauri://localhost/index.html?choose=&error=kein+Server"
-        );
-    }
 }

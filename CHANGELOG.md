@@ -7,6 +7,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
+  requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
+  version stay hidden, because the dialog did not say so then.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
   connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
@@ -15,6 +18,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
   open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
+- **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
+  editor sends about its user.
 - **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
@@ -29,9 +34,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
-  last save was lost without a warning. If saving hangs, the app still ends within ten seconds.
-  The last words can still be missing if saving fails, if you quit from the Dock on macOS, or if the computer shuts
+  last save was lost without a warning. If saving fails, the window asks whether you want to stay. If nothing answers,
+  the app still ends within about ten seconds.
+  The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
+  "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
   when and over which state of the PDF; only the owner sees it. It stores IP addresses only if you turn that on
   (`SCHREIBZEUG_SIGNING_LOG_IP`). The signed PDF ends with an audit report made from it, without IP and email
@@ -43,6 +51,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   by email once it supports that.
 - **PDF signatures, security**: the library that signs and checks them is updated to node-forge 1.5.0, a
   security release.
+- **PDF signatures, large files**: checking the signatures of a large PDF takes a fraction of the time, and the page
+  and the server go on working meanwhile. In the browser this needs HTTPS.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
   iterations to derive its key is now refused. Export it again with fewer, for example with the default of OpenSSL.
 - **Damaged and unusual files**: reading an Office file or the signatures of a PDF, over MCP, for mail merge or for an
@@ -78,6 +88,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   a shape or highlight that has only answers, now reaches the others with its text, and stays after their reply.
   Before, they saw it empty, and replying deleted the text, also in the file. When two people comment on such a note
   at the same moment, both comments stay.
+- **PDFs, names on comments**: the first comment on a note, highlight or shape that someone made in another program is
+  now saved under the name of whoever wrote it. Before, the file kept the other person's name on it. A PDF has room for
+  one name per note or shape, so the earlier one is replaced; comments already saved keep the name they have.
 - **PDFs, saving a signed one**: a signed PDF can be changed and saved again, also one with a signature field nobody
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
@@ -94,7 +107,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 **Upgrading:**
 
 - Make a [backup](https://schreibzeug.app/backups.html#backing-up) first. On the first start the database gets the log
-  of signature requests (migration 0013), and never goes back.
+  of signature requests (migration 0013) and a column that says whether the owner may read a reason for declining
+  (migration 0014), and never goes back.
 - The server now stores who opened a link to sign, signed or declined, and when, until the file is deleted for good.
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only

@@ -9,7 +9,9 @@ use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{downloads, ending, on_menu, CHOOSE_FOLDER, CHOOSE_SERVER, MAIN_WINDOW, WORK_LOCALLY};
+use crate::{
+    asking, downloads, ending, on_menu, CHOOSE_FOLDER, CHOOSE_SERVER, MAIN_WINDOW, WORK_LOCALLY,
+};
 
 /// Where the web app sends the window for a command of the app ("Choose folder…"): never a real
 /// page (.invalid is reserved), caught before it loads. A plain navigation needs no native calls,
@@ -139,13 +141,40 @@ pub fn open_window(app: &AppHandle, label: &str, url: WebviewUrl) -> tauri::Resu
         .build()
 }
 
-/// Leads the main window elsewhere once its editor has saved (ending.rs, so never on the main
-/// thread): not every webview asks the page before it goes (wry has nothing for it on macOS).
+/// The main window, or None if it is closed or just closing.
+fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
+    ending::wait_while_closing(app, MAIN_WINDOW);
+    app.get_webview_window(MAIN_WINDOW)
+}
+
+/// Leads the main window elsewhere once its editor has saved (asking.rs, so never on the main
+/// thread): not every webview asks the page before it goes (wry has nothing for it on macOS). If
+/// the window was closed while another stayed open, it comes back.
 pub fn navigate_main(app: &AppHandle, url: &str) {
-    if let (Some(window), Ok(url)) = (app.get_webview_window(MAIN_WINDOW), Url::parse(url)) {
-        ending::save_page(&window);
+    let Ok(url) = Url::parse(url) else {
+        return;
+    };
+    let Some(window) = main_window(app) else {
+        let _ = open_window(app, MAIN_WINDOW, WebviewUrl::External(url));
+        return;
+    };
+    if asking::save_page(&window) {
         let _ = window.navigate(url);
         let _ = window.set_focus();
+    }
+}
+
+/// Windows on a server that was stopped show nothing any more; only the main window stays. Their
+/// editors have saved (asking.rs), so they go without the question of a close. If the main window
+/// is gone, it comes back first, on the start page: without any window the app would end.
+pub fn close_other_windows(app: &AppHandle) {
+    if let (None, Some(start)) = (main_window(app), start_page()) {
+        navigate_main(app, &choice_page(start, None));
+    }
+    for (label, window) in app.webview_windows() {
+        if label != MAIN_WINDOW {
+            let _ = window.destroy();
+        }
     }
 }
 
@@ -154,9 +183,33 @@ pub fn start_page() -> Option<&'static Url> {
     START.get()
 }
 
+/// The start page showing the choice instead of going on by itself, with what went wrong if anything.
+pub fn choice_page(start: &Url, error: Option<&str>) -> String {
+    let mut url = start.clone();
+    url.set_query(None);
+    url.query_pairs_mut().append_pair("choose", "");
+    if let Some(error) = error {
+        url.query_pairs_mut().append_pair("error", error);
+    }
+    url.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn goes_back_to_the_choice_with_the_error() {
+        let start = Url::parse("tauri://localhost/index.html?choose").unwrap();
+        assert_eq!(
+            choice_page(&start, None),
+            "tauri://localhost/index.html?choose="
+        );
+        assert_eq!(
+            choice_page(&start, Some("kein Server")),
+            "tauri://localhost/index.html?choose=&error=kein+Server"
+        );
+    }
 
     #[test]
     fn catches_the_commands_of_the_app_and_nothing_else() {

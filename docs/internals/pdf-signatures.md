@@ -110,6 +110,10 @@ certificate's SHA-256, it has to be that one), and whether the ranges reach the 
 
 It reads PAdES and the older `adbe.pkcs7.detached`; it does not check a timestamp.
 
+WebCrypto computes the digests of the byte ranges beside the thread, each range once per algorithm and one after the
+other, so the server goes on answering while `read_pdf` checks a large PDF. In a browser without HTTPS, where there is
+no WebCrypto, node-forge does it in the page.
+
 It reads a /ByteRange only the way signing programs write it (from the start of the file, ordered, within the file, a
 gap of at most 128 KB of hex, in the same object as the /ByteRange), checks at most 32 signatures and calls a
 signature invalid if the gap is anything other than a hex string with only zeros after the DER signature: nothing
@@ -174,9 +178,10 @@ inserted in the editor since it was opened has no picture yet (it has no `origin
 its size.
 
 After “Request signatures” the request is listed with a link per person to copy and pass on (Schreibzeug sends no
-email) or to open on this device ([below](#signing-on-this-device)), its state and each person's (in order: numbered,
-whose turn it is and who waits), the PDF as signed so far to download, “Cancel request” (it asks first), its
-[log](#audit-report), and once it is done a link to the signed PDF and to an audit report beside it.
+email) or to open on this device ([below](#signing-on-this-device)), its state and each person's, with
+[the reason](#decline-reason) if they declined (in order: also numbered, whose turn it is and who waits), the PDF as
+signed so far to download, “Cancel request” (it asks first), its [log](#audit-report), and once it is done a link to
+the signed PDF and to an audit report beside it.
 
 With a keyboard the focus stays in the dialog at every step (the first name when the form opens, “New request” when it
 closes, “No” when cancelling asks, the person moved with the arrows), and a live region above list and form says what
@@ -225,6 +230,14 @@ A copy button says by itself that the link was copied, or that copying failed an
   If two people sign at the same time, the second signature is put onto the first one's result (the copy moves on only
   from the state it was signed on). Declining ends the whole request: no other link holds.
 
+  <a id="decline-reason"></a>The reason for declining goes to the owner of the file only (`signers[].declineReason`, the
+  list in the dialog), as plain text in an area of its own, which scrolls from 11 typed lines on (wrapped lines do
+  not count); not to the other people, the log or the audit report.
+
+  Before [issue #730](https://github.com/Speicherstadt/schreibzeug/issues/730) it was stored, but shown to no one, and
+  the dialog did not say who reads it. Those reasons stay hidden: `decline_reason_for_owner` is set only since then
+  (migration 0014, `apps/server/test/migration-0014.test.ts`).
+
   In a request in order (`ordered`), a person signs only once everyone before them has (otherwise `409`, checked again
   in the transaction that records the signature); their link works from the start, shows how many are still before
   them, without names, and lets them decline at any time (`apps/server/test/signing-order.test.ts`).
@@ -269,10 +282,10 @@ try, its reason is shown instead.
 On a phone the pad is narrower but keeps its proportion, so the signature lands in the PDF as drawn; a page button
 there scrolls to the PDF.
 
-“Decline …” asks for an optional reason, says that the request then ends for everyone, and stays open with the reason
-until the server has it; closed before that, the page says that it is being sent, after 30 seconds without an answer
-that reloading shows whether it was declined, and then what the dialog would have said if it fails or the answer is
-lost.
+“Decline …” asks for an optional reason, says who can read it and that the request then ends for everyone, and stays
+open with the reason until the server has it; closed before that, the page says that it is being sent, after 30 seconds
+without an answer that reloading shows whether it was declined, and then what the dialog would have said if it fails or
+the answer is lost.
 
 Afterwards the page says what happened, with the focus on its heading, and nothing else: the link no longer holds, and
 opening it again says so, as does every link that does not hold, with whom to ask for a new one.

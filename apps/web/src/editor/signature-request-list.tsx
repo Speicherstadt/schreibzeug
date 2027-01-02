@@ -1,11 +1,12 @@
 import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, TabletSmartphone } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
+import { FOCUS_RING } from "../ui/focus-ring";
 import { Input } from "../ui/input";
 import { useFocusLater } from "../ui/use-focus-later";
 import { turnOf } from "./signature-fields";
@@ -288,7 +289,32 @@ const SignerItem = ({
           {here && <SignHere signer={signer} />}
         </span>
       )}
+      {signer.declineReason && <DeclineReason reason={signer.declineReason} />}
     </li>
+  );
+};
+
+/** Mit mehr Zeilen scrollt ein Grund in seiner Fläche (max-h-50 sind zehn), sonst schöben 500 Umbrüche alles weg. */
+const REASON_LINES = 10;
+
+/** Was jemand ohne Konto schrieb: abgesetzt in einer eigenen Fläche, damit es nicht wie ein Stand der Liste aussieht. */
+const DeclineReason = ({ reason }: { reason: string }) => {
+  const label = useId();
+  const scrolls = reason.split("\n").length > REASON_LINES;
+  return (
+    <div className="flex w-full flex-col gap-1 rounded-md bg-[var(--muted)] p-2 forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]">
+      <span id={label} className="text-xs text-[var(--muted-foreground)]">
+        {m.signature_request_list_reason()}
+      </span>
+      <p
+        dir="auto"
+        data-testid="decline-reason"
+        className={`m-0 [overflow-wrap:anywhere] whitespace-pre-wrap [unicode-bidi:plaintext] ${scrolls ? `max-h-50 overflow-y-auto rounded-sm ${FOCUS_RING}` : ""}`}
+        {...(scrolls && { tabIndex: 0, role: "group", "aria-labelledby": label })}
+      >
+        {reason}
+      </p>
+    </div>
   );
 };
 
