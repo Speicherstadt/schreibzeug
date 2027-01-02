@@ -310,10 +310,11 @@ with such a version, and the next one starts at it (`saves.ts` `replaced`, for b
   anything since. Unlike for a save, it does not matter that the copy may be the only one of its changes: it can still be
   saved itself.
 - **The last copy of an engine the relay sent away** (`use-document-save.ts` `storeLast`), for example because the log
-  is full, is saved the same way: it may hold what the relay no longer took, and the next save of the others would
-  replace it without a word. Nobody in the tab knows for sure, because the engine has sent it and no longer counts it as
-  open. If the copy lacks a change, it is saved like any other, and the line under the header says that the others may
-  go on without it.
+  is full, is saved the same way if the document still counts as changed: it may hold what the relay no longer took, and
+  the next save of the others would replace it without a word. If the copy lacks a change, the editor saves it like any
+  other. While someone else edits, that is refused too, and the line under the header says to download a copy. If its
+  session has expired and another one goes on, it is stored as a version, and the line says that the others may go on
+  without it.
 - **Everything else** is refused with 409 `not_all_saved` while the log is ahead of the newest version and someone who
   may edit takes part, or their editor is still loading the file (`loading.ts`, for at most 75 s): they save within seconds. If that editor hangs, whoever opens the file gets the log and can save it
   instead. If nobody is left who could, it wins over the waiting changes.

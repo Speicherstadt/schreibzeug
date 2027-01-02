@@ -310,13 +310,13 @@ describe("useDocumentSave, wenn das Relay die Engine wegschickt", () => {
     vi.useFakeTimers();
     store.mockReset();
     exportDocument.mockResolvedValue({ bytes: new Uint8Array(), seen: 46, session } as never);
-    engine.ended = true;
+    Object.assign(engine, { ended: true, modified: true });
     root = createRoot(document.createElement("div"));
   });
   afterEach(async () => {
     await act(async () => root.unmount());
     exportDocument.mockResolvedValue({ bytes: new Uint8Array(), seen: 0 });
-    engine.ended = false;
+    Object.assign(engine, { ended: false, modified: false });
     vi.useRealTimers();
   });
 
@@ -326,6 +326,13 @@ describe("useDocumentSave, wenn das Relay die Engine wegschickt", () => {
     expect(store.mock.calls).toEqual([[new Uint8Array(), { ...session, replaces: true }]]);
     expect(saving.failure).toBeNull();
     expect(saving.finished).toBe(true);
+  });
+
+  it("lässt die anderen weiterarbeiten, wenn das Relay alles hat", async () => {
+    store.mockResolvedValue(undefined);
+    engine.modified = false;
+    await sendAway();
+    expect(store.mock.calls).toEqual([[new Uint8Array(), session]]);
   });
 
   it("speichert sie sonst wie bisher und sagt, dass die anderen ohne sie weiterarbeiten", async () => {

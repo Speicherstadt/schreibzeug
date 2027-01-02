@@ -52,13 +52,20 @@ export const replaceUnlessFailed = (
 type StoreCopy = (bytes: Uint8Array, session?: SessionSave) => Promise<unknown>;
 
 /**
- * Speichert die letzte Kopie einer Engine, die das Relay weggeschickt hat, an Stelle des gemeinsamen Dokuments: Sie
- * hält vielleicht, was es nicht mehr annahm (collab/limits.ts), und die anderen speicherten ohne das weiter. Mit
- * dieser Version endet deren Sitzung, und sie öffnen sie. Ob die Kopie so etwas hält, weiß hier niemand sicher: Die
- * Engine hat es gesendet und zählt es danach nicht mehr als offen.
+ * Ob die Kopie einer weggeschickten Engine halten kann, was das Relay nicht mehr annahm (collab/limits.ts). Gesendet hat
+ * sie es, deshalb nennt `unsentAt` es nicht immer; aber ohne Antwort darauf gilt das Dokument weiter als geändert
+ * (cell/api.js asc_isDocumentModified, word/api.js isDocumentModified: `canSave`).
+ */
+const mayHoldUnsent = ({ modified, typing, held, pasting }: CoreState["document"]): boolean =>
+  modified || typing || held || pasting;
+
+/**
+ * Speichert die letzte Kopie so einer Engine an Stelle des gemeinsamen Dokuments: Die anderen speicherten sonst ohne
+ * das weiter. Mit dieser Version endet deren Sitzung, und sie öffnen sie.
  *
- * Fehlt der Kopie eine Änderung, geht das nicht. Dann bleibt das gewöhnliche Speichern, und was zurückkommt, sagt,
- * dass die anderen ohne sie weiterarbeiten können.
+ * Fehlt der Kopie eine Änderung, geht das nicht. Dann bleibt das gewöhnliche Speichern. Meist lehnt der Server auch
+ * das ab; nimmt er es an (die Sitzung der Kopie verfiel, und eine andere läuft), ist sie nur eine Version unter den
+ * anderen, und was zurückkommt, sagt es.
  */
 const storeLast = async (
   store: StoreCopy,
@@ -161,11 +168,15 @@ export const useDocumentSave = <S extends CoreState>(
       // Read from the store, not from `state`: a save may have waited here for the one before it.
       if (!editor || editor.store.get().document.failed) return false;
       const wasOpen = hasUnsavedChanges(editor.store.get());
+      const isReplacing = last && mayHoldUnsent(editor.store.get().document);
       try {
         const saved = await inEditor(() => editor.save({ auto }), m.use_document_save_editor_failed());
         // The upload tells the relay how much of the log it holds (apps/server collab/saves.ts
         // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
-        const storing = last ? storeLast(store, saved) : store(saved.bytes, saved.session);
+        const storing =
+          isReplacing || (last && saved.unsentAt)
+            ? storeLast(store, saved)
+            : store(saved.bytes, saved.session);
         const place = await storing.catch((error: unknown) => {
           if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
           throw error;
