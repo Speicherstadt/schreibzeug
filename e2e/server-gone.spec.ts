@@ -25,21 +25,27 @@ const sixMinutesInTheEditor = async (page: Page, testInfo: TestInfo) => {
 
 const back = (page: Page) => page.evaluate(() => history.back());
 
-test("back from the editor leads to the files without a network, however long it was open", async ({
+test("back from the editor leads to the folder without a network, however long it was open", async ({
   page,
 }, testInfo) => {
   await sixMinutesInTheEditor(page, testInfo);
   await goOffline(page);
   await back(page);
-  await expect(heading(page)).toHaveText("Meine Dateien");
+  // Der Ordner selbst ist nach der Zeit auch nicht mehr da; er sagt, warum (#597).
+  await expect(page).toHaveURL(/\/folders\//);
+  await expect(page.getByRole("main")).toContainText(UNREACHABLE);
   await expect(page.getByTestId("text-editor")).toHaveCount(0);
 });
 
-test("back from the editor leads to the files when the server does not answer", async ({ page }, testInfo) => {
+test("back from the editor leads to the folder when the server does not answer", async ({
+  page,
+}, testInfo) => {
   await sixMinutesInTheEditor(page, testInfo);
   await page.route("**/api/**", (route) => route.abort());
   await back(page);
-  await expect(heading(page)).toHaveText("Meine Dateien");
+  // Der Ordner selbst ist nach der Zeit auch nicht mehr da; er sagt, warum (#597).
+  await expect(page).toHaveURL(/\/folders\//);
+  await expect(page.getByRole("main")).toContainText(UNREACHABLE);
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
 });
 
@@ -93,12 +99,21 @@ test("signing in leads on once the server answers again", async ({ page }, testI
 
 test("who signs in in another tab is shown here, too, at the latest two pages later", async ({
   page,
+  browser,
+  baseURL,
 }, testInfo) => {
   const anna = credentialsFor(testInfo);
   await page.clock.install();
   await openOwnFolder(page, testInfo);
-  const other = await page.context().newPage();
-  await signUp(other, { ...anna, name: "Ben Kurz", email: `ben-${anna.email}` });
+  const ben = { ...anna, name: "Ben Kurz", email: `ben-${anna.email}` };
+  const other = await browser.newContext(baseURL ? { baseURL } : {});
+  await signUp(await other.newPage(), ben);
+  // Alle Tabs eines Browsers teilen sich das Cookie.
+  const signedIn = await page.request.post("/api/auth/sign-in/email", {
+    data: ben,
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(signedIn.ok(), await signedIn.text()).toBe(true);
   await page.clock.fastForward("02:00");
   await page.getByRole("link", { name: "Zuletzt" }).click();
   await expect(heading(page)).toHaveText("Zuletzt");
