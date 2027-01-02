@@ -432,4 +432,6 @@ Undoing in a spreadsheet, the engine moves each of the person's own changes to w
 every later change (`cell/model/UndoRedo.js` `CommuteRelated`). It did not compare the sheets: after a row was inserted
 on another sheet, undo wrote the old value one row too low, and the selection and a moved chart followed it.
 `undo-sheets.ts` skips changes on other sheets there.
+If someone has cut the cell and pasted it on another sheet, undo takes back nothing, as when its row is deleted: for
+the engine the cell then has its new address, but on the old sheet.
 Formulas that point to another sheet still follow, because the engine adjusts them before that and separately.
