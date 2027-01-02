@@ -23,8 +23,9 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
    If neither that nor the first block of text gives an address, one in a text box at the paragraph with the invoice
    number is the buyer's, if that paragraph is the first text after the sender line. The seller has to be known from
    the sender line, or from a line like it in the page header or footer. The address has to have three lines (name,
-   street, place), nothing else in its text box, and another name and postcode than the seller's. Another address in
-   several lines in the body, outside tables, leaves the buyer empty.
+   street, place), nothing else in its text box, and another name and postcode than the seller's. Any other postcode
+   in the body that isn't the seller's leaves the buyer empty: five digits before a capitalized word, or four at the
+   start of a line.
 
    A template's placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
    (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”, “10 %”), stays empty for the dialog, with these exceptions:
