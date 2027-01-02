@@ -53,11 +53,11 @@ const leaveUnlessBack = (channel: CollabChannel) => {
     leave: () => {
       due.timer = setTimeout(channel.close, 0);
     },
-    back: () => {
-      if (due.timer === undefined) return;
+    back: (): boolean => {
+      if (due.timer === undefined) return false;
       clearTimeout(due.timer);
       due.timer = undefined;
-      channel.rejoin();
+      return true;
     },
   };
 };
@@ -79,7 +79,7 @@ const leaveUnlessBack = (channel: CollabChannel) => {
 export const createFrameSocketIO = (frame: FrameScope, channel: CollabChannel) => {
   const leaving = leaveUnlessBack(channel);
   return (options: { auth?: unknown }) => {
-    leaving.back();
+    const isBack = leaving.back();
     const handlers = new Map<string, Handler[]>();
     const managerHandlers = new Map<string, Handler[]>();
     const fire = (name: string, ...args: unknown[]) => {
@@ -121,6 +121,8 @@ export const createFrameSocketIO = (frame: FrameScope, channel: CollabChannel) =
 
     // sdkjs registers its handlers right after io() returns; connect once it has.
     setTimeout(() => {
+      // Erst jetzt, sonst kann der erste Versuch scheitern, bevor die Engine zuhört: Im Hintergrund wartet der Zeitgeber.
+      if (isBack) channel.rejoin();
       stopListening = channel.listen({
         open: () => {
           emptySave.opened();
