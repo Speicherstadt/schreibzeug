@@ -122,6 +122,14 @@ describe("refuseLockedUndo", () => {
     start([cell(4, 1)], [locked(4, 1)], [rows(ADD_ROWS, 1, 1, true)]).expectRefused();
   });
 
+  it("rechnet nur mit dem um, was Zellen verschiebt: Nach einem großen Einfügen stünde der Editor sonst still", () => {
+    const commute = vi.spyOn(SHEET, "CommuteRelatedCell");
+    const typed = Array.from({ length: 50 }, (_, row) => cell(row, 5));
+    start([cell(4, 1), cell(5, 1)], [locked(6, 1)], [...typed, rows(ADD_ROWS, 1), ...typed]).expectRefused();
+    expect(commute).toHaveBeenCalledTimes(2);
+    commute.mockRestore();
+  });
+
   it("überlässt es der Engine, wenn es eine der Zellen nicht mehr gibt: Sie nimmt dann nichts zurück", () => {
     start([cell(4, 1), cell(5, 1)], [locked(4, 1)], [rows(REMOVE_ROWS, 4)]).expectUndone();
   });
