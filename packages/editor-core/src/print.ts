@@ -1,5 +1,5 @@
 import type { FontFile } from "./converter";
-import type { DocumentUrls, FontLoader, FontStream, PrintPage } from "./engine-types";
+import type { DocumentUrls, FontBytes, FontLoader, FontStream, PrintPage } from "./engine-types";
 
 /**
  * The key the engine's web fonts are obfuscated with over their first 32 bytes; the engine undoes
@@ -31,6 +31,21 @@ export const loadedFontFiles = (loader: Pick<FontLoader, "fontFiles">): string[]
 const PAGE_START = "<".charCodeAt(0);
 
 /**
+ * Die Schrift für Sonderzeichen trägt die Engine in sich (common/Drawings/Externals.js `checkAllFonts`, „ASCW3“) und
+ * holt sie nie vom Server. Sie steht also nicht im Zwischenspeicher des Browsers, und nach einem Update des Servers gibt
+ * es ihre Datei dort nicht mehr. Deshalb kommt sie auch hier aus der Engine.
+ */
+export const builtInFonts = (
+  { fontFiles, fontInfos, map_font_index }: FontLoader,
+  bytesOf: (index: number) => FontBytes,
+): FontFile[] => {
+  const file = fontFiles[fontInfos[map_font_index.ASCW3 ?? -1]?.indexR ?? -1];
+  if (file?.stream_index === undefined) return [];
+  const { data, size } = bytesOf(file.stream_index);
+  return [{ name: file.Id, bytes: data.slice(0, size) }];
+};
+
+/**
  * Fetches the loaded fonts from where the engine got them (common/GlobalLoaders.js
  * `fontFilesPath`, relative to the frame's page), decoded for x2t. The browser has them cached.
  *
@@ -44,12 +59,16 @@ export const fontsForPdf = async (
   streams: FontStream[] | undefined,
   base: string,
   fetchFont: (url: string) => Promise<Uint8Array>,
+  builtIn: FontFile[] = [],
 ): Promise<FontFile[]> => {
   const isNeeded = (name: string) =>
     !streams ||
     loader.fontFiles.some((file) => file.Id === name && streams[file.stream_index ?? -1]?.asc_marker);
   const fetched = await Promise.all(
     loadedFontFiles(loader).map(async (name) => {
+      // An ihrem Platz: Zu einer Schrift, die fehlt, wählt x2t den Ersatz auch nach der Reihenfolge.
+      const inEngine = builtIn.find((font) => font.name === name);
+      if (inEngine) return [inEngine];
       try {
         const bytes = await fetchFont(new URL(`${loader.fontFilesPath}${name}`, base).href);
         if (bytes[0] === PAGE_START) throw new Error(`The server sent a page instead of the font ${name}.`);

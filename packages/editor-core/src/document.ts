@@ -38,7 +38,7 @@ import { participantEvents } from "./participants";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
 import type { ResizeOptions } from "./pdf-zoom";
-import { fontsForPdf, namePicturesInCommands } from "./print";
+import { builtInFonts, fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
 import { heldIndex, type LogPosition, type SessionProgress } from "./session-progress";
@@ -415,8 +415,12 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
 
 /** The fonts the engine has loaded, as x2t embeds them (print.ts), read with the frame's own fetch. */
 const engineFonts = (win: EngineWindow, expectReply: ExpectReply | undefined, streams?: FontStream[]) =>
-  fontsForPdf(win.AscCommon.g_font_loader, streams, win.location.href, (url) =>
-    readFile(win, url, expectReply),
+  fontsForPdf(
+    win.AscCommon.g_font_loader,
+    streams,
+    win.location.href,
+    (url) => readFile(win, url, expectReply),
+    builtInFonts(win.AscCommon.g_font_loader, win.AscFonts.getFontStream),
   );
 
 /**

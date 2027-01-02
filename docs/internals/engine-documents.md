@@ -437,6 +437,10 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
   first 32 bytes undone, the way the engine does when loading (`common/Drawings/Externals.js`, `guidOdttf`);
   `src/print.ts`.
 
+  The font for special characters (`ASCW3`) is built into the engine (`checkAllFonts` there), which never asks the
+  server for it. So it comes from the engine's memory (`AscFonts.getFontStream`): the browser does not have it in its
+  cache, and after an update the server no longer has it under the old address.
+
   x2t drops the characters of a font it lacks without a word. So if one the engine opened to measure or draw
   (`asc_marker` in `AscFonts.g_fonts_streams`) does not arrive, there is no PDF, and the message says what the server
   answered; the next try asks for all of them again. The engine also loads fonts the document never uses, such as every

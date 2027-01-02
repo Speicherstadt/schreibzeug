@@ -558,6 +558,9 @@ export type FontFile = {
  */
 export type FontStream = { asc_marker?: boolean };
 
+/** The plain font is the first `size` bytes of `data`. */
+export type FontBytes = { data: Uint8Array; size: number };
+
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
 export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
@@ -596,7 +599,11 @@ export interface EngineWindow extends Window {
     c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
     c_oAscAsyncActionType: { BlockInteraction: number };
   };
-  AscFonts: FallbackFontWindow["AscFonts"] & { g_fonts_streams: FontStream[] };
+  AscFonts: FallbackFontWindow["AscFonts"] & {
+    g_fonts_streams: FontStream[];
+    /** common/libfont/map.js: die Bytes dazu, ein Blick in den Speicher der Engine. */
+    getFontStream(index: number): FontBytes;
+  };
   AscCommon: FallbackFontWindow["AscCommon"] & {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
     offlineMode: string;
