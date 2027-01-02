@@ -1,14 +1,14 @@
 /**
- * The engine's WebAssembly is changed where no setting reaches (keep-pdf-strings.ts, write-pdf-author.ts): in the
- * compiled code, at places found by their bytes.
+ * Wo keine Einstellung hinreicht, wird das WebAssembly der Engine im übersetzten Code geändert (keep-pdf-strings.ts,
+ * write-pdf-author.ts), an Stellen, die ihre Bytes finden.
  */
 
 export const NOP = 0x01;
 
-/** Code to replace, and what stands around it, so that nothing else matches. */
+/** Der Code, der ersetzt wird, und was um ihn herum steht, damit nichts anderes passt. */
 export type Place = { before: number[]; code: number[]; after: number[] };
 
-/** The same module with other code at this place, in the same length; stops unless the place is there exactly once. */
+/** Dasselbe Modul mit anderem Code an dieser Stelle, gleich lang; bricht ab, wenn es sie nicht genau einmal gibt. */
 export const replaceOnce = (
   wasm: Uint8Array,
   { before, code, after }: Place,

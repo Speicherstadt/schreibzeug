@@ -200,8 +200,8 @@ It is built from the same code, compiled differently, so the script changes it t
 The script looks for the compiled code of these places and aborts if a new build has them differently, or more than
 once; then find them again, or drop that build from the script if it no longer needs it (`e2e/pdf-strings.spec.ts`).
 
-Writing the PDF with x2t first and taking the pages from that would not help: `SplitPages` copies every string on them
-again.
+Writing the PDF with x2t first and taking the pages from that would not be enough: x2t leaves objects it does not change
+as they are, for example the hint of a form field, and `SplitPages` would still garble their strings.
 
 <a id="pdf-author"></a>
 

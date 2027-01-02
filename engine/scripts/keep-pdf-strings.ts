@@ -21,7 +21,9 @@
  * “Save as new PDF” writes its pages with the engine's drawingfile.wasm instead, which is built from the same code
  * (#776). There only DictToCDictObject2 matters: PdfEditor.cpp `SplitPages` copies the pages and the form with it and
  * leaves out the document information. DictToCDictObject would only copy a form field none of whose boxes is on these
- * pages (`EditWidgets`), and `Close` is never called with a file.
+ * pages (`EditWidgets`), and `Close` is never called with a file. Text with a mark stays a text there as well: the name
+ * of a field from an appended PDF gets an ending (`SplitPages`, `ChangeFullNameParent`), which a string of bytes takes as
+ * ASCII, and that garbles UTF-16.
  *
  * The WebAssembly is changed here because both files come built and ONLYOFFICE has the same lines in its `master`.
  * A new build may be compiled differently: then preparing the engine stops here. Remove a build here once it does it

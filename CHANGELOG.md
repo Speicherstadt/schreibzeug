@@ -145,9 +145,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, names on comments**: the first comment on a note, highlight or shape that someone made in another program is
   now saved under the name of whoever wrote it. Before, the file kept the other person's name on it. A PDF has room for
   one name per note or shape, so the earlier one is replaced; comments already saved keep the name they have.
-- **PDFs, "Save as new PDF"**: the new file now has both fixes too. A comment stands under the name of whoever wrote it,
-  and umlauts from other programs stay as they are in names, comments and form fields. Before, "Jörg" became "JÃ¶rg",
-  and pictures could lose their colors. New PDFs saved before stay as they are.
+- **PDFs, "Save as new PDF"**: the new file now keeps names and umlauts right, too. A comment stands under the name of
+  whoever wrote it, and umlauts from other programs stay as they are in names, comments and form fields. Before, "Jörg"
+  became "JÃ¶rg", and pictures could lose their colors. New PDFs saved before stay as they are.
 - **PDFs, saving a signed one**: a signed PDF can be changed and saved again, also one with a signature field nobody
   has signed yet. Before, saving often failed with “WriteToBinary is not a function”. The signatures stay in the file
   but no longer cover all of it, or are invalid after a redaction; above the pages none shows as valid. A signed PDF
