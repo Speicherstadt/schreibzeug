@@ -244,6 +244,28 @@ test.describe("text files", () => {
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 
+  test("a click in the question leaves the caret in the field it came over", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));
+    const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, {
+      data: "Von nebenan",
+    });
+    expect(elsewhere.ok()).toBe(true);
+    await text(page).click();
+    await page.keyboard.type("Von hier");
+    const name = page.getByLabel("Dateiname");
+    await name.click();
+    const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+    await dialog.getByRole("paragraph").first().click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(name).toBeFocused();
+    // Playwright tippt am Eingabeweg des Systems vorbei: Echte Tasten brauchen die Schreibmarke im Feld.
+    expect(
+      await name.evaluate((field) => Boolean(document.getSelection()?.anchorNode?.contains(field))),
+    ).toBe(true);
+  });
+
   test("the answers to the question are a finger's size on a phone, and large text stays inside them", async ({
     page,
   }, testInfo) => {
