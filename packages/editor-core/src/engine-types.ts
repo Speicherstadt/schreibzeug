@@ -105,6 +105,8 @@ export type CommonEventArgs = {
   asc_onGetEditorPermissions: [permissions: unknown];
   asc_onDocumentContentReady: [];
   asc_onError: [id: number, level: number, data?: unknown];
+  /** word/api.js, pdf/api.js: die Engine fragt beim Öffnen etwas, hier nur nach dem Passwort eines PDF. */
+  asc_onAdvancedOptions: [kind: number];
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
