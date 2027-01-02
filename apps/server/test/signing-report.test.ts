@@ -211,7 +211,7 @@ describe("the audit report in the signed PDF", () => {
     const done = await listed(request);
     expect(done).toMatchObject({ status: "completed", reportFileId: null });
     const pdf = await contentOf(done?.resultFileId);
-    expect(checkSignatures(pdf)).toMatchObject([
+    expect(await checkSignatures(pdf)).toMatchObject([
       { intact: true, coversWholeFile: false, reason: "Nach der Unterschrift von Anna Berger" },
       { intact: true, coversWholeFile: true, reason: "Nach der Unterschrift von Bernd Krause" },
     ]);
@@ -259,11 +259,11 @@ describe("the audit report in the signed PDF", () => {
     const pdf = await contentOf(done?.resultFileId);
     expect(pdf.subarray(0, signedBefore.length)).toEqual(signedBefore);
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(2);
-    expect(checkSignatures(pdf).map(({ intact }) => intact)).toEqual([true, true]);
+    expect((await checkSignatures(pdf)).map(({ intact }) => intact)).toEqual([true, true]);
 
     expect(await nameOf(done?.reportFileId)).toBe("Zweiter Vertrag (Prüfbericht).pdf");
     const report = await contentOf(done?.reportFileId);
-    expect(checkSignatures(report)).toMatchObject([
+    expect(await checkSignatures(report)).toMatchObject([
       { intact: true, coversWholeFile: true, reason: "Prüfbericht" },
     ]);
     if (hasPoppler("pdfsig")) {
@@ -300,8 +300,8 @@ describe("the audit report in the signed PDF", () => {
       expect(text.match(/Unterschrieben \/ Signed:/g)).toHaveLength(10);
       expect(text.match(/Link geöffnet \/ Link opened:/g)).toHaveLength(20);
     }
-    expect(checkSignatures(pdf)).toHaveLength(10);
-    expect(checkSignatures(pdf).every(({ intact }) => intact)).toBe(true);
+    expect(await checkSignatures(pdf)).toHaveLength(10);
+    expect((await checkSignatures(pdf)).every(({ intact }) => intact)).toBe(true);
   }, 60_000);
 
   it("fits in any order in which people open and sign, on the pages counted beforehand", async () => {

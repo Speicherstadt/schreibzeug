@@ -26,6 +26,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Who is in the file**: the top of the editor shows who else has the document, spreadsheet, presentation or PDF
   open, with initials in the color of their cursor. A click opens the list of names; an eye marks people who can only
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
+- **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
+  editor sends about its user.
 - **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
@@ -57,6 +59,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   by email once it supports that.
 - **PDF signatures, security**: the library that signs and checks them is updated to node-forge 1.5.0, a
   security release.
+- **PDF signatures, large files**: checking the signatures of a large PDF takes a fraction of the time, and the page
+  and the server go on working meanwhile. In the browser this needs HTTPS.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
   iterations to derive its key is now refused. Export it again with fewer, for example with the default of OpenSSL.
 - **Documentation in German**: the home page, the overview and "Hosted or with a partner" are now in German too,

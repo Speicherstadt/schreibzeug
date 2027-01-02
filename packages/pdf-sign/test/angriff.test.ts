@@ -129,7 +129,7 @@ describe("Angriff: ein PDF bringt selbst einen Platz für eine Signatur mit", ()
       reason: "Vertrag",
     });
     if (!signed.ok) throw new Error(signed.error);
-    expect(checkSignatures(signed.value)).toMatchObject([{ reason: "Vertrag", intact: true }]);
+    expect(await checkSignatures(signed.value)).toMatchObject([{ reason: "Vertrag", intact: true }]);
     if (hasPoppler("pdfsig") || process.env.CI) {
       const shown = spawnSync("pdfsig", [tempFile(signed.value, "koeder.pdf")], { encoding: "utf8" }).stdout;
       expect(shown).toContain("Signature is Valid.");
@@ -154,6 +154,6 @@ describe("Angriff: ein PDF bringt selbst einen Platz für eine Signatur mit", ()
     const range = [...rehearsal.matchAll(/\/ByteRange \[(\d+) (\d+) (\d+) (\d+)\]/g)].at(-1)?.slice(1, 5);
     const signed = await signedWith(range?.map(Number) ?? []);
 
-    expect(checkSignatures(signed).filter(({ intact }) => intact)).toMatchObject([{ reason: null }]);
+    expect((await checkSignatures(signed)).filter(({ intact }) => intact)).toMatchObject([{ reason: null }]);
   });
 });

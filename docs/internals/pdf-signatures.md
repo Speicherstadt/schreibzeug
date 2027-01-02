@@ -105,6 +105,10 @@ certificate's SHA-256, it has to be that one), and whether the ranges reach the 
 
 It reads PAdES and the older `adbe.pkcs7.detached`; it does not check a timestamp.
 
+WebCrypto computes the digests of the byte ranges beside the thread, each range once per algorithm and one after the
+other, so the server goes on answering while `read_pdf` checks a large PDF. In a browser without HTTPS, where there is
+no WebCrypto, node-forge does it in the page.
+
 It reads a /ByteRange only the way signing programs write it (from the start of the file, ordered, within the file, a
 gap of at most 128 KB of hex, in the same object as the /ByteRange), checks at most 32 signatures and calls a
 signature invalid if the gap is anything other than a hex string with only zeros after the DER signature: nothing

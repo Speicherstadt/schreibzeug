@@ -62,10 +62,10 @@ for (const before of [[], ["Auftrag"]])
     });
     await expectReplaced(ben);
     await expect(signatureNotice(ben)).toContainText("Digital signiert von Anna Berger");
-    expect(checkSignatures(await stored(page)).at(-1)).toMatchObject({ intact: true, coversWholeFile: true });
+    expect((await checkSignatures(await stored(page))).at(-1)).toMatchObject({ intact: true, coversWholeFile: true });
 
     await rotateAndSave(ben);
-    const signatures = checkSignatures(await stored(ben));
+    const signatures = await checkSignatures(await stored(ben));
     expect(signatures).toHaveLength(before.length + 1);
     expect(signatures.every(({ intact }) => intact)).toBe(true);
   });
@@ -103,7 +103,7 @@ test("was Ben noch in einem offenen Feld hat, bleibt bei ihm stehen, und er erf�
     timeout: 60_000,
   });
   await expect(ben.getByText("Hier siehst du die neue")).toHaveCount(0);
-  expect(checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
+  expect(await checkSignatures(await stored(page))).toMatchObject([{ intact: true, coversWholeFile: true }]);
 });
 
 test("ohne Verbindung signiert niemand über das hinweg, was andere inzwischen gespeichert haben", async ({
@@ -222,7 +222,7 @@ for (const { what, open, outside, kept } of [
       await signDigitally(carla, "Carla Diehl");
       await expect(signatureNotice(carla)).toContainText("Signatur gültig", { timeout: 60_000 });
     },
-    kept: async (pdf: Uint8Array) => expect(checkSignatures(pdf)).toHaveLength(1),
+    kept: async (pdf: Uint8Array) => expect(await checkSignatures(pdf)).toHaveLength(1),
   },
   {
     what: "Texterkennung",

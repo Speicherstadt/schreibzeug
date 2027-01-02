@@ -42,15 +42,17 @@ import { useSignatureRequests } from "./use-signature-requests";
 const mayBeSigned = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes).includes("/ByteRange");
 
 /** The signatures the opened file holds, checked once it is open. */
-const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
+export const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
   const [checks, setChecks] = useState<SignatureCheck[]>([]);
   useEffect(() => {
     setChecks([]);
     if (!mayBeSigned(bytes)) return;
     let current = true;
-    void loadPdfSign().then(({ checkSignatures }) => {
-      if (current) setChecks(checkSignatures(bytes));
-    });
+    void loadPdfSign()
+      .then(({ checkSignatures }) => checkSignatures(bytes))
+      .then((checked) => {
+        if (current) setChecks(checked);
+      });
     return () => {
       current = false;
     };

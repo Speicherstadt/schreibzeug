@@ -60,7 +60,7 @@ describe("the name in a certificate", () => {
     const signed = await signedBy(makeNamed(field, name, mask));
     expect(signed.name).toBe(name);
     expect(await nameInPdf(signed.pdf)).toBe(name);
-    expect(checkSignatures(signed.pdf)).toMatchObject([{ signer: name, issuer: name, intact: true }]);
+    expect(await checkSignatures(signed.pdf)).toMatchObject([{ signer: name, issuer: name, intact: true }]);
   });
 
   it("does not stop the check of a file when it is no UTF-8", async () => {
@@ -72,6 +72,6 @@ describe("the name in a certificate", () => {
     const certificate = forge.pki.certificateFromAsn1(forge.asn1.fromDer(relabelled));
     const signed = await signPdf(formular, { ...made.value, certificate }, { date });
     if (!signed.ok) throw new Error(signed.error);
-    expect(checkSignatures(signed.value)).toMatchObject([{ signer: "J\ufffdrg", intact: true }]);
+    expect(await checkSignatures(signed.value)).toMatchObject([{ signer: "J\ufffdrg", intact: true }]);
   });
 });

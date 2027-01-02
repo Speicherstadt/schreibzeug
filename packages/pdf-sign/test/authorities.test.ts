@@ -110,9 +110,9 @@ describe.each([
     pdf = await signWith(fileOf(name, chain));
   });
 
-  it("signs, and OpenSSL finds the way to the root in the signature alone", () => {
+  it("signs, and OpenSSL finds the way to the root in the signature alone", async () => {
     verify(pdf, chain.at(-1) ?? name);
-    expect(checkSignatures(pdf)).toMatchObject([{ signer: name, issuer: chain[0], intact: true }]);
+    expect(await checkSignatures(pdf)).toMatchObject([{ signer: name, issuer: chain[0], intact: true }]);
   });
 
   it("puts all certificates of the file into the signature, unchanged", () => {
@@ -132,7 +132,7 @@ it("signs with a certificate from an EC authority whose file has a password beyo
   const pdf = await signWith(fileOf("Clara", chain, "Schlüssel€"), "Schlüssel€");
   verify(pdf, "EC-Wurzel");
   expect(certificatesOf(pdf)).toHaveLength(3);
-  expect(checkSignatures(pdf)).toMatchObject([{ signer: "Clara", issuer: chain[0], intact: true }]);
+  expect(await checkSignatures(pdf)).toMatchObject([{ signer: "Clara", issuer: chain[0], intact: true }]);
 });
 
 it("a file with an EC key is still refused", async () => {
@@ -204,7 +204,9 @@ describe("several certificates for the same key", () => {
     // So schreibt keytool einen Schlüsselspeicher, in dem auch das frühere Zertifikat steht.
     const earlier = safeWith(certificateIn("Doris-frueher"));
     const pdf = await signWith(changedFile(DORIS, (safes) => [earlier, ...safes]));
-    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", issuer: "RSA-Wurzel", intact: true }]);
+    expect(await checkSignatures(pdf)).toMatchObject([
+      { signer: "Doris", issuer: "RSA-Wurzel", intact: true },
+    ]);
     verify(pdf, "RSA-Wurzel");
   });
 
@@ -216,7 +218,9 @@ describe("several certificates for the same key", () => {
   ])("signs with the first one if the file ties none to the key: %s", async (_name, args, keyId) => {
     const own = [safeWith(certificateIn("Doris"), keyId), safeWith(certificateIn("Doris-frueher"))];
     const pdf = await signWith(changedFile(args, (safes) => [...own, ...safes.slice(-1)]));
-    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", issuer: "RSA-Wurzel", intact: true }]);
+    expect(await checkSignatures(pdf)).toMatchObject([
+      { signer: "Doris", issuer: "RSA-Wurzel", intact: true },
+    ]);
   });
 });
 
@@ -290,7 +294,7 @@ describe("a certificate bag that holds no certificate", () => {
   ])("is left out of the signature: %s", async (_name, inside) => {
     const pdf = await signWith(changedFile(DORIS, (safes) => [...safes, safeWith(inside())]));
     verify(pdf, "RSA-Wurzel");
-    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", intact: true }]);
+    expect(await checkSignatures(pdf)).toMatchObject([{ signer: "Doris", intact: true }]);
   });
 });
 
@@ -312,7 +316,7 @@ describe("a second certificate with issuer and number of the signer's", () => {
     if (other) issue("Udo", other, PERSON, "Stelle", first);
     const pdf = await signWith(fileOf("Friederike", [...(other ? ["Udo"] : []), "Stelle"]));
     verify(pdf, "Stelle");
-    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Friederike", intact: true }]);
+    expect(await checkSignatures(pdf)).toMatchObject([{ signer: "Friederike", intact: true }]);
   });
 });
 

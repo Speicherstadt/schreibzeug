@@ -86,7 +86,7 @@ describe("useDigitalSigning", () => {
     const [[bytes, from] = []] = onReplace.mock.calls;
     expect(from).toEqual({ session: SESSION, over: undefined });
     expect(Buffer.from(bytes as Uint8Array).subarray(0, copy.length)).toEqual(Buffer.from(copy));
-    expect(checkSignatures(bytes as Uint8Array)).toMatchObject([
+    expect(await checkSignatures(bytes as Uint8Array)).toMatchObject([
       { intact: true, coversWholeFile: false },
       { intact: true, coversWholeFile: true },
     ]);

@@ -5,6 +5,7 @@ import type { Incoming, Session } from "./session";
  * sdkjs announces its user in `auth` (docscoapi.js getAuthCommand). The relay replaces id and name
  * with the signed-in user's, so nobody can edit under someone else's name, and sets the mode from
  * the user's role, so someone who may only look joins as a viewer whatever the client says.
+ * Mehr als Kennung und Namen liest niemand (session.ts readUser), also bleibt nichts von dem, was die Engine nennt.
  */
 export const withUser = (
   data: Incoming,
@@ -13,11 +14,7 @@ export const withUser = (
   data.type === "auth"
     ? {
         ...data,
-        user: {
-          ...(data.user as object | undefined),
-          id: connection.user.id,
-          username: connection.user.name,
-        },
+        user: { id: connection.user.id, username: connection.user.name },
         ...(connection.viewer ? { mode: "view" } : {}),
       }
     : data;
