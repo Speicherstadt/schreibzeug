@@ -139,19 +139,56 @@ test("what fails while a file is open waits for the next list", async ({ page },
   await expect(alert(page)).toContainText("„Eins.txt“ nicht in den Papierkorb gelegt: Gestört.");
 });
 
-test("several failures from before come one after the other, none is lost", async ({ page }, testInfo) => {
+test("several failures from before stand in one message", async ({ page }, testInfo) => {
   await openFolderWithFiles(page, testInfo);
   const release = await holdAnswers(page, ...REQUESTS.trash, fail);
   for (const name of ["Eins.txt", "Zwei.txt"]) await rowAction(page, name, "In den Papierkorb");
   await leave(page);
   await release();
-  const close = alert(page).getByRole("button", { name: "Schließen" });
-  await expect(alert(page)).toContainText(/„(Eins|Zwei)\.txt“/);
-  const first = (await alert(page).textContent())?.includes("Eins") ? "Eins.txt" : "Zwei.txt";
-  await close.click();
-  await expect(alert(page)).toContainText(first === "Eins.txt" ? "Zwei.txt" : "Eins.txt");
-  await close.click();
+  for (const name of ["Eins", "Zwei"])
+    await expect(alert(page)).toContainText(`„${name}.txt“ nicht in den Papierkorb gelegt: Gestört.`);
+  await alert(page).getByRole("button", { name: "Schließen" }).click();
   await expect(alert(page)).toHaveCount(0);
+});
+
+test("a failure from before that comes behind a dialog outlasts what succeeds in it", async ({
+  page,
+}, testInfo) => {
+  await openFolderWithFiles(page, testInfo);
+  const release = await holdAnswers(page, ...REQUESTS.trash, fail);
+  await rowAction(page, "Eins.txt", "In den Papierkorb");
+  await leave(page);
+  await page.getByRole("button", { name: "Neuer Ordner" }).click();
+  const answered = page.waitForResponse((response) => response.url().endsWith("/trash"));
+  await release();
+  await answered;
+  await page.getByRole("dialog").getByLabel("Name des Ordners").fill("Neu hier");
+  await page.getByRole("dialog").getByRole("button", { name: "Anlegen" }).click();
+  await expect(row(page, "Neu hier")).toBeVisible();
+  await expect(alert(page)).toContainText("„Eins.txt“ nicht in den Papierkorb gelegt: Gestört.");
+});
+
+test("a new folder and a renaming that fail after leaving are reported in the next list", async ({
+  page,
+}, testInfo) => {
+  await openFolderWithFiles(page, testInfo);
+  const releaseFolder = await holdAnswers(page, "POST", "**/api/folders", fail);
+  const releaseRename = await holdAnswers(page, ...REQUESTS.move, fail);
+  await page.getByRole("button", { name: "Neuer Ordner" }).click();
+  await page.getByRole("dialog").getByLabel("Name des Ordners").fill("Später");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await rowAction(page, "Eins.txt", "Umbenennen");
+  await page.getByRole("dialog").getByLabel("Neuer Name").fill("Anders.txt");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Zuletzt", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Zuletzt");
+  await releaseFolder();
+  await expect(alert(page)).toContainText("„Später“");
+  await releaseRename();
+  await expect(alert(page)).toContainText("„Eins.txt“");
+  await expect(alert(page)).toContainText("„Später“");
 });
 
 test("emptying the trash that fails after leaving it is reported in the next list", async ({
