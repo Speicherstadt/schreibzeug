@@ -454,7 +454,8 @@ The text editor reports a document as loaded after its first pages and lays out 
 everything behind a change, and then the page count in headers and footers (`word/Editor/Document.js`
 `ContinueRecalculationLoop`, `private_RecalculateHdrFtrPageCountUpdate`). `ToRendererPart` draws only what is laid out.
 So `layOut` (`src/word-layout.ts`) first takes the remaining steps itself, with room for the browser in between, waits
-while the engine has paused the layout (`RecalcInfo.Paused`, until the picture of someone else is loaded), and fails after two minutes instead of giving a part of the document. Spreadsheets and presentations are drawn whole.
+while the engine has paused the layout (`RecalcInfo.Paused`, until the picture of someone else is loaded), and fails
+after two minutes instead of giving a part of the document. Spreadsheets and presentations are drawn whole.
 
 “Download as PDF/A” asks x2t for the same PDF as PDF/A-2 (`m_bIsPDFA` in the job;
 `X2tConverter/src/cextracttools.h` → `PdfFile.cpp` `CreatePdf(isPDFA)`): XMP metadata with
