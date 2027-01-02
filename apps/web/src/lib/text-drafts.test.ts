@@ -112,7 +112,7 @@ describe("createTextDrafts", () => {
 
   it("hält auch eine Seite auf, die schon geht; nach der Antwort beginnt der Weg von vorn", async () => {
     const stop = vi.fn();
-    const drafts = createTextDrafts(tabStorage().storage, stop);
+    const drafts = createTextDrafts(tabStorage().storage, { stop, reload: vi.fn() });
     drafts.keep(draft);
     drafts.hold()();
     expect(stop).not.toHaveBeenCalled();
@@ -137,6 +137,19 @@ describe("createTextDrafts", () => {
     expect(drafts.isWaiting()).toBe(true);
     drafts.hold()();
     expect(prepare).toHaveBeenCalledTimes(3);
+  });
+
+  it("lädt die Seite neu, wenn sie vom anderen Dienst mit „Zurück“ so wiederkommt, wie sie ging", async () => {
+    const reload = vi.fn();
+    const drafts = createTextDrafts(tabStorage().storage, { stop: vi.fn(), reload });
+    const show = (persisted: boolean) =>
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }));
+    show(true);
+    await leaves((go) => drafts.across(async () => go));
+    show(false);
+    expect(reload).not.toHaveBeenCalled();
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("nennt die Datei, solange es nur eine ist, und meldet jede Änderung", () => {
