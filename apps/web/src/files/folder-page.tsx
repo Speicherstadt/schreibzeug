@@ -162,10 +162,13 @@ const CreateDialogs = ({
 }) => {
   const navigate = useNavigate();
   const { createFolder, createFile, uploadFile } = useCreate(folderId);
+  /** Die Liste beim Absenden: Ist sie beim Scheitern verlassen, meldet es die nächste (missed-failures.ts). */
+  const sentFrom = useRef<TableContext>(null);
   const edit = (fileId: string) => navigate({ to: "/edit/$fileId", params: { fileId } });
   /** Gelingt es, gilt eine Meldung nicht mehr, die beim Absenden schon dastand. */
   const settling = async (making: Promise<FileNode>, isOpen: () => boolean): Promise<FileNode> => {
     const table = messages.current;
+    sentFrom.current = table;
     const made = await making;
     // Ist der Dialog zu, zeigt nur noch die neue Zeile, dass es geklappt hat.
     if (isOpen()) table?.succeeded();
@@ -173,7 +176,7 @@ const CreateDialogs = ({
     return made;
   };
   const reportLate = (failure: unknown, name: string) =>
-    messages.current?.announce({
+    sentFrom.current?.announce({
       look: "error",
       text: wasLost(failure)
         ? m.folder_page_create_unsure({ name: shortName(name) })
