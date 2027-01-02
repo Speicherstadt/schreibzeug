@@ -212,7 +212,7 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
      * Zelle gegeben hat. Seine langsamere Leitung allein sichert das nicht: Danach geht jede Nachricht noch durch den
      * Browser, und unter Last überholte seine Frage dort ihre. Dann gilt zu Recht sein Wert.
      */
-    const annaFirst = async (meanwhile: () => Promise<void>) => {
+    const annaAsksFirst = async (meanwhile: () => Promise<void>) => {
       const asked = lockAsked(page);
       lines.ben.sendAfter(asked.then(() => lockGiven(page)));
       await Promise.all([asked.then(meanwhile), typeDown(page, ["7"], 30)]);
@@ -220,7 +220,7 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
     const inOneCell = async (cell: string, meanwhile: () => Promise<void>) => {
       for (const who of [page, ben]) await goTo(who, cell);
       await page.waitForTimeout(1_500);
-      await annaFirst(meanwhile);
+      await annaAsksFirst(meanwhile);
       // Bis beide Antworten da sind; ein verlorenes Zeichen fiele sonst erst danach auf.
       await page.waitForTimeout(2_000);
     };
@@ -249,7 +249,7 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
     await goTo(page, "K2");
     await goTo(ben, "K1");
     await page.waitForTimeout(1_500);
-    await annaFirst(async () => {
+    await annaAsksFirst(async () => {
       for (const key of ["Delete", "ArrowDown", "8"]) await ben.keyboard.press(key);
     });
     await expectCells({ K1: "", K2: "7" });
