@@ -29,6 +29,7 @@ import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
 import { versionParamOf } from "./files/version-view";
 import { textDrafts } from "./lib/text-drafts";
+import { PageFailure } from "./page-failure";
 import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
 import { Shell } from "./shell";
@@ -70,6 +71,13 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
   }
 };
 
+/**
+ * Wer angemeldet ist, oder `null`. Ist die Antwort schon älter, öffnet sich die Seite trotzdem gleich, und die App fragt
+ * nebenher nach: In einem anderen Tab kann sich inzwischen jemand anderes angemeldet haben.
+ */
+const whoIsSignedIn = ({ queryClient, account }: RouterContext) =>
+  queryClient.ensureQueryData({ ...account.session, revalidateIfStale: true });
+
 /** Eine Adresse, zu der es keine Seite gibt. */
 const NotFound = () => {
   usePageTitle(m.router_not_found_title());
@@ -101,7 +109,7 @@ const signedInRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "signed-in",
   beforeLoad: async ({ context, location }) => {
-    const user = await context.queryClient.ensureQueryData(context.account.session);
+    const user = await whoIsSignedIn(context);
     if (!user) {
       await signInSilently(context, location.href);
       throw redirect({ to: "/login", search: { redirect: location.href } });
@@ -131,7 +139,7 @@ const loginRoute = createRoute({
     error: z.string().optional(),
   }),
   beforeLoad: async ({ context }) => {
-    if (await context.queryClient.ensureQueryData(context.account.session)) throw redirect({ to: "/" });
+    if (await whoIsSignedIn(context)) throw redirect({ to: "/" });
     // Hierher führt jedes Ende einer Sitzung, auch ohne Abmelden; die Seite lädt dabei nicht neu.
     forgetCopiedImages();
     textDrafts.pickUp();
@@ -251,7 +259,13 @@ const routeTree = rootRoute.addChildren([
 
 /** `history`: where the route lives; the browser's path by default, after the "#" in the demo. */
 export const createAppRouter = (context: RouterContext, history?: RouterHistory) =>
-  createRouter({ routeTree, context, defaultPreload: "intent", ...(history ? { history } : {}) });
+  createRouter({
+    routeTree,
+    context,
+    defaultPreload: "intent",
+    defaultErrorComponent: PageFailure,
+    ...(history ? { history } : {}),
+  });
 
 declare module "@tanstack/react-router" {
   interface Register {

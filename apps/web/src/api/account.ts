@@ -49,6 +49,14 @@ export const accountMessage = (error: AuthError): string =>
   (error.status === 403 && error.message) ||
   m.account_failed();
 
+/** Warum sich nicht sagen lässt, wer angemeldet ist. Danach fragt die App selbst: Es gibt nichts, was die Person änderte. */
+const sessionFailure = (error: AuthError): Error =>
+  ownFailure(
+    error.status >= 500
+      ? m.client_unexpected_reply({ status: String(error.status) })
+      : accountMessage(error),
+  );
+
 /** Wirft bei einer gescheiterten Konto-Anfrage die Meldung zum Anzeigen, Better Auths Code als `cause`. */
 const fail = (error: AuthError): never => {
   throw new Error(accountMessage(error), { cause: error.code });
@@ -115,12 +123,17 @@ export const createAccount = (baseUrl: string) => {
     queryKey: ["account", "session"] as const,
     queryFn: async (): Promise<User | null> => {
       const { data, error } = await client.getSession();
-      if (error) throw new Error(accountMessage(error));
+      if (error) throw sessionFailure(error);
       if (!data) return null;
       const { id, name, email } = data.user;
       return { id, name, email };
     },
     staleTime: 60_000,
+    // Jede Seite fragt vor dem Öffnen danach (router.tsx). Im Editor braucht sie niemand, und ohne Netz käme man sonst
+    // nach fünf Minuten nicht mehr aus ihm heraus.
+    gcTime: Number.POSITIVE_INFINITY,
+    // Ohne Netz scheitert sie gleich, statt ohne ein Wort zu warten.
+    networkMode: "always",
   });
 
   /** Ob das Konto ein eigenes Passwort hat oder sich nur über den anderen Dienst anmeldet. */
