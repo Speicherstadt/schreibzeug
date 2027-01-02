@@ -1,20 +1,26 @@
-import { writeFile } from "node:fs/promises";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
+import { PDFString } from "pdf-lib";
 import {
   collectErrors,
   credentialsFor,
   expectEditorReady,
-  openDocument,
   openFileId,
-  openOwnFolder,
   save,
   signUp,
   storedDocx,
-  upload,
 } from "./app";
 import { canUndo, card, send, slowLine, texts, write } from "./comments-together";
-import { pagePoint } from "./pdf-page";
+import {
+  ANNA,
+  comment,
+  type Fields,
+  JOERG,
+  KINDS,
+  kinds,
+  notesIn,
+  openForeignPdf,
+  pdfWithNotes,
+} from "./foreign-notes";
 import { test } from "./test";
 
 /**
@@ -22,54 +28,15 @@ import { test } from "./test";
  * Anmerkung hat nur einen (ISO 32000-1, Tabelle 170): Wer den Kommentar schreibt, steht dort.
  */
 
-/** „Jörg Fremd“, wie viele Programme es schreiben: ein Zeichen je Byte (PDFDocEncoding). */
-const JOERG = PDFString.of("J\\366rg Fremd");
-const ANNA = "Anna Berger";
 const BEN = "Ben Krämer";
 
-const KINDS = {
-  note: { Subtype: "Text", Rect: [190, 610, 210, 630], Name: "Comment", Contents: PDFString.of("") },
-  highlight: {
-    Subtype: "Highlight",
-    Rect: [100, 600, 300, 640],
-    QuadPoints: [100, 640, 300, 640, 100, 600, 300, 600],
-    C: [1, 1, 0],
-  },
-  shape: { Subtype: "Square", Rect: [100, 600, 300, 640], C: [1, 0, 0], IC: [1, 1, 0] },
-};
-const kinds = Object.keys(KINDS) as (keyof typeof KINDS)[];
-
 /** Öffnet ein PDF mit dieser Anmerkung von Jörg und einer Antwort darauf von Carla, falls es eine gibt. */
-const openForeign = async (page: Page, testInfo: TestInfo, top: object, answer?: string) => {
-  const pdf = await PDFDocument.create();
-  const sheet = pdf.addPage([595, 842]);
-  const add = (fields: object) =>
-    pdf.context.register(pdf.context.obj({ Type: "Annot", F: 4, ...fields } as never));
-  const ref = add({ ...top, T: JOERG });
-  const reply = { ...KINDS.note, T: PDFString.of("Carla Fremd"), IRT: ref };
-  const answers = answer ? [add({ ...reply, Contents: PDFString.of(answer) })] : [];
-  sheet.node.set(PDFName.of("Annots"), pdf.context.obj([ref, ...answers]));
-  const path = testInfo.outputPath("fremd.pdf");
-  await writeFile(path, await pdf.save({ useObjectStreams: false }));
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await upload(page, path, "fremd.pdf");
-  await openDocument(page, "fremd.pdf", errors);
+const openForeign = async (page: Page, testInfo: TestInfo, top: Fields, answer?: string) => {
+  const reply = { ...KINDS.note, T: PDFString.of("Carla Fremd"), Contents: PDFString.of(answer ?? "") };
+  const answers = answer ? [{ fields: reply, replyTo: 0 }] : [];
+  const pdf = await pdfWithNotes([{ fields: { ...top, T: JOERG } }, ...answers]);
+  await openForeignPdf(page, testInfo, pdf);
   await page.getByRole("button", { name: "Kommentare", exact: true }).click();
-};
-
-const comment = async (page: Page, text: string) => {
-  await page.bringToFront();
-  const point = await pagePoint(page, 200, 620);
-  await page.mouse.move(point.x, point.y + 30);
-  await page.mouse.click(point.x, point.y);
-  await page
-    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
-    .getByRole("button", { name: "Notiz", exact: true })
-    .click();
-  await page.getByLabel("Notiz zur Seite").fill(text);
-  await page.keyboard.press("Control+Enter");
-  await expect(card(page)).toContainText(text);
 };
 
 /** Autor und Text jeder Anmerkung in der Datei, die diese Person speichert. */
@@ -77,16 +44,7 @@ const stored = async (page: Page) => {
   await page.bringToFront();
   await canUndo(page);
   await save(page);
-  const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
-  const textIn = (dict: PDFDict, key: string) =>
-    (dict.lookup(PDFName.of(key)) as PDFString | undefined)?.decodeText() ?? "";
-  return pdf
-    .getPage(0)
-    .node.lookup(PDFName.of("Annots"), PDFArray)
-    .asArray()
-    .map((ref) => pdf.context.lookup(ref, PDFDict))
-    .filter((dict) => dict.lookup(PDFName.of("Subtype")) !== PDFName.of("Popup"))
-    .map((dict) => [textIn(dict, "T"), textIn(dict, "Contents")]);
+  return notesIn(await storedDocx(page, openFileId(page)));
 };
 
 /** Ben, mit eigenem Konto, im selben PDF wie Anna. */
