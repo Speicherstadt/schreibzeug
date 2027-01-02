@@ -58,12 +58,16 @@ for (const editor of [WORD, NOTE])
     await editor.type(page);
     await clickBack(page);
 
-    // Der Fokus beginnt auf der Antwort, die nichts verliert; Escape heißt dasselbe.
+    // Der Fokus beginnt auf keiner Antwort: Wer weitertippt, gäbe sie sonst (#795). Escape heißt „Bleiben“.
+    await expect(leaveDialog(page)).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(leaveDialog(page)).toBeVisible();
+    await page.keyboard.press("Tab");
     await expect(stay(page)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(leaveDialog(page)).toHaveCount(0);
     await browserBack(page);
-    await expect(stay(page)).toBeFocused();
+    await expect(leaveDialog(page)).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(leaveDialog(page)).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/edit/${fileId}`));
@@ -77,7 +81,8 @@ for (const editor of [WORD, NOTE])
     const again = await refuseUploads(page);
     await (editor === WORD ? typeWord(page, "Verworfen") : typeNote(page, "Verworfen"));
     await clickBack(page);
-    await expect(stay(page)).toBeFocused();
+    await expect(leaveDialog(page)).toBeFocused();
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(leaveAnyway(page)).toBeFocused();
     await page.keyboard.press("Enter");
@@ -118,7 +123,7 @@ for (const steps of [
     const accept = await refuseUploads(page);
     await NOTE.type(page);
     await page.evaluate((all) => all.forEach((step) => void history.go(step)), steps);
-    await expect(stay(page)).toBeFocused();
+    await expect(leaveDialog(page)).toBeFocused();
     await expect(page).toHaveURL(address);
     await stay(page).click();
     accept();

@@ -244,6 +244,31 @@ test.describe("text files", () => {
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 
+  test("typing on does not answer the question, the keyboard still does (#795)", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    const address = page.url();
+    await expect(dialog).toBeFocused();
+    await page.keyboard.type("und noch ein Satz");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeEnabled();
+    expect(page.url()).toBe(address);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(text(page)).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)");
+  });
+
   test("a click in the question leaves the caret in the field it came over", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));
@@ -474,11 +499,11 @@ test.describe("text files", () => {
     await text(other).click();
     await other.keyboard.type("?");
     const question = other.getByRole("dialog", { name: "Inzwischen geändert" });
-    // Beim Öffnen vorgelesen (#354), und der Fokus steht auf dem Weg, der den Text behält.
+    // Beim Öffnen vorgelesen (#354), und der Fokus steht auf keiner Antwort: Die nächste Taste gäbe sie sonst (#795).
     await expect(question).toHaveAccessibleDescription(
       "Diese Datei wurde gespeichert, nachdem du sie geöffnet hast. Speichern würde diese Änderung überschreiben. Lädst du die neue Fassung, geht dein Text verloren. Behalten kannst du ihn als Kopie.",
     );
-    await expect(question.getByRole("button", { name: "Als Kopie speichern" })).toBeFocused();
+    await expect(question).toBeFocused();
     await other.getByRole("button", { name: "Verwerfen und neu laden" }).click();
     await expect(text(other)).toHaveText("AnfangVon nebenan und mehr");
   });
