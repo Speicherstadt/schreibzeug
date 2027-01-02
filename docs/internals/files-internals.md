@@ -213,12 +213,12 @@ failed *Empty trash*, on the trash page as a whole, as long as that page is stil
 
 If the entry is gone by then, or the dialog was already closed, it says so above the list.
 
-An upload goes on when its folder is left. What is still on its way, and what failed while the folder was open, is kept
-outside the page (`uploads.ts`): back in the folder it says again how many files are left and which failed, until the
-message is closed or the file arrives at a later try. What failed elsewhere is reported above the next list, as
-described. As long as anything is being uploaded, the browser asks on every page before the tab closes or reloads; the
-desktop app shows a dialog (`uploads-hold.tsx`). If everything arrives while it asks, the window closes; if something
-fails, it stays open with the message.
+An upload goes on when its folder is left, and back in the folder it says again how many files are left (`uploads.ts`).
+Once the last file is through, one alert names all that failed, above the list that is open then or above the next one,
+as described. After the session ended, it stands there once the same person has signed in again. As long as anything is
+being uploaded, the browser asks on every page before the tab closes or reloads. The desktop app shows a dialog
+(`uploads-hold.tsx`): if everything arrives while it asks, the window closes; if something fails, the dialog says so.
+It also asks for failures of any kind that no list has shown yet. Whoever closes anyway stops the upload.
 
 The same goes for a new folder or file whose dialog was closed before the answer; if it succeeds then, nothing opens
 and the line above the list says that it was created (while another dialog is open, once that closes). When an entry

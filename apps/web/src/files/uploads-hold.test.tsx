@@ -1,18 +1,28 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AccountProvider } from "../account/context";
+import type { Account } from "../api/account";
 import { m } from "../paraglide/messages";
+import { keepMissed, missedOf, takeMissed } from "./missed-failures";
 import { startUploads } from "./uploads";
 import { UploadsHold } from "./uploads-hold";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const desktop = window as { schreibzeugDesktop?: unknown; schreibzeugMayClose?: () => unknown };
+const session = { queryKey: ["account", "session"] };
+const failure = { look: "error", text: "Nicht hochgeladen: eins.txt: Gestört." } as const;
 let root: Root;
-let finishOne: (hasFailed?: boolean) => void;
+let run: ReturnType<typeof startUploads>;
 
+const start = () =>
+  act(async () => {
+    run = startUploads("anna", null, 1);
+  });
 const ask = async () => {
-  const answer = desktop.schreibzeugMayClose?.() ?? true;
+  const answer = desktop.schreibzeugMayClose?.();
   await act(async () => {});
   return answer;
 };
@@ -21,18 +31,30 @@ const click = (name: string) =>
   act(async () =>
     [...document.querySelectorAll("button")].find(({ textContent }) => textContent === name)?.click(),
   );
+const warns = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
 /** Die Desktop-App schließt Fenster, ohne `beforeunload` zu fragen: Dafür fragt sie vorher die Seite. */
 beforeEach(async () => {
   desktop.schreibzeugDesktop = true;
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(session.queryKey, { id: "anna" });
   root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root.render(<UploadsHold />));
-  await act(async () => {
-    finishOne = startUploads({ userId: "anna", folderId: null }, 1);
-  });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <AccountProvider account={{ session } as unknown as Account}>
+          <UploadsHold />
+        </AccountProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  await start();
 });
 afterEach(async () => {
-  await act(async () => finishOne());
+  await act(async () => {
+    run.end();
+    takeMissed("anna");
+  });
   await act(async () => root.unmount());
   document.body.replaceChildren();
   delete desktop.schreibzeugDesktop;
@@ -50,39 +72,46 @@ it("asks in the desktop app, and again after “Bleiben”", async () => {
   expect(await ask()).toBe("asking");
 });
 
-it("lets the window close when the person wants it, or once everything has arrived", async () => {
-  await ask();
-  await click(m.uploads_hold_leave());
-  expect(await ask()).toBe(true);
-
-  await act(async () => finishOne());
-  await act(async () => {
-    finishOne = startUploads({ userId: "anna", folderId: null }, 1);
-  });
-  expect(await ask()).toBe("asking");
-  await act(async () => finishOne());
-  expect(dialog()).toBeNull();
-  expect(await ask()).toBe(true);
-});
-
-it("keeps the window open when the rest failed while it asked, so that the message is seen", async () => {
-  vi.spyOn(performance, "now").mockReturnValue(50_000);
-  expect(await ask()).toBe("asking");
-  await act(async () => {
-    finishOne(true);
-  });
-  expect(dialog()).toBeNull();
-  expect(await ask()).toBe("stays");
-});
-
-it("asks again when the window stayed open after “Trotzdem schließen”", async () => {
+it("really stops when the person leaves, however long the window still takes", async () => {
   const now = vi.spyOn(performance, "now").mockReturnValue(50_000);
-  const warns = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   await ask();
   await click(m.uploads_hold_leave());
-  expect(await ask()).toBe(true);
+  expect(run.signal.aborted).toBe(true);
   expect(warns()).toBe(false);
-  now.mockReturnValue(55_000);
-  expect(warns()).toBe(true);
+  now.mockReturnValue(90_000);
+  expect(await ask()).toBe(true);
+});
+
+it("lets the window close once everything has arrived, and does not come back with the next upload", async () => {
+  await ask();
+  await act(async () => run.end());
+  expect(dialog()).toBeNull();
+  await start();
+  expect(dialog()).toBeNull();
+  await act(async () => run.end());
+  expect(await ask()).toBe(true);
+});
+
+it("says what failed while it asked, and leaves it to the next list after “Bleiben”", async () => {
+  await ask();
+  await act(async () => {
+    keepMissed("anna", failure);
+    run.end();
+  });
+  expect(dialog()?.textContent).toContain(failure.text);
   expect(await ask()).toBe("asking");
+  await click(m.leave_dialog_stay());
+  expect(missedOf("anna")).toEqual([failure]);
+});
+
+it("asks for a failure nobody has read yet, but tells nobody else of it", async () => {
+  await act(async () => {
+    run.end();
+    keepMissed("ben", failure);
+  });
+  expect(await ask()).toBe(true);
+  await act(async () => keepMissed("anna", failure));
+  expect(await ask()).toBe("asking");
+  await click(m.uploads_hold_leave());
+  expect(await ask()).toBe(true);
 });

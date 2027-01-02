@@ -1,5 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { createFolder, openOwnFolder, row } from "./app";
+import { createFolder, credentialsFor, openOwnFolder, row } from "./app";
 
 /** Wer während des Hochladens weitergeht, erfährt trotzdem, was nicht ankam, und der Tab schließt nicht ungefragt (#784). */
 
@@ -42,7 +42,7 @@ test("an upload that fails after leaving the folder is reported in the next list
   await recent(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Zuletzt");
   uploads.release();
-  await expect(alert(page)).toContainText("„zwei.txt“ nicht hochgeladen: Gestört.");
+  await expect(alert(page)).toContainText("Nicht hochgeladen: zwei.txt: Gestört.");
   await expect(row(page, "drei.txt")).toBeVisible();
 });
 
@@ -59,7 +59,7 @@ test("an upload that fails while a file is open waits for the next list", async 
   uploads.release();
   await last;
   await page.goBack();
-  await expect(alert(page)).toContainText("„zwei.txt“ nicht hochgeladen: Gestört.");
+  await expect(alert(page)).toContainText("Nicht hochgeladen: zwei.txt: Gestört.");
 });
 
 test("back in the folder it says how many files are still being uploaded", async ({ page }, testInfo) => {
@@ -107,23 +107,29 @@ test("a second upload leaves the failures of the first", async ({ page }, testIn
   await expect(alert(page)).toContainText("zwei.txt: Gestört.");
 });
 
-test("what failed before leaving the folder still stands there on the way back, until it arrives", async ({
+test("what failed because the session ended stands there after signing in again", async ({
   page,
 }, testInfo) => {
   const own = await openOwnFolder(page, testInfo);
-  await createFolder(page, "Innen");
-  const uploads = await holdUploads(page);
-  uploads.release();
-  await choose(page, "zwei.txt");
-  await expect(alert(page)).toContainText("zwei.txt: Gestört.");
-  await page.getByRole("link", { name: "Innen", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Innen");
-  await expect(alert(page)).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: own, exact: true }).click();
-  await expect(alert(page)).toContainText("zwei.txt: Gestört.");
+  const { email, password } = credentialsFor(testInfo);
+  await page.context().clearCookies();
+  await choose(page, "eins.txt", "drei.txt");
+  await page.getByLabel("E-Mail").fill(email);
+  await page.getByLabel("Passwort", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(own);
+  await expect(alert(page)).toContainText("eins.txt: Bitte melde dich an.");
+  await expect(alert(page)).toContainText("drei.txt: Bitte melde dich an.");
+});
 
-  await page.unroute("**/api/files");
-  await choose(page, "zwei.txt");
-  await expect(row(page, "zwei.txt")).toBeVisible();
-  await expect(alert(page)).toHaveCount(0);
+test("an upload whose answer got lost may have arrived", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await page.route("**/api/files", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fetch();
+    await route.abort();
+  });
+  await choose(page, "eins.txt");
+  await expect(alert(page)).toContainText("„eins.txt“ ist vielleicht schon angelegt.");
+  await expect(row(page, "eins.txt")).toBeVisible();
 });

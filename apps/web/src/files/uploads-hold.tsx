@@ -1,77 +1,87 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { useAccount } from "../account/context";
 import { ANSWER_MS, answerMayClose, inDesktopApp, type MayClose } from "../desktop";
 import { m } from "../paraglide/messages";
-import { ConfirmDialog } from "../ui/confirm-dialog";
-import { failedUploads, isUploading, useIsUploading } from "./uploads";
+import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
+import { missedOf, takeMissed, useHasMissed } from "./missed-failures";
+import { abortUploads, isUploading, useIsUploading } from "./uploads";
 
-type Answer = { mayClose: true | "stays"; at: number };
+const stillUploading = (): Confirmation => ({
+  title: m.uploads_hold_title(),
+  text: m.uploads_hold_text(),
+  confirm: m.uploads_hold_leave(),
+  cancel: m.leave_dialog_stay(),
+  primary: "cancel",
+});
+
+const notAllDone = (text: string): Confirmation => ({
+  title: m.uploads_hold_failed_title(),
+  text,
+  confirm: m.uploads_hold_leave(),
+  cancel: m.leave_dialog_stay(),
+  primary: "cancel",
+});
 
 /**
  * Hält das Fenster auf jeder Seite, solange etwas hochlädt: Mit ihm ginge der Rest verloren. Im Browser fragt der
  * Browser, in der Desktop-App ein Dialog (wie account/waiting-text.tsx). Kommt alles an, während er fragt, geht das
- * Fenster zu, wie gewünscht; scheitert dabei etwas, bleibt es offen, damit die Meldung zu lesen ist.
+ * Fenster zu, wie gewünscht. Scheitert etwas, sagt er es; ebenso, was noch niemand las, weil keine Liste offen war
+ * (missed-failures.ts). Nach „Bleiben“ steht es in der nächsten.
  */
 export const UploadsHold = () => {
+  const { session } = useAccount();
+  const queryClient = useQueryClient();
   const isHeld = useIsUploading();
+  const hasMissed = useHasMissed();
   const [isAsking, setIsAsking] = useState(false);
-  /** Die letzte Antwort gilt nur kurz: Blieb das Fenster danach offen, ist jede Frage eine neue. */
-  const answered = useRef<Answer | null>(null);
-  /** Wie viele gescheitert waren, als der Dialog aufging. */
-  const failedBefore = useRef<number | null>(null);
+  const stayedAt = useRef<number | null>(null);
 
-  const recentAnswer = () =>
-    answered.current && performance.now() - answered.current.at <= ANSWER_MS
-      ? answered.current.mayClose
-      : null;
-  const answer = (mayClose: Answer["mayClose"]) => {
-    answered.current = { mayClose, at: performance.now() };
-    failedBefore.current = null;
-    setIsAsking(false);
-    return mayClose;
+  /** Was die angemeldete Person noch nicht gelesen hat; ohne Anmeldung niemandem gezeigt. */
+  const unread = () => {
+    const userId = queryClient.getQueryData(session.queryKey)?.id;
+    return userId ? missedOf(userId) : [];
   };
-
-  const ask = useRef<() => MayClose>(() => true);
-  ask.current = () => {
-    const recent = recentAnswer();
-    if (recent) return recent;
-    if (!isUploading())
-      return failedBefore.current !== null && failedUploads() > failedBefore.current ? answer("stays") : true;
-    failedBefore.current ??= failedUploads();
+  const mayClose = useRef<() => MayClose>(() => true);
+  mayClose.current = () => {
+    if (stayedAt.current !== null && performance.now() - stayedAt.current <= ANSWER_MS) return "stays";
+    if (!isUploading() && unread().length === 0) return true;
     setIsAsking(true);
     return "asking";
   };
-  useEffect(() => (inDesktopApp() ? answerMayClose(() => ask.current()) : undefined), []);
+  useEffect(() => (inDesktopApp() ? answerMayClose(() => mayClose.current()) : undefined), []);
 
-  const warn = useRef((_event: BeforeUnloadEvent) => {});
-  warn.current = (event) => {
-    // „Trotzdem schließen“ ist schon die Antwort: Der Browser fragt nicht noch einmal.
-    if (recentAnswer() !== true) event.preventDefault();
-  };
   useEffect(() => {
     if (!isHeld) return;
-    // Ein neues Hochladen: Was vorher geantwortet wurde, galt nicht ihm.
-    answered.current = null;
-    const onLeave = (event: BeforeUnloadEvent) => warn.current(event);
-    window.addEventListener("beforeunload", onLeave);
-    return () => window.removeEventListener("beforeunload", onLeave);
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
   }, [isHeld]);
 
+  const failures = hasMissed ? unread() : [];
+  const isOver = !isHeld && failures.length === 0;
+  // Die Frage ist vorbei, nicht nur verdeckt: Sonst ginge sie beim nächsten Hochladen von selbst wieder auf.
+  useEffect(() => {
+    if (isOver) setIsAsking(false);
+  }, [isOver]);
+
+  const asked = isHeld ? stillUploading() : notAllDone(failures.map(({ text }) => text).join(" "));
   return (
     <ConfirmDialog
-      asked={
-        isAsking && isHeld
-          ? {
-              title: m.uploads_hold_title(),
-              text: m.uploads_hold_text(),
-              confirm: m.uploads_hold_leave(),
-              cancel: m.leave_dialog_stay(),
-              primary: "cancel",
-            }
-          : null
-      }
+      asked={isAsking && !isOver ? asked : null}
       // Dass er zu ist, meldet der Browser auch nach einem Knopf: Das ist keine zweite Antwort.
-      onCancel={() => isAsking && isHeld && answer("stays")}
-      onConfirm={() => answer(true)}
+      onCancel={() => {
+        if (!isAsking || isOver) return;
+        stayedAt.current = performance.now();
+        setIsAsking(false);
+      }}
+      onConfirm={() => {
+        // Wirklich, nicht nur als Antwort: Bleibt das Fenster doch offen, fragt es sonst entweder ständig oder nie.
+        const userId = queryClient.getQueryData(session.queryKey)?.id;
+        abortUploads();
+        if (userId && !isHeld) takeMissed(userId);
+        setIsAsking(false);
+      }}
     />
   );
 };

@@ -1,66 +1,43 @@
 import { createStore } from "@schreibzeug/editor-core";
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
-/** Wer wohin hochlädt. */
-type Target = { userId: string; folderId: string | null };
-/** `id`: Scheitert dieselbe Datei noch einmal, ist die Zeile neu, und ein Screenreader sagt sie wieder an. */
-export type UploadFailure = { id: number; name: string; reason: string };
-
-/** Ein Eintrag je Datei, die noch hochlädt oder darauf wartet; `failed` zählt alle, die je scheiterten. */
-type Uploads = {
-  running: readonly Target[];
-  failures: readonly (Target & UploadFailure)[];
-  failed: number;
-};
+/** Ein Hochladen: von wem, wohin, wie viele Dateien noch fehlen, und wie man es abbricht. */
+type Run = { userId: string; folderId: string | null; left: number; abort: AbortController };
 
 /**
- * Was gerade hochlädt und was im Ordner als gescheitert dasteht, für die ganze App und nicht in der Seite des
- * Ordners: Es läuft weiter, wenn jemand sie verlässt, und steht wieder da, wenn er zurückkommt.
+ * Was gerade hochlädt, für die ganze App und nicht in der Seite des Ordners (wie running.ts): Es läuft weiter, wenn
+ * jemand sie verlässt, und die Zahl steht wieder da, wenn er zurückkommt.
  */
-const uploads = createStore<Uploads>({ running: [], failures: [], failed: 0 });
+const runs = createStore<readonly Run[]>([]);
 
-const isSame = (one: Target, other: Target) => one.userId === other.userId && one.folderId === other.folderId;
-
-/** Meldet so viele Dateien an; das Ergebnis meldet je Aufruf eine davon ab, gelungen oder gescheitert. */
-export const startUploads = (target: Target, count: number): ((hasFailed?: boolean) => void) => {
-  const waiting = Array.from({ length: count }, () => ({ ...target }));
-  uploads.set((all) => ({ ...all, running: [...all.running, ...waiting] }));
-  return (hasFailed = false) => {
-    const done = waiting.shift();
-    uploads.set((all) => ({
-      ...all,
-      running: all.running.filter((each) => each !== done),
-      failed: all.failed + (hasFailed ? 1 : 0),
-    }));
+/** `finishOne` zählt eine Datei ab, gelungen oder nicht; `end` erst, wenn auch gemeldet ist, was scheiterte. */
+export const startUploads = (userId: string, folderId: string | null, count: number) => {
+  const abort = new AbortController();
+  const change = (next: (run: Run) => Run[]) =>
+    runs.set((all) => all.flatMap((run) => (run.abort === abort ? next(run) : [run])));
+  runs.set((all) => [...all, { userId, folderId, left: count, abort }]);
+  return {
+    signal: abort.signal,
+    finishOne: () => change((run) => [{ ...run, left: run.left - 1 }]),
+    end: () => change(() => []),
   };
 };
 
-const without = (all: Uploads, target: Target, name?: string) =>
-  all.failures.filter((each) => !isSame(each, target) || (name !== undefined && each.name !== name));
-
-/** Woran `name` zuletzt scheiterte; ersetzt, was zu dieser Datei schon dasteht. */
-export const keepUploadFailure = (target: Target, name: string, reason: string): void =>
-  uploads.set((all) => {
-    const id = Math.max(0, ...all.failures.map((each) => each.id)) + 1;
-    return { ...all, failures: [...without(all, target, name), { ...target, id, name, reason }] };
-  });
-
-/** Ohne `name` alle dieses Ordners. */
-export const dropUploadFailures = (target: Target, name?: string): void =>
-  uploads.set((all) => ({ ...all, failures: without(all, target, name) }));
-
-const useUploads = () => useSyncExternalStore(uploads.subscribe, uploads.get);
-
-/** Wie viele Dateien dieser Person in diesem Ordner noch fehlen, und welche scheiterten. */
-export const useUploadsIn = (userId: string, folderId: string | null) => {
-  const { running, failures } = useUploads();
-  return useMemo(() => {
-    const here = (each: Target) => isSame(each, { userId, folderId });
-    return { running: running.filter(here).length, failures: failures.filter(here) };
-  }, [running, failures, userId, folderId]);
+/** Bricht alles ab: Die Person geht, obwohl noch etwas fehlt. */
+export const abortUploads = (): void => {
+  const all = runs.get();
+  runs.set(() => []);
+  for (const { abort } of all) abort.abort();
 };
 
-export const isUploading = (): boolean => uploads.get().running.length > 0;
-export const useIsUploading = (): boolean => useSyncExternalStore(uploads.subscribe, isUploading);
-/** Wie viele in diesem Fenster je scheiterten: Steigt es, gibt es etwas zu lesen. */
-export const failedUploads = (): number => uploads.get().failed;
+/** Wie viele Dateien dieser Person in diesem Ordner noch fehlen. */
+export const useUploadsIn = (userId: string, folderId: string | null): number =>
+  useSyncExternalStore(runs.subscribe, () =>
+    runs
+      .get()
+      .filter((run) => run.userId === userId && run.folderId === folderId)
+      .reduce((sum, { left }) => sum + left, 0),
+  );
+
+export const isUploading = (): boolean => runs.get().length > 0;
+export const useIsUploading = (): boolean => useSyncExternalStore(runs.subscribe, isUploading);

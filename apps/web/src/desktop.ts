@@ -19,15 +19,18 @@ export const runDesktopCommand = (command: DesktopCommand): void =>
 
 /**
  * Ob das Fenster zugehen darf: ja oder noch nicht, weil der Editor speichert (`slow`: schon lange, er fragt die
- * Person). Ist das Speichern gescheitert, fragt er sie (`asking`), bis sie geht oder bleibt (`stays`). Eine App,
+ * Person). Ist das Speichern gescheitert oder hält etwas anderes das Fenster, fragt ein Dialog sie (`asking`), bis sie geht oder bleibt (`stays`). Eine App,
  * die nur ja und nein kennt, schließt bei allem außer `false`.
  */
 export type MayClose = boolean | "slow" | "asking" | "stays";
 
-/** So lange gilt eine Antwort für alle, die gerade fragen: das Fenster und das Ende der App (use-save-before-close.ts). */
+/**
+ * So lange gilt eine Antwort für alle, die gerade fragen: das Fenster und das Ende der App, die alle 20 ms fragt
+ * (asking.rs POLL). Später ist jede Frage eine neue: Das Fenster blieb offen.
+ */
 export const ANSWER_MS = 1_000;
 
-/** Was das Fenster gerade halten kann: der offene Editor, Text, der auf die Anmeldung wartet, und was hochlädt. */
+/** Was das Fenster gerade halten kann: der offene Editor, Text, der auf die Anmeldung wartet, und was hochlädt oder scheiterte. */
 const holding = new Set<() => MayClose>();
 
 /** Frei ist das Fenster erst, wenn es niemand mehr hält; sonst gilt die erste andere Antwort. */

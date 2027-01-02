@@ -1,13 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { answerMayClose, inDesktopApp, type MayClose } from "../desktop";
+import { ANSWER_MS, answerMayClose, inDesktopApp, type MayClose } from "../desktop";
 import type { Leaving } from "./use-leave-after-save";
-
-/**
- * So lange nach seinem Ende beantwortet ein Versuch die Fragen der App; sie fragt alle 20 ms (asking.rs POLL).
- * Später gilt jede als neue: Das Fenster blieb offen.
- */
-const ANSWER_MS = 1_000;
 
 const ANSWERS = { free: true, saving: false, failed: "asking", slow: "slow" } as const;
 

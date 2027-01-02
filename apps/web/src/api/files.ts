@@ -130,8 +130,14 @@ export const fileCommands = (api: ApiClient) => ({
     expectJson(api.folders.$post({ json: { parentId, name } }), nodeSchema),
   createBlank: (parentId: string | null, name: string, format: BlankFormat) =>
     expectJson(api.files.blank.$post({ json: { parentId, name, format } }), nodeSchema),
-  upload: (parentId: string | null, file: File) =>
-    expectJson(api.files.$post({ form: { file, ...(parentId ? { parentId } : {}) } }), nodeSchema),
+  upload: (parentId: string | null, file: File, signal?: AbortSignal) =>
+    expectJson(
+      api.files.$post(
+        { form: { file, ...(parentId ? { parentId } : {}) } },
+        signal ? { init: { signal } } : undefined,
+      ),
+      nodeSchema,
+    ),
   /** A copy of the file behind another app's link, as a new file (POST /files/import). */
   importFile: (url: string, name?: string) =>
     expectJson(api.files.import.$post({ json: { url, ...(name ? { name } : {}) } }), nodeSchema),

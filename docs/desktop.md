@@ -50,10 +50,11 @@ in these cases:
   wait for that and ends after about ten seconds.
 - **You are signed out of a server with unsaved text in a text file:** the window asks, too. If you stay and sign in
   again, [the text is back](text.md#saving).
-- **Files are still being uploaded:** the window asks, too. If all arrive meanwhile, it closes by itself; if one fails, it
-  stays open and says so.
 - **A window no longer answers:** the app goes on without it, after about ten seconds if it ends, otherwise after 20.
 - **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
+
+While files are still being uploaded, the window asks before it closes. If all arrive meanwhile, it closes by itself; if
+one fails, it says so.
 
 Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system
 and does not update itself: install a new release yourself. It switches off Chromium's own calls to Google.
