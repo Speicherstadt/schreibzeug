@@ -100,10 +100,8 @@ export type Session = {
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
-  /** Die früheste gestrichene Änderung und die früheste von jemand anderem (`restore`, `strike`). */
+  /** Die früheste gestrichene Änderung, die früheste von jemand anderem und die späteste (`restore`, `strike`). */
   struck?: ReadonlyArray<Struck>;
-  /** Die späteste Zeit, die eine gestrichene Änderung hatte (`nextTime`). */
-  lastStruck?: number;
   /**
    * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
    * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
