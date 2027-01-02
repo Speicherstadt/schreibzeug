@@ -72,6 +72,18 @@ it("auch nicht, wenn an der Stelle schon etwas Neues steht, in derselben Millise
   expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
 });
 
+it("auch nicht, wenn davor noch mehr zurückgenommen ist: Die neue Änderung hat auch nicht die Zeit der letzten davon", async () => {
+  const file = s.addFile();
+  const anna = await s.join(file, ANNA);
+  const ben = await s.join(file, BEN);
+  s.hub.message(anna.id, change(["bleibt", "weg", "auch weg"]));
+  s.hub.close(ben.id);
+  undoSecond(anna.id);
+  s.hub.message(anna.id, change(["neu"]));
+  const back = await s.comeBack(file, BEN, ben.id);
+  expect(last(back.messages, "error")?.code).toBe(RESTORE_CODE);
+});
+
 it("wer eine Änderung verpasst hat, kommt nicht zurück, auch wenn die davor aus derselben Millisekunde ist", async () => {
   const file = s.addFile();
   const anna = await s.join(file, ANNA);
