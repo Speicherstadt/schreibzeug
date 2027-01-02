@@ -282,6 +282,23 @@ test.describe("text files", () => {
     await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)");
   });
 
+  test("typing on slowly, as into a sheet, does not answer the question either (#795)", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    // Länger als die Ruhezeit, wie mit zwei Fingern und einem Blick auf jede Taste.
+    for (const key of ["2", "5", "Tab", "2", "5", "Tab", "7", "Enter"]) {
+      await page.waitForTimeout(800);
+      await page.keyboard.press(key);
+    }
+    await expect(dialog).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Verwerfen und neu laden" })).toBeFocused();
+  });
+
   test("a click in the question leaves the caret in the field it came over", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));

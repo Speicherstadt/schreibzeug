@@ -52,6 +52,19 @@ describe("Dialog, der von selbst kommt", () => {
     expect(typed.map((key, n) => press(5_000 + n * 400, { key }))).toEqual(Array(7).fill(false));
   });
 
+  it("nimmt den Fokus vom Knopf, sobald jemand weitertippt, auch wer langsam tippt", async () => {
+    await show(true);
+    const answer = document.querySelector("button");
+    for (const key of ["7", "Backspace", "Delete"]) {
+      answer?.focus();
+      expect(press(5_000, { key })).toBe(false);
+      expect(document.activeElement).toBe(document.querySelector("dialog"));
+    }
+    answer?.focus();
+    expect(press(9_000, { key: "c", ctrlKey: true })).toBe(true);
+    expect(document.activeElement).toBe(answer);
+  });
+
   it("zählt Einfügen mit Strg+V zum Tippen, Funktions- und Umschalttasten nicht", async () => {
     await show(true);
     expect(press(400, { key: "v", ctrlKey: true })).toBe(true);
