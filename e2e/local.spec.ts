@@ -138,6 +138,31 @@ test.describe("files on this computer", () => {
     await expect(page.getByRole("combobox", { name: "Sprache" })).toBeVisible();
   });
 
+  test("back from a file leads to its folder, which says that it must not be read", async ({
+    page,
+  }, testInfo) => {
+    const name = folderName(testInfo.title);
+    await mkdir(join(E2E_LOCAL_ROOT, name), { recursive: true });
+    await writeFile(join(E2E_LOCAL_ROOT, name, "Notiz.txt"), "x");
+    await openOwnFolder(page, name);
+    const address = await page
+      .getByRole("link", { name: "Notiz.txt", exact: true })
+      .evaluate((link: HTMLAnchorElement) => link.href);
+    // Die Antwort des lokalen Servers nachgestellt: Im Container der CI gelten Rechte nicht (root).
+    await page.route(/\/api\/nodes\?parent=/, (route) =>
+      route.fulfill({
+        status: 403,
+        json: { error: { kind: "forbidden", code: "folder_unreadable", message: "x" } },
+      }),
+    );
+    // Ohne die Liste von eben: über die Adresse der Datei.
+    await page.goto(address);
+    await page.getByRole("button", { name: "Zurück", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText("Dir fehlt das Recht, den Ordner zu lesen.", {
+      timeout: 15_000,
+    });
+  });
+
   test("renames a file on disk", async ({ page }, testInfo) => {
     const name = folderName(testInfo.title);
     await mkdir(join(E2E_LOCAL_ROOT, name), { recursive: true });
