@@ -73,3 +73,35 @@ test("scheitert das Speichern, fragt das Fenster: bleiben oder ohne Speichern ge
   await expect(page.getByTestId("engine-frame")).toHaveCount(0);
   expect(await readFile(file)).toEqual(hello);
 });
+
+test("woran das Hochladen scheitert, sagen die Rückfrage und danach die Liste (#784)", async ({ page }) => {
+  const folder = `Hochladen ${test.info().testId} ${test.info().retry}`;
+  await mkdir(join(E2E_LOCAL_ROOT, folder), { recursive: true });
+  await page.addInitScript(() => Object.assign(window, { schreibzeugDesktop: true }));
+  await page.goto(`/api/local/unlock?token=${E2E_LOCAL_TOKEN}`);
+  await page.getByRole("link", { name: folder, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder);
+  // Die Antworten des lokalen Servers nachgestellt: Im Container der CI gelten Rechte nicht (root).
+  const refusals = [
+    { status: 403, json: { error: { kind: "forbidden", code: "folder_read_only", message: "x" } } },
+    { status: 500, json: { error: { kind: "internal", code: "disk_full", message: "x" } } },
+  ];
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/files", async (route) => {
+    await gate.promise;
+    await route.fulfill(refusals.shift() ?? { status: 500 });
+  });
+  await page
+    .getByTestId("upload-input")
+    .setInputFiles(
+      ["eins.txt", "zwei.txt"].map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })),
+    );
+  await expect(page.getByText("2 Dateien werden hochgeladen …").first()).toBeVisible();
+  expect(await mayClose(page)).toBe("asking");
+  gate.resolve();
+  const text =
+    "Nicht hochgeladen: eins.txt: Der Ordner ist schreibgeschützt. Du darfst darin nichts ändern. zwei.txt: Auf dem Laufwerk ist kein Platz mehr.";
+  await expect(page.getByRole("dialog")).toContainText(text);
+  await page.getByRole("button", { name: "Bleiben" }).click();
+  await expect(page.getByRole("alert")).toContainText(text);
+});
