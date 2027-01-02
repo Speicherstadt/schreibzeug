@@ -5,6 +5,7 @@ import {
   PDFDocument,
   PDFName,
   PDFNumber,
+  type PDFObject,
   PDFRawStream,
   PDFXRefStreamParser,
 } from "pdf-lib";
@@ -46,23 +47,40 @@ const MAX_MISSING_ENTRIES = 10_000;
 /** So viele dürfen alle Fassungen zusammen nennen: weit mehr, als gewöhnliche PDFs haben, und noch schnell gelesen. */
 const MAX_ENTRIES = 2_000_000;
 
-const numbersIn = (array: PDFArray): number[] =>
-  Array.from({ length: array.size() }, (_, index) => array.lookup(index, PDFNumber).asNumber());
+/** Was keine Zahl ist, zählt wie in xref.ts als 0. */
+const numberOf = (object: PDFObject | undefined): number =>
+  object instanceof PDFNumber ? object.asNumber() : 0;
+const numbersIn = (array: PDFObject | undefined): number[] =>
+  array instanceof PDFArray
+    ? Array.from({ length: array.size() }, (_, index) => numberOf(array.lookup(index)))
+    : [];
 const sum = (numbers: number[]): number => numbers.reduce((total, number) => total + number, 0);
 
 /** Wie viele Einträge ein Stream nennt (7.5.8.2). */
 const namedEntries = ({ dict }: PDFRawStream): number => {
-  const index = dict.lookupMaybe(PDFName.of("Index"), PDFArray);
-  if (!index) return dict.lookup(PDFName.of("Size"), PDFNumber).asNumber();
+  const index = dict.lookup(PDFName.of("Index"));
+  if (!(index instanceof PDFArray)) return numberOf(dict.lookup(PDFName.of("Size")));
   // Paare aus der ersten Nummer und der Zahl der Einträge.
   return sum(numbersIn(index).map((number, at) => (at % 2 === 1 ? Math.max(0, number) : 0)));
 };
 
-/** Wie viele Einträge in seinen Daten stehen. */
-const heldEntries = (stream: PDFRawStream): number => {
-  const widths = numbersIn(stream.dict.lookup(PDFName.of("W"), PDFArray));
+/** Die Daten eines Streams, oder null, wenn sie sich nicht entpacken lassen. */
+const dataOf = (stream: PDFRawStream): Uint8Array | null => {
+  try {
+    return decodePDFRawStream(stream).decode();
+  } catch {
+    return null;
+  }
+};
+
+/** Wie viele Einträge ein Stream mehr nennt, als in seinen Daten stehen. */
+const missingEntries = (stream: PDFRawStream, named: number): number => {
+  const widths = numbersIn(stream.dict.lookup(PDFName.of("W")));
   const width = sum(widths.map((bytes) => Math.max(0, Math.ceil(bytes))));
-  return width > 0 ? decodePDFRawStream(stream).decode().length / width : 0;
+  if (width === 0) return named;
+  const data = dataOf(stream);
+  // Aus kaputten Daten liest niemand Einträge; zum Ändern lehnt xref.ts so ein PDF ab.
+  return data ? Math.max(0, named - data.length / width) : 0;
 };
 
 /** Ob die Querverweise viel mehr Einträge nennen, als sie haben oder ein PDF braucht. */
@@ -71,7 +89,7 @@ const namesTooMany = (streams: PDFRawStream[]): boolean => {
   // Erst dann lohnt es, die Daten zu entpacken.
   if (sum(named) <= MAX_MISSING_ENTRIES) return false;
   if (sum(named) > MAX_ENTRIES) return true;
-  const missing = streams.map((stream, at) => Math.max(0, (named[at] ?? 0) - heldEntries(stream)));
+  const missing = streams.map((stream, at) => missingEntries(stream, named[at] ?? 0));
   return sum(missing) > MAX_MISSING_ENTRIES;
 };
 
