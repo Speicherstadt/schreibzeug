@@ -310,7 +310,7 @@ with such a version, and the next one starts at it (`saves.ts` `replaced`, for b
   anything since. Unlike for a save, it does not matter that the copy may be the only one of its changes: it can still be
   saved itself.
 - **Everything else** is refused with 409 `not_all_saved` while the log is ahead of the newest version and someone who
-  may edit takes part, or their editor is still loading the file (`hub.ts` `loading`): they save within seconds. If that editor hangs, whoever opens the file gets the log and can save it
+  may edit takes part, or their editor is still loading the file (`loading.ts`, for at most 75 s): they save within seconds. If that editor hangs, whoever opens the file gets the log and can save it
   instead. If nobody is left who could, it wins over the waiting changes.
 
 While such a version is being written, the relay takes no other save of the file; on the server nothing comes in

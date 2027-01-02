@@ -2,6 +2,7 @@
 import type { SessionSave, SessionSaves } from "@schreibzeug/files-api";
 import type { Ended } from "./journal";
 import { isAlone, isBehind, type LastSavers, type Member } from "./last-saver";
+import type { Loading } from "./loading";
 import { isFrom, isOld } from "./restart";
 import { asHeld, hasUnsavedChanges, markSaved, type Session, type Step, sessionMessage } from "./session";
 
@@ -9,8 +10,7 @@ type Hub = {
   sessions: Map<string, Session>;
   ended: Map<string, Ended>;
   awaiting: ReadonlySet<string>;
-  /** Die Verbindungen, deren Engine noch lädt (hub.ts `loading`). */
-  loading: ReadonlySet<string>;
+  loading: Loading;
   storedAt: Map<string, number>;
   /** Wie viele Speichern jeder Datei laufen, von `begin` bis `stored` oder `abandon`. */
   saving: Map<string, number>;
