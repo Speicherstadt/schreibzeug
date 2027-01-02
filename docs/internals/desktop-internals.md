@@ -149,7 +149,9 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
   New documents, uploads, copies, renaming and moving happen there; a save overwrites the file (first written under a
   temporary name next to it, then renamed). The new file takes over the group and the rights of the old one
   (`src/file-rights.ts`), and until then only the person can read it. If the group cannot be set, because the person is
-  not in it, the group gets what everyone else has. Access control lists and extended attributes are not taken over.
+  not in it, the new group and everyone else get only what both the old group and everyone else had. The new file
+  belongs to whoever saved it. Access control lists and extended attributes are not taken over; on Linux the group can
+  then have more rights than the list gave it. On Windows the new file has the rights of its folder.
 
   Hidden files, Office's `~$` lock files and `desktop.ini`/`Thumbs.db` are not listed, and a new file, folder or name
   that the list would hide is rejected (400) before anything happens on the disk.
