@@ -1,44 +1,65 @@
 import { useEffect, useRef, useState } from "react";
-import { answerMayClose, inDesktopApp, STAYS_MS } from "../desktop";
+import { ANSWER_MS, answerMayClose, inDesktopApp, type MayClose } from "../desktop";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
-import { useIsUploading } from "./uploads";
+import { failedUploads, isUploading, useIsUploading } from "./uploads";
+
+type Answer = { mayClose: true | "stays"; at: number };
 
 /**
  * Hält das Fenster auf jeder Seite, solange etwas hochlädt: Mit ihm ginge der Rest verloren. Im Browser fragt der
- * Browser, in der Desktop-App ein Dialog (wie account/waiting-text.tsx). Ist alles da, während er fragt, geht das
- * Fenster zu, wie gewünscht.
+ * Browser, in der Desktop-App ein Dialog (wie account/waiting-text.tsx). Kommt alles an, während er fragt, geht das
+ * Fenster zu, wie gewünscht; scheitert dabei etwas, bleibt es offen, damit die Meldung zu lesen ist.
  */
 export const UploadsHold = () => {
-  const isUploading = useIsUploading();
+  const isHeld = useIsUploading();
   const [isAsking, setIsAsking] = useState(false);
-  const stayedAt = useRef<number | null>(null);
-  const isLeaving = useRef(false);
+  /** Die letzte Antwort gilt nur kurz: Blieb das Fenster danach offen, ist jede Frage eine neue. */
+  const answered = useRef<Answer | null>(null);
+  /** Wie viele gescheitert waren, als der Dialog aufging. */
+  const failedBefore = useRef<number | null>(null);
 
+  const recentAnswer = () =>
+    answered.current && performance.now() - answered.current.at <= ANSWER_MS
+      ? answered.current.mayClose
+      : null;
+  const answer = (mayClose: Answer["mayClose"]) => {
+    answered.current = { mayClose, at: performance.now() };
+    failedBefore.current = null;
+    setIsAsking(false);
+    return mayClose;
+  };
+
+  const ask = useRef<() => MayClose>(() => true);
+  ask.current = () => {
+    const recent = recentAnswer();
+    if (recent) return recent;
+    if (!isUploading())
+      return failedBefore.current !== null && failedUploads() > failedBefore.current ? answer("stays") : true;
+    failedBefore.current ??= failedUploads();
+    setIsAsking(true);
+    return "asking";
+  };
+  useEffect(() => (inDesktopApp() ? answerMayClose(() => ask.current()) : undefined), []);
+
+  const warn = useRef((_event: BeforeUnloadEvent) => {});
+  warn.current = (event) => {
+    // „Trotzdem schließen“ ist schon die Antwort: Der Browser fragt nicht noch einmal.
+    if (recentAnswer() !== true) event.preventDefault();
+  };
   useEffect(() => {
-    if (!isUploading) return;
-    isLeaving.current = false;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    const stopAnswering = inDesktopApp()
-      ? answerMayClose(() => {
-          if (isLeaving.current) return true;
-          if (stayedAt.current !== null && performance.now() - stayedAt.current <= STAYS_MS) return "stays";
-          setIsAsking(true);
-          return "asking";
-        })
-      : undefined;
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      stopAnswering?.();
-      setIsAsking(false);
-    };
-  }, [isUploading]);
+    if (!isHeld) return;
+    // Ein neues Hochladen: Was vorher geantwortet wurde, galt nicht ihm.
+    answered.current = null;
+    const onLeave = (event: BeforeUnloadEvent) => warn.current(event);
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [isHeld]);
 
   return (
     <ConfirmDialog
       asked={
-        isAsking
+        isAsking && isHeld
           ? {
               title: m.uploads_hold_title(),
               text: m.uploads_hold_text(),
@@ -49,15 +70,8 @@ export const UploadsHold = () => {
           : null
       }
       // Dass er zu ist, meldet der Browser auch nach einem Knopf: Das ist keine zweite Antwort.
-      onCancel={() => {
-        if (!isAsking) return;
-        stayedAt.current = performance.now();
-        setIsAsking(false);
-      }}
-      onConfirm={() => {
-        isLeaving.current = true;
-        setIsAsking(false);
-      }}
+      onCancel={() => isAsking && isHeld && answer("stays")}
+      onConfirm={() => answer(true)}
     />
   );
 };

@@ -2,14 +2,14 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { m } from "../paraglide/messages";
-import { keepUploadFailure, startUploads } from "./uploads";
+import { startUploads } from "./uploads";
 import { UploadsHold } from "./uploads-hold";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const desktop = window as { schreibzeugDesktop?: unknown; schreibzeugMayClose?: () => unknown };
 let root: Root;
-let finishOne: () => void;
+let finishOne: (hasFailed?: boolean) => void;
 
 const ask = async () => {
   const answer = desktop.schreibzeugMayClose?.() ?? true;
@@ -69,8 +69,7 @@ it("keeps the window open when the rest failed while it asked, so that the messa
   vi.spyOn(performance, "now").mockReturnValue(50_000);
   expect(await ask()).toBe("asking");
   await act(async () => {
-    keepUploadFailure({ userId: "anna", folderId: null }, "eins.txt", "Gestört.");
-    finishOne();
+    finishOne(true);
   });
   expect(dialog()).toBeNull();
   expect(await ask()).toBe("stays");

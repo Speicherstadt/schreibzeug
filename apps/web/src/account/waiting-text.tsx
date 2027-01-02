@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { answerMayClose, inDesktopApp, STAYS_MS } from "../desktop";
+import { ANSWER_MS, answerMayClose, inDesktopApp } from "../desktop";
 import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
@@ -25,7 +25,7 @@ const useQuestion = () => {
   }, []);
   const close = useCallback(() => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(letGo, STAYS_MS);
+    timer.current = setTimeout(letGo, ANSWER_MS);
     setIsAsking(false);
   }, [letGo]);
   useEffect(() => letGo, [letGo]);
@@ -54,7 +54,7 @@ export const WaitingText = () => {
     const stopAnswering = inDesktopApp()
       ? answerMayClose(() => {
           if (!textDrafts.isInWindow()) return true;
-          if (stayedAt.current !== null && performance.now() - stayedAt.current <= STAYS_MS) return "stays";
+          if (stayedAt.current !== null && performance.now() - stayedAt.current <= ANSWER_MS) return "stays";
           ask();
           return "asking";
         })

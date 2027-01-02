@@ -208,15 +208,17 @@ left, the alert shows above the list that is open then, or above the next one if
 there. Only the person who started the action sees it, and reloading the page drops it. What succeeded after leaving is
 not said; a download still arrives. Versions are not part of this.
 
-An upload goes on when its folder is left. What is still on its way is kept outside the page (`uploads.ts`): back in the
-folder it says again how many files are left, and what failed meanwhile is reported as above. As long as anything is
-being uploaded, the browser asks before the tab closes or reloads, on every page; the desktop app shows a dialog
-(`uploads-hold.tsx`).
-
 Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
 failed *Empty trash*, on the trash page as a whole, as long as that page is still open. A failed move or renaming says so in its dialog.
 
 If the entry is gone by then, or the dialog was already closed, it says so above the list.
+
+An upload goes on when its folder is left. What is still on its way, and what failed while the folder was open, is kept
+outside the page (`uploads.ts`): back in the folder it says again how many files are left and which failed, until the
+message is closed or the file arrives at a later try. What failed elsewhere is reported above the next list, as
+described. As long as anything is being uploaded, the browser asks on every page before the tab closes or reloads; the
+desktop app shows a dialog (`uploads-hold.tsx`). If everything arrives while it asks, the window closes; if something
+fails, it stays open with the message.
 
 The same goes for a new folder or file whose dialog was closed before the answer; if it succeeds then, nothing opens
 and the line above the list says that it was created (while another dialog is open, once that closes). When an entry

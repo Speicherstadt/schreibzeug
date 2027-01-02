@@ -28,7 +28,7 @@ Your files live in folders on the server, or in a folder on your computer with t
 
 Names are unique per folder, regardless of upper and lower case. They may not contain `/ \ : * ? " < > |`.
 
-If moving, deleting, copying, downloading, renaming or creating something fails after you have gone to another folder,
+If uploading, moving, deleting, copying, downloading, renaming or creating something fails after you have gone to another folder,
 the message shows there.
 If a request got no answer, the message says that it **may have worked**, and the list reloads.
 

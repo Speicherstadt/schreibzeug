@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type DragEvent, useRef, useState } from "react";
+import { type DragEvent, useState } from "react";
 import { useUser } from "../account/context";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
@@ -8,10 +8,7 @@ import { isBehindDialog } from "../ui/return-focus";
 import { useShown } from "../ui/use-shown";
 import { keepMissed } from "./missed-failures";
 import { shortName } from "./table-notice";
-import { startUploads, useUploadsIn } from "./uploads";
-
-/** `id`: Scheitert dieselbe Datei noch einmal, ist die Zeile neu, und ein Screenreader sagt sie wieder an. */
-export type UploadFailure = { id: number; text: string };
+import { dropUploadFailures, keepUploadFailure, startUploads, useUploadsIn } from "./uploads";
 
 /** Ob etwas vom Rechner gezogen wird, keine Zeile der Liste. */
 export const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
@@ -26,29 +23,19 @@ export const useUpload = (parentId: string | null) => {
   const queryClient = useQueryClient();
   const { id: userId } = useUser();
   const isShown = useShown();
-  const running = useUploadsIn(userId, parentId);
-  const failed = useRef(0);
-  const [failures, setFailures] = useState<readonly UploadFailure[]>([]);
+  const target = { userId, folderId: parentId };
+  const { running, failures } = useUploadsIn(userId, parentId);
   const [dragging, setDragging] = useState(false);
-
-  const report = (name: string, error: unknown) => {
-    const reason = messageOf(error);
-    if (!isShown.current) return keepMissed(userId, { look: "error", text: `${shortName(name)}: ${reason}` });
-    failed.current += 1;
-    const failure = { id: failed.current, text: `${name}: ${reason}` };
-    setFailures((all) => [...all.filter(({ text }) => text !== failure.text), failure]);
-  };
 
   const upload = async (files: File[]) => {
     if (files.length === 0) return;
-    const finishOne = startUploads({ userId, folderId: parentId }, files.length);
+    const finishOne = startUploads(target, files.length);
     for (const file of files) {
-      try {
-        await commands.upload(parentId, file);
-      } catch (error) {
-        report(file.name, error);
-      }
-      finishOne();
+      const reason = await commands.upload(parentId, file).then(() => null, messageOf);
+      if (reason === null) dropUploadFailures(target, file.name);
+      else if (isShown.current) keepUploadFailure(target, file.name, reason);
+      else keepMissed(userId, { look: "error", text: `${shortName(file.name)}: ${reason}` });
+      finishOne(reason !== null);
     }
     await refreshFiles(queryClient);
   };
@@ -74,7 +61,7 @@ export const useUpload = (parentId: string | null) => {
     },
   };
 
-  const dismiss = () => setFailures([]);
+  const dismiss = () => dropUploadFailures(target);
 
   return { upload, running, failures, dragging, dropZone, dismiss };
 };
