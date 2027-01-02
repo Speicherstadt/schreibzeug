@@ -88,6 +88,9 @@ const activeCell = (history: SheetHistory): string => {
 const isRefusal = ({ error }: { error?: unknown }): boolean =>
   typeof error === "string" && error.startsWith("Already locked");
 
+/** Ein Ja, das nicht mehr gilt, im Wortlaut einer Absage. */
+const TOO_LATE = { error: "Already locked by a change not applied yet" };
+
 /** Damit springen Undo und Redo zu Blatt und Auswahl ihres Schritts (cell/model/History.js `UndoRedoEnd`). */
 const JUMPS: ReadonlySet<string> = new Set(["showWorksheet", "setSelection", "setSelectionState"]);
 
@@ -169,15 +172,16 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
     else for (const each of steps.reverse()) removeStep(history, each);
   };
   const isWaiting = (lock: object) => editing.getLockIntersection(lock, LOCKED_BY_OTHERS, false) !== false;
-  editing.onCallbackAskLock = (result, callback) => {
+  editing.onCallbackAskLock = (relayed, callback) => {
     const edit = callback && asked.get(callback);
     if (callback) asked.delete(callback);
-    const isTooLate = !result.error && Boolean(callback && wanted.get(callback)?.some(isWaiting));
-    const isRefused = Boolean(result.error) || isTooLate;
+    const isTooLate = !relayed.error && Boolean(callback && wanted.get(callback)?.some(isWaiting));
+    // Als Absage, damit die Engine die Sperre nicht als eigene einträgt: Ein Diagramm gäbe sie dann beim nächsten Versuch
+    // frei. Beim Relay wird sie frei, sobald die Engine die wartende Änderung übernimmt (cell/api.js `_autoSaveInner`).
+    const result = isTooLate ? TOO_LATE : relayed;
     // Eine Absage schlösse die Zelle, die gerade offen ist, auch wenn es schon eine andere ist.
-    const isElsewhere = edit && isRefused && !(edit === state.current && workbook.cellEditor.isOpened);
-    // Das Ja selbst bekommt die Engine: Das Relay hat ihr die Sperre gegeben, und sie muss sie zurückgeben.
-    answer.call(editing, result, isElsewhere ? undefined : callback && (() => callback(!isRefused)));
-    if (edit && (isRefusal(result) || isTooLate)) takeBack(edit);
+    const isElsewhere = edit && result.error && !(edit === state.current && workbook.cellEditor.isOpened);
+    answer.call(editing, result, isElsewhere ? undefined : callback);
+    if (edit && isRefusal(result)) takeBack(edit);
   };
 };
