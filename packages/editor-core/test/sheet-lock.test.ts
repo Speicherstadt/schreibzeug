@@ -31,6 +31,7 @@ const together = (names = ["Preise", "Archiv"], hidden: string[] = []) => {
       return !state.locked;
     },
     getLockIntersection: () => (state.unapplied ? {} : false),
+    getCollaborativeEditing: () => true,
   };
   const { lock } = editing;
   const asking =
@@ -77,7 +78,7 @@ describe("the commands for sheets", () => {
   it("adds, renames and deletes at once when no sheet is locked, and leaves the engine's lock as it was", async () => {
     const { calls, commands, editing, lock } = together();
     await expect(commands.add()).resolves.toBe("done");
-    await expect(commands.rename(" Ausgaben ")).resolves.toBe("done");
+    await expect(commands.rename("Preise", " Ausgaben ")).resolves.toBe("done");
     await expect(commands.remove()).resolves.toBe("done");
     // Vorher schließt jeder die offene Zelle: Bis dahin übernähme die Engine nichts von anderen.
     expect(calls).toEqual([
@@ -93,9 +94,9 @@ describe("the commands for sheets", () => {
 
   it("does not ask for a name that is not allowed, nor for the one the sheet has", async () => {
     const { changes, commands } = together();
-    await expect(commands.rename("Archiv")).resolves.toBe("invalid");
-    await expect(commands.rename("Q1/Q2")).resolves.toBe("invalid");
-    await expect(commands.rename("Preise")).resolves.toBe("done");
+    await expect(commands.rename("Preise", "Archiv")).resolves.toBe("invalid");
+    await expect(commands.rename("Preise", "Q1/Q2")).resolves.toBe("invalid");
+    await expect(commands.rename("Preise", "Preise")).resolves.toBe("done");
     expect(changes()).toEqual([]);
   });
 
@@ -141,7 +142,7 @@ describe("the commands for sheets", () => {
     const { changes, commands, sheets, state } = together();
     state.locked = true;
     const added = commands.add();
-    const renamed = commands.rename("Ausgaben");
+    const renamed = commands.rename("Preise", "Ausgaben");
     const deleted = commands.remove();
     await vi.advanceTimersByTimeAsync(500);
     // Inzwischen hat die andere Person ein Blatt davor eingefügt und eines „Ausgaben“ genannt.
@@ -210,7 +211,7 @@ describe("the commands for sheets", () => {
   it("renames next to a cell that a wrong formula keeps open, but neither adds nor deletes", async () => {
     const { changes, commands, state } = together();
     Object.assign(state, { cellOpen: true, wrongFormula: true });
-    const outcomes = Promise.all([commands.rename("Ausgaben"), commands.add(), commands.remove()]);
+    const outcomes = Promise.all([commands.rename("Preise", "Ausgaben"), commands.add(), commands.remove()]);
     await vi.advanceTimersByTimeAsync(10_000);
     await expect(outcomes).resolves.toEqual(["done", "locked", "locked"]);
     expect(changes()).toEqual([["rename", "Ausgaben", "Preise"]]);
@@ -219,7 +220,7 @@ describe("the commands for sheets", () => {
   it("waits for a cell opened after the one with the wrong formula", async () => {
     const { changes, commands, state } = together();
     Object.assign(state, { cellOpen: true, wrongFormula: true, locked: true });
-    const renamed = commands.rename("Ausgaben");
+    const renamed = commands.rename("Preise", "Ausgaben");
     await vi.advanceTimersByTimeAsync(500);
     state.cellOpen = false;
     await vi.advanceTimersByTimeAsync(100);
@@ -234,20 +235,20 @@ describe("the commands for sheets", () => {
   it("neither renames nor deletes another sheet when the other person has deleted this one", async () => {
     const { changes, commands, sheets, state } = together(["Preise", "Archiv", "Notizen"]);
     state.locked = true;
-    const renamed = commands.rename("Ausgaben");
+    const renamed = commands.rename("Preise", "Ausgaben");
     const deleted = commands.remove();
     await vi.advanceTimersByTimeAsync(500);
     sheets.current = sheets.current.slice(1);
     state.locked = false;
     await vi.advanceTimersByTimeAsync(100);
-    await expect(Promise.all([renamed, deleted])).resolves.toEqual(["invalid", "done"]);
+    await expect(Promise.all([renamed, deleted])).resolves.toEqual(["gone", "done"]);
     expect(changes()).toEqual([]);
   });
 
   it("gives up after ten seconds, and a late yes changes nothing", async () => {
     const { changes, commands, pending, state } = together();
     state.isSlow = true;
-    const renamed = commands.rename("Ausgaben");
+    const renamed = commands.rename("Preise", "Ausgaben");
     await vi.advanceTimersByTimeAsync(10_000);
     await expect(renamed).resolves.toBe("locked");
     expect(pending).toHaveLength(1);
@@ -257,11 +258,21 @@ describe("the commands for sheets", () => {
     expect(pending).toHaveLength(1);
   });
 
+  // Sonst sagte sich die Engine ab da jede Sperre selbst zu.
+  it("leaves the engine's lock as it was after a late answer", async () => {
+    const { commands, editing, lock, pending, state } = together();
+    state.isSlow = true;
+    const added = commands.add();
+    pending[0]?.(true);
+    await expect(added).resolves.toBe("done");
+    expect(editing.lock).toBe(lock);
+  });
+
   it("stops trying once the person gives up", async () => {
     const { changes, commands, state } = together();
     state.locked = true;
     const waiting = new AbortController();
-    const renamed = commands.rename("Ausgaben", waiting.signal);
+    const renamed = commands.rename("Preise", "Ausgaben", waiting.signal);
     await vi.advanceTimersByTimeAsync(500);
     waiting.abort();
     await expect(renamed).resolves.toBe("locked");
@@ -273,7 +284,7 @@ describe("the commands for sheets", () => {
   it("says at once that the sheets of a file are protected", async () => {
     const { changes, commands, state } = together();
     state.isProtected = true;
-    await expect(commands.rename("Ausgaben")).resolves.toBe("protected");
+    await expect(commands.rename("Preise", "Ausgaben")).resolves.toBe("protected");
     await expect(commands.remove()).resolves.toBe("protected");
     // Eines hinzufügen lässt die Engine zu, auch wenn sie gerade noch auf etwas wartet.
     state.busy = true;

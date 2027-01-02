@@ -190,11 +190,12 @@ conditional formats):
 
 - **A new one** (“Insert → Pivot table…”): the dialog starts with the table around the active cell
   (`asc_getAddPivotTableOptions().asc_getRange()`), checked with
-  `asc_checkDataRange( c_oAscSelectionDialogType.PivotTableData, …)`;
+  `asc_checkDataRange( c_oAscSelectionDialogType.PivotTableData, source, true)`, headers included;
   `asc_insertPivotNewWorksheet(source, "Pivot<n>")` puts it on a new sheet with the first free name
   (`createSheetName`).
 
-  Where the range has no headers, it answers nothing; the dialog says so.
+  With several people it waits for the lock on the new sheet
+  ([sheets together](collaboration-editing.md#sheets-together)).
 - **The table at the active cell** comes with the selection: `asc_getCellInfo().asc_getPivotTableInfo()`.
 
   Its fields are `asc_getPivotFields()` (or the names from the source's `asc_getCacheFields()`), and the four areas

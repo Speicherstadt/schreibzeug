@@ -100,7 +100,7 @@ Before the server restarts, for an update for example, the open editors save at 
 - **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and have everyone close the file.
 - **Cut and paste** are dropped while the editor makes you wait, and in a paragraph someone else is changing. So are bold and other commands.
 - **Same paragraph, same moment:** if two people start typing there at once, the copies can differ until the page is reloaded.
-- **Sheets in a spreadsheet:** while someone else adds, renames or deletes one, or writes in the sheet you rename or delete, your change waits for up to ten seconds. If it did not work, the editor says so.
+- **Sheets in a spreadsheet:** while someone else adds, renames or deletes one (a new pivot table adds one, too), or writes in the sheet you rename or delete, your change waits for up to ten seconds. If it did not work, the editor says so.
 - **A very fast cell entry** can, in rare cases, leave two people with different values in one cell.
 - **A broken connection at the wrong moment** can, rarely, leave copies that differ, or insert a change twice. Nobody is told.
 - **Track changes:** text you type while the editor waits for someone else's paragraph can get lost. It can also be deleted with a paragraph someone removes.

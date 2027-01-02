@@ -48,6 +48,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
   longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
   protects its sheets against renaming and deleting.
+- **Spreadsheets, pivot tables with several people**: creating one while someone else has the spreadsheet open closes
+  the dialog again. Before, the dialog said the range needed headings although the table was there, and another click
+  made a second one.
+- **Spreadsheets, renaming a sheet that someone else deletes**: the dialog now says that the sheet has been deleted.
+  Before, it jumped to another sheet, and "Rename" changed that one.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
   last save was lost without a warning. If saving fails, or if text still waits for you to sign in again, the window asks

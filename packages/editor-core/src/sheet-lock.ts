@@ -4,7 +4,7 @@ import { afterHeldInput } from "./held-commands";
 import { isCellOpen } from "./open-cell";
 
 /*
- * Blätter hinzufügen, umbenennen und löschen, zu zweit (#723).
+ * Blätter hinzufügen, auch für eine Pivot-Tabelle, umbenennen und löschen, zu zweit (#723, #746).
  *
  * Die Engine fragt dafür nach einer Sperre vom Typ „Blatt“. Hält jemand anderes irgendeine davon, bekommt sie keine,
  * auch nicht für ein anderes Blatt, damit nicht zwei zusammen alle löschen (cell/model/CollaborativeEditing.js
@@ -27,14 +27,36 @@ export type SheetLocks = {
   /** Antwortet sofort, wenn niemand sonst da ist oder die Engine die Sperre schon kennt; sonst antwortet das Relay. */
   lock(wanted: object[], answer?: Answer): boolean;
   getLockIntersection(wanted: object, holder: number, onlySheet: boolean): object | false;
+  /** Ob noch jemand da ist. */
+  getCollaborativeEditing(): boolean;
+  Set_GlobalLock(isLocked: boolean): void;
+  onStartCheckLock(): void;
+  addCheckLock(wanted: object): void;
+  /** Was die Engine mit der Antwort des Relays tut: nach einem Ja die Sperre als eigene eintragen, dann antworten. */
+  onCallbackAskLock(result: { lock: true }, answer?: Answer): void;
 };
 
 /**
- * Was aus einem Befehl an den Blättern wurde. `locked`: Es war zu lange gesperrt, oder er wurde abgebrochen;
- * `protected`: Die Datei lässt ihre Blätter nicht umbenennen oder löschen; `invalid`: Der Name geht nicht, oder es ist
- * das letzte Blatt.
+ * Sagt zu, ohne das Relay zu fragen, und lässt die Engine dasselbe tun wie nach dessen Ja (`lock`, `onEndCheckLock`).
+ * Ohne die Sperre einzutragen, fragte sie für das erste Feld der Tabelle das Relay, und sein Name käme zu früh
+ * (cell-pivot.ts `nameValues`).
  */
-export type SheetOutcome = "done" | "locked" | "protected" | "invalid";
+const grantIn =
+  (editing: SheetLocks): SheetLocks["lock"] =>
+  (wanted, answer) => {
+    editing.onStartCheckLock();
+    for (const each of wanted) editing.addCheckLock(each);
+    editing.Set_GlobalLock(true);
+    editing.onCallbackAskLock({ lock: true }, answer);
+    return true;
+  };
+
+/**
+ * Was aus einem Befehl an den Blättern wurde. `locked`: Es war zu lange gesperrt, oder er wurde abgebrochen;
+ * `protected`: Die Datei lässt ihre Blätter nicht umbenennen oder löschen; `gone`: Das Blatt gibt es nicht mehr;
+ * `invalid`: Der Name geht nicht, es ist das letzte Blatt, oder der Bereich taugt nicht für eine Pivot-Tabelle.
+ */
+export type SheetOutcome = "done" | "locked" | "protected" | "gone" | "invalid";
 
 /**
  * Ruft den Befehl der Engine auf und meldet, ob sie die Sperre dafür bekam. Gibt zurück, ob sie überhaupt fragte.
@@ -50,7 +72,17 @@ const watchLock = (editing: SheetLocks, run: () => void, isCurrent: () => boolea
       // Auch nach einem Ja: Eine Änderung, die davor kam, kann noch warten, und bis dahin gilt ihre Sperre hier weiter.
       const isFree = wanted.every((each) => !editing.getLockIntersection(each, LOCKED_BY_OTHERS, false));
       const isAccepted = isGranted && isFree && isCurrent();
-      answer?.(isAccepted);
+      // Eine neue Pivot-Tabelle fragt jetzt noch einmal, auf ihrem neuen Blatt (cell/api.js _changePivotWithLockExt).
+      // Das kennt noch niemand sonst. Ginge die Frage ans Relay, bliebe nach einer Absage ein leeres Blatt: Speichert
+      // die Engine gerade, ginge sie erst danach hinaus, und dann kann jemand anderes ein Blatt gesperrt haben.
+      // Allein antwortet die Engine selbst sofort, und das Relay muss die Sperre kennen: Sie gilt dort über das
+      // Speichern hinaus (`sendChanges`), und wer dazukommt, schriebe sonst in dieselbe Zelle.
+      editing.lock = editing.getCollaborativeEditing() ? grantIn(editing) : lock;
+      try {
+        answer?.(isAccepted);
+      } finally {
+        editing.lock = lock;
+      }
       onAnswer(isAccepted);
     });
   };
