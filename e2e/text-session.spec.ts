@@ -165,6 +165,9 @@ const asDesktopApp = (page: Page) =>
   page.addInitScript(() => Object.assign(window, { schreibzeugDesktop: true }));
 const mayClose = (page: Page) =>
   page.evaluate(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.());
+/** Ob die Schreibmarke beim Feld steht, das den Fokus hat, und nicht im Dialog oder nirgends. */
+const isCaretInField = (page: Page) =>
+  page.evaluate(() => Boolean(document.getSelection()?.anchorNode?.contains(document.activeElement)));
 const question = (page: Page) => page.getByRole("dialog", { name: "Noch nicht gespeichert" });
 
 test("the desktop app asks before it closes the sign-in while text waits for it (#762)", async ({
@@ -185,6 +188,9 @@ test("the desktop app asks before it closes the sign-in while text waits for it 
   await page.keyboard.type("geheim");
   expect(await mayClose(page)).toBe("asking");
   await question(page).getByRole("button", { name: "Bleiben" }).click();
+  // Playwright tippt am Eingabeweg des Systems vorbei: Echte Tasten brauchen die Schreibmarke im Feld.
+  await expect(question(page)).toHaveCount(0);
+  expect(await isCaretInField(page)).toBe(true);
   await page.keyboard.type("nis");
   await expect(page.getByLabel("Passwort")).toHaveValue("geheimnis");
   // Ebenso, wer erst in den Dialog klickt und ihn dann mit Escape schließt.
@@ -193,6 +199,7 @@ test("the desktop app asks before it closes the sign-in while text waits for it 
   await question(page).getByRole("paragraph").click();
   await page.keyboard.press("Escape");
   await expect(question(page)).toHaveCount(0);
+  expect(await isCaretInField(page)).toBe(true);
   await page.keyboard.type("se");
   await expect(page.getByLabel("Passwort")).toHaveValue("geheimnisse");
 
@@ -310,13 +317,27 @@ test("the desktop app still asks while the way to the other service is being ask
 }) => {
   await asDesktopApp(page);
   const withKontext = await typeWithoutKontextSession(page);
-  // Der Server antwortet nicht: Bis dahin steht die Anmeldeseite noch da.
+  // Bis der Server antwortet, steht die Anmeldeseite noch da.
   const isAskedFor = page.waitForRequest("**/api/auth/sign-in/**");
-  await page.route("**/api/auth/sign-in/**", () => {});
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/auth/sign-in/**", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
   await withKontext.click();
   await isAskedFor;
   expect(await mayClose(page)).toBe("asking");
   await expect(question(page)).toContainText("„Notiz.txt“");
+  // Ginge die Seite jetzt, hätte niemand geantwortet, und die App schlösse das Fenster.
+  const isAnswered = page.waitForResponse("**/api/auth/sign-in/**");
+  answer.resolve();
+  await isAnswered;
+  await page.waitForTimeout(1_000);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(question(page)).toBeVisible();
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveText("nur hier");
 });
 
 test("staying while the file's name is being typed does not rename it once more (#762)", async ({

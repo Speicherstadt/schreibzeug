@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTextDrafts, type UnsavedText } from "./text-drafts";
 
 const draft: UnsavedText & { userId: string; fileId: string; name: string } = {
@@ -55,7 +55,7 @@ describe("createTextDrafts", () => {
       const { values, storage } = tabStorage();
       const before = createTextDrafts(storage);
       before.keep(draft);
-      await before.across(async () => {});
+      await before.across(async () => () => {});
       expect(before.isWaiting()).toBe(false);
       expect(values.size).toBe(1);
       const after = createTextDrafts(storage);
@@ -79,7 +79,7 @@ describe("createTextDrafts", () => {
     const isHere = () => [drafts.isInWindow(), drafts.isWaiting(), drafts.fileName()];
     drafts.keep(draft);
     expect(isHere()).toEqual([true, true, "Notiz.txt"]);
-    await drafts.across(async () => expect(isHere()).toEqual([true, false, "Notiz.txt"]));
+    await drafts.across(async () => () => expect(isHere()).toEqual([true, false, "Notiz.txt"]));
     drafts.forget();
     expect(isHere()).toEqual([false, false, null]);
   });
@@ -87,8 +87,21 @@ describe("createTextDrafts", () => {
   it("wartet weiter, damit die Seite vor dem Verlassen warnt, wenn der Browser nichts annimmt", async () => {
     const drafts = createTextDrafts(tabStorage({ full: true }).storage);
     drafts.keep(draft);
-    await drafts.across(async () => {});
+    await drafts.across(async () => () => {});
     expect(drafts.isWaiting()).toBe(true);
+  });
+
+  it("verlässt die Seite erst, wenn die Frage nach dem Fenster beantwortet ist", async () => {
+    const drafts = createTextDrafts(tabStorage().storage);
+    drafts.keep(draft);
+    const go = vi.fn();
+    const release = drafts.hold();
+    const left = drafts.across(async () => go);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(go).not.toHaveBeenCalled();
+    release();
+    await left;
+    expect(go).toHaveBeenCalledTimes(1);
   });
 
   it("nennt die Datei, solange es nur eine ist, und meldet jede Änderung", () => {

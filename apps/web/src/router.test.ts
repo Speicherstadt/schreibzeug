@@ -21,7 +21,7 @@ describe("Anmeldung ohne Nachfrage im Frame von Kontext", () => {
   });
 
   /** Führt von der Anmeldung zurück zur Datei, etwa mit der Zurück-Taste: Die Seite geht dann zu Kontext. */
-  const backToFile = (signInWithProvider: () => Promise<void>) => {
+  const backToFile = (signInWithProvider: () => Promise<() => void>) => {
     const queryClient = new QueryClient();
     const account = { ...createAccount("http://app.test"), signInWithProvider };
     queryClient.setQueryData(account.session.queryKey, null);
@@ -34,7 +34,7 @@ describe("Anmeldung ohne Nachfrage im Frame von Kontext", () => {
 
   it("nimmt ungespeicherten Text über das Neuladen der Seite mit", async () => {
     textDrafts.keep({ ...draft, bases: [...draft.bases] });
-    const signIn = vi.fn(async () => {});
+    const signIn = vi.fn(async () => () => {});
     backToFile(signIn);
     await vi.waitFor(() => expect(signIn).toHaveBeenCalled());
     // Die neu geladene Seite fängt mit leerem Arbeitsspeicher an.
