@@ -666,6 +666,7 @@
   "folder_page_new_folder": "Neuer Ordner",
   "folder_page_from_template": "Aus Vorlage …",
   "folder_page_upload": "Hochladen",
+  "use_upload_failed": "„{name}“ nicht hochgeladen: {reason}",
   "uploads_hold_title": "Es wird noch hochgeladen",
   "uploads_hold_text": "Schließt du das Fenster jetzt, kommen nicht alle Dateien an.",
   "uploads_hold_leave": "Trotzdem schließen",

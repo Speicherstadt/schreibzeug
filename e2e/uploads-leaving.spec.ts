@@ -42,7 +42,7 @@ test("an upload that fails after leaving the folder is reported in the next list
   await recent(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Zuletzt");
   uploads.release();
-  await expect(alert(page)).toContainText("zwei.txt: Gestört.");
+  await expect(alert(page)).toContainText("„zwei.txt“ nicht hochgeladen: Gestört.");
   await expect(row(page, "drei.txt")).toBeVisible();
 });
 
@@ -59,7 +59,7 @@ test("an upload that fails while a file is open waits for the next list", async 
   uploads.release();
   await last;
   await page.goBack();
-  await expect(alert(page)).toContainText("zwei.txt: Gestört.");
+  await expect(alert(page)).toContainText("„zwei.txt“ nicht hochgeladen: Gestört.");
 });
 
 test("back in the folder it says how many files are still being uploaded", async ({ page }, testInfo) => {

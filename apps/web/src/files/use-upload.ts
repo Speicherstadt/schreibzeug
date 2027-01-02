@@ -4,6 +4,7 @@ import { useUser } from "../account/context";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
+import { m } from "../paraglide/messages";
 import { isBehindDialog } from "../ui/return-focus";
 import { useShown } from "../ui/use-shown";
 import { keepMissed } from "./missed-failures";
@@ -34,7 +35,11 @@ export const useUpload = (parentId: string | null) => {
       const reason = await commands.upload(parentId, file).then(() => null, messageOf);
       if (reason === null) dropUploadFailures(target, file.name);
       else if (isShown.current) keepUploadFailure(target, file.name, reason);
-      else keepMissed(userId, { look: "error", text: `${shortName(file.name)}: ${reason}` });
+      else
+        keepMissed(userId, {
+          look: "error",
+          text: m.use_upload_failed({ name: shortName(file.name), reason }),
+        });
       finishOne(reason !== null);
     }
     await refreshFiles(queryClient);
