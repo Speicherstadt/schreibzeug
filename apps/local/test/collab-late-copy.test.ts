@@ -111,6 +111,18 @@ describe("a late copy of the window that stored the newest version", () => {
   });
 });
 
+it("a file put back from the trash keeps its unsaved changes for the next window", async () => {
+  const { id, open, folder, hub, path } = await start();
+  const window = await open();
+  window.close();
+  const bytes = await readFile(path);
+  expect((await folder.trash(id)).ok).toBe(true);
+  await writeFile(path, bytes);
+  await open();
+  // Its own change and the one of the window before, which no version holds.
+  expect(hub.session(id)?.changes).toHaveLength(2);
+});
+
 describe("a late copy of a session that ran out unsaved", () => {
   const ranOut = async () => {
     const started = await start();
