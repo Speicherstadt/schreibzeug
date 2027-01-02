@@ -1,16 +1,22 @@
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
+  collectErrors,
+  createDocument,
   createFile,
   credentialsFor,
+  documentText,
+  expectEditorReady,
   goOffline,
   goOnline,
   openFileId,
   openOwnFolder,
+  row,
   signUp,
   upload,
 } from "./app";
 import { violations } from "./axe";
 import { E2E_KONTEXT_URL } from "./kontext";
+import { secondPerson, shareWith } from "./share";
 import { test } from "./test";
 
 /**
@@ -224,6 +230,42 @@ test("back without a network names the person who is signed in once the server a
   await expect(page.getByRole("main")).toContainText(UNREACHABLE);
   await goOnline(page);
   await expect(page.getByTestId("user-name")).toHaveText("Ben Kurz");
+});
+
+test("a document stays open when someone else signed in and the server answers again", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createDocument(page, "Brief");
+  await expectEditorReady(page, errors);
+  const ben = await secondPerson(browser, testInfo);
+  await shareWith(page, ben.email, "Darf bearbeiten");
+  await page.getByRole("button", { name: "Zurück" }).first().click();
+  await expect(row(page, "Brief.docx")).toBeVisible();
+  // Nur die Uhr der Seite: Mit `page.clock` kommt Getipptes nicht in der Engine an.
+  await page.evaluate(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 6 * 60_000;
+  });
+  await page.route(SESSION, (route) => route.fulfill({ status: 503, body: "Gestört." }));
+  await page.getByRole("link", { name: "Brief.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.type("Erster Satz. ");
+  await expect.poll(() => documentText(page)).toContain("Erster Satz.");
+  const signedIn = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: ben.email, password: credentialsFor(testInfo).password },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(signedIn.ok(), await signedIn.text()).toBe(true);
+  await page.unroute(SESSION);
+  // Nach dem Speichern lädt die App die Datei neu: Der Server antwortet wieder.
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForTimeout(3_000);
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-status", "ready");
+  await expect.poll(() => documentText(page)).toContain("Erster Satz.");
 });
 
 test("in Kontext's frame a session that ended long ago is renewed without a question", async ({ page }) => {
