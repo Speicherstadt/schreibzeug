@@ -147,6 +147,34 @@ test("a page that breaks inside the frame keeps the navigation", async ({ page }
   await expect(heading(page)).toHaveText("Zuletzt");
 });
 
+test("the page to sign, which never asks who is signed in, comes with a reload, too", async ({ page }) => {
+  const request = {
+    fileName: "Vertrag.pdf",
+    requesterName: "Anna Berger",
+    signerName: "Clara Diehl",
+    expiresAt: "2099-02-01T00:00:00Z",
+    fields: [],
+    waitingFor: 0,
+    hasEmail: false,
+    logsIp: false,
+  };
+  await page.route("**/api/sign/*", async (route) => {
+    await page.evaluate(() => {
+      Object.defineProperty(Intl, "DateTimeFormat", {
+        value: () => {
+          throw new Error("kaputt");
+        },
+      });
+    });
+    await route.fulfill({ json: request });
+  });
+  await page.goto("/sign/irgendeiner");
+  await expect(page.getByRole("alert")).toContainText("In der App ist ein Fehler aufgetreten.");
+  const loaded = page.waitForEvent("load");
+  await page.getByRole("button", { name: "Neu laden" }).click();
+  await loaded;
+});
+
 test("back shows the person who signed in in another tab meanwhile", async ({
   page,
   browser,
