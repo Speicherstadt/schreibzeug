@@ -71,6 +71,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   letters and digits never answer. If you were typing in a field, such as the file's name, you can go on there after you
   answer or close the question. Before, if you clicked in or beside the question in Chrome, Edge or the desktop app, the
   field looked active but took no keys until you clicked it again.
+- **Desktop app, no permission or no space**: if a folder is read-only, a folder or file must not be read, another
+  program has a file open, or the drive is full, the message now says so. Before, it said "Internal error", and a folder
+  you may not read looked empty. On a full drive, "Make a copy" no longer leaves half a file
+  ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,

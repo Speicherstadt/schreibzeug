@@ -25,7 +25,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import type { UpgradeWebSocket } from "hono/ws";
 import { z } from "zod";
-import { isFull } from "./disk-errors";
+import { isFull } from "./disk-steps";
 import type { Folder } from "./folder";
 import { createSessionBases } from "./session-bases";
 

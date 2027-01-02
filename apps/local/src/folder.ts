@@ -1,11 +1,11 @@
 import type { Stats } from "node:fs";
-import { copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { resolve, sep } from "node:path";
 import { copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
 import { sha256Of } from "@schreibzeug/server/blobs";
 import { mimeOf } from "@schreibzeug/server/files/mime";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
-import { attempt, isBusy, isDenied, isGone } from "./disk-errors";
+import { attempt, isGone, move, readable, writeWhole } from "./disk-steps";
 import type { Ids } from "./ids";
 
 /**
@@ -32,53 +32,11 @@ const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIn
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const childPath = (folder: string, name: string): string => (folder ? `${folder}/${name}` : name);
 
-/** A hidden name in `folder` for content that is not complete yet. */
-const temporaryIn = (folder: string) => join(folder, `.~schreibzeug-${crypto.randomUUID()}`);
-
-/** Tried on the disk, as Windows does not tell the rights to a folder (fs `access`). */
-const canWriteIn = async (folder: string): Promise<boolean> => {
-  const temporary = temporaryIn(folder);
-  const made = await writeFile(temporary, "").then(
-    () => true,
-    (error: unknown) => !isDenied(error),
-  );
-  await rm(temporary, { force: true }).catch(() => {});
-  return made;
-};
-
-/** Renames, or says whether the folders cannot be changed or only what is in them. */
-const move = async (from: string, to: string): Promise<Result<null>> => {
-  try {
-    await rename(from, to);
-    return ok(null);
-  } catch (error) {
-    if (!isDenied(error) && !isBusy(error)) throw error;
-    const writable = (await canWriteIn(dirname(from))) && (await canWriteIn(dirname(to)));
-    return fail("forbidden", writable ? "entry_locked" : "folder_read_only");
-  }
-};
-
-/** Lets `fill` write a temporary file, which takes the real name once it is whole. */
-const writeWhole = async (
-  target: string,
-  fill: (temporary: string) => Promise<void>,
-): Promise<Result<null>> => {
-  const temporary = temporaryIn(dirname(target));
-  try {
-    const filled = await attempt(fill(temporary), "folder_read_only");
-    return filled.ok ? await move(temporary, target) : filled;
-  } finally {
-    // In a folder without the rights there is nothing to remove, and trying fails.
-    await rm(temporary, { force: true }).catch(() => {});
-  }
-};
-
-/** Whether the file may be read, as a failed copy does not say which of the two files it is about. */
-const readable = (path: string): Promise<Result<void>> =>
-  attempt(
-    open(path, "r").then((file) => file.close()),
-    "file_unreadable",
-  );
+/** Folders first, then by name, as the list shows them. */
+const inListOrder = (a: FileNode, b: FileNode): number =>
+  Number(b.kind === "folder") - Number(a.kind === "folder") ||
+  a.name.localeCompare(b.name, "de", { sensitivity: "base" }) ||
+  a.name.localeCompare(b.name);
 
 export type FolderDeps = {
   root: string;
@@ -213,14 +171,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
     // The names can be read, but nothing about any of them.
     const refused = nodes.find((node) => !node.ok && node.error.kind === "forbidden");
     if (listed.length === 0 && refused && !refused.ok) return refused;
-    return ok(
-      listed.sort(
-        (a, b) =>
-          Number(b.kind === "folder") - Number(a.kind === "folder") ||
-          a.name.localeCompare(b.name, "de", { sensitivity: "base" }) ||
-          a.name.localeCompare(b.name),
-      ),
-    );
+    return ok(listed.sort(inListOrder));
   };
 
   /** The folders from below the root down to the folder itself, as the breadcrumb shows them. */

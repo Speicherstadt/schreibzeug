@@ -53,6 +53,14 @@ in these cases:
 - **A window no longer answers:** the app goes on without it, after about ten seconds if it ends, otherwise after 20.
 - **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
 
+If your computer refuses something, the app says why, and nothing on the disk changes:
+
+- **The folder is read-only**, or you may not write to it: nothing in it can be saved, created, renamed or copied. To keep
+  what you typed, download a copy.
+- **You may not read a folder or a file:** it says so when you open it. Recent files leave out what is in such a folder.
+- **A file cannot be replaced or renamed:** it is read-only, or another program has it open. Close it there and save again.
+- **The drive is full:** free some space and save again.
+
 Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system
 and does not update itself: install a new release yourself. It switches off Chromium's own calls to Google.
 
