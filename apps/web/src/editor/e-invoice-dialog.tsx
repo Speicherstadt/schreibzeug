@@ -1,7 +1,7 @@
 import { draftProblems, hasAllNumbers, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
 import { useEffect, useId, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
-import { Button, PHONE_WRAPPING } from "../ui/button";
+import { Button, WRAPPING } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import {
   draftFromForm,
@@ -145,11 +145,11 @@ const EInvoiceForm = ({
             {failure}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             {m.common_cancel()}
           </Button>
-          <Button variant="primary" className={PHONE_WRAPPING} onClick={() => void create()} busy={busy}>
+          <Button variant="primary" className={WRAPPING} onClick={() => void create()} busy={busy}>
             {busy ? m.e_invoice_dialog_creating() : m.e_invoice_dialog_create()}
           </Button>
         </div>

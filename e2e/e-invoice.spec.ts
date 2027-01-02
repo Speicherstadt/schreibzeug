@@ -14,7 +14,7 @@ const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
 const notice = (dialog: Locator) => dialog.getByTestId("totals-notice");
 
 /** Was sie sagt, solange eine Zahl fehlt. */
-const NO_SUMS = "Summen erscheinen, sobald jede Position Menge, Preis und Steuersatz hat.";
+const NO_SUMS = "Summen erscheinen, sobald Menge, Preis und Steuersatz jeder Position gültig sind.";
 
 const xmpOf = async (pdf: Uint8Array) => {
   const stream = (await PDFDocument.load(pdf)).catalog.lookup(PDFName.of("Metadata"));
@@ -288,7 +288,7 @@ test("says why no sum is shown, before anything is clicked, and only then", asyn
   await expect(reason).toHaveText(NO_SUMS);
   // Ohne Umsatzsteuer fehlt auch kein Steuersatz.
   await dialog.getByRole("combobox", { name: /^Umsatzsteuer/ }).selectOption("small-business");
-  await expect(reason).toHaveText("Summen erscheinen, sobald jede Position Menge und Preis hat.");
+  await expect(reason).toHaveText("Summen erscheinen, sobald Menge und Preis jeder Position gültig sind.");
   // Stehen Summen da und weichen ab, sagt dieselbe Zeile das.
   await dialog.getByRole("button", { name: "Position 3 entfernen" }).click();
   await expect(reason).toHaveText(/^Im Dokument steht ein Rechnungsbetrag von 1\.125,74/);
@@ -313,7 +313,7 @@ test("says that the sums differ once the typing stops, not with every digit", as
   expect((await said.jsonValue()).filter((text) => text !== "")).toHaveLength(1);
 });
 
-test("keeps the button for a new line whole with large text on a phone", async ({ page }, testInfo) => {
+test("keeps the buttons whole with large text on a phone", async ({ page }, testInfo) => {
   const dialog = await openIncomplete(page, testInfo);
   await page.setViewportSize({ width: 360, height: 740 });
   await page.evaluate(() => {
@@ -324,6 +324,17 @@ test("keeps the button for a new line whole with large text on a phone", async (
     const cut = await button.evaluate((element) => element.scrollHeight - element.clientHeight);
     expect(cut, name).toBeLessThanOrEqual(0);
     expect((await button.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
+    // Umbrochen zwischen den Wörtern, nicht mitten darin.
+    const split = await button.evaluate((element) => {
+      const text = [...element.childNodes].find((node) => node instanceof Text) as Text;
+      return [...text.data.matchAll(/\p{L}+/gu)].flatMap((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return range.getClientRects().length > 1 ? [word[0]] : [];
+      });
+    });
+    expect(split, name).toEqual([]);
   }
 });
 
