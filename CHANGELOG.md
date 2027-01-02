@@ -37,6 +37,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
   newest version or has changed the file since, or if it has been opened for editing elsewhere since; then download your
   copy.
+- **Large pastes with several people**: when the change log of a file is full, for example after pasting 50,000 cells,
+  what you pasted last stays in the file and everyone goes on with it. Before, it was only in an older version as soon as
+  someone else saved, and nobody was told. What the others had not sent by then, such as text in an open cell, is not
+  saved, and their editor says so. If someone else has just changed something, your editor says that it could not save,
+  and to download a copy.
 - **Undo while someone else is disconnected**: if you undo something while another person's connection is down, it no
   longer comes back into the file with them. Their editor now asks them to reload. Before, this could happen if what you
   undid had been sent together with something that stayed, and both of you saw "Saved".

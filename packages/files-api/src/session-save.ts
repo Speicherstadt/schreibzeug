@@ -39,7 +39,8 @@ export type SessionSave = {
   account?: string;
   /**
    * Die Datei entstand aus der Kopie, hält aber mehr, als im Dokument der anderen steht: eine digitale Signatur,
-   * erkannten Text. Das nächste Speichern aus der Sitzung verdrängte das, also endet sie mit dieser Version.
+   * erkannten Text, oder was das Relay vor dem Trennen nicht mehr annahm. Das nächste Speichern aus der Sitzung
+   * verdrängte das, also endet sie mit dieser Version.
    */
   replaces?: boolean;
 };
