@@ -173,3 +173,21 @@ test("two people cannot write in the same cell next to a pivot table that one of
     }).toPass();
   }
 });
+
+test("a value put into a saved pivot table while another person is there is named in German at once", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  await openAlone(anna, testInfo, "umsatz.xlsx");
+  const { page: ben } = await openAs(browser, anna.url(), testInfo);
+  await openPivot(anna);
+  await create(anna).click();
+  await expect(pivots(ben)).toHaveText(["Pivot1"]);
+  await canUndo(anna);
+  const panel = anna.getByRole("complementary", { name: "Pivot-Tabelle" });
+  await panel.getByRole("checkbox", { name: "Betrag" }).click();
+  await expect(panel.getByRole("region", { name: "Werte" })).toContainText("Summe von Betrag");
+  await pivots(ben).click();
+  await goTo(ben, "A3");
+  await expect(formulaBar(ben)).toHaveValue("Summe von Betrag");
+});

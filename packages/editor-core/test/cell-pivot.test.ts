@@ -28,11 +28,13 @@ const valueName = (summary: keyof typeof GERMAN_SUMMARIES, field: string) =>
   `${GERMAN_SUMMARIES[summary]} von ${field}`;
 
 const calls: unknown[][] = [];
+/** Jede Änderung kommt mit der Antwort auf die Sperre (sdkjs cell/api.js _changePivotWithLockExt). */
 const record =
   (name: string) =>
-  (...args: unknown[]) => {
-    // The api and the table itself are left out; what is recorded are the numbers passed.
-    calls.push([name, ...args.filter((arg) => typeof arg === "number")]);
+  (api: CellEngineApi, ...args: unknown[]) => {
+    // The table itself is left out; what is recorded are the numbers passed.
+    const change = [name, ...args.filter((arg) => typeof arg === "number")];
+    api.collaborativeEditing?.lock([{}], (isGranted) => isGranted && calls.push(change));
   };
 
 /** A value of the table, or a change to one, keeping what is set on it. */
@@ -229,6 +231,24 @@ describe("the pivot commands", () => {
       ["addField", 2],
       ["set", 0, "Summe von Betrag", null],
       ["removeField", 1],
+      ["set", 0, "Summe von Betrag", null],
+    ]);
+  });
+
+  it("name a new value only once the engine has put it in, with several people after the relay's answer", () => {
+    calls.length = 0;
+    const api = fakeApi(pivotTable([dataValue(2, "Sum von Betrag", 9)]));
+    const answers: (() => void)[] = [];
+    const { lock } = api.collaborativeEditing;
+    api.collaborativeEditing.lock = (wanted, answer) => {
+      answers.push(() => lock(wanted, answer));
+      return true;
+    };
+    createPivotCommands(api, Asc, () => {}, valueName).toggleField(2, true);
+    expect(calls).toEqual([]);
+    for (const answer of answers.splice(0)) answer();
+    expect(calls).toEqual([
+      ["addField", 2],
       ["set", 0, "Summe von Betrag", null],
     ]);
   });
