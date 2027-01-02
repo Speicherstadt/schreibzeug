@@ -71,7 +71,7 @@ the same in the other direction (`src/features/documents/messages.ts` in Kontext
 | Schreibzeug | `ready` | The app is running; Kontext sends the theme |
 | Schreibzeug | `route` | The page shown (`path`), for Kontext's address bar (`/documents/edit/…`) |
 | Schreibzeug | `title` | The name of the open document, `null` if none is open |
-| Schreibzeug | `unsaved` | Changes the server doesn't have yet; Kontext marks the module |
+| Schreibzeug | `unsaved` | Changes the server doesn't have yet, also text that waits for the sign-in ([Saving](text-internals.md#saving)); Kontext marks the module |
 | Schreibzeug | `shortcut` | One of Kontext's keys (1–9, `?`), pressed outside a field; in the document, the engine's frame keeps the keys |
 | Schreibzeug | `signature-request` | Someone asked for signatures: the request's `id` ([below](#signature-requests)) |
 | Schreibzeug | `signed-out` | The answer to `logout` |

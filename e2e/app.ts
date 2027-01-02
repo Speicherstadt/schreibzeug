@@ -375,3 +375,13 @@ export const goOnline = async (page: Page) => {
   await page.context().setOffline(false);
   await page.waitForFunction(() => navigator.onLine);
 };
+
+/** Tippt weiter wie in einer Tabelle, ohne auf die Seite zu sehen: Tab führt dort zur nächsten Zelle. */
+export const typeOn = async (page: Page) => {
+  await page.keyboard.type("und noch ein Satz");
+  for (const key of ["Tab", "7", "Space", "Tab", "8", "Tab", "9", "Enter", "Escape"])
+    await page.keyboard.press(key);
+};
+
+/** So lange, bis eine Frage, die von selbst kam, Tasten annimmt (apps/web/src/ui/use-typing-pause.ts). */
+export const pauseTyping = (page: Page) => page.waitForTimeout(1_000);

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type FrameLocator, type Page } from "@playwright/test";
 import {
   type Credentials,
   createFile,
@@ -8,6 +8,7 @@ import {
   signUp,
   storedDocx,
 } from "./app";
+import { violations } from "./axe";
 import { runSql } from "./database";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL } from "./kontext";
 import { test } from "./test";
@@ -44,6 +45,16 @@ const signInAgain = async (page: Page, { email, password }: Credentials) => {
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();
 };
 
+/** Was die Anmeldeseite von selbst über wartenden Text sagt (#778). */
+const waitingHint = (page: Page | FrameLocator) =>
+  page
+    .getByRole("main")
+    .getByText("Deine letzten Änderungen in einer Textdatei sind noch nicht gespeichert.");
+
+/** Die Zeilen, die schon vor dem Wechsel der Seite da sind: Nur was in sie kommt, sagt ein Screenreader sicher an. */
+const statusLines = (page: Page) =>
+  page.evaluateHandle(() => [...document.querySelectorAll('[role="status"]')]);
+
 /** Was der Browser für den Tab und die Seite aufbewahrt, womöglich auf der Platte. */
 const kept = (page: Page) =>
   page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]));
@@ -55,8 +66,19 @@ test("unsaved text is there again and saved after signing in again in the same t
 }, testInfo) => {
   const person = credentialsFor(testInfo);
   await openOwnFolder(page, testInfo);
+  const lines = await statusLines(page);
   const fileId = await typeWithoutSession(page, () => endSessions(person.email));
   expect(await kept(page)).not.toContain("nur hier");
+  await expect(waitingHint(page)).toContainText("Mit demselben Konto");
+  await expect
+    .poll(() =>
+      lines.evaluate((all) => all.filter((line) => line.isConnected).map((line) => line.textContent)),
+    )
+    .toContain(await waitingHint(page).textContent());
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await violations(page, "main")).toEqual([]);
+  }
 
   await signInAgain(page, person);
   await expect(page).toHaveURL(/\/edit\//);
@@ -129,6 +151,8 @@ test("whoever signs in instead gets none of the unsaved text, nor does it wait f
     }),
   );
   await page.goto(`/edit/${fileId}`);
+  await expect(page.getByLabel("Passwort")).toBeVisible();
+  await expect(waitingHint(page)).toHaveCount(0);
   await signInAgain(page, anna);
   await expect(text(page)).toBeVisible();
   await expect(text(page)).not.toContainText("nur hier");
@@ -158,6 +182,61 @@ test("unsaved text survives the way through Kontext's sign-in and leaves nothing
   await expect(text(page)).toHaveText("nur hier");
   await expect(status(page)).toHaveText("Gespeichert");
   expect(await kept(page)).not.toContain("nur hier");
+});
+
+test("Kontext keeps the mark while text waits for the sign-in in its frame, until it is saved (#778)", async ({
+  page,
+}) => {
+  await page.goto(`${E2E_KONTEXT_URL}/login?return=/health`);
+  await page.getByLabel("E-Mail bei Kontext").fill(`rahmen-${Date.now()}@weber.test`);
+  await page.getByRole("button", { name: "Bei Kontext anmelden" }).click();
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  const marks = () =>
+    page.evaluate(() =>
+      (window as unknown as { received: { type: string; unsaved?: boolean }[] }).received
+        .filter(({ type }) => type === "unsaved")
+        .map(({ unsaved }) => unsaved),
+    );
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Textdatei" }).click();
+  await frame.getByRole("dialog").getByRole("textbox").fill("Notiz");
+  await frame.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  const content = frame.getByTestId("text-editor").locator(".cm-content");
+  await expect(content).toBeVisible();
+  await page.waitForTimeout(10_500);
+  await page.context().clearCookies({ name: /^schreibzeug\./ });
+  await content.click();
+  await page.keyboard.type("nur hier");
+  await expect(frame.getByTestId("save-notice")).toContainText("melde dich an");
+  expect((await marks()).at(-1)).toBe(true);
+  const typed = (await marks()).length;
+  await content.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(waitingHint(frame)).toBeVisible();
+  // Auch nicht für einen Augenblick dazwischen: Kontext hielte das Modul sonst für fertig.
+  await expect.poll(async () => (await marks()).length).toBeGreaterThan(typed);
+  expect((await marks()).slice(typed)).not.toContain(false);
+
+  await frame.getByRole("button", { name: "Anmelden mit Kontext" }).click();
+  await expect(content).toHaveText("nur hier");
+  await expect(frame.getByTestId("editor-status")).toHaveText("Gespeichert");
+  await expect.poll(async () => (await marks()).at(-1)).toBe(false);
+  const untilSaved = (await marks()).slice(typed);
+  expect(untilSaved.slice(0, untilSaved.lastIndexOf(true))).not.toContain(false);
+
+  // Meldet Kontext ab, wartet nichts mehr: wie beim eigenen Abmelden (use-sign-out.ts).
+  await page.route("**/api/files/*/content*", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.fallback(),
+  );
+  await content.click();
+  await page.keyboard.type("und mehr");
+  await expect.poll(async () => (await marks()).at(-1)).toBe(true);
+  await page.evaluate(() =>
+    (window as unknown as { tell: (message: unknown) => void }).tell({ source: "kontext", type: "logout" }),
+  );
+  await expect(frame.getByLabel("Passwort")).toBeVisible();
+  await expect(waitingHint(frame)).toHaveCount(0);
+  await expect.poll(async () => (await marks()).at(-1)).toBe(false);
 });
 
 /** Die Desktop-App fragt die Seite, bevor sie ein Fenster schließt (apps/desktop src-tauri/src/asking.rs). */
@@ -229,6 +308,10 @@ test("the text still waits when the file does not load after signing in (#762)",
   await page.route(`**/api/files/${fileId}/content*`, (route) => route.abort());
   await signInAgain(page, person);
   await expect(page).toHaveURL(/\/edit\//);
+  // Die Ansage gilt nur vor der Anmeldung: Danach riete sie, was schon getan ist, obwohl der Text noch wartet.
+  await expect(page.getByRole("status").filter({ hasText: "Deine letzten Änderungen" })).toHaveCount(0, {
+    timeout: 3_000,
+  });
   await expect(text(page)).toHaveCount(0);
   expect(await mayClose(page)).toBe("asking");
 });
