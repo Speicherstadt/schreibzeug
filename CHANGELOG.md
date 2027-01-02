@@ -115,6 +115,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
   such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
   in. Before, the sign-in page opened once more.
+- **Word files with text boxes**: Claude and the e-invoice dialog now read the text beside a text box, for example an
+  invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
+  text in the box could come twice.
 
 **Upgrading:**
 
