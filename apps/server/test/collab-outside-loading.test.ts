@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { LOADING_LIMIT_MS } from "../src/collab/loading";
 import { ANNA, BEN, change, type Journaled, startJournaled } from "./journal-harness";
 
 let s: Journaled;
@@ -41,5 +42,13 @@ it("sie wartet nicht auf jemanden, der die Datei nur zum Ansehen öffnet", async
   s.hub.close(anna.id);
   s.setAccess(() => ({ version: 5, role: "view" }));
   await s.open(file, BEN);
+  expect(s.hub.mayReplace(file, null, 5)).toBe(true);
+});
+
+it("sie wartet nicht länger auf eine Engine, die sich nie anmeldet, als deren Editor das Öffnen versucht", async () => {
+  const { file } = await loading();
+  s.advance(60_000);
+  expect(s.hub.mayReplace(file, null, 5)).toBe(false);
+  s.advance(LOADING_LIMIT_MS - 60_000);
   expect(s.hub.mayReplace(file, null, 5)).toBe(true);
 });
