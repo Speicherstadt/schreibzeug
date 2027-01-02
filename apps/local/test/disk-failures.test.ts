@@ -57,6 +57,24 @@ it.each(["ENOSPC", "EDQUOT"])("says that the drive is full and leaves no half fi
   await unchanged();
 });
 
+// Ein Netzlaufwerk prüft die Rechte auch erst beim Schreiben, wenn die Datei schon angelegt ist.
+it.each(["EACCES", "EBUSY"])("leaves no half file when it is refused halfway (%s)", async (code) => {
+  writesHalf(code);
+  expect((await save()).status).toBe(403);
+  expect((await copy()).status).toBe(403);
+  expect((await blank()).status).toBe(403);
+  await unchanged();
+});
+
+it("keeps a file that took the name of the copy meanwhile", async () => {
+  vi.mocked(fs.copyFile).mockImplementation(async (_from, to) => {
+    await Bun.write(String(to), "von jemand anderem");
+    throw systemError("EEXIST");
+  });
+  expect(await refusal(copy())).toEqual([409, "name_taken"]);
+  expect(await readFile(join(local.root, "a (Kopie).md"), "utf8")).toBe("von jemand anderem");
+});
+
 it("says that the drive is full when a new folder finds no room", async () => {
   vi.mocked(fs.mkdir).mockRejectedValue(systemError("ENOSPC"));
   expect(await refusal(local.json("/api/folders", "POST", { parentId: null, name: "Neu" }))).toEqual([
