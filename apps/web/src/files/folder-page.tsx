@@ -317,7 +317,8 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         <ListFailure query={listing} loading={m.folder_page_loading()} />
         {listing.data && (
           <NodeTable
-            // A folder of its own: a failure from the last one does not follow into it.
+            // Jeder Ordner hat seine eigenen Meldungen; nur was erst nach dem Verlassen scheitert, kommt mit
+            // (missed-failures.ts).
             key={folderId ?? ""}
             nodes={listing.data.children}
             actions={(node) => <NodeActions node={node} />}

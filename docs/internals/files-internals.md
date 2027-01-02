@@ -202,11 +202,15 @@ the list), and goes when it is closed, when an action of a row (other than *Shar
 file (other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
 opened.
 
+What fails only after its list was left (also a move, a renaming or an action for several entries) shows above the list
+that is open then, or above the next one if none is, for example in the editor. It takes no focus. If an alert already
+stands there, the next one waits until that is gone (`missed-failures.ts`). Only the person who started the action sees
+it, and reloading the page drops it. What succeeded after leaving is not said; a download still arrives.
+
 Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
 failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in its dialog.
 
-If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as that list is
-still open.
+If the entry is gone by then, or the dialog was already closed, it says so above the list.
 
 The same goes for a new folder or file whose dialog was closed before the answer; if it succeeds then, nothing opens
 and the line above the list says that it was created (while another dialog is open, once that closes). When an entry
