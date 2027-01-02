@@ -61,6 +61,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Spreadsheets, pivot tables with several people**: creating one while someone else has the spreadsheet open closes
   the dialog again. Before, the dialog said the range needed headings although the table was there, and another click
   made a second one.
+- **Spreadsheets, names of values in a pivot table**: with several people, a new value is named in your language at once
+  ("Sum of Amount", in German "Summe von Betrag") instead of staying half English. A name of its own, such as one given
+  in Excel, now stays when you add, move or remove another field, and undoing a new value takes one step instead of two.
+- **Spreadsheets, refreshing a pivot table**: if the heading of its only value has changed in the source, the editor goes
+  on working. Before, the field list stopped following the table.
 - **Spreadsheets, renaming a sheet that someone else deletes**: the dialog now says that the sheet has been deleted.
   Before, it jumped to another sheet, and "Rename" changed that one.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import { engineFrame } from "./engine-failure";
 import { formulaBar, goTo } from "./sheet";
 
 const umsatz = join(import.meta.dirname, "../test-files/umsatz.xlsx");
@@ -84,4 +85,55 @@ test("refreshes the pivot table after its data changed", async ({ page }, testIn
   await expect(formulaBar(page)).toHaveValue("5150");
   await save(page);
   expect((await pivotParts(page, fileId)).table).toContain("Summe von Betrag");
+});
+
+type Value = { asc_set(api: object, pivot: object, index: number, change: object): void };
+type EngineWindow = {
+  Asc: {
+    editor: { asc_getCellInfo(): { asc_getPivotTableInfo(): { asc_getDataFields(): Value[] } } };
+    CT_DataField: new () => { asc_setName(name: string): void };
+  };
+};
+
+test("a new value is named in one step, and a name of its own stays", async ({ page }, testInfo) => {
+  const { panel } = await insertPivot(page, testInfo);
+  const fields = panel.getByRole("region", { name: "Felder" });
+  const values = panel.getByRole("region", { name: "Werte" });
+  await fields.getByRole("checkbox", { name: "Betrag" }).check();
+  await expect(values).toContainText("Summe von Betrag");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  await expect(values).toContainText("Leer");
+
+  // So kann ein Wert aus Excel heißen; im Editor lässt er sich nicht umbenennen.
+  await fields.getByRole("checkbox", { name: "Betrag" }).check();
+  await (await engineFrame(page)).evaluate(() => {
+    const { Asc } = window as unknown as EngineWindow;
+    const pivot = Asc.editor.asc_getCellInfo().asc_getPivotTableInfo();
+    const change = new Asc.CT_DataField();
+    change.asc_setName("Umsatz gesamt");
+    pivot.asc_getDataFields()[0]?.asc_set(Asc.editor, pivot, 0, change);
+  });
+  await fields.getByRole("checkbox", { name: "Kunde" }).check();
+  await expect(panel.getByRole("region", { name: "Zeilen" })).toContainText("Kunde");
+  await expect(values).toContainText("Umsatz gesamt");
+});
+
+test("goes on after refreshing took the only value, because its heading has changed", async ({
+  page,
+}, testInfo) => {
+  const { panel, errors } = await insertPivot(page, testInfo);
+  const fields = panel.getByRole("region", { name: "Felder" });
+  const values = panel.getByRole("region", { name: "Werte" });
+  await fields.getByRole("checkbox", { name: "Betrag" }).check();
+  await expect(values).toContainText("Summe von Betrag");
+  await page.getByRole("tab", { name: "Umsatz" }).click();
+  await goTo(page, "D1");
+  await page.keyboard.type("Netto");
+  await page.keyboard.press("Enter");
+  await page.getByRole("tab", { name: "Pivot1" }).click();
+  await panel.getByRole("button", { name: "Pivot-Tabelle aktualisieren" }).click();
+  await expect(values).toContainText("Leer");
+  await fields.getByRole("checkbox", { name: "Netto" }).check();
+  await expect(values).toContainText("Summe von Netto");
+  expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });

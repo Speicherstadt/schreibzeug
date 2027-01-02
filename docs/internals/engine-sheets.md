@@ -214,8 +214,9 @@ conditional formats):
   `value.asc_set(api, pivot, index, change)`.
 
   Values are named the way Excel names them in the interface language (in German “Summe von Betrag”, “Anzahl von …”):
-  the engine fills its name pattern (`%1 of %2`) with the English function name, so the app renames every new value
-  right away.
+  the engine fills its name pattern (`%1 of %2`) with the English function name, so the app makes up the name of a new
+  value itself (`getNewDataFieldName`, `src/cell-pivot.ts` `namePivotValues`). Values that are there already keep
+  theirs, such as one given in Excel.
 - **Refresh**, after the source has changed: `asc_refresh(api)` on the table, via
   “Data”, the context menu or the field list.
 - **Labels in the interface language**: “Grand Total”, “Row Labels”, “Column Labels”, “Values”, “(All)”, “(blank)” (in

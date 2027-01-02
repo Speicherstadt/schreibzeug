@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPivotCommands, newSheetName, readPivot, VALUES_FIELD } from "../src/cell-pivot";
+import {
+  createPivotCommands,
+  namePivotValues,
+  newSheetName,
+  readPivot,
+  VALUES_FIELD,
+} from "../src/cell-pivot";
 import { ENGLISH_TEXTS } from "../src/engine-texts";
 import type { CellEngineApi, EngineCellInfo, EnginePivotTable, EnginePivotValue } from "../src/engine-types";
 
@@ -157,6 +163,44 @@ describe("the pivot table at the active cell", () => {
   });
 });
 
+/** cell/model/PivotTables.js asc_getDataFields, asc_getRowFields …: Die Engine gibt für eine leere Liste `false` zurück. */
+it("reads a pivot table whose last value, row or column is gone", () => {
+  const empty = {
+    ...pivotTable(),
+    asc_getRowFields: () => false,
+    asc_getColumnFields: () => false,
+    asc_getPageFields: () => false,
+    asc_getDataFields: () => false,
+  } as unknown as EnginePivotTable;
+  expect(readPivot(info(empty), Asc)?.items).toEqual([]);
+});
+
+describe("the name of a new value", () => {
+  /** cell/model/PivotTables.js CT_pivotTableDefinition mit den Namen der Werte, die es schon gibt. */
+  const nameFor = (taken: string[], field: string, subtotal: number) => {
+    class Table {
+      dataFields = { checkDuplicateName: (name: string) => taken.includes(name) };
+      getPivotFieldName = (index: number) => [field][index] ?? "";
+      getNewDataFieldName(_value: object, _index: number) {
+        return "Sum von Betrag";
+      }
+    }
+    namePivotValues({ Asc: { ...Asc, CT_pivotTableDefinition: Table } }, valueName);
+    return new Table().getNewDataFieldName({ subtotal }, 0);
+  };
+
+  it("is in the language of the interface from the start", () => {
+    expect(nameFor([], "Betrag", 9)).toBe("Summe von Betrag");
+    expect(nameFor(["Umsatz gesamt"], "Kunde", 3)).toBe("Anzahl von Kunde");
+  });
+
+  it("is one no other value has", () => {
+    expect(nameFor(["Summe von Betrag"], "Betrag", 9)).toBe("Summe von Betrag2");
+    expect(nameFor(["Summe von Betrag", "Summe von Betrag2"], "Betrag", 9)).toBe("Summe von Betrag3");
+    expect(nameFor(["Summe von 2026"], "2026", 9)).toBe("Summe von 2026_2");
+  });
+});
+
 describe("the pivot commands", () => {
   it("make a table of the range on a new sheet with a free name", async () => {
     calls.length = 0;
@@ -219,17 +263,19 @@ describe("the pivot commands", () => {
     expect(api.collaborativeEditing.lock).toBe(thenLocked);
   });
 
-  it("put fields in and out and name a new value in German", () => {
+  it("put fields in and out and leave the names of the values alone", () => {
     calls.length = 0;
-    const values = [dataValue(2, "Sum von Betrag", 9)];
-    const commands = createPivotCommands(fakeApi(pivotTable(values)), Asc, () => {}, valueName);
+    const commands = createPivotCommands(
+      fakeApi(pivotTable([dataValue(2, "Umsatz gesamt", 9)])),
+      Asc,
+      () => {},
+      valueName,
+    );
     commands.toggleField(2, true);
     commands.toggleField(1, false);
     expect(calls).toEqual([
       ["addField", 2],
-      ["set", 0, "Summe von Betrag", null],
       ["removeField", 1],
-      ["set", 0, "Summe von Betrag", null],
     ]);
   });
 

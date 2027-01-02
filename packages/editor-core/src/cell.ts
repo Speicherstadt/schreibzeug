@@ -17,7 +17,12 @@ import { FORMULA_INPUT_ID, lockFormulaBarWhileViewing, NAME_BOX_ID, returnFocusT
 import { keepWaitingForFonts } from "./cell-fonts";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
-import { createPivotCommands, type PivotCommands } from "./cell-pivot";
+import {
+  createPivotCommands,
+  namePivotValues,
+  type PivotCommands,
+  type PivotNamingWindow,
+} from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { openCell } from "./cell-saving";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
@@ -54,9 +59,9 @@ import { holdInput } from "./held-input";
 import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
 import { takeBackRefusedCells } from "./refused-cell";
+import { selectingResolved } from "./resolved-comments";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
-import type { Comment } from "./state";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -157,26 +162,6 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
   };
 };
 
-/**
- * Erledigte Kommentare markiert die Engine in ihren Zellen nicht, und zu dem, was sie nicht markiert,
- * springt sie auch nicht (cell/model/CellComment.js selectComment, _checkHidden). Für den Sprung zeigt
- * sie sie kurz. Nur für sie: `asc_showComments` zeichnet das Blatt neu, und die Zelle, die
- * `selectComment` eingefärbt hat, verlöre ihre Farbe (cell/view/WorkbookView.js showComments).
- */
-const selectingResolved = (
-  api: Pick<CellEngineApi, "asc_showComments">,
-  getComments: () => Comment[],
-  commands: CommentCommands,
-): CommentCommands => ({
-  ...commands,
-  select: (id) => {
-    if (!getComments().find((comment) => comment.id === id)?.resolved) return commands.select(id);
-    api.asc_showComments(true);
-    commands.select(id);
-    api.asc_showComments(false);
-  },
-});
-
 /** Hält Blätter, aktive Zelle und Daten der Auswahl im Store aktuell; gibt zurück, was die Daten neu liest. */
 const followSheets = ({
   win,
@@ -255,6 +240,7 @@ const cellBinding: EditorBinding<
       const commentWindow = win as CellWindow & CellCommentWindow & SameCellWindow;
       mergeCellCommentChanges(commentWindow, api);
       joinCommentsOnSameCell(commentWindow);
+      namePivotValues(win as CellWindow & PivotNamingWindow, textsOf(options).pivotValueName);
     });
   },
   initialState: initialSheetState,
