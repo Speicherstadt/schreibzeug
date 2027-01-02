@@ -261,6 +261,36 @@ On this computer and in the demo the list needs no network.
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
 
+A right click on a row, or Shift+F10 or the menu key with the focus in it, opens the same entries at that point
+(`row-menu.ts`), for that row alone, also when several are selected. A row without entries, as in the trash or for a
+folder of someone else, leaves the browser its own menu. Dialogs of a row lie in it, so the row ignores keys and
+clicks from there.
+
+### Several at once
+
+In a folder (`selectable` of `NodeTable`) rows can be selected (`use-selection.ts`, the rules in `selection.ts`). There
+is no route for several nodes: the page sends one request per node, one after the other, and the server checks the
+rights of each (`bulk-actions.ts`).
+
+What went through is said above the list. What failed is one alert that names each entry and the server's reason, a
+reason shared by several only once; entries whose answer got lost are named as “maybe moved already”. Rows that stay
+remain selected for another try, and the focus goes on as after a single row.
+
+Rows of one's own can be dragged onto a folder of the list or of the path (`drag-move.tsx`). Only an own folder takes
+them, as `updateNode` in `files/repository.ts` moves only within one owner's files. A folder that refuses still accepts
+`dragenter`; otherwise the browser would send the rest of the drag to the page and the refusal would never show.
+
+The bar takes no room of its own, so that no row moves under the pointer: it lies over the heads, which are hidden
+meanwhile (sorting waits until the selection is cleared), and stays in view while the list scrolls. While an action
+runs with one of the selected entries, it is locked and counts the entries done. What runs is kept outside the list
+(`running.ts`): also after the selection was cleared, the dialog closed or the folder left, no second action for several
+entries starts with the same ones, and they cannot be dragged.
+
+An entry that leaves the list is no longer selected, also if it comes back, and is not moved by a drag that started
+before.
+
+Where a finger is the main pointer nothing is dragged; a long press (`use-long-press.ts`) selects the row instead.
+
 ## Search
 
 The field at the top of the file pages (`apps/web/src/files/search-field.tsx`, the key `/` puts the cursor there)

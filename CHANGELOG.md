@@ -10,6 +10,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.
+- **Several files at once**: in a folder you can select several entries (boxes, Shift and a click, Ctrl+A, a long press
+  on a phone) and move them, download them one by one or put them into the trash together. If some fail, the message
+  names them and why; the others are done. You can also drag rows onto a folder, and a right click or Shift+F10 on a row
+  opens its menu ([files](https://schreibzeug.app/files.html#selection)).
+- **Desktop app on Windows**: dragging rows in the list and dropping files on a folder should now work in its window;
+  Tauri's own drop handler blocked both.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
   connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the

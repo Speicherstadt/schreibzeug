@@ -1,14 +1,15 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { Link } from "@tanstack/react-router";
-import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react";
-import { useFiles } from "../api/context";
-import { formatChanged, formatSize, isEditable, kindOf } from "../lib/format";
+import { type KeyboardEvent, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
-import { FileBadge } from "./file-badge";
-import { COLUMN_LABELS, NodeTableHead } from "./node-table-head";
+import { isBehindDialog } from "../ui/return-focus";
+import { NodeRow, type RowSelect } from "./node-row";
+import { COLUMN_LABELS, type HeadSelect, NodeTableHead } from "./node-table-head";
+import { RowMenu, useRowMenuState } from "./row-menu";
+import { SelectionBar, selectedText } from "./selection-bar";
 import { SERVER_SORT, type Sort, type SortList, sortNodes, sortStorage } from "./sort";
 import { TableMessages, useTableMessages } from "./table-messages";
 import { type TableContext, TableNotice } from "./table-notice";
+import { useSelection } from "./use-selection";
 
 export type NodeTableProps<N extends FileNode> = {
   nodes: N[];
@@ -16,13 +17,15 @@ export type NodeTableProps<N extends FileNode> = {
   actions: (node: N) => ReactNode;
   /** A second line under the name, e.g. who shared it. */
   detail?: (node: N) => ReactNode;
-  /** Nodes in the trash are listed, not opened. */
+  /** Nodes in the trash are listed, not opened, and have no menu. */
   openable?: boolean;
   empty: ReactNode;
   /** Which list it is: each remembers its own order in the browser (sort.ts). */
   list: SortList;
   /** Damit meldet eine Seite über der Tabelle, was die ganze Liste betrifft („Papierkorb leeren“, Anlegen). */
   messages?: Ref<TableContext>;
+  /** Kästchen je Zeile und eine Leiste für alle gewählten: in einem Ordner, aus dem sie gemeinsam verschoben werden. */
+  selectable?: boolean;
 };
 
 /** The order chosen for `list`, or the server's, and how to choose another one. */
@@ -40,35 +43,55 @@ const sortedText = ({ column, direction }: Sort): string =>
     column: COLUMN_LABELS[column](),
   });
 
-const NodeName = ({ node, openable }: { node: FileNode; openable: boolean }) => {
-  const { commands } = useFiles();
-  const className = "truncate font-medium text-[var(--foreground)] no-underline hover:underline";
-  if (!openable) return <span className="truncate font-medium">{node.name}</span>;
-  if (node.kind === "folder") {
-    return (
-      <Link to="/folders/$folderId" params={{ folderId: node.id }} className={className}>
-        {node.name}
-      </Link>
-    );
-  }
-  if (isEditable(node)) {
-    return (
-      <Link to="/edit/$fileId" params={{ fileId: node.id }} className={className}>
-        {node.name}
-      </Link>
-    );
-  }
-  return (
-    <a href={commands.contentUrl(node.id)} download={node.name} className={className}>
-      {node.name}
-    </a>
+/** Escape und Strg+A gehören dem Menü oder Dialog, der gerade offen ist. */
+const isForOverlay = ({ target }: KeyboardEvent) =>
+  isBehindDialog() ||
+  (target instanceof Element && target.closest('[role="menu"], [aria-expanded="true"]') !== null);
+
+/** Was die Auswahl für Tabelle, Kopf und Zeilen heißt; die Zahl sagt die Zeile über der Tabelle. */
+const useTableSelection = <N extends FileNode>(sorted: readonly N[], { announce }: TableContext) => {
+  const selection = useSelection(
+    sorted.map(({ id }) => id),
+    (count) => announce({ look: "said", text: selectedText(count) }),
   );
+  const selected = sorted.filter(({ id }) => selection.selected.has(id));
+  const bar = useRef<HTMLDivElement>(null);
+  const allBox = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    // Mit der Auswahl geht die Leiste, und mit ihr der Fokus, der darin lag.
+    if (bar.current?.contains(document.activeElement)) allBox.current?.focus();
+    selection.clear();
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (isForOverlay(event) || !(event.target instanceof Element)) return;
+    if (event.key === "Escape" && selected.length > 0) clear();
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      // Die Leiste legt sich über die Köpfe: Stand der Fokus dort, geht er an das Kästchen, das bleibt.
+      if (event.target.closest("thead")) allBox.current?.focus();
+      selection.all();
+    }
+  };
+  const head: HeadSelect = {
+    state: selected.length === 0 ? "none" : selected.length === sorted.length ? "all" : "some",
+    onChange: selection.everyOrNone,
+    ref: allBox,
+  };
+  const rowOf = (node: N): RowSelect => {
+    const checked = selection.selected.has(node.id);
+    return {
+      checked,
+      onCheck: (next, shift) => selection.check(node.id, next, shift),
+      dragging: () => (checked ? selected : [node]),
+    };
+  };
+  return { selected, bar, clear, onKeyDown, head, rowOf };
 };
 
 /**
  * Folders and files as a table: name, last change, size, and the row's actions. The heads sort it;
- * one live region above it, there before anything changes, says the new order and what a row's
- * action did (table-messages.tsx).
+ * one live region above it, there before anything changes, says the new order, what a row's
+ * action did and how many rows are selected (table-messages.tsx).
  */
 export const NodeTable = <N extends FileNode>({
   nodes,
@@ -78,6 +101,7 @@ export const NodeTable = <N extends FileNode>({
   empty,
   list,
   messages,
+  selectable = false,
 }: NodeTableProps<N>) => {
   const [sort, setSort] = useSort(list);
   const body = useRef<HTMLTableSectionElement>(null);
@@ -85,6 +109,8 @@ export const NodeTable = <N extends FileNode>({
   const sorted = sortNodes(nodes, sort);
   const { notice, failure, dismiss, context } = useTableMessages(sorted, list, body, emptyNote);
   useImperativeHandle(messages, () => context);
+  const selection = useTableSelection(sorted, context);
+  const menu = useRowMenuState();
   const onSort = (next: Sort) => {
     setSort(next);
     context.announce({ text: sortedText(next), look: "said" });
@@ -102,57 +128,44 @@ export const NodeTable = <N extends FileNode>({
           {empty}
         </div>
       ) : (
-        <table
-          className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button)]:scroll-mt-28 [@media(min-height:20rem)]:@max-[21rem]:[&_:is(a,button)]:scroll-mt-36"
-          data-testid="node-table"
-        >
-          <NodeTableHead sort={sort} onSort={onSort} />
-          <tbody ref={body}>
-            {sorted.map((node) => (
-              <NodeRow key={node.id} node={node} actions={actions} detail={detail} openable={openable} />
-            ))}
-          </tbody>
-        </table>
+        <RowMenu value={menu}>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: Die Tasten kommen von den Knöpfen und Kästchen darin */}
+          <div className="relative" onKeyDown={selectable ? selection.onKeyDown : undefined}>
+            {selection.selected.length > 0 && (
+              // Ohne eigene Höhe, damit keine Zeile rutscht: Sie liegt über den Köpfen neben dem Kästchen für alle und
+              // haftet beim Scrollen oben. Eine Fehlermeldung haftet dort auch, dann scrollt die Leiste mit. Große
+              // Schrift am Handy: Sie bricht um und bekommt ihren Platz.
+              <div
+                ref={selection.bar}
+                className={`relative z-1 h-0 @max-2xs:h-auto ${failure ? "" : "[@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-2"}`}
+              >
+                <div className="absolute inset-x-0 top-0 ml-8 max-sm:ml-[44px] @max-2xs:static @max-2xs:ml-0">
+                  <SelectionBar selected={selection.selected} onClear={selection.clear} />
+                </div>
+              </div>
+            )}
+            <table
+              className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button,input)]:scroll-mt-28 [@media(min-height:20rem)]:@max-[21rem]:[&_:is(a,button,input)]:scroll-mt-36"
+              data-testid="node-table"
+            >
+              <NodeTableHead sort={sort} onSort={onSort} select={selectable ? selection.head : null} />
+              <tbody ref={body}>
+                {sorted.map((node) => (
+                  <NodeRow
+                    key={node.id}
+                    node={node}
+                    actions={actions}
+                    detail={detail}
+                    openable={openable}
+                    select={selectable ? selection.rowOf(node) : null}
+                    showMenu={(at, back) => menu.show({ id: node.id, at, back })}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </RowMenu>
       )}
     </TableNotice.Provider>
   );
 };
-
-const NodeRow = <N extends FileNode>({
-  node,
-  actions,
-  detail,
-  openable,
-}: {
-  node: N;
-  actions: (node: N) => ReactNode;
-  detail: ((node: N) => ReactNode) | undefined;
-  openable: boolean;
-}) => (
-  <tr
-    data-node={node.name}
-    data-id={node.id}
-    className="group border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--muted)]/60"
-  >
-    <td className="py-2 pl-2">
-      <span className="flex min-w-0 items-center gap-3">
-        <FileBadge kind={kindOf(node)} />
-        <span className="flex min-w-0 flex-col">
-          <NodeName node={node} openable={openable} />
-          {detail && <span className="truncate text-xs text-[var(--muted-foreground)]">{detail(node)}</span>}
-        </span>
-      </span>
-    </td>
-    <td className="hidden py-2 text-[var(--muted-foreground)] @xl:table-cell">
-      {formatChanged(node.trashedAt ?? node.updatedAt)}
-    </td>
-    <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums @2xl:table-cell">
-      {node.kind === "folder" ? "–" : formatSize(node.size)}
-    </td>
-    <td className="py-2 pr-2">
-      <span className="flex justify-end gap-1 opacity-100 @max-2xs:flex-col @max-2xs:items-end transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
-        {actions(node)}
-      </span>
-    </td>
-  </tr>
-);
