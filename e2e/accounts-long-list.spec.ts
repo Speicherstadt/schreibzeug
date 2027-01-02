@@ -1,0 +1,108 @@
+import { expect, type Page } from "@playwright/test";
+import { credentialsFor, signUp } from "./app";
+import { accountRow, choose, makeAdmin } from "./managed-accounts";
+import { test } from "./test";
+
+/** Meldungen unter „Konten“ sind auch bei langer Liste zu sehen, und keine Zeile rutscht dafür weg (#353). */
+
+const LAST = "x49@example.org";
+
+/** Fünfzig Konten; was der Server ändern soll, merkt sich die nachgestellte Liste. `refuses`: er lehnt ab. */
+const openFiftyAccounts = async (page: Page, email: string, refuses = false) => {
+  await signUp(page, { name: "Ada Admin", email, password: "geheim-genug" });
+  makeAdmin(email);
+  const own = (await (await page.request.get("/api/admin/accounts")).json()) as { email: string }[];
+  const accounts = Array.from({ length: 50 }, (_, at) => ({
+    ...own.find((entry) => entry.email === email),
+    id: `x${at}`,
+    email: `x${at}@example.org`,
+    name: `Konto ${at}`,
+    role: at === 0 ? "admin" : "user",
+    locked: false,
+  }));
+  await page.route("**/api/admin/accounts", (route) => route.fulfill({ json: accounts }));
+  await page.route(/\/api\/admin\/accounts\/x\d+\/(role|lock)$/, (route) => {
+    if (refuses) return route.fulfill({ status: 500, json: {} });
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    Object.assign(accounts.find((entry) => entry.id === id) ?? {}, route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/settings");
+  await expect(accountRow(page, LAST)).toBeVisible();
+};
+
+const top = async (page: Page, email: string) =>
+  (await accountRow(page, email).boundingBox())?.y ?? Number.NaN;
+
+/** Ob von der Zeile etwas unter der Meldung liegt. */
+const isCovered = async (page: Page, email: string, message: ReturnType<Page["getByRole"]>) => {
+  const [row, over] = [await accountRow(page, email).boundingBox(), await message.boundingBox()];
+  if (!row || !over) throw new Error("Not on the page");
+  return row.y < over.y + over.height && over.y < row.y + row.height;
+};
+
+/** Die Aktion im Menü der Zeile, bei „Sperren“ mit der Rückfrage. */
+const act = async (page: Page, email: string, action: string) => {
+  await choose(page, email, action);
+  if (action === "Sperren") await page.getByRole("dialog").getByRole("button", { name: "Sperren" }).click();
+};
+
+const DONE = [
+  ["Sperren", "ist gesperrt und überall abgemeldet."],
+  ["Entsperren", "ist entsperrt."],
+  ["Zum Admin machen", "ist jetzt Admin."],
+  ["Admin-Rolle entziehen", "ist kein Admin mehr."],
+] as const;
+
+for (const size of [
+  { width: 375, height: 667 },
+  { width: 1280, height: 900 },
+]) {
+  test(`what worked at the last of fifty accounts is in view and moves no row (${size.width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size);
+    await openFiftyAccounts(page, credentialsFor(testInfo).email);
+    for (const [action, done] of DONE) {
+      await accountRow(page, LAST).scrollIntoViewIfNeeded();
+      const before = await top(page, LAST);
+      await act(page, LAST, action);
+      const message = page.getByRole("status").filter({ hasText: `Konto 49 ${done}` });
+      await expect(message).toBeInViewport({ ratio: 1, timeout: 3_000 });
+      expect(await top(page, LAST), action).toBeCloseTo(before, 0);
+      expect(await isCovered(page, LAST, message), action).toBe(false);
+      await expect(accountRow(page, LAST).getByRole("button")).toBeFocused();
+    }
+  });
+
+  test(`what worked covers no row with the focus, wherever the row is (${size.width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size);
+    await openFiftyAccounts(page, credentialsFor(testInfo).email);
+    // Die erste Zeile, wie die Seite aufgeht, und eine ganz oben am Fensterrand.
+    await accountRow(page, "x1@example.org").getByRole("button").scrollIntoViewIfNeeded();
+    for (const email of ["x1@example.org", "x30@example.org"]) {
+      if (email !== "x1@example.org")
+        await accountRow(page, email).evaluate((row) => row.scrollIntoView({ block: "start" }));
+      await act(page, email, "Zum Admin machen");
+      const message = page.getByRole("status").filter({ hasText: "ist jetzt Admin." });
+      await expect(message).toBeInViewport({ ratio: 1, timeout: 3_000 });
+      await expect.poll(() => isCovered(page, email, message), email).toBe(false);
+      await expect(accountRow(page, email)).toBeInViewport({ ratio: 1 });
+    }
+  });
+
+  test(`what failed at the last of fifty accounts is in view at its row (${size.width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size);
+    await openFiftyAccounts(page, credentialsFor(testInfo).email, true);
+    for (const action of ["Sperren", "Zum Admin machen"]) {
+      await act(page, LAST, action);
+      const message = accountRow(page, LAST).getByRole("alert");
+      await expect(message).toBeInViewport({ ratio: 1, timeout: 3_000 });
+      await expect(accountRow(page, LAST).getByRole("button")).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
