@@ -93,6 +93,19 @@ const inksPerPage = async (pdf: Uint8Array) => {
 
 const INVALID = "Dieser Link zum Unterschreiben gilt nicht (mehr).";
 
+test("the signing page says in plain words why the PDF does not open (#774)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  await guest.context().route("**/frame/editor/pdf/**", (route) => route.abort());
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveText("Der Server ist nicht erreichbar.");
+  await expect(guest.getByTestId("signing-document")).toHaveRole("alert");
+});
+
 test("someone without an account signs the PDF in their fields through their link", async ({
   page,
   browser,
