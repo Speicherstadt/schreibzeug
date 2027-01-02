@@ -106,3 +106,24 @@ test("a second upload leaves the failures of the first", async ({ page }, testIn
   await expect(row(page, "drei.txt")).toBeVisible();
   await expect(alert(page)).toContainText("zwei.txt: Gestört.");
 });
+
+test("what failed before leaving the folder still stands there on the way back, until it arrives", async ({
+  page,
+}, testInfo) => {
+  const own = await openOwnFolder(page, testInfo);
+  await createFolder(page, "Innen");
+  const uploads = await holdUploads(page);
+  uploads.release();
+  await choose(page, "zwei.txt");
+  await expect(alert(page)).toContainText("zwei.txt: Gestört.");
+  await page.getByRole("link", { name: "Innen", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Innen");
+  await expect(alert(page)).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: own, exact: true }).click();
+  await expect(alert(page)).toContainText("zwei.txt: Gestört.");
+
+  await page.unroute("**/api/files");
+  await choose(page, "zwei.txt");
+  await expect(row(page, "zwei.txt")).toBeVisible();
+  await expect(alert(page)).toHaveCount(0);
+});

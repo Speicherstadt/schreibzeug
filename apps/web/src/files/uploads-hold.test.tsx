@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { m } from "../paraglide/messages";
-import { startUploads } from "./uploads";
+import { keepUploadFailure, startUploads } from "./uploads";
 import { UploadsHold } from "./uploads-hold";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -63,4 +63,27 @@ it("lets the window close when the person wants it, or once everything has arriv
   await act(async () => finishOne());
   expect(dialog()).toBeNull();
   expect(await ask()).toBe(true);
+});
+
+it("keeps the window open when the rest failed while it asked, so that the message is seen", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(50_000);
+  expect(await ask()).toBe("asking");
+  await act(async () => {
+    keepUploadFailure({ userId: "anna", folderId: null }, "eins.txt", "Gestört.");
+    finishOne();
+  });
+  expect(dialog()).toBeNull();
+  expect(await ask()).toBe("stays");
+});
+
+it("asks again when the window stayed open after “Trotzdem schließen”", async () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(50_000);
+  const warns = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  await ask();
+  await click(m.uploads_hold_leave());
+  expect(await ask()).toBe(true);
+  expect(warns()).toBe(false);
+  now.mockReturnValue(55_000);
+  expect(warns()).toBe(true);
+  expect(await ask()).toBe("asking");
 });
