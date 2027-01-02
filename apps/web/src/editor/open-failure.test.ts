@@ -33,6 +33,16 @@ describe("whyNotOpened", () => {
       );
   });
 
+  // sdkjs common/errorCodes.js: getrennt, Zugriff entzogen, weggeschickt, abgemeldet; beim Laden kritisch (common/apiBase.js).
+  it.each([-18, -23, -100, -120])(
+    "gibt der Datei nicht die Schuld am Ende der Verbindung (%i)",
+    async (id) => {
+      expect(await whyNotOpened(new Error(`The engine reported error ${id}.`), "word")).toBe(
+        "Die Datei ließ sich nicht öffnen. Die Seite hat im Browser nicht vollständig geladen. Lade sie neu.",
+      );
+    },
+  );
+
   it("fragt auch bei einem Fehler der Datei erst, ob der Server antwortet", async () => {
     ask.mockRejectedValue(new DOMException("signal timed out", "TimeoutError"));
     expect(await whyNotOpened(new Error("The engine reported error -85."), "pdf")).toBe(

@@ -95,3 +95,38 @@ test("a network that goes while the file opens is not blamed on the file", async
   await openRow(page, "hello.docx");
   await expect(notice(page)).toHaveText(UNREACHABLE);
 });
+
+/** Was die Verbindung einer Person beendet, während ihre Datei noch öffnet; das Relay schickt sie dann weg (collab/hub.ts). */
+const SENT_AWAY = [
+  {
+    what: "a sign-out in another tab",
+    end: (page: Page) =>
+      page.request.post("/api/auth/sign-out", {
+        data: {},
+        headers: { origin: new URL(page.url()).origin },
+      }),
+  },
+  {
+    what: "a file put into the trash",
+    end: (page: Page) => page.request.post(`/api/nodes/${openFileId(page)}/trash`),
+  },
+];
+
+for (const { what, end } of SENT_AWAY)
+  test(`${what} while the file opens is not blamed on the file`, async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, testFile("hello.docx"), "hello.docx");
+    // Auf die Schriften wartet die Engine zuletzt: Mit dem Relay ist sie dann schon verbunden.
+    const asked = Promise.withResolvers<void>();
+    const ended = Promise.withResolvers<void>();
+    await page.context().route("**/fonts/**", async (route) => {
+      asked.resolve();
+      await ended.promise;
+      await route.fallback();
+    });
+    await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+    await asked.promise;
+    expect((await end(page)).ok()).toBe(true);
+    await expect(notice(page)).toHaveText(INCOMPLETE, { timeout: 45_000 });
+    ended.resolve();
+  });
