@@ -62,9 +62,6 @@ In the **Pages** menu you can rotate, insert blank pages and delete pages. The l
 - **Append PDF…** adds the pages of a PDF from your computer at the end, with their forms and notes.
 - **Save as new PDF** saves the selected pages next to the file, as “\<Name> – Pages 1–2.pdf” (in “My files” if the folder is not yours).
 
-In a PDF from another program, accented characters such as “ä” in notes, field values or the title can come out
-garbled in that new file. Check it before you send it.
-
 Rotate and delete act on the pages selected in the thumbnails, otherwise on the page you see.
 
 !!! warning "A deleted page can stay in the file"

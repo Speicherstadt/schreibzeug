@@ -1,8 +1,8 @@
-import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFString } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import { openFileId, save, storedDocx } from "./app";
 import { encryptedPdf } from "./encrypted-pdf";
+import { decoded, openForeignPdf, pdfWithNotes, saveAsNewPdf } from "./foreign-notes";
 import { type Field, openField, typeIntoField } from "./pdf-page";
 import { test } from "./test";
 
@@ -68,12 +68,6 @@ const foreignPdf = async () => {
   return pdf.save({ useObjectStreams: false });
 };
 
-/** pdf-lib kennt die Kennung von UTF-8 nicht (ISO 32000-2, 7.9.2.2). */
-const decoded = (text: PDFString | PDFHexString) => {
-  const bytes = Buffer.from(text.asBytes());
-  return bytes.toString("latin1").startsWith("\xef\xbb\xbf") ? bytes.toString("utf8", 3) : text.decodeText();
-};
-
 /** Alle Zeichenketten unter `object`, der Reihe nach, mit ihrem Schlüssel; Verweisen folgt es nicht. */
 const stringsIn = (object: PDFObject | undefined, path = ""): string[] => {
   if (object instanceof PDFString || object instanceof PDFHexString) return [`${path} ${decoded(object)}`];
@@ -86,35 +80,39 @@ const stringsIn = (object: PDFObject | undefined, path = ""): string[] => {
 /** Was davon nicht die Zeit des Speicherns, das schreibende Programm oder das Aussehen des Felds ist. */
 const WRITTEN_BY_SAVING = /\/(ModDate|CreationDate|M|Creator|Producer|NM|DA|V|OUserID|OMetadata|RC|DS) /;
 
-const textsOf = async (bytes: Uint8Array) => {
-  const { context, catalog } = await PDFDocument.load(bytes, { updateMetadata: false });
-  const { Info, ID: ids } = context.trailerInfo;
+const load = (bytes: Uint8Array) => PDFDocument.load(bytes, { updateMetadata: false });
+
+const bytesOf = (array: PDFArray, index: number) =>
+  Buffer.from(array.lookup(index, PDFString, PDFHexString).asBytes()).toString("hex");
+
+/** Was zur ersten Seite gehört und deshalb auch in einer neuen Datei aus dieser Seite steht. */
+const pageTextsOf = ({ context, catalog }: PDFDocument) => {
   const page = catalog.Pages().Kids().lookup(0, PDFDict);
   const annotations = page.lookup(PDFName.of("Annots"), PDFArray).asArray();
   const colours = page.lookup(PDFName.of("Resources"), PDFDict).lookup(PDFName.of("ColorSpace"), PDFDict);
+  return {
+    texts: [
+      ...stringsIn(catalog.getAcroForm()?.getFields()[0]?.[0].dict, "/Fields"),
+      ...annotations.flatMap((ref, index) => stringsIn(context.lookup(ref), `/Annots${index}`)),
+    ]
+      .filter((line) => !WRITTEN_BY_SAVING.test(line))
+      .sort(),
+    palette: bytesOf(colours.lookup(PDFName.of("Farben"), PDFArray), 3),
+  };
+};
+
+const textsOf = async (bytes: Uint8Array) => {
+  const pdf = await load(bytes);
+  const { context, catalog } = pdf;
+  const { Info, ID: ids } = context.trailerInfo;
   const bookmark = catalog.lookup(PDFName.of("Outlines"), PDFDict).lookup(PDFName.of("First"));
+  const { texts, palette } = pageTextsOf(pdf);
   const kept = [
     ...stringsIn(context.lookup(Info)),
     ...["PageLabels", "Names"].flatMap((key) => stringsIn(catalog.lookup(PDFName.of(key)), `/${key}`)),
     ...stringsIn(bookmark, "/Outlines"),
-    ...stringsIn(catalog.getAcroForm()?.getFields()[0]?.[0].dict, "/Fields"),
-    ...annotations.flatMap((ref, index) => stringsIn(context.lookup(ref), `/Annots${index}`)),
   ].filter((line) => !WRITTEN_BY_SAVING.test(line));
-  const bytesOf = (array: PDFArray, index: number) =>
-    Buffer.from(array.lookup(index, PDFString, PDFHexString).asBytes()).toString("hex");
-  return {
-    texts: kept.sort(),
-    palette: bytesOf(colours.lookup(PDFName.of("Farben"), PDFArray), 3),
-    id: bytesOf(context.lookup(ids, PDFArray), 0),
-  };
-};
-
-const openPdf = async (page: Page, testInfo: TestInfo, pdf: Uint8Array) => {
-  const path = testInfo.outputPath("fremd.pdf");
-  await writeFile(path, pdf);
-  await openOwnFolder(page, testInfo);
-  await upload(page, path, "fremd.pdf");
-  await openDocument(page, "fremd.pdf", collectErrors(page));
+  return { texts: [...kept, ...texts].sort(), palette, id: bytesOf(context.lookup(ids, PDFArray), 0) };
 };
 
 const rotatePage = async (page: Page) => {
@@ -127,14 +125,14 @@ test("saving a PDF twice keeps every string nobody changed", async ({ page }, te
   const before = await textsOf(original);
   expect(before.texts).toEqual(expect.arrayContaining(["/Title Cärl", "/Subject Cärl", "/Fields/TU Cärl"]));
 
-  await openPdf(page, testInfo, original);
+  await openForeignPdf(page, testInfo, original);
   await openField(page, FIELD);
   await typeIntoField(page, FIELD.name, "Käse");
   await rotatePage(page);
   await save(page);
   const once = await storedDocx(page, openFileId(page));
   expect(await textsOf(once)).toEqual(before);
-  const { context } = await PDFDocument.load(once, { updateMetadata: false });
+  const { context } = await load(once);
   const info = stringsIn(context.lookup(context.trailerInfo.Info));
   expect(info).toContain("/Creator Microsoft® Office Word 2007");
   // Angehängt, nicht neu geschrieben: Eine Unterschrift über die alten Bytes gilt weiter.
@@ -147,9 +145,49 @@ test("saving a PDF twice keeps every string nobody changed", async ({ page }, te
   expect(await textsOf(await storedDocx(page, openFileId(page)))).toEqual(before);
 });
 
+test("a page saved as a new PDF keeps every string nobody changed", async ({ page }, testInfo) => {
+  const original = await foreignPdf();
+  const before = pageTextsOf(await load(original));
+  expect(before.texts).toEqual(
+    expect.arrayContaining(["/Annots1/T Cärl", "/Annots3/T Cärl", "/Fields/TU Cärl"]),
+  );
+
+  await openForeignPdf(page, testInfo, original);
+  await openField(page, FIELD);
+  await typeIntoField(page, FIELD.name, "Käse");
+  await rotatePage(page);
+  expect(pageTextsOf(await load(await saveAsNewPdf(page)))).toEqual(before);
+});
+
+/** Die Engine hängt an den Namen der Felder aus einem angehängten PDF etwas an, je nach Schreibweise anders. */
+test("a page of an appended PDF keeps the umlauts in its fields' names in a new PDF", async ({
+  page,
+}, testInfo) => {
+  const other = await PDFDocument.create();
+  const sheet = other.addPage([595, 842]);
+  for (const [index, name] of [CARL, UTF16].entries()) {
+    const field = other.getForm().createTextField(`feld${index}`);
+    field.addToPage(sheet, { x: 60, y: 700 - index * 60, width: 420, height: 26 });
+    field.acroField.dict.set(PDFName.of("T"), name);
+  }
+  await openForeignPdf(page, testInfo, await pdfWithNotes([]));
+  await page.getByTestId("append-pdf-input").setInputFiles({
+    name: "anhang.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(await other.save({ useObjectStreams: false })),
+  });
+  await expect(page.getByTestId("pdf-position")).toHaveText("Seite 2 von 2");
+
+  const fields = (await load(await saveAsNewPdf(page))).getForm().getFields();
+  expect(fields.map((field) => field.getName())).toEqual([
+    expect.stringMatching(/^Cärl_\w+$/),
+    expect.stringMatching(/^Cärl_\w+$/),
+  ]);
+});
+
 test("an encrypted PDF opens again after saving, with the same names", async ({ page }, testInfo) => {
   const names = { title: "C\xe4rl", author: "\xdcber", text: "K\xe4se" };
-  await openPdf(page, testInfo, encryptedPdf(names));
+  await openForeignPdf(page, testInfo, encryptedPdf(names));
   await rotatePage(page);
   await save(page);
 

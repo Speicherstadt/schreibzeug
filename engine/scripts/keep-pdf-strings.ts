@@ -18,12 +18,20 @@
  * `CPdfEditor::Close` writes the names of link targets anew after a redaction; they must stay equal to those in the
  * links, or the links lead nowhere, so they are copied as well (`nameBytes`).
  *
- * The WebAssembly is changed here because CryptPad ships x2t built and ONLYOFFICE has the same lines in its `master`.
- * A new x2t may be compiled differently: then preparing the engine stops here. Remove this file once x2t does it right
- * (e2e/pdf-strings.spec.ts says so), otherwise find the places again.
+ * “Save as new PDF” writes its pages with the engine's drawingfile.wasm instead, which is built from the same code
+ * (#776). There only DictToCDictObject2 matters: PdfEditor.cpp `SplitPages` copies the pages and the form with it and
+ * leaves out the document information. DictToCDictObject would only copy a form field none of whose boxes is on these
+ * pages (`EditWidgets`), and `Close` is never called with a file. Text with a mark stays a text there as well: the name
+ * of a field from an appended PDF gets an ending (`SplitPages`, `ChangeFullNameParent`), which a string of bytes takes as
+ * ASCII, and that garbles UTF-16.
+ *
+ * The WebAssembly is changed here because both files come built and ONLYOFFICE has the same lines in its `master`.
+ * A new build may be compiled differently: then preparing the engine stops here. Remove a build here once it does it
+ * right (e2e/pdf-strings.spec.ts says so, for both), otherwise find the places again.
  */
+import { checkValid, type Place, replaceOnce } from "./wasm-places";
 
-/** xpdf's GString as x2t is compiled: bBinary at +0, length at +4, the characters at +8, with a NUL behind them. */
+/** xpdf's GString as both are compiled: bBinary at +0, length at +4, the characters at +8, with a NUL behind them. */
 const KEEPS_BYTES = [
   ...[0x01, 0x03, 0x7f], // (func (param $string i32) (result i32) (local $chars i32) (local $i i32) (local $c i32)
   // if ($string.isBinary) return 1
@@ -77,7 +85,6 @@ const keepsBytesOf = (keepsBytes: number): number[] => [
   ...[0x20, 0x00, 0x10, ...leb(keepsBytes), 0x0b, 0x0b],
 ];
 
-const NOP = 0x01;
 const TYPE_SECTION = 1;
 const FUNCTION_SECTION = 3;
 const CODE_SECTION = 10;
@@ -98,57 +105,66 @@ const readLeb = (bytes: Uint8Array, at: number): { value: number; end: number } 
 /** The functions added, by their index. */
 type Added = { keepsBytes: number; nameBytes: number; keepsBytesOf: number };
 
-type Place = {
-  /** The compiled code to replace, and what stands around it, so that nothing else matches. */
-  code: number[];
-  before: number[];
-  after: number[];
-  replacement: (added: Added) => number[];
-};
+type Redirected = Place & { replacement: (added: Added) => number[] };
+
+const callKeepsBytes = (added: Added) => [0x10, ...leb3(added.keepsBytes), 0x45];
 
 /** if (!bMakeBinary) { if (!str->isBinary()) break; }, with the number of the parameter bMakeBinary */
-const copying = (makeBinary: number) => ({
+const copying = (makeBinary: number): Place => ({
   before: [0x20, makeBinary, 0x45, 0x04, 0x40, 0x20, 0x00],
   code: [0x2d, 0x00, 0x00, 0x41, 0x01, 0x71, 0x45],
   after: [0x0d, 0x01, 0x0b, 0x20, 0x00, 0x28, 0x02, 0x04],
 });
 
-const PLACES: Place[] = [
-  {
-    // DictToCDictObject; the key is its parameter 2
-    ...copying(3),
-    replacement: (added) => [0x20, 0x02, 0x10, ...leb3(added.keepsBytesOf), 0x45],
-  },
-  {
-    // DictToCDictObject2
-    ...copying(7),
-    replacement: (added) => [0x10, ...leb3(added.keepsBytes), 0x45],
-  },
-  {
-    // Close: sName.c_str(), before !s->isPDFDocEncoding()
-    before: [],
-    code: [0x20, 0x02, 0x28, 0x02, 0x10, 0x20, 0x05, 0x20, 0x02, 0x2c, 0x00, 0x1b, 0x41, 0x00, 0x48, 0x1b],
-    after: [0x20, 0x01, 0x2d, 0x00, 0x00, 0x41, 0x7f, 0x73],
-    replacement: (added) => [0x20, 0x02, 0x20, 0x01, 0x10, ...leb3(added.nameBytes)],
-  },
-];
-
-/** The code with every place replaced, in the same length. */
-const redirect = (wasm: Uint8Array, added: Added): Uint8Array => {
-  const patched = Buffer.from(wasm);
-  for (const { before, code, after, replacement } of PLACES) {
-    const needle = Buffer.from([...before, ...code, ...after]);
-    const found = patched.indexOf(needle);
-    if (found < 0 || patched.indexOf(needle, found + 1) >= 0) {
-      throw new Error(
-        "x2t copies the strings of a PDF differently now; check engine/scripts/keep-pdf-strings.ts.",
-      );
-    }
-    const bytes = replacement(added);
-    patched.set([...bytes, ...Array<number>(code.length - bytes.length).fill(NOP)], found + before.length);
-  }
-  return patched;
+type Build = {
+  /** The functions to add; keepsBytes comes first, its index is known. */
+  functions: (keepsBytes: number) => { parameters: 1 | 2; body: number[] }[];
+  places: Redirected[];
 };
+
+const BUILDS = {
+  "x2t.wasm": {
+    functions: (keepsBytes) => [
+      { parameters: 1, body: KEEPS_BYTES },
+      { parameters: 2, body: NAME_BYTES },
+      { parameters: 2, body: keepsBytesOf(keepsBytes) },
+    ],
+    places: [
+      {
+        // DictToCDictObject; the key is its parameter 2
+        ...copying(3),
+        replacement: (added) => [0x20, 0x02, 0x10, ...leb3(added.keepsBytesOf), 0x45],
+      },
+      {
+        // DictToCDictObject2
+        ...copying(7),
+        replacement: callKeepsBytes,
+      },
+      {
+        // Close: sName.c_str(), before !s->isPDFDocEncoding()
+        before: [],
+        code: [
+          ...[0x20, 0x02, 0x28, 0x02, 0x10, 0x20, 0x05, 0x20, 0x02, 0x2c, 0x00, 0x1b, 0x41, 0x00, 0x48],
+          0x1b,
+        ],
+        after: [0x20, 0x01, 0x2d, 0x00, 0x00, 0x41, 0x7f, 0x73],
+        replacement: (added) => [0x20, 0x02, 0x20, 0x01, 0x10, ...leb3(added.nameBytes)],
+      },
+    ],
+  },
+  "drawingfile.wasm": {
+    functions: () => [{ parameters: 1, body: KEEPS_BYTES }],
+    places: [
+      {
+        // DictToCDictObject2: if (!bMakeBinary && !str->isBinary()) break, with bMakeBinary in 7 and str in 9
+        before: [0x02, 0x40, 0x02, 0x40, 0x20, 0x07, 0x0d, 0x00, 0x20, 0x09],
+        code: [0x2d, 0x00, 0x00, 0x41, 0x01, 0x71, 0x45],
+        after: [0x0d, 0x01, 0x0b, 0x20, 0x09, 0x28, 0x02, 0x04],
+        replacement: callKeepsBytes,
+      },
+    ],
+  },
+} satisfies Record<string, Build>;
 
 type Section = { id: number; content: Uint8Array };
 
@@ -162,7 +178,7 @@ const sectionsOf = (wasm: Uint8Array, at = 8): Section[] => {
 /** How many entries a section has. */
 const countOf = (sections: Section[], id: number): number => {
   const section = sections.find((each) => each.id === id);
-  if (!section) throw new Error(`x2t.wasm has no section ${id}.`);
+  if (!section) throw new Error(`The WebAssembly has no section ${id}.`);
   return readLeb(section.content, 0).value;
 };
 
@@ -179,36 +195,38 @@ const withEntries = ({ id, content }: Section, entries: number[][]): Section => 
   };
 };
 
-/** x2t.wasm with the three functions added, and called where strings of a PDF are copied. */
-export const keepPdfStrings = (wasm: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> => {
+/** The module with the functions added, and called where strings of a PDF are copied. */
+export const keepPdfStrings = (
+  wasm: Uint8Array<ArrayBuffer>,
+  file: keyof typeof BUILDS,
+): Uint8Array<ArrayBuffer> => {
+  const build: Build = BUILDS[file];
   const sections = sectionsOf(wasm);
   const imported = WebAssembly.Module.imports(new WebAssembly.Module(wasm)).filter(
     ({ kind }) => kind === "function",
   ).length;
   const types = countOf(sections, TYPE_SECTION);
   const next = imported + countOf(sections, FUNCTION_SECTION);
+  const functions = build.functions(next);
   const added: Record<number, number[][]> = {
     // (i32) → i32 and (i32, i32) → i32
     [TYPE_SECTION]: [
       [0x60, 0x01, 0x7f, 0x01, 0x7f],
       [0x60, 0x02, 0x7f, 0x7f, 0x01, 0x7f],
     ],
-    [FUNCTION_SECTION]: [leb(types), leb(types + 1), leb(types + 1)],
-    [CODE_SECTION]: [KEEPS_BYTES, NAME_BYTES, keepsBytesOf(next)].map((body) => [
-      ...leb(body.length),
-      ...body,
-    ]),
+    [FUNCTION_SECTION]: functions.map(({ parameters }) => leb(types + parameters - 1)),
+    [CODE_SECTION]: functions.map(({ body }) => [...leb(body.length), ...body]),
   };
   const written = sections.map((section) => {
     const { id, content } = withEntries(section, added[section.id] ?? []);
     return [Buffer.from([id, ...leb(content.length)]), content];
   });
-  const patched = redirect(Buffer.concat([wasm.subarray(0, 8), ...written.flat()]), {
-    keepsBytes: next,
-    nameBytes: next + 1,
-    keepsBytesOf: next + 2,
-  });
-  const result = new Uint8Array(patched);
-  if (!WebAssembly.validate(result)) throw new Error("x2t.wasm is broken after keep-pdf-strings.ts.");
-  return result;
+  const extended = new Uint8Array(Buffer.concat([wasm.subarray(0, 8), ...written.flat()]));
+  const indices = { keepsBytes: next, nameBytes: next + 1, keepsBytesOf: next + 2 };
+  const moved = `${file} copies the strings of a PDF differently now; check engine/scripts/keep-pdf-strings.ts.`;
+  const patched = build.places.reduce(
+    (module, { replacement, ...place }) => replaceOnce(module, place, replacement(indices), moved),
+    extended,
+  );
+  return checkValid(patched, `${file} is broken after keep-pdf-strings.ts.`);
 };

@@ -1,9 +1,13 @@
-// Der Eingriff in x2t.wasm (engine/scripts/keep-pdf-strings.ts, #623) an einem kleinen Modul mit denselben Stellen;
-// am echten x2t prüft es e2e/pdf-strings.spec.ts.
+// Der Eingriff in x2t.wasm und drawingfile.wasm (engine/scripts/keep-pdf-strings.ts, #623, #776) an kleinen Modulen mit
+// denselben Stellen; an den echten prüft es e2e/pdf-strings.spec.ts.
 import { describe, expect, it } from "vitest";
 import { keepPdfStrings } from "../engine/scripts/keep-pdf-strings";
 
-const section = (id: number, ...content: number[]) => [id, content.length, ...content];
+/** Die Länge immer in zwei Bytes (LEB128), damit auch mehr als 127 hineinpassen. */
+const section = (id: number, ...content: number[]) => [
+  ...[id, (content.length & 0x7f) | 0x80, content.length >> 7],
+  ...content,
+];
 const body = (...code: number[]) => [code.length + 1, 0, ...code];
 
 /**
@@ -53,7 +57,28 @@ type Exports = {
 const run = (wasm: Uint8Array<ArrayBuffer>) =>
   new WebAssembly.Instance(new WebAssembly.Module(wasm), { e: { f: () => {} } }).exports as Exports;
 
-const patched = run(keepPdfStrings(moduleWith(COPIES, COPIES_2)));
+const patched = run(keepPdfStrings(moduleWith(COPIES, COPIES_2), "x2t.wasm"));
+
+/** Wie DictToCDictObject2 in drawingfile.wasm: die Zeichenkette in 9 statt 0, `makeBinary` weiter in 7. */
+const COPY_IN_PAGES = [
+  ...[0x02, 0x40, 0x02, 0x40, 0x20, 0x07, 0x0d, 0x00, 0x20, 0x09, 0x2d, 0x00, 0x00, 0x41, 0x01, 0x71, 0x45],
+  ...[0x0d, 0x01, 0x0b, 0x20, 0x09, 0x28, 0x02, 0x04, 0x1a, 0x41, 0x01, 0x0f, 0x0b],
+];
+/** Eine Funktion, die 9 mit ihrem ersten Parameter belegt, diesen Code ausführt und sonst 0 zurückgibt. */
+const inPages = (...code: number[]) => {
+  const all = [0x01, 0x02, 0x7f, 0x20, 0x00, 0x21, 0x09, ...code, 0x41, 0x00, 0x0b];
+  return [all.length, ...all];
+};
+
+/** Legt eine GString an und fragt beim Kopieren von Seiten, ob ihre Bytes kopiert werden. */
+const copiesInPages = ({ d, m }: Exports, text: string, { isHex = false, makeBinary = false } = {}) => {
+  const view = new DataView(m.buffer);
+  view.setUint8(64, isHex ? 1 : 0);
+  view.setInt32(68, text.length, true);
+  view.setInt32(72, 128, true);
+  new Uint8Array(m.buffer, 128).set([...Array.from(text, (char) => char.charCodeAt(0)), 0]);
+  return d(64, 0, 0, 0, 0, 0, 0, makeBinary ? 1 : 0) === 1;
+};
 
 /** Legt eine GString an und ihren Schlüssel (std::string) und fragt, ob ihre Bytes kopiert werden. */
 const copies = ({ c, d, m }: Exports, text: string, { isHex = false, makeBinary = false, key = "" } = {}) => {
@@ -127,6 +152,26 @@ describe("keepPdfStrings", () => {
     ["eine Stelle fehlt", moduleWith(COPIES, body(0x41, 0x00, 0x0b))],
     ["eine Stelle steht zweimal da", moduleWith(COPIES, COPIES)],
   ])("bricht ab, wenn x2t anders übersetzt ist: %s", (_name, wasm) => {
-    expect(() => keepPdfStrings(wasm)).toThrow("keep-pdf-strings.ts");
+    expect(() => keepPdfStrings(wasm, "x2t.wasm")).toThrow(/^x2t\.wasm .*keep-pdf-strings\.ts/);
+  });
+
+  it("kopiert die Bytes auch, wenn drawingfile.wasm Seiten herausnimmt", () => {
+    const original = moduleWith(COPIES, inPages(...COPY_IN_PAGES));
+    const pages = run(keepPdfStrings(original, "drawingfile.wasm"));
+    expect(copiesInPages(run(original), "J\xf6rg")).toBe(false);
+    expect(copiesInPages(pages, "J\xf6rg")).toBe(true);
+    for (const text of ["", "Carl", "\xfe\xff\0C\0\xe4", "\xef\xbb\xbfC\xc3\xa4"])
+      expect(copiesInPages(pages, text)).toBe(false);
+    expect(copiesInPages(pages, "Carl", { isHex: true })).toBe(true);
+    expect(copiesInPages(pages, "Carl", { makeBinary: true })).toBe(true);
+  });
+
+  it.each([
+    ["die Stelle fehlt", moduleWith(COPIES, COPIES_2)],
+    ["die Stelle steht zweimal da", moduleWith(COPIES, inPages(...COPY_IN_PAGES, ...COPY_IN_PAGES))],
+  ])("bricht ab, wenn drawingfile.wasm anders übersetzt ist: %s", (_name, wasm) => {
+    expect(() => keepPdfStrings(wasm, "drawingfile.wasm")).toThrow(
+      /^drawingfile\.wasm .*keep-pdf-strings\.ts/,
+    );
   });
 });
