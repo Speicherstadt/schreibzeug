@@ -223,6 +223,15 @@ describe("signPdf and checkSignatures", () => {
     expect(checks.map(({ reason }) => reason)).toEqual(Array(MAX_SIGNATURES).fill(null));
   });
 
+  // Ein Backslash vor einem Zeilenende setzt die Zeichenkette fort (ISO 32000-1, 7.3.4.2).
+  it("reads a reason that goes on in the next line", () => {
+    const head = "%PDF-1.7\n<</Reason(Auftrag \\\nbest\\344tigt \\(1\\))";
+    const range = (size: number) =>
+      `/ByteRange [0 ${head.length + 60} ${head.length + 64} ${size}]`.padEnd(60);
+    const pdf = new TextEncoder().encode(`${head}${range(2)}<00>>>`);
+    expect(checkSignatures(pdf).map(({ reason }) => reason)).toEqual(["Auftrag bestätigt (1)"]);
+  });
+
   it("refuses a ByteRange that reaches beyond the file", async () => {
     const pdf = await signed();
     // The last length as nines of the same width: the range now ends past the end of the file.

@@ -53,4 +53,8 @@ describe("an invoice with a very long line", () => {
     });
     expect(statedTotal).toBe(200_000);
   });
+
+  it("keeps the sign of the total", () => {
+    expect(read("Rechnungsbetrag 2026: -1.190,00 €").statedTotal).toBe(-119_000);
+  });
 });

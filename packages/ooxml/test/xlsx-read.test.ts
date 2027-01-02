@@ -125,4 +125,34 @@ describe("a cell far away from the others", () => {
     expect(() => xlsxRows(bytes)).toThrow(expect.toSatisfy(isArchiveTooLarge));
     expect(xlsxSheets(bytes)[0]?.rows).toHaveLength(2_000);
   });
+
+  it("is read in the order of the sheet, whatever the order of the file", () => {
+    const bytes = sheetWith(
+      `<row r="5">${cell("C5")}${cell("A5")}</row><row r="2">${cell("B2")}</row><row>${cell("D6")}</row>`,
+    );
+    expect(xlsxSheets(bytes)[0]?.rows).toEqual([
+      { number: 2, cells: [{ column: 1, text: "1" }] },
+      {
+        number: 5,
+        cells: [
+          { column: 0, text: "1" },
+          { column: 2, text: "1" },
+        ],
+      },
+      // Ohne Nummer folgt eine Zeile auf die unterste bisher.
+      { number: 6, cells: [{ column: 3, text: "1" }] },
+    ]);
+  });
+
+  it("comes from the first of two relationships with the same id", () => {
+    const bytes = zipSync({
+      "xl/workbook.xml": strToU8('<sheet name="A" r:id="r1"/>'),
+      "xl/_rels/workbook.xml.rels": strToU8(
+        '<Relationship Id="r1" Target="a.xml"/><Relationship Id="r1" Target="b.xml"/>',
+      ),
+      "xl/a.xml": strToU8(`<row>${cell("A1")}</row>`),
+      "xl/b.xml": strToU8(`<row>${cell("B1")}</row>`),
+    });
+    expect(xlsxRows(bytes)).toEqual([["1"]]);
+  });
 });

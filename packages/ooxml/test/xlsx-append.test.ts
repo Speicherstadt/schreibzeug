@@ -75,4 +75,16 @@ describe("appendRows", () => {
       error: "Unter der letzten Zeile des Blatts ist kein Platz mehr.",
     });
   });
+
+  it("does not count rows and columns beyond the last place of a sheet", () => {
+    const files = unzipSync(workbook());
+    files["xl/worksheets/sheet1.xml"] = strToU8(
+      '<dimension ref="A1:ZZZZ9"/><sheetData><row r="2"></row><row r="4000000000"></row></sheetData>',
+    );
+    const appended = appendRows(zipSync(files), [["a"]]);
+    expect(appended).toMatchObject({ ok: true, value: { firstRow: 3, lastRow: 3 } });
+    if (!appended.ok) return;
+    const written = unzipSync(appended.value.bytes)["xl/worksheets/sheet1.xml"] ?? new Uint8Array();
+    expect(strFromU8(written)).toContain('<dimension ref="A1:XFD3"/>');
+  });
 });

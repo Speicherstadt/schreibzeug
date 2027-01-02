@@ -82,6 +82,16 @@ describe("a PDF whose cross-reference stream names more objects than it holds", 
   });
 });
 
+it("refuses a PDF with more entries in all than any PDF needs, even if it holds them", async () => {
+  const count = 2_000_001;
+  const entries = `/W [1 0 0] /Size 5 /Index [0 ${count}] /Root 1 0 R /Length ${count}`;
+  const held = `<< /Type /XRef ${entries} >>\nstream\n${"\0".repeat(count)}\nendstream`;
+  const pdf = ascii(
+    `%PDF-1.7\n${[...OBJECTS, held].map((body, at) => `${at + 1} 0 obj\n${body}\nendobj\n`).join("")}`,
+  );
+  expect(await shownPages(pdf)).toMatchObject({ ok: false, code: "too_many_objects" });
+});
+
 describe("a PDF whose cross-reference stream is damaged", () => {
   it.each([
     "/Size /a",
