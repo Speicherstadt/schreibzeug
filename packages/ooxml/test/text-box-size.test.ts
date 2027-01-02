@@ -60,4 +60,12 @@ describe("many text boxes", () => {
     expect(missing).toEqual([]);
     expect(text).toContain("innen");
   });
+
+  it("do not split the paragraph around an empty one, however deep", () => {
+    const run = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+    const around = `<w:p>${run("vor")}${OPEN}${CLOSE}${run("nach")}</w:p>`;
+    expect(blocksOf(`${OPEN.repeat(100)}${around}${CLOSE.repeat(100)}`)).toEqual([
+      { type: "paragraph", text: "vornach", box: 100 },
+    ]);
+  });
 });
