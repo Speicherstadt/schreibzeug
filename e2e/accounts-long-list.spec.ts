@@ -60,23 +60,73 @@ const DONE = [
   ["Admin-Rolle entziehen", "ist kein Admin mehr."],
 ] as const;
 
-test("with text at 200 % what worked at an account with a long name leaves its button free", async ({
+/** Stellt die Zeile an diese Stelle unter dem oberen Rand der Liste; die Seite selbst bleibt stehen. */
+const putAt = (page: Page, email: string, below: number) =>
+  accountRow(page, email).evaluate((row, distance) => {
+    const main = row.closest("main");
+    main?.scrollBy(0, row.getBoundingClientRect().top - main.getBoundingClientRect().top - distance);
+  }, below);
+
+for (const [width, name] of [
+  [320, "Maximiliane-Alexandra von Hohenstein-Wittelsbach (Buchhaltung und Einkauf)"],
+  [360, "Katharina Zimmermann"],
+] as const)
+  test(`with text at 200 % what worked leaves the button with the focus free (${width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 640 });
+    await openFiftyAccounts(page, credentialsFor(testInfo).email, { name });
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    const email = "x30@example.org";
+    await putAt(page, email, 0);
+    await act(page, email, "Sperren");
+    const message = page.getByRole("status").filter({ hasText: "ist gesperrt" });
+    await expect(message).toBeVisible();
+    const button = accountRow(page, email).getByRole("button");
+    await expect(button).toBeFocused();
+    await expect
+      .poll(async () => ((await button.boundingBox())?.y ?? 0) - boxEnd(await message.boundingBox()))
+      .toBeGreaterThanOrEqual(0);
+  });
+
+test("a row that the message does not cover stays where it is", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  const email = "x30@example.org";
+  await putAt(page, email, 60);
+  const before = await top(page, email);
+  await act(page, email, "Zum Admin machen");
+  const message = page.getByRole("status").filter({ hasText: "ist jetzt Admin." });
+  await expect(message).toBeVisible();
+  expect(await isCovered(page, email, message)).toBe(false);
+  expect(await top(page, email)).toBeCloseTo(before, 0);
+});
+
+test("that an account is deleted comes only once the dialog is closed, and is in view", async ({
   page,
 }, testInfo) => {
-  const name = "Maximiliane-Alexandra von Hohenstein-Wittelsbach (Buchhaltung und Einkauf)";
-  await page.setViewportSize({ width: 360, height: 640 });
-  await openFiftyAccounts(page, credentialsFor(testInfo).email, { name });
-  await page.addStyleTag({ content: "html { font-size: 200%; }" });
-  const email = "x30@example.org";
-  await accountRow(page, email).evaluate((row) => row.scrollIntoView({ block: "start" }));
-  await act(page, email, "Sperren");
-  const message = page.getByRole("status").filter({ hasText: "ist gesperrt" });
-  await expect(message).toBeInViewport({ ratio: 1, timeout: 3_000 });
-  const button = accountRow(page, email).getByRole("button");
-  await expect(button).toBeFocused();
-  // Ein Klick auf die Mitte des Knopfs träfe ihn, nicht die Meldung.
-  await button.click({ trial: true, timeout: 3_000 });
-  expect((await button.boundingBox())?.y).toBeGreaterThan(boxEnd(await message.boundingBox()));
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  await page.route("**/api/admin/accounts/x49/contents", (route) =>
+    route.fulfill({ json: { files: 0, withOthers: 0, signatureRequests: 0, openSignatureRequests: 0 } }),
+  );
+  await page.route("**/api/admin/accounts/x49/delete", (route) => route.fulfill({ status: 204 }));
+  // Hinter einem offenen Dialog ist die Zeile für einen Screenreader nicht da.
+  await page.evaluate(() => {
+    const seen: boolean[] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      const isSaid = [...document.querySelectorAll("[role=status]")].some((line) =>
+        line.textContent?.includes("ist gelöscht"),
+      );
+      if (isSaid) seen.push(document.querySelector("dialog:modal") !== null);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await choose(page, LAST, "Konto löschen …");
+  await page.getByRole("dialog").getByRole("button", { name: "Konto löschen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Das Konto von Konto 49 ist gelöscht." }),
+  ).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => (window as unknown as { seen: boolean[] }).seen[0])).toBe(false);
 });
 
 test("a new reset link far down the list is in view and nothing covers it", async ({ page }, testInfo) => {
