@@ -59,9 +59,12 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Unsaved text in a text file after signing in again**: if you may only view the file by then, a message says that the
   text could not be kept. Until the file is open again, the browser warns before you close the tab, not only on the
   sign-in page.
-- **Unsaved or changed meanwhile, going on typing**: if the question came up while you were typing in a field, such as the
-  file's name, and you stay or close it, you can go on typing there. Before, if you clicked in or beside the question in
-  Chrome, Edge or the desktop app, the field looked active but took no keys until you clicked it again.
+- **Questions that come up while you are typing**: typing on no longer answers them. Before, the space bar, or Tab and
+  Enter in a sheet, could press a button, for example "Save as copy" when someone else had saved a text file, or "Allow"
+  when an assistant asked to change the document. To answer with the keyboard, stop typing for a moment, then press Tab;
+  letters and digits never answer. If you were typing in a field, such as the file's name, you can go on there after you
+  answer or close the question. Before, if you clicked in or beside the question in Chrome, Edge or the desktop app, the
+  field looked active but took no keys until you clicked it again.
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
