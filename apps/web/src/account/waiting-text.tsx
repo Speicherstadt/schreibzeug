@@ -1,8 +1,10 @@
+import { useLocation } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ANSWER_MS, answerMayClose, inDesktopApp } from "../desktop";
 import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
+import { useNotice } from "../ui/use-notice";
 
 /**
  * Ob der Dialog offen ist. Solange geht die Seite nicht zum anderen Dienst (lib/text-drafts.ts `hold`), und danach
@@ -87,5 +89,23 @@ export const WaitingText = () => {
       onCancel={() => isAsking && stay()}
       onConfirm={textDrafts.forget}
     />
+  );
+};
+
+/**
+ * Sagt an, was die Anmeldeseite über wartenden Text zeigt (login-page.tsx). Die Zeile gehört dem Rahmen aller Seiten
+ * und ist vorher schon da: Die Anmeldeseite kommt zusammen mit dem Text, und eine Region darin bliebe oft stumm
+ * (WCAG 4.1.3). Nach einigen Sekunden ist sie wieder leer, sonst käme der Text beim Durchlesen zweimal.
+ */
+export const WaitingTextStatus = () => {
+  const isInWindow = useSyncExternalStore(textDrafts.subscribe, textDrafts.isInWindow);
+  const isSigningIn = useLocation({ select: ({ pathname }) => pathname === "/login" });
+  const [notice, setNotice] = useNotice();
+  const isShown = isInWindow && isSigningIn;
+  useEffect(() => setNotice(isShown ? m.login_page_waiting_text() : null), [isShown, setNotice]);
+  return (
+    <p role="status" className="sr-only">
+      {notice}
+    </p>
   );
 };

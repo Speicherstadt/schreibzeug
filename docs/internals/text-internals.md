@@ -96,9 +96,12 @@ not offered: the case is rare, and the copy would need a dialog of its own. Unti
 waiting: closing the window while the file loads does not lose it. Text that the person chose to leave unsaved does not
 wait (`apps/web/src/editor/use-unsaved-text.ts`).
 
-The text is dropped when someone else signs in or the person signs out in that tab. It reaches the browser's storage
-only for the way through another sign-in service (Kontext), which reloads the page: `sessionStorage` of the tab holds
-it until the app is back, and deletes it then.
+The sign-in page says that text waits, but not in which file: whoever is not signed in can read it there, too. Kontext
+keeps its mark for unsaved changes meanwhile (`apps/web/src/embed/bridge.tsx`).
+
+The text is dropped when someone else signs in or the person signs out in that tab, also through Kontext. It reaches
+the browser's storage only for the way through another sign-in service (Kontext), which reloads the page:
+`sessionStorage` of the tab holds it until the app is back, and deletes it then.
 
 Whoever closes the tab or reloads the page before the file is open again loses the text; the browser asks first. The
 desktop app shows a dialog instead, on every page where text still waits: the sign-in, a link that needs no session,

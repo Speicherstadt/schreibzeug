@@ -4,10 +4,10 @@ import { boundedUnzip } from "./unzip";
 /**
  * A paragraph's text, or a table as rows of cell texts (a cell's paragraphs joined by "\n"). A
  * paragraph says, when it is one, that it is a heading (level 1–9) or an item of a list (its level
- * from 0).
+ * from 0), and in which text box it stands (counted from 1 in its part).
  */
 export type DocxBlock =
-  | { type: "paragraph"; text: string; heading?: number; list?: number }
+  | { type: "paragraph"; text: string; heading?: number; list?: number; box?: number }
   | { type: "table"; rows: string[][] };
 
 /** What a Word document says, in order: the body, and its headers and footers. */
@@ -20,9 +20,11 @@ export type DocxContent = { body: DocxBlock[]; headers: DocxBlock[]; footers: Do
  * no line breaks (17.3.3.18); without it a discount "-50,00 €" read as 50,00 €. Not text a reader sees, so
  * left out: what is deleted (<w:del>, <w:delText>), field codes (<w:instrText>) and <w:softHyphen/>, which
  * only shows where a line breaks (17.3.3.29).
+ * Ein Textfeld <w:txbxContent> steht mitten in einem Absatz und enthält selbst Absätze und Tabellen.
+ * Ein Tag endet vor dem nächsten "<": Sonst wächst bei Tags ohne Ende die Suche mit dem Quadrat der Länge.
  */
 const TOKEN =
-  /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|fldChar|pStyle|ilvl|numId)(?=[\s/>])[^>]*?(\/?)>/g;
+  /<(\/?)w:(p|txbxContent|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|fldChar|pStyle|ilvl|numId)(?=[\s/>])[^<>]*?(\/?)>/g;
 
 /**
  * Was ein <w:sym> (17.3.3.30) als Text heißt: Welches Zeichen gemeint ist, sagt nur die Schrift. Gelesen wird
@@ -118,80 +120,162 @@ const fieldCodes = () => {
   };
 };
 
-type Table = { rows: string[][]; cell: string[] | null };
+const ALTERNATIVE = /(<\/?mc:(?:AlternateContent|Choice|Fallback)(?=[\s/>])[^<>]*>)/;
+
+const READABLE = /<w:t(?:\s[^<>]*)?(?<!\/)>[^<]|<w:(?:tab|br|cr|noBreakHyphen|txbxContent)[\s/>]/;
+
+/** Ob ein Stück etwas enthält, das hier gelesen wird: Text, seine Zeichen oder ein Textfeld. */
+const isReadable = (xml: string): boolean =>
+  READABLE.test(xml) || (xml.match(/<w:sym\s[^<>]*>/g) ?? []).some((tag) => symbolText(tag) !== "");
+
+/**
+ * Behält von jedem <mc:AlternateContent> (ECMA-376 Part 3) den ersten Zweig, den diese Datei lesen kann; die Norm
+ * (9.3) wählt nach den Namensräumen in „Requires“. Ein Textfeld steht im <mc:Choice> und noch einmal im
+ * <mc:Fallback>. Ein Emoji im <mc:Choice> ist ein <w16se:symEx> ohne Text ([MS-DOCX] 2.7.1.1), lesbar ist es nur im
+ * <mc:Fallback>.
+ */
+const withoutAlternatives = (xml: string): string => {
+  /** `outer`: ob schon das Element darum wegfällt; `taken`: ob ein Zweig gelesen ist. */
+  const open: { outer: boolean; taken: boolean; dropped: boolean }[] = [];
+  // Jedes zweite Stück ist ein Tag, wie in withoutDeleted.
+  const kept = xml.split(ALTERNATIVE).filter((piece, index) => {
+    const current = open.at(-1);
+    if (index % 2 === 0) {
+      if (current && !current.dropped && isReadable(piece)) current.taken = true;
+      return !current?.dropped;
+    }
+    const closing = piece.startsWith("</");
+    if (piece.endsWith("/>")) return false;
+    if (!/^<\/?mc:Alt/.test(piece)) {
+      if (current) current.dropped = current.outer || (!closing && current.taken);
+    } else if (!closing) {
+      const dropped = current?.dropped ?? false;
+      open.push({ outer: dropped, taken: false, dropped });
+    } else {
+      open.pop();
+      const around = open.at(-1);
+      if (current?.taken && around) around.taken = true;
+    }
+    return false;
+  });
+  return kept.join("");
+};
+
+type Table = { rows: string[][]; cell: DocxBlock[] | null };
+type Paragraph = Extract<DocxBlock, { type: "paragraph" }>;
+
+type Part = { dropped: Set<DocxBlock>; boxes: number };
+
+/**
+ * Was gerade offen ist: im Teil selbst und je Textfeld für sich, damit es den Absatz darum nicht stört.
+ * `blocks` ist, wohin der Inhalt kommt; `part` gilt für den ganzen Teil: welche Absätze nicht zählen und wie
+ * viele Textfelder es bisher sind.
+ */
+const newScope = (blocks: DocxBlock[], part: Part, box?: number) => ({
+  box,
+  blocks,
+  part,
+  tables: [] as Table[],
+  fields: fieldCodes(),
+  paragraph: null as Paragraph | null,
+  style: undefined as string | undefined,
+});
+type Scope = ReturnType<typeof newScope>;
+
+/** Where the next block goes: into the open cell, else to the scope's own; between cells there is no place. */
+const targetOf = ({ tables, blocks }: Scope): DocxBlock[] => {
+  const table = tables.at(-1);
+  return table ? (table.cell ?? []) : blocks;
+};
+
+/** Der Absatz steht ab hier an seinem Platz, der Text kommt nach: So folgen ihm seine Textfelder. */
+const startParagraph = (scope: Scope) => {
+  scope.paragraph = { type: "paragraph", text: "", ...(scope.box === undefined ? {} : { box: scope.box }) };
+  scope.style = undefined;
+  targetOf(scope).push(scope.paragraph);
+};
+
+const finishParagraph = (scope: Scope, headings: Map<string, number>) => {
+  const { paragraph, style } = scope;
+  const heading = style === undefined ? undefined : (headings.get(style) ?? headingByName(style));
+  if (paragraph && heading !== undefined) {
+    paragraph.heading = heading;
+    delete paragraph.list;
+  }
+  const target = targetOf(scope);
+  if (paragraph?.text === "" && target.at(-1) !== paragraph) {
+    // Ohne Text ist er die Leerzeile nach seinen Textfeldern: Sie trennt sie vom nächsten Absatz, etwa der Anschrift.
+    scope.part.dropped.add(paragraph);
+    target.push({ ...paragraph });
+  }
+  scope.paragraph = null;
+};
+
+/** What a block is as lines of a cell: a table inside it row by row, with tabs. */
+const linesOf = (block: DocxBlock): string[] =>
+  block.type === "paragraph" ? [block.text] : block.rows.map((row) => row.join("\t"));
+
+/** Follows <w:tbl>, <w:tr> and <w:tc>. */
+const followTable = (scope: Scope, tag: string, closing: boolean) => {
+  const { tables, part } = scope;
+  const table = tables.at(-1);
+  if (tag === "tbl") {
+    if (!closing) tables.push({ rows: [], cell: null });
+    else if (tables.pop() && table) targetOf(scope).push({ type: "table", rows: table.rows });
+  } else if (!table) return;
+  else if (tag === "tr") {
+    if (!closing) table.rows.push([]);
+  } else if (!closing) table.cell = [];
+  else {
+    const cell = (table.cell ?? []).filter((block) => !part.dropped.has(block));
+    table.rows.at(-1)?.push(cell.flatMap(linesOf).join("\n"));
+    table.cell = null;
+  }
+};
 
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
 export const blocksOf = (part: string, headings: Map<string, number> = new Map()): DocxBlock[] => {
-  const xml = withoutDeleted(part);
-  const blocks: DocxBlock[] = [];
-  const tables: Table[] = [];
-  const fields = fieldCodes();
-  let paragraph: string | null = null;
-  let style: string | undefined;
-  let listLevel: number | undefined;
+  const xml = withoutAlternatives(withoutDeleted(part));
+  const state: Part = { dropped: new Set(), boxes: 0 };
+  const body = newScope([], state);
+  const scopes = [body];
   let textFrom = -1;
 
-  const finishParagraph = (text: string) => {
-    const table = tables.at(-1);
-    if (table?.cell) table.cell.push(text);
-    else if (tables.length === 0) {
-      const heading = style === undefined ? undefined : (headings.get(style) ?? headingByName(style));
-      blocks.push({
-        type: "paragraph",
-        text,
-        ...(heading === undefined ? {} : { heading }),
-        ...(listLevel === undefined || heading !== undefined ? {} : { list: listLevel }),
-      });
-    }
-    style = undefined;
-    listLevel = undefined;
-  };
-
   for (const match of xml.matchAll(TOKEN)) {
-    const [whole, closing, tag, selfClosing] = match;
+    const [whole, slash, tag = "", selfClosing] = match;
+    const closing = slash !== "";
     const at = match.index ?? 0;
-    const character = tag === "sym" ? symbolText(whole) : CHARACTERS[tag ?? ""];
+    const scope = scopes.at(-1) ?? body;
+    const { paragraph, fields } = scope;
+    const character = tag === "sym" ? symbolText(whole) : CHARACTERS[tag];
     if (tag === "t") {
-      if (closing && textFrom >= 0 && paragraph !== null && !fields.nested())
-        paragraph += unescapeXml(xml.slice(textFrom, at));
+      if (closing && textFrom >= 0 && paragraph && !fields.nested())
+        paragraph.text += unescapeXml(xml.slice(textFrom, at));
       textFrom = closing || selfClosing ? -1 : at + whole.length;
-    } else if (tag === "pStyle" && paragraph !== null) style = valAttribute(whole);
-    else if (tag === "ilvl" && paragraph !== null) listLevel = Number(valAttribute(whole) ?? 0);
-    // A numbering of 0 takes a list away (17.9.18); without <w:ilvl> an item is on level 0.
-    else if (tag === "numId" && paragraph !== null)
-      listLevel = valAttribute(whole) === "0" ? undefined : (listLevel ?? 0);
-    else if (character !== undefined) {
-      if (paragraph !== null && !closing && !fields.inside()) paragraph += character;
-    } else if (tag === "fldChar") fields.follow(whole);
-    else if (tag === "p") {
+    } else if (tag === "p") {
       fields.forget();
-      if (selfClosing) finishParagraph("");
-      else if (closing) {
-        finishParagraph(paragraph ?? "");
-        paragraph = null;
-      } else paragraph = "";
-    } else if (tag === "tbl") {
-      if (!closing) tables.push({ rows: [], cell: null });
-      else {
-        const table = tables.pop();
-        if (!table) continue;
-        const outer = tables.at(-1);
-        // A table inside a cell becomes lines of that cell.
-        if (outer?.cell) outer.cell.push(...table.rows.map((row) => row.join("\t")));
-        else if (!outer) blocks.push({ type: "table", rows: table.rows });
+      if (!closing) startParagraph(scope);
+      if (closing || selfClosing) finishParagraph(scope, headings);
+    } else if (tag === "txbxContent") {
+      if (closing && scopes.length > 1) scopes.pop();
+      else if (!closing && !selfClosing) {
+        state.boxes += 1;
+        scopes.push(newScope(targetOf(scope), state, state.boxes));
       }
-    } else if (tag === "tr" && !closing) tables.at(-1)?.rows.push([]);
-    else if (tag === "tc") {
-      const table = tables.at(-1);
-      if (!table) continue;
-      if (!closing) table.cell = [];
-      else {
-        table.rows.at(-1)?.push((table.cell ?? []).join("\n"));
-        table.cell = null;
-      }
-    }
+    } else if (tag === "tbl" || tag === "tr" || tag === "tc") followTable(scope, tag, closing);
+    else if (tag === "fldChar") fields.follow(whole);
+    else if (!paragraph) continue;
+    else if (tag === "pStyle") scope.style = valAttribute(whole);
+    else if (tag === "ilvl") paragraph.list = Number(valAttribute(whole) ?? 0);
+    // A numbering of 0 takes a list away (17.9.18); without <w:ilvl> an item is on level 0.
+    else if (tag === "numId") {
+      if (valAttribute(whole) === "0") delete paragraph.list;
+      else paragraph.list ??= 0;
+    } else if (character !== undefined && !closing && !fields.inside()) paragraph.text += character;
   }
-  return blocks;
+  // Ein Absatz ohne Ende zählt nicht: Ab dort ist die Datei kaputt.
+  for (const { paragraph } of scopes) if (paragraph) state.dropped.add(paragraph);
+  return body.blocks.filter((block) => !state.dropped.has(block));
 };
 
 const partsLike = (

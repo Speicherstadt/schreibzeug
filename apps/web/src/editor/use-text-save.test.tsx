@@ -221,6 +221,37 @@ describe("useTextSave: während ein Speichern läuft", () => {
   });
 });
 
+describe("useTextSave: von selbst", () => {
+  let root: Root;
+  const type = (text: string) => {
+    texts.now = text;
+    return act(async () => root.render(<Probe revision={text.length} />));
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    Object.assign(texts, { now: "", stored: "" });
+    store.mockReset().mockResolvedValue(undefined);
+    root = createRoot(document.createElement("div"));
+    await type("");
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("speichert es nicht mitten im Tippen, sondern zwei Sekunden nach der letzten Änderung", async () => {
+    await type("a");
+    await wait(1_500);
+    await type("ab");
+    await wait(1_500);
+    expect(store).not.toHaveBeenCalled();
+    await wait(500);
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(texts.stored).toBe("ab");
+  });
+});
+
 /** Ein Server, der wie `saveContent` nur über die neueste Version speichert, und dessen Antwort ausbleiben kann. */
 const serverWith = async (first: string) => {
   const file = { text: first, sha256: await sha256Hex(new TextEncoder().encode(first)) };

@@ -15,7 +15,7 @@ import { UserProvider } from "./account/context";
 import { InvitePage } from "./account/invite-page";
 import { LoginPage } from "./account/login-page";
 import { ResetPage } from "./account/reset-page";
-import { WaitingText } from "./account/waiting-text";
+import { WaitingText, WaitingTextStatus } from "./account/waiting-text";
 import type { Account } from "./api/account";
 import { EditPage } from "./editor/edit-page";
 import { EmbedBridge } from "./embed/bridge";
@@ -87,6 +87,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: () => (
     <>
       <EmbedBridge />
+      <WaitingTextStatus />
       <Outlet />
       <WaitingText />
       <UploadsHold />

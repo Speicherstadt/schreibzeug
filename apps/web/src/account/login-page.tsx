@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { textDrafts } from "../lib/text-drafts";
@@ -37,6 +37,17 @@ const Field = ({ label, ...input }: { label: string } & InputProps) => (
     <Input required {...input} />
   </label>
 );
+
+const NOTE = "m-0 rounded-md border border-[var(--border)] bg-[var(--muted)] p-3 text-sm";
+
+/**
+ * Dass ungespeicherter Text wartet (lib/text-drafts.ts). Ohne Dateinamen, weil ihn hier auch lesen kann, wer nicht
+ * angemeldet ist. Angesagt wird er in `WaitingTextStatus`.
+ */
+const WaitingTextNote = () =>
+  useSyncExternalStore(textDrafts.subscribe, textDrafts.isInWindow) && (
+    <p className={NOTE}>{m.login_page_waiting_text()}</p>
+  );
 
 /** "Anmelden mit Kontext": the way in with the company account, when the server has it. */
 const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | undefined }) => {
@@ -145,13 +156,13 @@ export const LoginPage = ({
             {signingUp ? m.login_page_sign_up_hint() : m.login_page_sign_in_hint()}
           </p>
         </div>
-        {connect && provider ? (
-          <p role="status" className="m-0 rounded-md border border-[var(--border)] p-3 text-sm">
+        <WaitingTextNote />
+        {connect && provider && (
+          <p role="status" className={NOTE}>
             {m.login_page_link_provider({ provider: provider.name })}
           </p>
-        ) : (
-          provider && !signingUp && <ProviderSignIn name={provider.name} redirect={redirect} />
         )}
+        {provider && !connect && !signingUp && <ProviderSignIn name={provider.name} redirect={redirect} />}
         <form
           key={mode}
           className="flex flex-col gap-4"
