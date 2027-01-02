@@ -56,7 +56,7 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
   await expect(notice).toContainText("Grund: Auftrag bestätigt");
   await expect(notice).toContainText("Signatur gültig (selbst ausgestelltes Zertifikat");
 
-  const [check] = checkSignatures(await storedDocx(page, fileId));
+  const [check] = await checkSignatures(await storedDocx(page, fileId));
   expect(check).toMatchObject({ signer: "Anna Berger", intact: true, coversWholeFile: true });
 
   // Eine zweite Signatur kommt an die signierte Datei; die erste bleibt unversehrt. Erst wenn die
@@ -66,7 +66,7 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
   await expect(dialog).toHaveCount(0);
   await expect(notice).toContainText("Digital signiert von Bernd Krause", { timeout: 60_000 });
   await expectEditorReady(page, errors);
-  expect(checkSignatures(await storedDocx(page, fileId))).toMatchObject([
+  expect(await checkSignatures(await storedDocx(page, fileId))).toMatchObject([
     { signer: "Anna Berger", intact: true, coversWholeFile: false },
     { signer: "Bernd Krause", intact: true, coversWholeFile: true },
   ]);

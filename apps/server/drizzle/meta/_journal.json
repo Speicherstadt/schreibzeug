@@ -92,6 +92,20 @@
       "when": 1798186099470,
       "tag": "0012_collab_cuts",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798678308913,
+      "tag": "0013_signature_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798813759038,
+      "tag": "0014_decline_reason_for_owner",
+      "breakpoints": true
     }
   ]
 }

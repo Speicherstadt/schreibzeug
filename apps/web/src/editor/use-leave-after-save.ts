@@ -1,5 +1,5 @@
 import { type RouterHistory, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { LeaveSource } from "./leave-source";
 import type { SaveOutcome } from "./use-text-save";
 
@@ -21,7 +21,20 @@ type Place = Navigation["nextLocation"];
 /** Warum gefragt wird: Das Speichern ist gescheitert oder geht nicht, oder es dauert. */
 export type LeaveQuestion = "failed" | "slow";
 
+/** Ein Versuch zu gehen: `go` geht, ohne weiter auf das Speichern zu warten. */
+type Attempt = {
+  go: () => void;
+  /** Statt `go`, wenn alles gespeichert ist. */
+  onSaved?: () => void;
+  onStay?: (() => void) | undefined;
+};
+
 export type Leaving = {
+  /**
+   * Für das Fenster der Desktop-App (use-save-before-close.ts): beginnt einen Versuch, falls etwas offen ist und
+   * keiner läuft. Ergibt, woran er ist; „free“, wenn nichts mehr offen ist.
+   */
+  request: (closing: Attempt) => "free" | "saving" | LeaveQuestion;
   /** Jemand will gehen und wartet. */
   isLeaving: boolean;
   question: LeaveQuestion | null;
@@ -87,7 +100,7 @@ const wayTo = (
 const isStep = ({ action }: Navigation) => action !== "PUSH" && action !== "REPLACE";
 
 /** Ob gerade ein Speichern läuft, und eine Funktion, die auf sein Ende wartet. */
-export const useRunningSave = (saving: boolean) => {
+const useRunningSave = (saving: boolean) => {
   const isSaving = useRef(saving);
   isSaving.current = saving;
   const waiting = useRef(new Set<() => void>());
@@ -106,11 +119,22 @@ export const useRunningSave = (saving: boolean) => {
   return { isSaving, saved };
 };
 
+/** Die Frage im Dialog, und `asked` dasselbe für den, der zwischen zwei Bildern danach fragt. */
+const useQuestion = () => {
+  const [question, setShown] = useState<LeaveQuestion | null>(null);
+  const asked = useRef(question);
+  const setQuestion = useCallback((next: LeaveQuestion | null) => {
+    asked.current = next;
+    setShown(next);
+  }, []);
+  return { question, asked, setQuestion };
+};
+
 /**
  * Speichert, bis nichts Eigenes mehr offen ist. Wer beim Warten weitertippt, behält auch das; bleibt danach
  * immer noch etwas offen, etwa eine angefangene Formel, die keine Kopie aufnimmt, wird gefragt.
  */
-export const saveAll = async (
+const saveAll = async (
   source: () => LeaveSource | null,
   isCurrent: () => boolean,
   rounds = 2,
@@ -124,6 +148,42 @@ export const saveAll = async (
   if (outcome !== "stored" || !source()?.isTypedOn()) return outcome;
   if (rounds === 1 && source()?.isUnsure?.()) return "stored";
   return saveAll(source, isCurrent, rounds - 1);
+};
+
+/** Hält jeden Weg aus dem Editor auf, solange etwas offen ist (`isOpen`), und beginnt einen Versuch zu gehen. */
+const useHeldHistory = ({
+  history,
+  attempt,
+  returning,
+  isOpen,
+  start,
+}: {
+  history: RouterHistory;
+  attempt: RefObject<Attempt | null>;
+  returning: RefObject<Promise<void> | null>;
+  isOpen: () => boolean;
+  start: (own: Attempt) => Promise<void>;
+}) => {
+  useEffect(() => {
+    const isFree = ({ currentLocation, nextLocation }: Navigation) =>
+      nextLocation.pathname === "/login" ||
+      isSamePage(currentLocation, nextLocation) ||
+      !(attempt.current || isOpen());
+    const blockerFn = async (navigation: Navigation) => {
+      if (isFree(navigation)) return false;
+      // Die Sitzung ist vorbei und die Anmeldung schon auf dem Weg: Sie gilt, nicht ein Klick von davor.
+      if (navigation.currentLocation.pathname === "/login") return true;
+      if (isStep(navigation))
+        returning.current ??= addressReturned(history).finally(() => {
+          returning.current = null;
+        });
+      const go = wayTo(history, navigation);
+      if (attempt.current) attempt.current.go = go;
+      else void start({ go });
+      return true;
+    };
+    return history.block({ blockerFn, enableBeforeUnload: false });
+  }, [history, attempt, returning, isOpen, start]);
 };
 
 /**
@@ -144,34 +204,39 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
   latest.current = source;
   const { isSaving, saved } = useRunningSave(saving);
   /** Der laufende Versuch zu gehen; ein anderer oder keiner, sobald die Person bleibt oder fort ist. */
-  const attempt = useRef<{ go: () => void } | null>(null);
+  const attempt = useRef<Attempt | null>(null);
   /** Der Browser nimmt gerade ein „Zurück“ oder „Vorwärts“ zurück; vorher führt nichts richtig weiter. */
   const returning = useRef<Promise<void> | null>(null);
   /** Ein Speichern, auf das schon einmal zu lange gewartet wurde, läuft noch: Beim nächsten Mal wird gleich gefragt. */
   const isOverdue = useRef(false);
   const [isLeaving, setIsLeaving] = useState(false);
-  const [question, setQuestion] = useState<LeaveQuestion | null>(null);
+  const { question, asked, setQuestion } = useQuestion();
 
   const end = useCallback(() => {
     attempt.current = null;
     setIsLeaving(false);
     setQuestion(null);
-  }, []);
+  }, [setQuestion]);
   const stay = useCallback(() => {
-    if (!attempt.current) return;
+    const stayed = attempt.current;
+    if (!stayed) return;
     end();
     latest.current?.onStay?.();
+    stayed.onStay?.();
   }, [end]);
-  const leave = useCallback(async () => {
+  const goOn = useCallback(async () => {
     const go = attempt.current?.go;
     end();
     await returning.current;
     go?.();
   }, [end]);
+  const leave = useCallback(() => {
+    latest.current?.onDiscard?.();
+    void goOn();
+  }, [goOn]);
 
   const start = useCallback(
-    async (go: () => void) => {
-      const own = { go };
+    async (own: Attempt) => {
       attempt.current = own;
       const isCurrent = () => attempt.current === own;
       setIsLeaving(true);
@@ -184,39 +249,35 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
       };
       const timer = setTimeout(ask, isOverdue.current ? 0 : LEAVE_TIMEOUT_MS);
       await saved();
-      const outcome = await saveAll(() => latest.current, isCurrent);
+      const outcome = await saveAll(() => latest.current, isCurrent).catch(() => "failed" as const);
       clearTimeout(timer);
       // Erst wenn die Adresse wieder stimmt: Ein „Zurück“ gleich nach der Antwort ginge sonst im Berichtigen unter.
       await returning.current;
       isOverdue.current = false;
       if (!isCurrent()) return;
-      if (outcome === "stored") void leave();
+      if (outcome === "stored" && own.onSaved) {
+        end();
+        latest.current?.onStay?.();
+        own.onSaved();
+      } else if (outcome === "stored") void goOn();
       else if (outcome === "asked") stay();
       else setQuestion("failed");
     },
-    [saved, leave, stay],
+    [saved, end, goOn, stay, setQuestion],
+  );
+  const isOpen = useCallback(() => isSaving.current || Boolean(latest.current?.isUnsaved()), [isSaving]);
+  const request = useCallback(
+    (closing: Attempt) => {
+      // Die Person geht schon selbst: Dann gilt ihr Weg, und die App erfährt nur, wenn sie bleibt.
+      if (attempt.current) attempt.current.onStay = closing.onStay;
+      else if (isOpen()) void start({ ...closing });
+      else return "free";
+      return asked.current ?? "saving";
+    },
+    [start, isOpen, asked],
   );
 
-  useEffect(() => {
-    const isFree = ({ currentLocation, nextLocation }: Navigation) =>
-      nextLocation.pathname === "/login" ||
-      isSamePage(currentLocation, nextLocation) ||
-      !(attempt.current || isSaving.current || latest.current?.isUnsaved());
-    const blockerFn = async (navigation: Navigation) => {
-      if (isFree(navigation)) return false;
-      // Die Sitzung ist vorbei und die Anmeldung schon auf dem Weg: Sie gilt, nicht ein Klick von davor.
-      if (navigation.currentLocation.pathname === "/login") return true;
-      if (isStep(navigation))
-        returning.current ??= addressReturned(history).finally(() => {
-          returning.current = null;
-        });
-      const go = wayTo(history, navigation);
-      if (attempt.current) attempt.current.go = go;
-      else void start(go);
-      return true;
-    };
-    return history.block({ blockerFn, enableBeforeUnload: false });
-  }, [history, start, isSaving]);
+  useHeldHistory({ history, attempt, returning, isOpen, start });
   // Ist der Editor zu, führt nichts mehr aus der nächsten Seite weg.
   useEffect(
     () => () => {
@@ -225,5 +286,5 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
     [],
   );
 
-  return { isLeaving, question, stay, leave };
+  return { request, isLeaving, question, stay, leave };
 };

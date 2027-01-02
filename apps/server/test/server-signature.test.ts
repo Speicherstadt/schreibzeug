@@ -142,7 +142,7 @@ describe("the server's signature", () => {
     const request = await newRequest("Vertrag.pdf");
     expect((await sign(request, 0)).status).toBe(200);
     const first = await pdfOf(request);
-    expect(checkSignatures(first)).toMatchObject([
+    expect(await checkSignatures(first)).toMatchObject([
       {
         signer: "Schreibzeug Test",
         reason: "Nach der Unterschrift von Anna Berger",
@@ -155,7 +155,7 @@ describe("the server's signature", () => {
     const resultFileId = stateOf(request)?.resultFileId;
     const result = new Uint8Array(await (await call(`/api/files/${resultFileId}/content`)).arrayBuffer());
     expect(result.subarray(0, first.length)).toEqual(first);
-    expect(checkSignatures(result)).toMatchObject([
+    expect(await checkSignatures(result)).toMatchObject([
       { reason: "Nach der Unterschrift von Anna Berger", intact: true, coversWholeFile: false },
       { reason: "Nach der Unterschrift von Bernd Krause", intact: true, coversWholeFile: true },
     ]);
@@ -172,7 +172,7 @@ describe("the server's signature", () => {
     expect((await sign(request, 0)).status).toBe(200);
     expect(await (await sign(request, 1)).json()).toEqual({ completed: true });
     const result = await pdfOf(request);
-    expect(checkSignatures(result)).toMatchObject([
+    expect(await checkSignatures(result)).toMatchObject([
       { reason: "Nach der Unterschrift von Anna Berger", intact: true, coversWholeFile: false },
       { reason: "Nach der Unterschrift von Bernd Krause", intact: true, coversWholeFile: true },
     ]);
@@ -187,7 +187,7 @@ describe("the server's signature", () => {
     const at = new TextDecoder("latin1").decode(changed).indexOf("Auftragsformular");
     expect(at).toBeGreaterThan(0);
     changed[at] = "B".charCodeAt(0);
-    expect(checkSignatures(changed)[0]).toMatchObject({
+    expect((await checkSignatures(changed))[0]).toMatchObject({
       intact: false,
       problem: "Das PDF wurde nach dem Signieren verändert.",
     });
@@ -203,7 +203,7 @@ describe("the server's signature", () => {
       date: new Date(),
     });
     if (!extended.ok) throw new Error(extended.error);
-    expect(checkSignatures(extended.value)).toMatchObject([{ intact: true, coversWholeFile: false }]);
+    expect(await checkSignatures(extended.value)).toMatchObject([{ intact: true, coversWholeFile: false }]);
     if (hasPdfsig) expect(pdfsig(extended.value)).toContain("Not total document signed");
   });
 
@@ -219,7 +219,7 @@ describe("the server's signature", () => {
     const sha256 = await createBlobStore(join(server.dataDir, "blobs")).put(inked.value);
     server.db
       .update(signatureRequests)
-      .set({ currentSha256: sha256 })
+      .set({ currentSha256: sha256, reportPages: 0 })
       .where(eq(signatureRequests.id, request.id))
       .run();
     server.db
@@ -231,14 +231,15 @@ describe("the server's signature", () => {
     expect(await (await sign(request, 1)).json()).toEqual({ completed: true });
     const result = await pdfOf(request);
     expect(result.subarray(0, inked.value.length)).toEqual(inked.value);
-    expect(checkSignatures(result)).toMatchObject([{ intact: true, coversWholeFile: true }]);
+    expect(await checkSignatures(result)).toMatchObject([{ intact: true, coversWholeFile: true }]);
   });
 });
 
 /** Nichts ist festgehalten: Die Person kann es mit demselben Link noch einmal tun. */
 const expectNothingRecorded = async (request: SignatureRequest, index: number) => {
   expect(stateOf(request)).toMatchObject({ status: "open", resultFileId: null });
-  expect(stateOf(request)?.currentSha256).toBe(stateOf(request)?.baseSha256);
+  expect(await checkSignatures(await pdfOf(request))).toEqual([]);
+  expect(new TextDecoder("latin1").decode(await pdfOf(request))).not.toContain("/Subtype /Ink");
   expect(signerOf(request, index)).toMatchObject({ status: "pending", signedAt: null });
   expect((await server.app.request(`/api/sign/${request.signers[index]?.token}`)).status).toBe(200);
 };
@@ -345,7 +346,7 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
       const basic = `Basic ${Buffer.from("ich:geheimes-passwort").toString("base64")}`;
       expect(contentType).toEqual(["POST", "application/timestamp-query", basic]);
       const pdf = await pdfOf(request);
-      expect(checkSignatures(pdf)).toMatchObject([{ intact: true, coversWholeFile: true }]);
+      expect(await checkSignatures(pdf)).toMatchObject([{ intact: true, coversWholeFile: true }]);
       // id-aa-timeStampToken (1.2.840.113549.1.9.16.2.14) in /Contents.
       expect(new TextDecoder("latin1").decode(pdf)).toContain("060b2a864886f70d010910020e");
       if (hasPdfsig) expect(pdfsig(pdf)).toContain("Signature is Valid.");

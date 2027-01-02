@@ -55,8 +55,9 @@ The server counts a client by the address of the connection and ignores what a c
 itself; only behind a proxy named here does it take the forwarded chain and count by the first address in it, seen
 from the right, that is none of the proxies (`apps/server/src/auth/client-ip.ts`).
 
-If the setting is missing behind a proxy, every client counts as the proxy, and they all share those few attempts. If
-there is a proxy in front, publish the port only for it (`-p 127.0.0.1:3000:3000`), so nobody reaches the server
+If the setting is missing behind a proxy, every client counts as the proxy: they all share those few attempts, and the
+[log of a signature request](pdf.md#audit-report) shows the proxy's address for everyone.
+If there is a proxy in front, publish the port only for it (`-p 127.0.0.1:3000:3000`), so nobody reaches the server
 around it.
 
 The server sets `Content-Security-Policy`, `X-Content-Type-Options` and `Referrer-Policy` itself
@@ -114,6 +115,42 @@ SCHREIBZEUG_SIGNING_PASSWORD='…'
   answer, no one can sign; people keep their drawing and try again. The service gets a hash, never the PDF.
 
   A name and password for it go into the address (`https://name:password@…`); the address never appears in the log.
+
+## Signature requests and privacy { #signing-privacy }
+
+Whoever gets a [link to sign](pdf.md#signatures-from-others) needs no account, and the page lists what the server stores
+about them. **Your privacy notice should name:** name, email address if the requester entered one, when the link was
+first opened, whether and when they signed or declined, whether the browser was signed in as the requester, a reason
+for declining, the drawn signature in the PDF, IP addresses if you turn them on, the purpose (evidence), who can see
+it, and how long it stays.
+
+- **It stays** until the file is deleted for good. The signed PDF and a separate audit report are files of their own, so
+  name, times, signature and the note on the browser stay there longer, also with everyone who got them. Those who open
+  their link later see the earlier signatures, with names and times, before that.
+- **The bytes of a deleted PDF** go a few hours later, when the server next clears unused files.
+- **Backups outlast the deletion.** The page says only that they can; name how long you keep yours.
+- **The first opening is stored before the page can say so,** because loading the page is the opening. Whoever sends
+  the link can say it beforehand.
+
+## IP addresses in the signature log { #signing-log-ip }
+
+The [log of a signature request](pdf.md#audit-report) stores no IP addresses. With `SCHREIBZEUG_SIGNING_LOG_IP=true`
+(with Compose in `deploy/.env`) it stores the address of everyone who opens a link, signs or declines, and of the owner
+who requests or cancels. In the app only the owner of the file sees them; they are never in the signed PDF.
+
+- **The page to sign says so:** with the setting, that the address is stored, how long, and who can see it; without it,
+  nothing about addresses, unless one is still stored for that person. Name it in your [privacy notice](#signing-privacy).
+- **How long:** until the file is deleted for good, like the rest of the log.
+- **Behind your own proxy,** set `SCHREIBZEUG_TRUSTED_PROXIES`, or every entry has the proxy's address.
+- **Turning it on** does not fill in earlier entries; those stay without an address.
+- **Turning it off** stops storing and showing addresses at once. Those already stored stay in the database, go with
+  their files, and show again if you turn the setting back on. On each start, the server's output says how many there are.
+
+  To delete them now, stop the server, make a [backup](backups.md#backing-up) and run
+  `sqlite3 schreibzeug.db "PRAGMA secure_delete = ON; UPDATE signature_events SET ip = NULL"` in the data folder.
+  Without `secure_delete`, parts of the old entries can stay readable in the file. Older backups still hold them.
+
+Either way, the server counts requests per address for a minute to slow down guessing, in memory only.
 
 ## Hardening { #hardening }
 

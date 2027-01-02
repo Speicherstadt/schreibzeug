@@ -8,7 +8,7 @@ import {
   signSchema,
 } from "@schreibzeug/files-api";
 import { rateLimitKey } from "@speicherstadt/auth-security";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../auth/client-ip";
@@ -18,8 +18,10 @@ import { respond, validate } from "../files/routes";
 import { contentDisposition } from "../files/serialize";
 import { statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
+import { hasStoredIp, logOf, type Visitor } from "./events";
 import {
   declineWithLink,
+  openWithLink,
   type RequestDeps,
   type SigningDeps,
   signingContent,
@@ -29,7 +31,6 @@ import {
 import {
   cancelRequest,
   findOwnRequest,
-  findSigning,
   listOwnRequests,
   listRequests,
   type RequestView,
@@ -53,6 +54,7 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
   createdAt: request.createdAt.toISOString(),
   expiresAt: request.expiresAt.toISOString(),
   resultFileId: request.resultFileId,
+  reportFileId: request.reportFileId,
   ordered: request.ordered,
   signers: request.signers.map((signer) => ({
     name: signer.name,
@@ -60,18 +62,31 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
     token: signer.token,
     status: signer.status,
     signedAt: signer.signedAt?.toISOString() ?? null,
+    declineReason: signer.declineReasonForOwner ? signer.declineReason : null,
     fields: signer.fields,
   })),
 });
 
-const toSigning = ({ node, requesterName, signer, request, fields, waitingFor }: Signing): SigningView => ({
+const toSigning = (
+  { node, requesterName, signer, request, fields, waitingFor }: Signing,
+  logsIp: boolean,
+): SigningView => ({
   fileName: node.name,
   requesterName,
   signerName: signer.name,
   expiresAt: request.expiresAt.toISOString(),
   fields,
   waitingFor,
+  hasEmail: signer.email !== "",
+  logsIp,
 });
+
+/** SCHREIBZEUG_SIGNING_LOG_IP: Ohne sie kommt keine Adresse ins Protokoll und keine heraus. */
+type LogDeps = { logSigningIp: boolean };
+
+/** Die Adresse fürs Protokoll; das Begrenzen der Versuche (unten) zählt sie auch ohne die Einstellung. */
+const loggedIp = (c: Context, { logSigningIp }: LogDeps): string | null =>
+  (logSigningIp && c.req.header(CLIENT_IP_HEADER)) || null;
 
 /** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */
 const pdfHeaders = (name: string) => ({
@@ -87,7 +102,7 @@ const pdfHeaders = (name: string) => ({
  * Schreiben und ein Token von Kontext (auth/bearer.ts) legen Vorgänge selbst an und bekommen die Links
  * dabei ohnehin; mit seinem Token verschickt Kontext sie (docs/kontext.md).
  */
-export const signatureRequestRoutes = (deps: RequestDeps) =>
+export const signatureRequestRoutes = (deps: RequestDeps & LogDeps) =>
   new Hono<AuthEnv>()
     .post(
       "/files/:id/signature-requests",
@@ -96,7 +111,14 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
       async (c) =>
         respond(
           c,
-          await startRequest(deps, c.var.user.id, c.req.valid("param").id, c.req.valid("json"), new Date()),
+          await startRequest(
+            deps,
+            c.var.user.id,
+            c.req.valid("param").id,
+            c.req.valid("json"),
+            { ip: loggedIp(c, deps), userId: c.var.user.id },
+            new Date(),
+          ),
           toSignatureRequest,
           201,
         ),
@@ -116,6 +138,11 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
         toSignatureRequest,
       ),
     )
+    .get("/signature-requests/:id/events", refuseReadToken, validate("param", idParam), (c) =>
+      respond(c, findOwnRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()), (request) =>
+        logOf(deps.db, request, deps.logSigningIp),
+      ),
+    )
     .get("/signature-requests/:id/content", validate("param", idParam), async (c) => {
       const found = findOwnRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date());
       if (!found.ok) return c.json({ error: found.error }, statusOf(found.error.kind));
@@ -130,7 +157,7 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     .delete("/signature-requests/:id", validate("param", idParam), (c) =>
       respond(
         c,
-        cancelRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()),
+        cancelRequest(deps.db, c.var.user.id, c.req.valid("param").id, loggedIp(c, deps), new Date()),
         toSignatureRequest,
       ),
     );
@@ -165,7 +192,18 @@ const tooMany = (retryAfter: number) => ({
   headers: { "retry-after": String(retryAfter) },
 });
 
-export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly string[] }) => {
+type GuestDeps = SigningDeps &
+  LogDeps & {
+    trustedOrigins: readonly string[];
+    /** Das Konto, mit dem der Browser angemeldet ist: Das Protokoll sagt, wenn es das der anfordernden Person ist. */
+    signedInUser: (headers: Headers) => Promise<string | null>;
+  };
+
+export const signingRoutes = (deps: GuestDeps) => {
+  const visitorOf = async (c: Context): Promise<Visitor> => ({
+    ip: loggedIp(c, deps),
+    userId: await deps.signedInUser(c.req.raw.headers),
+  });
   const perLink = createThrottle({ limit: SIGN_ATTEMPTS_PER_LINK, windowMs: MINUTE });
   const perAddress = createThrottle({ limit: REQUESTS_PER_ADDRESS, windowMs: MINUTE });
   const limit = bodyLimit({
@@ -194,16 +232,24 @@ export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly str
       await next();
     })
     .use("/sign/:token/*", async (c, next) => {
-      if (c.req.method === "POST" && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins)) {
+      // Auch Lesen schreibt ins Protokoll: Ein Bild auf einer fremden Seite öffnet keinen Link für die Person davor.
+      // Ohne Sec-Fetch-Site (http, ältere Browser) zählen Origin und Referer; „none“ ist die Adresszeile.
+      const typed = c.req.method !== "POST" && c.req.header("sec-fetch-site") === "none";
+      // Auch ein Bild in einem Dokument hier öffnet keinen: Die Seite liest mit fetch („empty“).
+      const embedded = !["empty", "document"].includes(c.req.header("sec-fetch-dest") ?? "empty");
+      if (embedded || (!typed && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins))) {
         return c.json(notFromHere, 403);
       }
       await next();
     })
-    .get("/sign/:token", validate("param", tokenParam), (c) =>
-      respond(c, findSigning(deps.db, c.req.valid("param").token, new Date()), toSigning),
+    .get("/sign/:token", validate("param", tokenParam), async (c) =>
+      respond(c, openWithLink(deps, c.req.valid("param").token, await visitorOf(c), new Date()), (signing) =>
+        // Auch eine Adresse von vor dem Ausschalten ist gespeichert, und die Person soll es wissen.
+        toSigning(signing, deps.logSigningIp || hasStoredIp(deps.db, signing.signer.id)),
+      ),
     )
     .get("/sign/:token/content", validate("param", tokenParam), async (c) => {
-      const found = await signingContent(deps, c.req.valid("param").token, new Date());
+      const found = await signingContent(deps, c.req.valid("param").token, await visitorOf(c), new Date());
       if (!found.ok) return c.json({ error: found.error }, statusOf(found.error.kind));
       return c.body(found.value.bytes as Uint8Array<ArrayBuffer>, 200, pdfHeaders(found.value.name));
     })
@@ -215,7 +261,13 @@ export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly str
       async (c) =>
         respond(
           c,
-          await signWithLink(deps, c.req.valid("param").token, c.req.valid("json"), new Date()),
+          await signWithLink(
+            deps,
+            c.req.valid("param").token,
+            c.req.valid("json"),
+            await visitorOf(c),
+            () => new Date(),
+          ),
           (done) => done,
         ),
     )
@@ -224,10 +276,16 @@ export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly str
       limit,
       validate("param", tokenParam),
       validate("json", declineSchema),
-      (c) =>
+      async (c) =>
         respond(
           c,
-          declineWithLink(deps, c.req.valid("param").token, c.req.valid("json"), new Date()),
+          declineWithLink(
+            deps,
+            c.req.valid("param").token,
+            c.req.valid("json"),
+            await visitorOf(c),
+            new Date(),
+          ),
           () => ({ declined: true }),
         ),
     );

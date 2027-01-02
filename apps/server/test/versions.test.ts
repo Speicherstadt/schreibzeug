@@ -90,6 +90,7 @@ describe("versions", () => {
       auth,
       db,
       serverSignature,
+      logSigningIp: false,
       dataDir,
       blobs: createBlobStore(join(dataDir, "blobs")),
       maxUploadBytes: MAX_UPLOAD_BYTES,

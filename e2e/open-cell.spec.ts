@@ -190,9 +190,12 @@ test("Eine Zahl bleibt eine Zahl, auch wenn ihr Anfang beim Speichern ein Datum 
   await expect(formulaBar(page)).toHaveValue("");
 });
 
-test("Während einer Unterbrechung verwirft Strg+S den Text der offenen Zelle nicht", async ({
-  page,
-}, testInfo) => {
+/** „Strom“ steht in der offenen Zelle A2, die Verbindung bleibt weg; dann Strg+S. Gibt den Status der Antwort zurück. */
+const saveWhileAway = async (
+  page: Page,
+  testInfo: TestInfo,
+  beforeSave: () => Promise<unknown> = async () => {},
+) => {
   const links: WebSocketRoute[] = [];
   const network = { up: true };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
@@ -205,9 +208,31 @@ test("Während einer Unterbrechung verwirft Strg+S den Text der offenen Zelle ni
   network.up = false;
   await links.at(-1)?.close();
   await expect(status(page)).toHaveAttribute("data-connected", "false");
+  await beforeSave();
   const answered = page.waitForResponse((response) => response.request().method() === "PUT");
   await page.keyboard.press("Control+s");
-  await answered;
+  return (await answered).status();
+};
+
+test("Während einer Unterbrechung speichert Strg+S den Text der offenen Zelle (#595)", async ({
+  page,
+}, testInfo) => {
+  expect(await saveWhileAway(page, testInfo)).toBe(200);
+  await expect(formulaBar(page)).toHaveValue("Strom");
+  expect(await texts(page)).toMatch(/Miete.*Strom/s);
+  await expect(status(page)).toHaveAttribute("data-modified", "false");
+});
+
+test("Lehnt der Server das während einer Unterbrechung ab, verwirft Strg+S den Text der offenen Zelle nicht", async ({
+  page,
+}, testInfo) => {
+  const refuse = () =>
+    page.route(/\/content$/, (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 409, json: { error: { kind: "conflict", code: "session_gone" } } })
+        : route.fallback(),
+    );
+  expect(await saveWhileAway(page, testInfo, refuse)).toBe(409);
   await expect(formulaBar(page)).toHaveValue("Strom");
   await expect(status(page)).toHaveAttribute("data-modified", "true");
 });
@@ -457,6 +482,48 @@ const warnsOnClose = async (page: Page) => {
   await page.close({ runBeforeUnload: true });
   return warned;
 };
+
+test("Ein Blatt lässt sich auch umbenennen, solange eine falsche Formel ihre Zelle offen hält", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await goTo(page, "A1");
+  await page.keyboard.type("=1+*");
+  await page.getByRole("tab").first().dblclick();
+  await page.getByRole("textbox", { name: "Name des Blatts" }).fill("Ausgaben");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab")).toHaveText(["Ausgaben"]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(formulaBar(page)).toHaveValue("=1+*");
+});
+
+for (const command of ["Blatt hinzufügen", "Löschen"])
+  test(`Nach „${command}“ neben einer falschen Formel läuft der Editor weiter`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openSheet(page, testInfo);
+    await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await goTo(page, "F20");
+    await page.keyboard.type("=1+*");
+    if (command === "Löschen") await page.getByRole("button", { name: "Blatt bearbeiten" }).click();
+    await page
+      .getByRole("button", { name: command })
+      .or(page.getByRole("menuitem", { name: command }))
+      .click();
+    const refused = page
+      .getByRole("status")
+      .filter({ hasText: /Kein Blatt hinzugefügt|Blatt nicht gelöscht/ });
+    await expect(refused).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await enter(page, "B30", "da");
+    await goTo(page, "B30");
+    await expect(formulaBar(page)).toHaveValue("da");
+    await expect(status(page)).not.toHaveText("Fehler im Editor");
+    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+  });
 
 test("Der Tab schließt nicht ohne Warnung, solange Text in einer offenen Zelle fehlt", async ({
   page,

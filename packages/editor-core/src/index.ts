@@ -114,6 +114,7 @@ export {
 export type { Link, LinkCommands, LinkDraft } from "./links";
 export { HIGHLIGHT_COLORS, type HighlightColor, type MarkingCommands } from "./marking";
 export { forgetCopiedImages, type ImageStore } from "./media";
+export type { Participant } from "./participants";
 export type { MissingImage } from "./pasted-images";
 export {
   DEFAULT_TOOL_COLORS,
@@ -154,6 +155,7 @@ export {
   readProgress,
   type SessionProgress,
 } from "./session-progress";
+export type { SheetOutcome } from "./sheet-lock";
 export { openPresentation, type PresentationEditor, type SlideCommands } from "./slide";
 export {
   type DesignCommands,

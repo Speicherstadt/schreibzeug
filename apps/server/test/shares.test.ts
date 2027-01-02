@@ -125,6 +125,17 @@ describe("sharing", () => {
     expect((await call(`/api/nodes/${folder.id}/shares`, guest)).status).toBe(403);
   });
 
+  it("lets nobody move their own files into someone else's folder, whatever the share allows", async () => {
+    const { owner, guest, guestEmail } = await people("M");
+    const folder = await createFolder(owner, "Team");
+    await share(owner, folder.id, guestEmail, "edit");
+    const own = await createDocument(guest, "Meins", null);
+    const reply = await call(`/api/nodes/${own.id}`, guest, json("PATCH", { parentId: folder.id }));
+    expect(reply.status).toBe(403);
+    expect(await reply.json()).toMatchObject({ error: { code: "move_into_foreign" } });
+    expect((await listing(owner, folder.id)).children).toEqual([]);
+  });
+
   it("lets someone renaming a node shared alone learn nothing about the names next to it", async () => {
     const { owner, guest, guestEmail } = await people("R");
     const folder = await createFolder(owner, "Privat");

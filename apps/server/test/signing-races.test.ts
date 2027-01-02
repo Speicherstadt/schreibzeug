@@ -104,17 +104,26 @@ const tokenOf = (request: SignatureRequest, index: number) => request.signers[in
 const stateOf = (requestId: string) =>
   server.db.select().from(signatureRequests).where(eq(signatureRequests.id, requestId)).get();
 
+const VISITOR = { ip: null, userId: null };
+
 describe("a signature in flight", () => {
   it("is not recorded when the file goes into the trash meanwhile", async () => {
     const { file, request } = await newRequest("Papierkorb-Wettlauf.pdf");
+    const before = stateOf(request.id)?.currentSha256;
     const deps = {
       serverSignature: server.serverSignature,
       db: server.db,
       blobs: meanwhile(() => trash(file)),
     };
-    const result = await signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, new Date());
+    const result = await signWithLink(
+      deps,
+      tokenOf(request, 0),
+      { strokes: STROKES },
+      VISITOR,
+      () => new Date(),
+    );
     expect(result.ok).toBe(false);
-    expect(stateOf(request.id)?.currentSha256).toBe(stateOf(request.id)?.baseSha256);
+    expect(stateOf(request.id)?.currentSha256).toBe(before);
     const signer = server.db
       .select()
       .from(signatureSigners)
@@ -131,13 +140,20 @@ describe("a signature in flight", () => {
       db: server.db,
       blobs: meanwhile(() => trash(file)),
     };
-    const result = await signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, new Date());
+    const result = await signWithLink(
+      deps,
+      tokenOf(request, 0),
+      { strokes: STROKES },
+      VISITOR,
+      () => new Date(),
+    );
     expect(result.ok).toBe(false);
     expect(stateOf(request.id)).toMatchObject({ status: "open", resultFileId: null });
   });
 
   it("is not recorded when the owner cancels meanwhile", async () => {
     const { request } = await newRequest("Abbruch-Wettlauf.pdf");
+    const before = stateOf(request.id)?.currentSha256;
     const deps = {
       serverSignature: server.serverSignature,
       db: server.db,
@@ -149,9 +165,15 @@ describe("a signature in flight", () => {
           .run(),
       ),
     };
-    const result = await signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, new Date());
+    const result = await signWithLink(
+      deps,
+      tokenOf(request, 0),
+      { strokes: STROKES },
+      VISITOR,
+      () => new Date(),
+    );
     expect(result.ok).toBe(false);
-    expect(stateOf(request.id)?.currentSha256).toBe(stateOf(request.id)?.baseSha256);
+    expect(stateOf(request.id)?.currentSha256).toBe(before);
   });
 
   it("is not recorded when someone else declines meanwhile", async () => {
@@ -159,9 +181,17 @@ describe("a signature in flight", () => {
     const deps = {
       serverSignature: server.serverSignature,
       db: server.db,
-      blobs: meanwhile(() => declineWithLink({ db: server.db, blobs }, tokenOf(request, 1), {}, new Date())),
+      blobs: meanwhile(() =>
+        declineWithLink({ db: server.db, blobs }, tokenOf(request, 1), {}, VISITOR, new Date()),
+      ),
     };
-    const result = await signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, new Date());
+    const result = await signWithLink(
+      deps,
+      tokenOf(request, 0),
+      { strokes: STROKES },
+      VISITOR,
+      () => new Date(),
+    );
     expect(result.ok).toBe(false);
     expect(stateOf(request.id)?.status).toBe("declined");
   });
@@ -170,19 +200,41 @@ describe("a signature in flight", () => {
     const { request } = await newRequest("Doppelt.pdf");
     const deps = { serverSignature: server.serverSignature, db: server.db, blobs };
     const [first, second] = await Promise.all([
-      signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, new Date()),
-      signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, new Date()),
+      signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, VISITOR, () => new Date()),
+      signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, VISITOR, () => new Date()),
     ]);
     expect([first.ok, second.ok].sort()).toEqual([false, true]);
     expect(stateOf(request.id)?.status).toBe("open");
+  });
+
+  it("takes the time anew when it puts a signature onto one that came in between", async () => {
+    const { request } = await newRequest("Uhr.pdf");
+    const at = (seconds: number) => new Date(Date.now() + seconds * 1000);
+    const [early, between, late] = [at(0), at(5), at(6)] as [Date, Date, Date];
+    const deps = { serverSignature: server.serverSignature, db: server.db };
+    const signAs = (index: number, clock: () => Date, store: BlobStore) =>
+      signWithLink({ ...deps, blobs: store }, tokenOf(request, index), { strokes: STROKES }, VISITOR, clock);
+    const times = [early, late];
+    // Während die erste Unterschrift ins PDF kommt, unterschreibt die zweite Person.
+    const slow = meanwhile(() => signAs(1, () => between, blobs));
+    expect(await signAs(0, () => times.shift() ?? late, slow)).toMatchObject({ ok: true });
+    const signers = server.db
+      .select()
+      .from(signatureSigners)
+      .where(eq(signatureSigners.requestId, request.id))
+      .all();
+    expect(signers.map((signer) => [signer.position, signer.signedAt?.getTime()])).toEqual([
+      [0, late.getTime()],
+      [1, between.getTime()],
+    ]);
   });
 
   it("completes once when the last two people sign at the same time", async () => {
     const { request } = await newRequest("Zugleich.pdf");
     const deps = { serverSignature: server.serverSignature, db: server.db, blobs };
     const results = await Promise.all([
-      signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, new Date()),
-      signWithLink(deps, tokenOf(request, 1), { strokes: STROKES }, new Date()),
+      signWithLink(deps, tokenOf(request, 0), { strokes: STROKES }, VISITOR, () => new Date()),
+      signWithLink(deps, tokenOf(request, 1), { strokes: STROKES }, VISITOR, () => new Date()),
     ]);
     expect(results.map((result) => result.ok)).toEqual([true, true]);
     const done = stateOf(request.id);

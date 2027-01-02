@@ -107,6 +107,22 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   });
 });
 
+describe("documentStatusOf", () => {
+  const ben = { id: "ben", name: "Ben Krämer", color: "#00303f", viewer: false };
+  const shownFor = (document: Partial<CoreState["document"]>) =>
+    documentStatusOf(
+      { ...initialCoreState, participants: [ben], document: { ...initialCoreState.document, ...document } },
+      { finished: false, restarting: false },
+    ).participants;
+
+  it("nennt die anderen nur, solange die Engine erfährt, wer noch da ist", () => {
+    expect(shownFor({})).toEqual([ben]);
+    expect(shownFor({ connected: false })).toEqual([]);
+    expect(shownFor({ ended: true })).toEqual([]);
+    expect(shownFor({ failed: true })).toEqual([]);
+  });
+});
+
 describe("SaveStatus sagt immer das Dringendste, am Handy nur mit dem Symbol", () => {
   const host = document.createElement("div");
   let root: Root;

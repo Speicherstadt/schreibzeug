@@ -62,7 +62,7 @@ Each one has a name, a scope, an optional expiry date (30, 90 or 365 days, or no
 
 | Scope | What it may do |
 |---|---|
-| `read` | Only `GET` requests, and not a node's links (`GET /api/nodes/:id/invites`, `refuseReadToken`): their secret would let another account edit; nor signature requests (`GET /api/files/:id/signature-requests`, `GET /api/signature-requests` and `/:id`), whose links sign; over MCP it does not even see the writing tools |
+| `read` | Only `GET` requests, and not a node's links (`GET /api/nodes/:id/invites`, `refuseReadToken`): their secret would let another account edit; nor signature requests (`GET /api/files/:id/signature-requests`, `GET /api/signature-requests` and `/:id`), whose links sign, nor a request's log (`GET /api/signature-requests/:id/events`), which holds IP addresses; over MCP it does not even see the writing tools |
 | `write` | Whatever its user may do |
 
 `requireUser` (`src/auth/middleware.ts`) accepts a session cookie or `Authorization: Bearer <token>`; a token that

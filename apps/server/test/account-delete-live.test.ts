@@ -193,7 +193,7 @@ describe("a signature in flight", () => {
         },
       },
     };
-    return signWithLink(deps, token, { strokes: STROKES }, new Date());
+    return signWithLink(deps, token, { strokes: STROKES }, { ip: null, userId: null }, () => new Date());
   };
 
   it("lands beside the original with the new owner when the files change hands meanwhile", async () => {

@@ -18,13 +18,34 @@ export const runDesktopCommand = (command: DesktopCommand): void =>
   window.location.assign(desktopCommandUrl(command));
 
 /**
- * Die Frage der App an die Seite, bevor sie das Fenster schließt, immer wieder, solange die Antwort `false`
- * ist (src-tauri/src/ending.rs). Ergibt, was das Antworten beendet; ohne Antwort schließt das Fenster.
+ * Ob das Fenster zugehen darf: ja oder noch nicht, weil der Editor speichert (`slow`: schon lange, er fragt die
+ * Person). Ist das Speichern gescheitert, fragt er sie (`asking`), bis sie geht oder bleibt (`stays`). Eine App,
+ * die nur ja und nein kennt, schließt bei allem außer `false`.
  */
-export const answerMayClose = (mayClose: () => boolean): (() => void) => {
-  const page = window as { schreibzeugMayClose?: () => boolean };
-  page.schreibzeugMayClose = mayClose;
+export type MayClose = boolean | "slow" | "asking" | "stays";
+
+/** Was das Fenster gerade halten kann: der offene Editor und Text, der auf die Anmeldung wartet. */
+const holding = new Set<() => MayClose>();
+
+/** Frei ist das Fenster erst, wenn es niemand mehr hält; sonst gilt die erste andere Antwort. */
+const answerForAll = (): MayClose => {
+  for (const mayClose of holding) {
+    const answer = mayClose();
+    if (answer !== true) return answer;
+  }
+  return true;
+};
+
+/**
+ * Die Frage der App an die Seite, bevor sie das Fenster schließt, immer wieder, bis die Antwort feststeht
+ * (src-tauri/src/asking.rs). Ergibt, was das Antworten beendet; ohne Antwort schließt das Fenster.
+ */
+export const answerMayClose = (mayClose: () => MayClose): (() => void) => {
+  const page = window as { schreibzeugMayClose?: () => MayClose };
+  holding.add(mayClose);
+  page.schreibzeugMayClose = answerForAll;
   return () => {
-    if (page.schreibzeugMayClose === mayClose) delete page.schreibzeugMayClose;
+    holding.delete(mayClose);
+    if (holding.size === 0) delete page.schreibzeugMayClose;
   };
 };

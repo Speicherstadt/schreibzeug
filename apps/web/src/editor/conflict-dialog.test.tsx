@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
+import { buttonClass } from "../ui/button";
 import { ConflictDialog } from "./conflict-dialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -78,4 +79,11 @@ it("says that the copy is being made for as long as its buttons do nothing", asy
   expect(label()).toMatch(/^(Wird erstellt …|Creating…)$/);
   await act(async () => failCopy("Gestört."));
   expect(label()).toBe(m.conflict_dialog_save_copy());
+});
+
+it("highlights the answer that loses nothing", () => {
+  const main = [...(dialog()?.querySelectorAll("button") ?? [])].filter((button) =>
+    button.className.includes(buttonClass("primary")),
+  );
+  expect(main.map((button) => button.textContent)).toEqual([m.conflict_dialog_save_copy()]);
 });

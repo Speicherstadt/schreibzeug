@@ -211,15 +211,26 @@ What they do: [signatures from others](pdf.md#signatures-from-others). Bodies an
 | `GET /files/:id/signature-requests` | The file's requests, newest first (owner only, not with a read-only token) |
 | `GET /signature-requests` | The person's requests over all their files, newest first, without files in the trash; at most 100, ended ones included (not with a read-only token) |
 | `GET /signature-requests/:id` | One request; `404` while its file is in the trash (owner only, not with a read-only token) |
+| `GET /signature-requests/:id/events` | The request's log, oldest first (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/content` | The request's PDF as signed so far (owner only) |
 | `DELETE /signature-requests/:id` | Cancel an open request; an ended one stays as it is (owner only) |
 
-A request has `id`, `fileId`, the frozen `version`, `status`, `createdAt`, `expiresAt`, `ordered`, `resultFileId` once
-it is completed, and in `signers` each person with `name`, `email`, `status`, `signedAt`, `fields` and `token`. The link to pass on is
-`<SCHREIBZEUG_URL>/sign/<token>`.
+A request has `id`, `fileId`, the frozen `version`, `status`, `createdAt`, `expiresAt`, `ordered`, and once it is
+completed `resultFileId` and, if the audit report is a [file of its own](pdf.md#audit-report), `reportFileId`. In
+`signers` it has each person with `name`, `email`, `status`, `signedAt`, `declineReason`, `fields` and `token`. The link
+to pass on is `<SCHREIBZEUG_URL>/sign/<token>`.
+
+`declineReason` is the text the person wrote when declining, up to 500 characters with line breaks; `null` without one.
+It is someone else's plain text: escape it before you put it into HTML. It is also `null` for a reason from before the
+page said [who reads it](pdf.md#signatures-from-others).
 
 !!! warning "A link signs"
     Whoever has a person's link can sign in their name. Pass it only to them, and keep it out of logs.
+
+Each event of the log has `kind` (`created`, `opened`, `signed`, `declined`, `cancelled` or `expired`), `at`,
+`signerName` (whose link it was; `null` for `created`, `cancelled` and `expired`), `ip`, `sha256` (the PDF as it was
+then) and `byRequester` (the browser was signed in as the requester). `ip` and `sha256` are `null` where they are not
+known, and `ip` always unless the operator turned on [`SCHREIBZEUG_SIGNING_LOG_IP`](server-setup.md#signing-log-ip).
 
 A new request takes:
 
@@ -245,10 +256,13 @@ No session is needed.
 | `GET /sign/:token` | What the person learns |
 | `GET /sign/:token/content` | The request's PDF, as a download |
 | `POST /sign/:token/sign` | Sign with `{ strokes }`; answers `{ completed }` |
-| `POST /sign/:token/decline` | `{ reason? }` ends the request |
+| `POST /sign/:token/decline` | `{ reason? }` ends the request; the owner can read the reason |
 
-- **The person learns** `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields` and `waitingFor`.
+- **The person learns** `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`, `waitingFor`,
+  `hasEmail` and `logsIp`.
 - **`waitingFor`** is how many before them have yet to sign, in a request in order; no names.
+- **`hasEmail`** is whether the requester entered an email address for them; the address itself is not in the answer.
+- **`logsIp`** is whether the server stores their IP address in the log, or still holds one from when it did.
 - **Strokes:** at most 1 MB, 200 strokes and 20,000 points; `409` while others before the person have yet to sign.
 - **Signing and declining** must come from a page of this server or a trusted origin.
 

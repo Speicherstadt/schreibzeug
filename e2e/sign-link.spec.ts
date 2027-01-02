@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
-import { collectErrors, credentialsFor, signUp } from "./app";
+import { collectErrors, credentialsFor, expectEditorReady, signUp } from "./app";
 import { violations } from "./axe";
-import { openSignDialog } from "./signing";
+import { openRequests, openSignDialog } from "./signing";
 import { test } from "./test";
 
 /**
@@ -15,7 +15,7 @@ import { test } from "./test";
 
 const formular = readFileSync(join(import.meta.dirname, "../test-files/formular.pdf"));
 
-type Created = { id: string; signers: Array<{ token: string }> };
+type Created = { id: string; fileId: string; signers: Array<{ token: string }> };
 
 const requestSignatures = async (
   page: Page,
@@ -138,7 +138,7 @@ test("someone without an account signs the PDF in their fields through their lin
   expect(await guest.evaluate(() => localStorage.getItem("schreibzeug:signature"))).toBe(someoneElse);
 
   const signed = await page.request.get(`/api/signature-requests/${request.id}/content`);
-  expect(await inksPerPage(new Uint8Array(await signed.body()))).toEqual([0, 1]);
+  expect(await inksPerPage(new Uint8Array(await signed.body()))).toEqual([0, 1, 0]);
 
   await guest.reload();
   await expect(guest.getByRole("alert")).toHaveText(INVALID);
@@ -181,7 +181,11 @@ test("someone declines, and the request ends for everyone", async ({ page, brows
   await expect(guest.getByRole("dialog", { name: "Ablehnen" })).toHaveAccessibleDescription(
     "Wenn du ablehnst, endet der Vorgang für alle, und Anna Berger sieht, dass du abgelehnt hast.",
   );
-  await guest.getByLabel("Grund (freiwillig)").fill("Der Preis stimmt nicht.");
+  // Wer den Grund liest, steht am Feld, bevor jemand ihn schreibt (#730).
+  await expect(guest.getByLabel("Grund (freiwillig)")).toHaveAccessibleDescription(
+    "Anna Berger kann den Grund lesen. Andere, die unterschreiben sollen, sehen ihn nicht.",
+  );
+  await guest.getByLabel("Grund (freiwillig)").fill("Der Preis stimmt nicht.\nBitte neu rechnen.");
   await guest.getByRole("button", { name: "Ablehnen", exact: true }).click();
   await expect(guest.getByTestId("signing-done")).toHaveText(
     "Du hast abgelehnt. Anna Berger sieht das; dieser Link gilt jetzt nicht mehr.",
@@ -189,6 +193,18 @@ test("someone declines, and the request ends for everyone", async ({ page, brows
 
   await guest.goto(`/sign/${request.signers[0]?.token}`);
   await expect(guest.getByRole("alert")).toHaveText(INVALID);
+
+  // Die anfordernde Person liest ihn bei der Person, die abgelehnt hat.
+  const errors = collectErrors(page);
+  await page.goto(`/edit/${request.fileId}`);
+  await expectEditorReady(page, errors);
+  const dialog = await openRequests(page);
+  const people = dialog.getByTestId("signature-request").getByRole("listitem");
+  const reason = people.filter({ hasText: "Dora Engel" }).getByTestId("decline-reason");
+  await expect(reason).toBeVisible();
+  expect(await reason.textContent()).toBe("Der Preis stimmt nicht.\nBitte neu rechnen.");
+  await expect(reason).toHaveCSS("white-space", "pre-wrap");
+  await expect(dialog.getByTestId("decline-reason")).toHaveCount(1);
 });
 
 test("the dialog to decline does not scroll sideways for a long name of who asked", async ({

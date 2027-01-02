@@ -28,7 +28,7 @@ interleaved with other requests, and a transaction must not wait (`src/db/databa
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts-internals.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
 | `pending_shares` | Shares with an address that has no account yet, taken over at its first sign-in; see [Accounts](https://schreibzeug.app/accounts.html). |
-| `signature_requests`, `signature_signers`, `signature_fields` | [Signatures from others](pdf-signatures.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, and their fields as shares of the page |
+| `signature_requests`, `signature_signers`, `signature_fields`, `signature_events` | [Signatures from others](pdf-signatures.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, their fields as shares of the page, and [the log](pdf-signatures.md#audit-report) with IP addresses |
 | `access_tokens` | Personal access tokens for MCP clients: only their SHA-256, name, scope, expiry, last use; see [the MCP server](mcp-internals.md#access-tokens). |
 
 The bytes live in the blob store (`src/blobs.ts`), under `data/blobs/ab/abcdef…` by their SHA-256: the same bytes are
@@ -144,7 +144,8 @@ before stays in the trash. A restore fails if the old folder is itself in the tr
 
 From the trash, the owner deletes an entry for good (`src/files/trash.ts`), or everything in it with *Empty trash*;
 the app asks first, and there is no way back. The rows go at once, with everything below the node: versions, images,
-shares, links and signature requests (a signed PDF is a file of its own and stays).
+shares, links and signature requests with their log (a signed PDF is a file of its own and stays, and so does an audit
+report beside it).
 
 The bytes go with the next [collection](#versions). What was in the trash on its own before its folder stays there and
 takes the deleted folder's place. A backup made before still holds the files.
@@ -201,11 +202,16 @@ the list), and goes when it is closed, when an action of a row (other than *Shar
 file (other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
 opened.
 
-Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
-failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in its dialog.
+If one of these, a move, a renaming, a new folder or file, or an action for several entries fails only after its list was
+left, the alert shows above the list that is open then, or above the next one if none is, for example in the editor
+(`missed-failures.ts`). It takes no focus, waits until an open dialog is closed, and joins an alert that already stands
+there. Only the person who started the action sees it, and reloading the page drops it. What succeeded after leaving is
+not said; a download still arrives. Uploads and versions are not part of this.
 
-If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as that list is
-still open.
+Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
+failed *Empty trash*, on the trash page as a whole, as long as that page is still open. A failed move or renaming says so in its dialog.
+
+If the entry is gone by then, or the dialog was already closed, it says so above the list.
 
 The same goes for a new folder or file whose dialog was closed before the answer; if it succeeds then, nothing opens
 and the line above the list says that it was created (while another dialog is open, once that closes). When an entry
@@ -252,13 +258,43 @@ not go through TanStack Query (`use-upload.ts`).
 
 A list of shares, links, tokens, accounts or versions that cannot be loaded again stays and says that it was not
 updated. If it could not load yet, it gives the reason, as do a section of the settings, the number of files before
-deleting an account and the signature requests
+deleting an account, the signature requests and their log
 (`apps/web/src/ui/not-loaded.tsx`); “Accounts” is missing until the app knows that the person is an admin.
 
 On this computer and in the demo the list needs no network.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
+
+A right click on a row, or Shift+F10 or the menu key with the focus in it, opens the same entries at that point
+(`row-menu.ts`), for that row alone, also when several are selected. A row without entries, as in the trash or for a
+folder of someone else, leaves the browser its own menu. Dialogs of a row lie in it, so the row ignores keys and
+clicks from there.
+
+### Several at once
+
+In a folder (`selectable` of `NodeTable`) rows can be selected (`use-selection.ts`, the rules in `selection.ts`). There
+is no route for several nodes: the page sends one request per node, one after the other, and the server checks the
+rights of each (`bulk-actions.ts`).
+
+What went through is said above the list. What failed is one alert that names each entry and the server's reason, a
+reason shared by several only once; entries whose answer got lost are named as “maybe moved already”. Rows that stay
+remain selected for another try, and the focus goes on as after a single row.
+
+Rows of one's own can be dragged onto a folder of the list or of the path (`drag-move.tsx`). Only an own folder takes
+them, as `updateNode` in `files/repository.ts` moves only within one owner's files. A folder that refuses still accepts
+`dragenter`; otherwise the browser would send the rest of the drag to the page and the refusal would never show.
+
+The bar takes no room of its own, so that no row moves under the pointer: it lies over the heads, which are hidden
+meanwhile (sorting waits until the selection is cleared), and stays in view while the list scrolls. While an action
+runs with one of the selected entries, it is locked and counts the entries done. What runs is kept outside the list
+(`running.ts`): also after the selection was cleared, the dialog closed or the folder left, no second action for several
+entries starts with the same ones, and they cannot be dragged.
+
+An entry that leaves the list is no longer selected, also if it comes back, and is not moved by a drag that started
+before.
+
+Where a finger is the main pointer nothing is dragged; a long press (`use-long-press.ts`) selects the row instead.
 
 ## Search
 

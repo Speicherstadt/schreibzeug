@@ -71,11 +71,13 @@ describe("useDigitalSigning", () => {
   it("stores nothing if the signed PDF changes only once the signature is being made", async () => {
     const { onReplace, sign, change } = openSigning(await signedPdf());
     const digest = crypto.subtle.digest.bind(crypto.subtle);
-    // Den Hash rechnet erst signPdf, nach der ersten Prüfung.
-    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce((...args) => {
-      change();
-      return digest(...args);
-    });
+    // Den ersten Hash rechnet checkSignatures, den zweiten signPdf, nach der ersten Prüfung.
+    vi.spyOn(crypto.subtle, "digest")
+      .mockImplementationOnce(digest)
+      .mockImplementationOnce((...args) => {
+        change();
+        return digest(...args);
+      });
     expect(await sign()).toBe(m.use_digital_signing_signed_changed());
     expect(onReplace).not.toHaveBeenCalled();
   });

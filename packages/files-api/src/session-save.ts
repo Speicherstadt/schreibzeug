@@ -4,7 +4,7 @@
  * Sent with a save from a shared session as `<base version>:<n>:<key>`: the session it comes from
  * (the version that session started at and the key the relay gave it) and how many changes of its
  * log the stored file holds, so the relay knows the version is that session's own (apps/server
- * collab/hub.ts `stored`).
+ * collab/saves.ts `stored`).
  */
 export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
 
@@ -32,15 +32,18 @@ export type SessionSave = {
   key?: string;
   cuts?: number;
   member?: string | undefined;
+  /** Das Konto, das speichert: vom Server ergänzt, nie aus der Anfrage. Die anderen kennen `member` auch. */
+  account?: string;
 };
 
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
 export type SessionSaves = {
   /**
    * The save starts: false when its copy is known to be old (apps/server collab/restart.ts `isOld`).
-   * Each save begun with true ends with `stored` or `abandon`.
+   * Each save begun with true ends with `stored` or `abandon`. `newest` is the file's newest version;
+   * without it, a copy with unsent changes from an ended session counts as old (`last-saver.ts`).
    */
-  begin: (fileId: string, save: SessionSave) => boolean;
+  begin: (fileId: string, save: SessionSave, newest?: number) => boolean;
   /** The save was stored as `version`. */
   stored: (fileId: string, version: number, save: SessionSave) => void;
   /** The save stored nothing. */
@@ -58,12 +61,17 @@ export const sessionSaveHeaders = (save: SessionSave): Record<string, string> =>
   ...(save.member ? { [SESSION_MEMBER_HEADER]: save.member } : {}),
 });
 
-/** Dasselbe, wie der Server es aus einer Anfrage liest (`sessionSaveOf`). */
-export const readSessionSave = (header: (name: string) => string | undefined): SessionSave | null =>
-  sessionSaveOf(header(SESSION_SAVE_HEADER), {
+/** Dasselbe, wie der Server es aus einer Anfrage liest (`sessionSaveOf`), mit dem Konto, von dem sie kommt. */
+export const readSessionSave = (
+  header: (name: string) => string | undefined,
+  account?: string,
+): SessionSave | null => {
+  const save = sessionSaveOf(header(SESSION_SAVE_HEADER), {
     cuts: header(SESSION_CUTS_HEADER),
     member: header(SESSION_MEMBER_HEADER),
   });
+  return save && account !== undefined ? { ...save, account } : save;
+};
 
 /** What a save says it holds, or null for a save from outside a session. */
 export const sessionSaveOf = (

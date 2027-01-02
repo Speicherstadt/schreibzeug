@@ -14,7 +14,7 @@ import { useEmbed } from "../embed/bridge";
 import { FileBadge } from "../files/file-badge";
 import type { FileKind } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, ButtonLabel } from "../ui/button";
 import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
 import { useClickFocus } from "../ui/return-focus";
@@ -25,6 +25,7 @@ import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
 import { LeaveDialog } from "./leave-dialog";
 import type { LeaveSource } from "./leave-source";
+import { Participants } from "./participants";
 import { PastingNotice } from "./pasting-notice";
 import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
@@ -70,11 +71,6 @@ export type EditorHeaderProps = {
   /** The editor's toolbar, under the title row. */
   toolbar: ReactNode;
 };
-
-/** A button's word, kept for screen readers on a phone, where the button shows only its icon. */
-export const ButtonLabel = ({ children }: { children: string }) => (
-  <span className="sr-only sm:not-sr-only">{children}</span>
-);
 
 /** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
 const Failure = ({ id, children }: { id?: string; children: string | null | undefined }) =>
@@ -184,9 +180,8 @@ export const EditorHeader = ({
   const { noAccess = false, onOnlyViewing } = file;
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
-  const source = readOnly ? null : unsaved;
-  const leaving = useLeaveAfterSave(source, saving);
-  useSaveBeforeClose(source, saving);
+  const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
+  useSaveBeforeClose(leaving);
   useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
@@ -228,6 +223,7 @@ export const EditorHeader = ({
           <div className="hidden sm:block">{menuBar}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <Participants people={document.participants ?? []} />
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
             <FileButtons ready={ready} file={file} onDownload={downloading.download} />

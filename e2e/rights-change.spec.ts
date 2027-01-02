@@ -187,7 +187,7 @@ const typeUnsaved = async (ben: Page, fileId: string) => {
   await typeWord(ben, "Bens Satz.");
   await expect(statusOf(ben)).toHaveAttribute("data-modified", "true");
 };
-const answerLeaving = (page: Page, name: "Bleiben" | "Ohne Speichern verlassen") =>
+const answerLeaving = (page: Page, name: "Bleiben" | "Ohne Speichern schließen") =>
   leaveDialog(page).getByRole("button", { name }).click();
 
 test("who leaves with unsaved text after access ended is asked first, then gets out", async ({
@@ -202,7 +202,7 @@ test("who leaves with unsaved text after access ended is asked first, then gets 
   await answerLeaving(ben, "Bleiben");
   expect(await documentText(ben)).toContain("Bens Satz.");
   await clickBack(ben);
-  await answerLeaving(ben, "Ohne Speichern verlassen");
+  await answerLeaving(ben, "Ohne Speichern schließen");
   await expect(ben).toHaveURL(/\/shared$/);
 });
 

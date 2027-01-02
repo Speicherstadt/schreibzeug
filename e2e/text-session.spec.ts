@@ -134,21 +134,274 @@ test("whoever signs in instead gets none of the unsaved text, nor does it wait f
   await expect(text(page)).not.toContainText("nur hier");
 });
 
-test("unsaved text survives the way through Kontext's sign-in and leaves nothing in the browser", async ({
-  page,
-}) => {
+/** Meldet sich über Kontext an, tippt ohne Sitzung weiter und steht dann wieder vor der Anmeldung. */
+const typeWithoutKontextSession = async (page: Page) => {
   await page.goto(`${E2E_KONTEXT_URL}/login?return=/health`);
-  await page.getByLabel("E-Mail bei Kontext").fill(`text-${Date.now()}@weber.test`);
+  await page
+    .getByLabel("E-Mail bei Kontext")
+    .fill(`text-${Date.now()}-${test.info().workerIndex}@weber.test`);
   await page.getByRole("button", { name: "Bei Kontext anmelden" }).click();
   const withKontext = page.getByRole("button", { name: "Anmelden mit Kontext" });
   await page.goto(`${E2E_EMBEDDED_URL}/login`);
   await withKontext.click();
   await expect(page.getByRole("heading", { name: "Meine Dateien" })).toBeVisible();
   await typeWithoutSession(page, () => page.context().clearCookies({ name: /^schreibzeug\./ }));
+  return withKontext;
+};
 
+test("unsaved text survives the way through Kontext's sign-in and leaves nothing in the browser", async ({
+  page,
+}) => {
+  const withKontext = await typeWithoutKontextSession(page);
   await withKontext.click();
   await expect(page).toHaveURL(/\/edit\//);
   await expect(text(page)).toHaveText("nur hier");
   await expect(status(page)).toHaveText("Gespeichert");
   expect(await kept(page)).not.toContain("nur hier");
+});
+
+/** Die Desktop-App fragt die Seite, bevor sie ein Fenster schließt (apps/desktop src-tauri/src/asking.rs). */
+const asDesktopApp = (page: Page) =>
+  page.addInitScript(() => Object.assign(window, { schreibzeugDesktop: true }));
+const mayClose = (page: Page) =>
+  page.evaluate(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.());
+/** Ob die Schreibmarke beim Feld steht, das den Fokus hat, und nicht im Dialog oder nirgends. */
+const isCaretInField = (page: Page) =>
+  page.evaluate(() => Boolean(document.getSelection()?.anchorNode?.contains(document.activeElement)));
+const question = (page: Page) => page.getByRole("dialog", { name: "Noch nicht gespeichert" });
+
+test("the desktop app asks before it closes the sign-in while text waits for it (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  expect(await mayClose(page)).toBe("asking");
+  await expect(question(page)).toContainText("„Notiz.txt“");
+  await expect(question(page)).not.toContainText("Kopie");
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  expect(await mayClose(page)).toBe("stays");
+  // Kam die Frage mitten im Tippen, geht es nach einem Mausklick dort weiter.
+  await page.waitForTimeout(1_100);
+  await page.getByLabel("Passwort").click();
+  await page.keyboard.type("geheim");
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  // Playwright tippt am Eingabeweg des Systems vorbei: Echte Tasten brauchen die Schreibmarke im Feld.
+  await expect(question(page)).toHaveCount(0);
+  expect(await isCaretInField(page)).toBe(true);
+  await page.keyboard.type("nis");
+  await expect(page.getByLabel("Passwort")).toHaveValue("geheimnis");
+  // Ebenso, wer erst in den Dialog klickt und ihn dann mit Escape schließt.
+  await page.waitForTimeout(1_100);
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("paragraph").click();
+  await page.keyboard.press("Escape");
+  await expect(question(page)).toHaveCount(0);
+  expect(await isCaretInField(page)).toBe(true);
+  await page.keyboard.type("se");
+  await expect(page.getByLabel("Passwort")).toHaveValue("geheimnisse");
+
+  await signInAgain(page, person);
+  await expect(text(page)).toHaveText("nur hier");
+  await expect(status(page)).toHaveText("Gespeichert");
+  expect(await stored(page, fileId)).toBe("nur hier");
+  expect(await mayClose(page)).toBe(true);
+});
+
+test("closing the sign-in without saving lets the window go at once (#762)", async ({ page }, testInfo) => {
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  await typeWithoutSession(page, () => endSessions(credentialsFor(testInfo).email));
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Ohne Speichern schließen" }).click();
+  await expect.poll(() => mayClose(page)).toBeUndefined();
+});
+
+test("the text still waits when the file does not load after signing in (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  await page.route(`**/api/files/${fileId}/content*`, (route) => route.abort());
+  await signInAgain(page, person);
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveCount(0);
+  expect(await mayClose(page)).toBe("asking");
+});
+
+test("looking at an older version does not take the text that waits for the newest one (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, async () => {
+    // Eine zweite Version mit demselben Inhalt: Nur die erste ist dann eine ältere.
+    const saved = await page.request.put(`/api/files/${openFileId(page)}/content`, { data: Buffer.alloc(0) });
+    expect(saved.ok()).toBe(true);
+    endSessions(person.email);
+  });
+  const newest = `**/api/files/${fileId}/content`;
+  await page.route(newest, (route) => route.abort());
+  await signInAgain(page, person);
+  await expect(page).toHaveURL(/\/edit\//);
+  // Ohne neu zu laden, wie aus der Liste der Versionen: Neu geladen wäre der Text weg.
+  const goTo = (path: string) =>
+    page.evaluate((to) => {
+      history.pushState({}, "", to);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+  await goTo(`/edit/${fileId}?version=1`);
+  await expect(text(page)).toBeVisible();
+  await expect(text(page)).not.toContainText("nur hier");
+  expect(await mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await page.unroute(newest);
+  await goTo(`/edit/${fileId}`);
+  await expect(text(page)).toHaveText("nur hier");
+  await expect(status(page)).toHaveText("Gespeichert");
+  expect(await stored(page, fileId)).toBe("nur hier");
+});
+
+test("closing the editor without saving asks only once, however old the session is (#762)", async ({
+  page,
+}, testInfo) => {
+  await page.clock.install();
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Textdatei", "Notiz");
+  await expect(text(page)).toBeVisible();
+  // So lange hält TanStack Query, was niemand mehr braucht (gcTime): Danach fragt jeder Weg neu nach der Sitzung.
+  await page.clock.fastForward("06:00");
+  endSessions(credentialsFor(testInfo).email);
+  await text(page).click();
+  await page.keyboard.type("nur hier");
+  await expect(page.getByTestId("save-notice")).toContainText("melde dich an");
+  await expect.poll(() => mayClose(page)).toBe("asking");
+  await question(page).getByRole("button", { name: "Ohne Speichern schließen" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(text(page)).toHaveCount(0);
+  expect(await mayClose(page)).toBeUndefined();
+  await expect(question(page)).toHaveCount(0);
+});
+
+test("says that the text is gone when the person may only read the file after signing in (#762)", async ({
+  page,
+}, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const fileId = await typeWithoutSession(page, () => endSessions(person.email));
+  // Wie eine fremde Datei, für die es inzwischen nur noch ein Leserecht gibt.
+  await page.route("**/api/**", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.text();
+    await route.fulfill({
+      response,
+      body: body.includes(fileId) ? body.replaceAll('"role":"owner"', '"role":"view"') : body,
+    });
+  });
+  await signInAgain(page, person);
+  await expect(page.getByTestId("editor-notice")).toContainText("Du darfst diese Datei nur noch ansehen");
+  await expect(text(page)).not.toContainText("nur hier");
+  expect(await mayClose(page)).toBe(true);
+});
+
+test("the desktop app still asks while the way to the other service is being asked for (#762)", async ({
+  page,
+}) => {
+  await asDesktopApp(page);
+  const withKontext = await typeWithoutKontextSession(page);
+  // Bis der Server antwortet, steht die Anmeldeseite noch da.
+  const isAskedFor = page.waitForRequest("**/api/auth/sign-in/**");
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/auth/sign-in/**", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await withKontext.click();
+  await isAskedFor;
+  expect(await mayClose(page)).toBe("asking");
+  await expect(question(page)).toContainText("„Notiz.txt“");
+  // Ginge die Seite jetzt, hätte niemand geantwortet, und die App schlösse das Fenster.
+  const isAnswered = page.waitForResponse("**/api/auth/sign-in/**");
+  answer.resolve();
+  await isAnswered;
+  await page.waitForTimeout(1_000);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(question(page)).toBeVisible();
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  // Erst muss die App davon erfahren, dann geht die Seite: Unterwegs käme keine Antwort mehr an.
+  expect(await mayClose(page)).toBe("stays");
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveText("nur hier");
+});
+
+test("the desktop app's question also stops a page that is already on its way to the other service (#762)", async ({
+  page,
+}) => {
+  await asDesktopApp(page);
+  const withKontext = await typeWithoutKontextSession(page);
+  const answer = Promise.withResolvers<void>();
+  const isOnItsWay = page.waitForRequest(`${E2E_KONTEXT_URL}/authorize**`);
+  await page.route(`${E2E_KONTEXT_URL}/authorize**`, async (route) => {
+    await answer.promise;
+    // Hat die Seite den Weg abgebrochen, wartet darauf niemand mehr.
+    await route.continue().catch(() => {});
+  });
+  // Die Seite fragt sich selbst: Auf dem Weg hinaus nimmt Chromium von Playwright keinen Aufruf an.
+  await page.evaluate(() =>
+    window.addEventListener(
+      "click",
+      () =>
+        setTimeout(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.(), 1_500),
+      { once: true },
+    ),
+  );
+  await withKontext.click({ noWaitAfter: true });
+  await isOnItsWay;
+  await page.waitForTimeout(2_500);
+  answer.resolve();
+  await page.waitForTimeout(1_000);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(question(page)).toBeVisible();
+  // Danach beginnt der Weg von vorn. Scheitert er, sagt es die Seite, und man kann es noch einmal versuchen.
+  await page.route("**/api/auth/sign-in/**", (route) => route.abort(), { times: 1 });
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await withKontext.click();
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveText("nur hier");
+});
+
+test("staying while the file's name is being typed does not rename it once more (#762)", async ({
+  page,
+}, testInfo) => {
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Textdatei", "Notiz");
+  const renames: unknown[] = [];
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fallback();
+    if (request.method() === "PATCH") renames.push(request.postDataJSON());
+    return route.fulfill({ status: 500, body: "{}" });
+  });
+  await text(page).click();
+  await page.keyboard.type("nur hier");
+  const name = page.getByLabel("Dateiname");
+  await name.fill("Plan");
+  await expect.poll(() => mayClose(page)).toBe("asking");
+  // Die Rückfrage nahm dem Feld den Fokus: Das allein benennt um, wie jedes Verlassen.
+  await expect.poll(() => renames).toHaveLength(1);
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await expect(name).toBeFocused();
+  await page.keyboard.type("ung");
+  await expect(name).toHaveValue("Planung");
+  expect(renames).toHaveLength(1);
 });

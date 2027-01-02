@@ -1,7 +1,7 @@
 import forge from "node-forge";
 import { PDFHexString, PDFString } from "pdf-lib";
-import { type ByteRange, latin1, signedBytes, toBinary } from "./bytes";
-import { namesOtherCertificate, readSignedData } from "./cms";
+import { type ByteRange, latin1, signedBytes } from "./bytes";
+import { type DigestName, digestOf, forgeDigest, namesOtherCertificate, readSignedData } from "./cms";
 import { nameOf } from "./identity";
 
 /** What a signature in a PDF says, and whether it holds. */
@@ -57,11 +57,25 @@ type Checked = Pick<SignatureCheck, "intact" | "problem" | "signedAt"> & {
   certificate: forge.pki.Certificate | undefined;
 };
 
-const DIGESTS: Record<string, () => forge.md.MessageDigest> = {
-  [forge.pki.oids.sha256 as string]: () => forge.md.sha256.create(),
-  [forge.pki.oids.sha384 as string]: () => forge.md.sha384.create(),
-  [forge.pki.oids.sha512 as string]: () => forge.md.sha512.create(),
-  [forge.pki.oids.sha1 as string]: () => forge.md.sha1.create(),
+const DIGEST_NAMES: Record<string, DigestName> = {
+  [forge.pki.oids.sha256 as string]: "SHA-256",
+  [forge.pki.oids.sha384 as string]: "SHA-384",
+  [forge.pki.oids.sha512 as string]: "SHA-512",
+  [forge.pki.oids.sha1 as string]: "SHA-1",
+};
+
+/** Der Hash der Bytes, die ein /ByteRange nennt. */
+type RangeDigest = (range: ByteRange, name: DigestName) => Promise<string>;
+
+/** Rechnet jeden Bereich je Verfahren einmal, auch wenn ihn mehrere Signaturen nennen. */
+const rangeDigestOf = (pdf: Uint8Array): RangeDigest => {
+  const known = new Map<string, Promise<string>>();
+  return (range, name) => {
+    const key = `${name} ${range.join(" ")}`;
+    const digest = known.get(key) ?? digestOf(signedBytes(pdf, range), name);
+    known.set(key, digest);
+    return digest;
+  };
 };
 
 const NOT_CERTIFICATES = "Die Signatur passt nicht zum Zertifikat.";
@@ -80,9 +94,12 @@ const verifies = (certificate: forge.pki.Certificate, digest: string, signature:
  * bytes against the messageDigest attribute, and the signer's RSA signature over the attributes, with
  * the certificate the signature carries, which has to be the one a signed attribute names, if any does.
  */
-const checkCms = (der: string, data: Uint8Array): Checked => {
+const checkCms = async (
+  der: string,
+  rangeDigest: (name: DigestName) => Promise<string>,
+): Promise<Checked> => {
   const { signer } = readSignedData(forge.asn1.fromDer(der));
-  const digest = DIGESTS[signer.digest];
+  const digest = DIGEST_NAMES[signer.digest];
   const certificate = signer.certificate && forge.pki.certificateFromAsn1(signer.certificate);
   if (!signer.attributes || !certificate || !digest) {
     return {
@@ -96,10 +113,10 @@ const checkCms = (der: string, data: Uint8Array): Checked => {
   const signingTime = signer.attributes.get(forge.pki.oids.signingTime as string);
   const signedAt = signingTime ? signingDate(signingTime.value as string) : null;
 
-  if (messageDigest !== digest().update(toBinary(data)).digest().getBytes()) {
+  if (messageDigest !== (await rangeDigest(digest))) {
     return { certificate, intact: false, problem: "Das PDF wurde nach dem Signieren verändert.", signedAt };
   }
-  const attributesDigest = digest().update(signer.signedAttributes).digest().getBytes();
+  const attributesDigest = forgeDigest(digest, signer.signedAttributes).digest().getBytes();
   const intact = verifies(certificate, attributesDigest, signer.signature) && !namesOtherCertificate(signer);
   return { certificate, intact, problem: intact ? null : NOT_CERTIFICATES, signedAt };
 };
@@ -170,12 +187,19 @@ const signedDictionary = (text: string, matchIndex: number, [, b, c, d]: ByteRan
   return text.slice(Math.min(start < 0 ? b : start, b), b) + text.slice(c, end);
 };
 
-const checkOne = (pdf: Uint8Array, text: string, matchIndex: number, range: ByteRange): SignatureCheck => {
+const checkOne = async (
+  pdf: Uint8Array,
+  text: string,
+  matchIndex: number,
+  range: ByteRange,
+  rangeDigest: RangeDigest,
+): Promise<SignatureCheck> => {
   const sane = isSaneRange(range, pdf.length) && inOneObject(text, matchIndex, range);
   const inGap = sane ? signatureInGap(text.slice(range[1], range[2])) : { problem: UNREADABLE };
   let checked: Checked;
   try {
-    checked = "der" in inGap ? checkCms(inGap.der, signedBytes(pdf, range)) : refused(inGap.problem);
+    checked =
+      "der" in inGap ? await checkCms(inGap.der, (name) => rangeDigest(range, name)) : refused(inGap.problem);
   } catch {
     checked = refused(UNREADABLE);
   }
@@ -195,15 +219,25 @@ const checkOne = (pdf: Uint8Array, text: string, matchIndex: number, range: Byte
 };
 
 /**
+ * Ob das PDF schon eine Signatur trägt, auch eine, die sich nicht lesen lässt: Jede nennt ihre /ByteRange
+ * im Klartext, denn beim Signieren wird sie in den fertigen Bytes ausgefüllt (12.8.1).
+ */
+export const hasSignature = (pdf: Uint8Array): boolean => latin1(pdf).includes("/ByteRange");
+
+/**
  * Every signature in the PDF, in file order, each checked, at most MAX_SIGNATURES. A ByteRange
  * that is not one a signer writes counts as an unreadable signature, before any of it is decoded.
  */
-export const checkSignatures = (pdf: Uint8Array): SignatureCheck[] => {
+export const checkSignatures = async (pdf: Uint8Array): Promise<SignatureCheck[]> => {
   const text = latin1(pdf);
+  const rangeDigest = rangeDigestOf(pdf);
   const checks: SignatureCheck[] = [];
   for (const match of text.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)) {
     if (checks.length >= MAX_SIGNATURES) break;
-    checks.push(checkOne(pdf, text, match.index, match.slice(1, 5).map(Number) as ByteRange));
+    // Eine nach der anderen: Jede braucht eine Kopie der signierten Bytes.
+    checks.push(
+      await checkOne(pdf, text, match.index, match.slice(1, 5).map(Number) as ByteRange, rangeDigest),
+    );
   }
   return checks;
 };
