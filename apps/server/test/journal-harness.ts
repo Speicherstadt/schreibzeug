@@ -74,10 +74,24 @@ export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {
       .returning({ id: nodes.id })
       .get().id;
 
+  /** Was die Engine jeder Verbindung bekam, auch über ihre früheren Verbindungen und von vor einem Neustart. */
+  const received = new Map<string, Message[][]>();
+  /** Die Zeit der letzten fremden Änderung, die sie bekam, wie die Engine sie sich merkt (docscoapi.js _updateChanges). */
+  const lastOtherTime = (id: string, user: HubUser): number | undefined =>
+    (received.get(id) ?? [])
+      .flat()
+      .flatMap(({ type, changes }) =>
+        type === "authChanges" || type === "saveChanges"
+          ? (changes as Array<{ time: number; useridoriginal: string }>)
+          : [],
+      )
+      .findLast(({ useridoriginal }) => useridoriginal !== user.id)?.time;
+
   /** Eine Verbindung ohne `auth`: was sie bekommt, steht in `messages`. */
   const open = async (fileId: string, user: HubUser) => {
     const messages: Message[] = [];
     const id = await hub.open(fileId, user, (message) => messages.push(message));
+    if (id !== null) received.set(id, [messages]);
     return { id: id as string, refused: id === null, messages, key: messages[0]?.key as string };
   };
 
@@ -92,11 +106,12 @@ export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {
   /** Eine Engine kommt mit ihrer alten Sitzungskennung zurück (docscoapi.js, Wiederverbindung). */
   const comeBack = async (fileId: string, user: HubUser, sessionId: string, extra: Message = {}) => {
     const opened = await open(fileId, user);
+    received.set(opened.id, [...(received.get(sessionId) ?? []), opened.messages]);
     hub.message(opened.id, {
       type: "auth",
       user: { id: user.id },
       sessionId,
-      lastOtherSaveTime: NOW,
+      lastOtherSaveTime: lastOtherTime(sessionId, user) ?? NOW,
       ...extra,
     });
     letIn(hub, fileId);

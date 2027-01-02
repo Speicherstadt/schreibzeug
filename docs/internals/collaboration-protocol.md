@@ -97,18 +97,15 @@ Only then does everyone waiting get the log (`src/collab/joining.ts`).
 - If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
   first editor's leaving would let them in, and they would get the log.
 
-Two gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
+One gap is left, only when a connection breaks at the wrong moment. Nobody is told, and the copies differ: the first
+editor's answer is lost on its way. The engine has already forgotten what it was taking back (`word/Editor/History.js`
+`RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex` (seen in a text document): the second
+editor gets the log with the undone change in it.
 
-- The first editor's answer is lost on its way.
-
-  The engine has already forgotten what it was taking back (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and,
-  once it is back, answers without a `deleteIndex` (seen in a text document): the second editor gets the log with the
-  undone change in it.
-- Someone is away while the log is cut and comes back.
-
-  Their copy is refused ([Losing the connection](collaboration-saving.md#losing-the-connection)), unless the cut left a change from the same
-  save as the undone ones: both have the same time, and their copy keeps the undone change. That also holds for
-  viewers.
+Whoever is away while the log is cut is refused when they come back
+([Losing the connection](collaboration-saving.md#losing-the-connection)), viewers too. The engine names only the time of
+the last change of someone else it has, so the relay gives every change of a session a time of its own, also within one
+save (`struck.ts` `nextTime`); DocsCoServer gives all changes of a save the same one.
 
 ## The engine side
 
