@@ -221,7 +221,7 @@ Times or Courier, and embedded Type 1 and CFF fonts, which LaTeX and Acrobat Dis
 drawn with an outline, for instance as artificial bold, it is missing in the PDF/A. Look through the PDF/A before you
 delete the original.
 
-Up to version 0.1.41 such text could turn into wrong characters. Check PDF/A files made or archived from PDFs with
+Up to version 0.1.44 such text could turn into wrong characters. Check PDF/A files made or archived from PDFs with
 them, and keep the originals until then.
 
 ## E-invoices in PDFs { #e-invoices-zugferd }
