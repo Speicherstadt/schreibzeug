@@ -9,6 +9,8 @@ type Hub = {
   sessions: Map<string, Session>;
   ended: Map<string, Ended>;
   awaiting: ReadonlySet<string>;
+  /** Die Verbindungen, deren Engine noch lädt (hub.ts `loading`). */
+  loading: ReadonlySet<string>;
   storedAt: Map<string, number>;
   /** Wie viele Speichern jeder Datei laufen, von `begin` bis `stored` oder `abandon`. */
   saving: Map<string, number>;
@@ -27,7 +29,8 @@ const holdsAll = (open: Session, save: SessionSave): boolean =>
   asHeld(open, save).index === open.changes.length && (save.cuts ?? open.cuts) === open.cuts;
 
 export const savesOf = (hub: Hub): SessionSaves => {
-  const { sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, end, apply } = hub;
+  const { sessions, ended, awaiting, loading, storedAt, saving, savers } = hub;
+  const { membersOf, startSession, end, apply } = hub;
   /** Die Dateien, deren Speichern gerade von jemandem kommt, dessen Sitzung zu Ende ist (last-saver.ts). */
   const resumed = new Set<string>();
 
@@ -82,11 +85,14 @@ export const savesOf = (hub: Hub): SessionSaves => {
 
   /**
    * Ob alles gespeichert ist, oder niemand mehr da, der das Ungespeicherte speichern könnte: Dann geht eine Version
-   * von außen vor, wie beim Öffnen (hub.ts `open`).
+   * von außen vor, wie beim Öffnen (hub.ts `open`). Wer die Datei zum Bearbeiten gerade erst lädt, bekommt das
+   * Protokoll noch und speichert es.
    */
   const isSettled = (fileId: string): boolean => {
     const open = sessions.get(fileId);
-    return !open || !hasUnsavedChanges(open) || open.participants.every(({ view }) => view);
+    if (!open || !hasUnsavedChanges(open)) return true;
+    const isLoading = membersOf(fileId).some(([id, { viewer }]) => !viewer && loading.has(id));
+    return !isLoading && open.participants.every(({ view }) => view);
   };
 
   return {

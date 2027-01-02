@@ -118,6 +118,8 @@ export const createHub = ({
 }: HubDeps) => {
   const sessions = new Map<string, Session>();
   const connections = new Map<string, Connection>();
+  /** Die Verbindungen, deren Engine noch lädt: Sie hat sich noch nicht angemeldet (`auth`). */
+  const loading = new Set<string>();
   /**
    * The newest version an open session knows holds its document: the one it started at, or one its
    * own clients stored (`stored`, told by the save). Another version is from outside.
@@ -239,6 +241,7 @@ export const createHub = ({
     if (!connection) return;
     apply(connection.fileId, connectionId, (session) => disconnect(session, connectionId, now()));
     connections.delete(connectionId);
+    loading.delete(connectionId);
     leftSinceChange.get(connection.fileId)?.push(connectionId);
     journal.left(connection.fileId, connectionId, sessions.get(connection.fileId)?.changes.length ?? 0);
     settle(connection.fileId);
@@ -298,6 +301,7 @@ export const createHub = ({
       sessions.set(fileId, session);
       const connectionId = crypto.randomUUID();
       connections.set(connectionId, { fileId, user, viewer: allowed.role === "view", send, close });
+      loading.add(connectionId);
       send(sessionMessage(session));
       send(licenseMessage());
       return connectionId;
@@ -306,6 +310,7 @@ export const createHub = ({
     message: (connectionId: string, data: Incoming) => {
       const connection = connections.get(connectionId);
       if (!connection) return;
+      if (data.type === "auth") loading.delete(connectionId);
       if (isFromViewer(data, connection, connectionId, sessions.get(connection.fileId))) return;
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
@@ -353,7 +358,19 @@ export const createHub = ({
     /** All of a user's sessions ended (Kontext's lockout, bearer.ts): their connections are sent away. */
     closeUser: (userId: string) => signOut(({ user }) => user.id === userId),
 
-    ...savesOf({ sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, end, apply }),
+    ...savesOf({
+      sessions,
+      ended,
+      awaiting,
+      loading,
+      storedAt,
+      saving,
+      savers,
+      membersOf,
+      startSession,
+      end,
+      apply,
+    }),
 
     /**
      * The newest version the file's open session knows holds its document (`storedAt`, kept only
