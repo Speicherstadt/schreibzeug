@@ -48,7 +48,7 @@ for (const name of ["kaputt.xlsx", "kaputt.pdf"])
     await expect(notice(page)).toHaveText(UNREADABLE);
   });
 
-test("a PDF that needs a password says so without waiting until the time is up", async ({ page }, testInfo) => {
+test("a PDF that needs a password says so at once", async ({ page }, testInfo) => {
   const pdf = encryptedPdf({ title: "Vertrag", author: "Anna", text: "Notiz", password: "geheim" });
   await uploadBytes(page, testInfo, "geschützt.pdf", Buffer.from(pdf));
   await openRow(page, "geschützt.pdf");
