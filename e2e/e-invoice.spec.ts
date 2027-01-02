@@ -10,6 +10,12 @@ import { openDialog, readEmbeddedInvoice } from "./einvoice";
 
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
 
+/** Die Warnung, dass die Positionen nicht die Summe im Dokument ergeben. */
+const differs = (dialog: Locator) => dialog.getByText(/^Im Dokument steht ein Rechnungsbetrag/);
+
+/** Warum noch keine Summen dastehen. */
+const NO_SUMS = "Summen erscheinen, sobald jede Position Menge, Preis und Steuersatz hat.";
+
 const xmpOf = async (pdf: Uint8Array) => {
   const stream = (await PDFDocument.load(pdf)).catalog.lookup(PDFName.of("Metadata"));
   if (!(stream instanceof PDFRawStream)) return "";
@@ -38,7 +44,7 @@ test("makes a ZUGFeRD invoice from the filled-in invoice template", async ({ pag
   await expect(dialog.getByLabel("Beschreibung, Position 2")).toHaveValue("Einrichtung vor Ort");
   await expect(dialog.getByLabel("Summen")).toContainText("1.125,74 €");
   // The lines add up to the total the document states: no warning.
-  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await expect(differs(dialog)).toHaveCount(0);
 
   // What the document does not say, or says loosely, completed by hand.
   await dialog.getByLabel("Einheit, Position 2").selectOption("HUR");
@@ -191,7 +197,7 @@ test("connects every field that can be wrong with its message", async ({ page },
       ["Beschreibung, Position 1", "", "Position 1 hat keine Beschreibung."],
       ["Menge, Position 1", "0", "Position 1 hat keine Menge."],
       ["Einzelpreis, Position 2", "-5", /^Position 2 hat einen negativen Einzelpreis/],
-      ["Umsatzsteuer, Position 2", "101", "Position 2 hat keinen gültigen Steuersatz."],
+      ["Umsatzsteuer, Position 2", "101", "Position 2 hat keinen gültigen Steuersatz (z. B. 19)."],
     ],
   };
   const fields = Object.entries(groups).flatMap(([name, wrong]) =>
@@ -230,7 +236,7 @@ test("asks for a price, a quantity and a tax rate it cannot read, and shows no s
       "4",
       "Position 1 hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).",
     ],
-    ["Umsatzsteuer, Position 1", "19", "Position 1 hat keinen gültigen Steuersatz."],
+    ["Umsatzsteuer, Position 1", "19", "Position 1 hat keinen gültigen Steuersatz (z. B. 19)."],
   ] as const) {
     const field = dialog.getByLabel(label, { exact: true });
     for (const wrong of ["", "abc", "1o0"]) {
@@ -243,7 +249,7 @@ test("asks for a price, a quantity and a tax rate it cannot read, and shows no s
       await expect(field).toHaveAttribute("aria-invalid", "true");
       await expect(field).toHaveAccessibleDescription(message);
       // Ohne Summe gibt es auch nichts, was von der im Dokument abweicht.
-      await expect(dialog.getByRole("status")).toHaveCount(0);
+      await expect(differs(dialog)).toHaveCount(0);
     }
     await field.fill(good);
     await expect(sums).toContainText("1.125,74 €");
@@ -256,12 +262,80 @@ test("asks for a price, a quantity and a tax rate it cannot read, and shows no s
   await expect(sums).toContainText("190,00 €");
 });
 
+test("says why no sum is shown, before anything is clicked, and only then", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  // Die Zeile ist vorher schon da, sonst bliebe ihr Text für einen Screenreader oft stumm.
+  const reason = dialog.getByRole("group", { name: "Positionen" }).getByRole("status").last();
+  await expect(reason).toHaveText("");
+  const sums = dialog.getByLabel("Summen");
+  for (const [label, good] of [
+    ["Einzelpreis, Position 1", "189,00"],
+    ["Menge, Position 1", "4"],
+    ["Umsatzsteuer, Position 1", "19"],
+  ] as const) {
+    const field = dialog.getByLabel(label, { exact: true });
+    await field.fill("1o0");
+    await expect(reason).toHaveText(NO_SUMS);
+    await expect(reason).toBeVisible();
+    await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(0);
+    await field.fill(good);
+    await expect(reason).toHaveText("");
+    await expect(sums).toContainText("€");
+  }
+  // Eine neue Position hat noch keinen Preis.
+  await dialog.getByRole("button", { name: "Position hinzufügen" }).click();
+  await expect(reason).toHaveText(NO_SUMS);
+  // Ohne Umsatzsteuer fehlt auch kein Steuersatz.
+  await dialog.getByRole("combobox", { name: /^Umsatzsteuer/ }).selectOption("small-business");
+  await expect(reason).toHaveText("Summen erscheinen, sobald jede Position Menge und Preis hat.");
+  // Stehen Summen da und weichen ab, sagt dieselbe Zeile das.
+  await dialog.getByRole("button", { name: "Position 3 entfernen" }).click();
+  await expect(reason).toHaveText(/^Im Dokument steht ein Rechnungsbetrag von 1\.125,74/);
+});
+
+test("fits the reason for missing sums on every width, light and dark", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  await dialog.getByLabel("Einzelpreis, Position 1").fill("");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [1280, 360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(dialog.getByText(NO_SUMS)).toBeVisible();
+      const over = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(over, `${colorScheme}, ${width} px`).toBeLessThanOrEqual(0);
+      // Die Farben wechseln nicht auf einmal.
+      await expect
+        .poll(() => violations(page, "dialog"), { message: `${colorScheme}, ${width} px` })
+        .toEqual([]);
+    }
+  }
+});
+
+test("says which line was removed and how many are left", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  const said = dialog.getByRole("group", { name: "Positionen" }).getByRole("status").first();
+  const add = dialog.getByRole("button", { name: "Position hinzufügen" });
+  await expect(said).toHaveText("");
+  await add.click();
+  await dialog.getByRole("button", { name: "Position 2 entfernen" }).press("Enter");
+  await expect(said).toHaveText("Position 2 entfernt, noch 2 Positionen");
+  await dialog.getByRole("button", { name: "Position 2 entfernen" }).press("Enter");
+  await expect(said).toHaveText("Position 2 entfernt, noch 1 Position");
+  // Nach „hinzufügen“ ist sie leer: Dieselbe Meldung noch einmal bliebe sonst stumm.
+  await add.click();
+  await expect(said).toHaveText("");
+  await dialog.getByRole("button", { name: "Position 2 entfernen" }).press("Enter");
+  await expect(said).toHaveText("Position 2 entfernt, noch 1 Position");
+  await dialog.getByRole("button", { name: "Position 1 entfernen" }).press("Enter");
+  await expect(said).toHaveText("Position 1 entfernt, keine Position mehr da");
+});
+
 test("keeps the focus at the lines when one is removed, and says once that none is left", async ({
   page,
 }, testInfo) => {
   const dialog = await openIncomplete(page, testInfo);
   const remove = (position: number) => dialog.getByRole("button", { name: `Position ${position} entfernen` });
-  const add = dialog.getByRole("button", { name: "Position", exact: true });
+  const add = dialog.getByRole("button", { name: "Position hinzufügen", exact: true });
   await remove(1).press("Enter");
   await expect(remove(2)).toHaveCount(0);
   await expect(remove(1)).toBeFocused();
@@ -271,7 +345,7 @@ test("keeps the focus at the lines when one is removed, and says once that none 
 
   await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
   await expect(dialog.getByText("Die Rechnung hat keine Positionen.")).toBeVisible();
-  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await expect(differs(dialog)).toHaveCount(0);
 });
 
 test("tells a wrong field from a right one in forced colours", async ({ page }, testInfo) => {
@@ -330,7 +404,7 @@ for (const width of [1280, 360]) {
     await dialog.getByLabel("Rechnungsnummer").fill("RE-1");
     await dialog.getByRole("group", { name: "Empfänger" }).getByLabel("Ort").fill("Bühl");
     for (let at = 3; at <= 25; at++)
-      await dialog.getByRole("button", { name: "Position", exact: true }).click();
+      await dialog.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
     await page.setViewportSize({ width, height: 640 });
     await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
     const field = dialog.getByLabel("Beschreibung, Position 2", { exact: true });

@@ -21,8 +21,8 @@ Schreibzeug creates them from a text document and [shows received ones](pdf.md#e
 3. **Check and complete** the data that was read from the document. Make sure the unit prices are **net**: not every gross price is recognized.
 4. Choose **Create e-invoice**. It downloads `<Name> (E-Rechnung).pdf`.
 
-The XML contains what is in the dialog, not what is on the page. If a total in the document differs from
-the sum of the line items, the dialog says so. **Remember in this browser** keeps your company's details.
+The XML contains what is in the dialog, not what is on the page. Totals appear once every line item has a quantity,
+a price and a VAT rate. If a total in the document differs from the sum of the line items, the dialog says so. **Remember in this browser** keeps your company's details.
 
 ## What is read, and what stays empty { #what-is-read }
 

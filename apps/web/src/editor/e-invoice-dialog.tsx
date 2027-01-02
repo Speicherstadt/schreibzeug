@@ -13,9 +13,8 @@ import {
 } from "./e-invoice";
 import { Field, Section } from "./e-invoice-fields";
 import { LinesTable } from "./e-invoice-lines";
-import { BankFields, InvoiceFields, PartyFields, TotalsList } from "./e-invoice-parts";
+import { BankFields, InvoiceFields, PartyFields, TotalsList, TotalsNotice } from "./e-invoice-parts";
 import { ProblemList, ProblemsProvider } from "./e-invoice-problems";
-import { money } from "./invoice";
 
 /** What the dialog starts from: the form filled from the document, and the total it states. */
 export type EInvoiceStart = { form: InvoiceForm; statedTotal: number | undefined };
@@ -73,12 +72,6 @@ const EInvoiceForm = ({
     setForm((current) => ({ ...current, seller: { ...current.seller, ...patch } }));
   const setBuyer = (patch: Partial<PartyForm>) =>
     setForm((current) => ({ ...current, buyer: { ...current.buyer, ...patch } }));
-  // Ohne Positionen sagt das schon die Prüfung.
-  const differs =
-    start.statedTotal !== undefined &&
-    totals !== null &&
-    draft.lines.length > 0 &&
-    start.statedTotal !== totals.gross;
 
   const create = async () => {
     setTries((count) => count + 1);
@@ -136,14 +129,12 @@ const EInvoiceForm = ({
           />
           <ProblemList of="lines" />
           <TotalsList totals={totals} />
-          {differs && (
-            <p role="status" className="m-0 text-sm text-[var(--warning)]">
-              {m.e_invoice_dialog_total_differs({
-                stated: money(start.statedTotal ?? 0, "EUR"),
-                computed: money(totals.gross, "EUR"),
-              })}
-            </p>
-          )}
+          <TotalsNotice
+            totals={totals}
+            // Ohne Positionen sagt das schon die Prüfung.
+            statedTotal={draft.lines.length > 0 ? start.statedTotal : undefined}
+            taxMode={form.taxMode}
+          />
         </Section>
 
         <div role="alert" className="empty:hidden">
