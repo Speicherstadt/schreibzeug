@@ -74,6 +74,7 @@ const testChannel = () => {
         observers.add(observer);
         return () => observers.delete(observer);
       },
+      rejoin: () => {},
       close: () => {},
     },
   };

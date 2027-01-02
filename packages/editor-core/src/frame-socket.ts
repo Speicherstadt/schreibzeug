@@ -42,6 +42,26 @@ const followEmptySave = () => {
 };
 
 /**
+ * Trennt die Engine die Verbindung, ist der Kanal zu Ende, außer sie will gleich eine neue: So öffnet sie eine Tabelle
+ * neu, in der jemand etwas zurückgenommen hat (common/apiBase.js reopenFileWithReconnection, cell-reopen.ts). Beides
+ * geschieht in einem Zug, deshalb genügt es, das Ende des Zugs abzuwarten.
+ */
+const leaveUnlessBack = (channel: CollabChannel) => {
+  const due: { timer?: ReturnType<typeof setTimeout> | undefined } = {};
+  return {
+    leave: () => {
+      due.timer = setTimeout(channel.close, 0);
+    },
+    back: () => {
+      if (due.timer === undefined) return;
+      clearTimeout(due.timer);
+      due.timer = undefined;
+      channel.rejoin();
+    },
+  };
+};
+
+/**
  * A stand-in for the socket.io client in the engine's frame. sdkjs takes `window.io` if it is a
  * function (common/editorscommon.js getSocketIO) and uses only this part of it
  * (common/docscoapi.js _initSocksJs): `on("connect" | "disconnect" | "connect_error" | "message")`,
@@ -55,8 +75,10 @@ const followEmptySave = () => {
  * Ausfall erfährt sie nur in ihrem eigenen (common/apiBase.js window.onerror): Sonst nähme sie still nichts mehr an,
  * und „Speichern“ schriebe ihre kaputte Kopie in die Datei (#658).
  */
-export const createFrameSocketIO =
-  (frame: FrameScope, channel: CollabChannel) => (options: { auth?: unknown }) => {
+export const createFrameSocketIO = (frame: FrameScope, channel: CollabChannel) => {
+  const leaving = leaveUnlessBack(channel);
+  return (options: { auth?: unknown }) => {
+    leaving.back();
     const handlers = new Map<string, Handler[]>();
     const managerHandlers = new Map<string, Handler[]>();
     const fire = (name: string, ...args: unknown[]) => {
@@ -82,7 +104,7 @@ export const createFrameSocketIO =
       connect: () => socket,
       disconnect: () => {
         stopListening();
-        channel.close();
+        leaving.leave();
         fire("disconnect", "io client disconnect");
         return socket;
       },
@@ -125,3 +147,4 @@ export const createFrameSocketIO =
 
     return socket;
   };
+};

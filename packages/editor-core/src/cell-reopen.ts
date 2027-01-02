@@ -1,0 +1,194 @@
+/** cell/view/WorksheetView.js: was von einem Blatt zu sehen und was darauf ausgewählt ist; Zeilen und Spalten ab 0. */
+export type SheetPlace = {
+  model: { getName(): string; selectionRange: { getLast(): { clone(): object } } };
+  getVisibleRange(): { r1: number; c1: number };
+  setSelection(range: object): void;
+  scrollToCell(row: number, column: number): void;
+};
+
+/** cell/view/WorkbookView.js: Beim Neuöffnen entsteht eine neue, auf denselben Elementen. */
+export type RetiringView = {
+  removeEventListeners(): void;
+  cellEditor: { removeEventListeners(): void };
+  /** Hört auf das Schließen des Fensters; ohne offene Formel rührt es `wb` dann nicht an. */
+  externalSelectionController: { wb: unknown };
+  /** common/Scrolls/mobileTouchManagerBase.js: gibt es auch am Rechner; `delegate` führt zur Ansicht. */
+  MobileTouchManager?: { delegate: unknown } | undefined;
+};
+
+/** cell/view/EventsController.js: einer für alle Ansichten, `init` gibt ihm die nächste. */
+export type EventsController = {
+  init(...args: unknown[]): unknown;
+  vsbApi: unknown;
+  hsbApi: unknown;
+};
+
+/** Was das Neuöffnen in cell/api.js und common/apiBase.js berührt. */
+export type ReopeningApi = {
+  asc_CloseFile?(): void;
+  asc_getZoom(): number;
+  asc_setZoom(factor: number): void;
+  asc_getWorksheetsCount(): number;
+  asc_getWorksheetName(index: number): string;
+  asc_getActiveWorksheetIndex(): number;
+  asc_showWorksheet(index: number): void;
+  asc_showComments(resolved: boolean): void;
+  asc_Resize(): void;
+  onDocumentContentReady(): void;
+  CoAuthoringApi: { onChangesIndex?(length: number): void };
+  controller: EventsController;
+  /** common/editorscommon.js: ob die Engine selbst auf Maus und Fenster hört. */
+  frameManager: { isInitFrameManager: boolean };
+  wb: RetiringView & { getWorksheet(): SheetPlace };
+};
+
+/** common/editorscommon.js CDocumentUrls */
+type ImageUrls = { getUrls(): Record<string, string>; addUrls(urls: Record<string, string>): void };
+
+type Timers = Pick<Window, "setInterval" | "clearInterval">;
+
+const placeOf = (api: ReopeningApi) => {
+  const sheet = api.wb.getWorksheet();
+  return {
+    name: sheet.model.getName(),
+    selection: sheet.model.selectionRange.getLast().clone(),
+    top: sheet.getVisibleRange(),
+    zoom: api.asc_getZoom(),
+  };
+};
+
+const goBackTo = (api: ReopeningApi, { name, selection, top, zoom }: ReturnType<typeof placeOf>): void => {
+  if (api.asc_getZoom() !== zoom) api.asc_setZoom(zoom);
+  const names = Array.from({ length: api.asc_getWorksheetsCount() }, (_, at) => api.asc_getWorksheetName(at));
+  const index = names.indexOf(name);
+  // Auch das Blatt kann zurückgenommen sein: Dann bleibt das, das die Engine zeigt.
+  if (index < 0) return;
+  api.asc_showWorksheet(index);
+  const sheet = api.wb.getWorksheet();
+  sheet.setSelection(selection);
+  sheet.scrollToCell(top.r1, top.c1);
+};
+
+/**
+ * Die alte Ansicht hörte sonst weiter auf die Eingabezeile und hielte das alte Blatt fest. Die Engine räumt sie nur
+ * auf, wenn sie selbst eingebettet ist (cell/api.js asc_CloseFile, `isFrameEditor`).
+ */
+const retireView = (view: RetiringView): void => {
+  view.removeEventListeners();
+  view.cellEditor.removeEventListeners();
+  view.externalSelectionController.wb = null;
+};
+
+/**
+ * Der Controller bleibt und bekommt mit `init` die neue Ansicht. Auf Maus und Fenster hört er schon; noch einmal, und
+ * jeder Klick zählte doppelt. Die alten Rollbalken gehen erst jetzt, wie in der Versionsgeschichte (cell/api.js, beim
+ * Öffnen): Wer vorher noch rollt, braucht sie.
+ */
+const takeNextView = ({ controller, frameManager }: ReopeningApi, page: Document): void => {
+  const { init } = controller;
+  controller.init = (...args) => {
+    for (const id of ["ws-v-scrollbar", "ws-h-scrollbar"]) page.getElementById(id)?.remove();
+    controller.vsbApi = null;
+    controller.hsbApi = null;
+    const { isInitFrameManager } = frameManager;
+    frameManager.isInitFrameManager = false;
+    try {
+      return init.apply(controller, args);
+    } finally {
+      frameManager.isInitFrameManager = isInitFrameManager;
+    }
+  };
+};
+
+/**
+ * Jedes Öffnen beginnt einen Zeitgeber, der alle 40 ms speichern will (common/apiBase.js onDocumentContentReady), und
+ * keiner endet je. Mit jedem Neuöffnen käme einer dazu.
+ */
+const keepOneTimer = (api: ReopeningApi, win: Timers): void => {
+  const { onDocumentContentReady: ready } = api;
+  const { setInterval: start } = win;
+  const begun: number[] = [];
+  api.onDocumentContentReady = () => {
+    for (const timer of begun.splice(0)) win.clearInterval(timer);
+    win.setInterval = ((...args: Parameters<typeof start>) => {
+      const timer = start.apply(win, args);
+      begun.push(timer);
+      return timer;
+    }) as typeof start;
+    try {
+      ready.call(api);
+    } finally {
+      win.setInterval = start;
+    }
+  };
+};
+
+/** So lange nach dem letzten Öffnen wartet das nächste: Wer mehrmals schnell zurücknimmt, löst nur wenige aus. */
+export const REOPEN_PAUSE_MS = 1_000;
+
+/**
+ * Nimmt jemand in einer Tabelle etwas zurück, öffnet die Engine sie bei allen, die nur ansehen, im selben Rahmen neu:
+ * Anders als Text und Präsentation kann sie fremde Änderungen nicht zurücknehmen (cell/api.js `onChangesIndex`). Dabei
+ * vergisst sie, was zu sehen war, und die Adressen der Bilder (`asc_CloseFile`). Beides bleibt hier erhalten.
+ *
+ * `length` sagt, wie lang das Protokoll jetzt ist. Was sie in der Pause oder während des Öffnens nicht zurücknimmt,
+ * holt die Frage danach nach: Hat sie mehr als das Protokoll, öffnet sie noch einmal.
+ */
+export const followCuts = (
+  api: ReopeningApi,
+  { win, urls, length }: { win: Timers & Pick<Window, "document">; urls: ImageUrls; length: () => number },
+) => {
+  const before: {
+    place?: ReturnType<typeof placeOf> | undefined;
+    touch?: RetiringView["MobileTouchManager"];
+    isReopening?: true;
+  } = {};
+  const { asc_CloseFile: close } = api;
+  keepOneTimer(api, win);
+  api.asc_CloseFile = () => {
+    before.place = placeOf(api);
+    if (!before.isReopening) takeNextView(api, win.document);
+    before.isReopening = true;
+    const images = { ...urls.getUrls() };
+    before.touch = api.wb.MobileTouchManager;
+    retireView(api.wb);
+    close?.call(api);
+    urls.addUrls(images);
+  };
+  return {
+    /** Nach jedem Öffnen. Beim ersten zeigt cell.ts `contentReady` das Blatt. */
+    opened: () => {
+      const { place, touch } = before;
+      before.place = undefined;
+      // Erst jetzt: Wer vorher noch rollt, braucht ihn. Die Engine behält ihn als Zuhörer (asc_onEditCell).
+      if (touch) touch.delegate = null;
+      if (place) {
+        api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
+        api.asc_showComments(false);
+        api.asc_Resize();
+        goBackTo(api, place);
+      }
+      // Jedes Öffnen bringt einen neuen Kanal mit eigenem Zuhörer (common/apiBase.js reopenFileWithReconnection).
+      const { CoAuthoringApi: relay } = api;
+      const { onChangesIndex: takeBack } = relay;
+      if (!takeBack) return;
+      if (place) relay.onChangesIndex = () => undefined;
+      const resume = () => {
+        relay.onChangesIndex = takeBack;
+        takeBack.call(relay, length());
+      };
+      setTimeout(resume, place ? REOPEN_PAUSE_MS : 0);
+    },
+  };
+};
+
+/** Richtet es für eine Tabelle ein, die jemand nur ansieht. Ohne andere kürzt niemand etwas. */
+export const reopenAfterCuts = (
+  win: Timers & Pick<Window, "document"> & { AscCommon: { g_oDocumentUrls: ImageUrls } },
+  api: ReopeningApi & { asc_registerCallback(name: "asc_onDocumentContentReady", opened: () => void): void },
+  store: { get(): { session: { seen: number } } },
+): void => {
+  const urls = win.AscCommon.g_oDocumentUrls;
+  const cuts = followCuts(api, { win, urls, length: () => store.get().session.seen });
+  api.asc_registerCallback("asc_onDocumentContentReady", () => cuts.opened());
+};

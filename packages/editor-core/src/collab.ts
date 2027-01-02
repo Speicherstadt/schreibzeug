@@ -43,6 +43,11 @@ export type CollabChannel = {
    * erste wieder `schreibzeug:session`: Ihr Schlüssel sagt, ob es noch dieselbe Sitzung ist.
    */
   observe: (observer: (json: string) => void) => () => void;
+  /**
+   * Beginnt mit einer neuen Verbindung von vorn, als wäre die Datei gerade erst geöffnet: für eine Engine, die sie
+   * selbst neu öffnet (frame-socket.ts). Wer schon mitliest (`observe`), liest weiter mit.
+   */
+  rejoin: () => void;
   close: () => void;
 };
 
@@ -163,6 +168,16 @@ export const joinSession = (
       observe: (observer) => {
         observers.add(observer);
         return () => observers.delete(observer);
+      },
+      rejoin: () => {
+        if (closed) return;
+        // Die alte hat nichts mehr zu sagen; sonst verbände sie sich nach ihrem Ende noch einmal.
+        socket.onmessage = null;
+        socket.onclose = null;
+        socket.close();
+        open = false;
+        pending.length = 0;
+        connect();
       },
       close: () => {
         closed = "left";

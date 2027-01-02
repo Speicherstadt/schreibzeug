@@ -814,6 +814,8 @@ export const openDocument = <
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
+        // Eine Tabelle öffnet sich bei Ansehenden auch später neu (cell-reopen.ts): Alles hier gilt dann schon.
+        if (settled) return;
         if (options.collaboration) startCoEditing(win, base);
         pasted.start();
         // The engine makes its input right after telling that the content is ready (word/api.js
