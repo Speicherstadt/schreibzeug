@@ -310,18 +310,27 @@ describe("draftProblems", () => {
     };
     expect(problemsWith({ quantity: undefined })).toEqual([
       {
+        code: "line_quantity_unreadable",
+        position: 1,
         text: "Position 1 hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).",
         fields: ["lines.0.quantity"],
       },
     ]);
     expect(problemsWith({ unitPrice: undefined })).toEqual([
       {
+        code: "line_price_unreadable",
+        position: 1,
         text: "Position 1 hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).",
         fields: ["lines.0.unitPrice"],
       },
     ]);
     expect(problemsWith({ taxRate: undefined })).toEqual([
-      { text: "Position 1 hat keinen gültigen Steuersatz (z. B. 19).", fields: ["lines.0.taxRate"] },
+      {
+        code: "line_tax_rate_invalid",
+        position: 1,
+        text: "Position 1 hat keinen gültigen Steuersatz (z. B. 19).",
+        fields: ["lines.0.taxRate"],
+      },
     ]);
     expect(problemsWith({ unitPrice: 0, taxRate: 0 })).toEqual([]);
   });
@@ -329,13 +338,17 @@ describe("draftProblems", () => {
   it("marks only the start when one day of service, given once, is no date", () => {
     // Das Formular übernimmt „Leistung vom“, wenn „Leistung bis“ leer ist: Das leere Feld ist nicht falsch.
     expect(draftProblems({ ...sampleDraft(), serviceFrom: "20266-10-01", serviceTo: "20266-10-01" })).toEqual(
-      [{ text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom"] }],
+      [{ code: "service_invalid", text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom"] }],
     );
   });
 
   it("says once that the service period is no date, for both of its ends", () => {
     expect(draftProblems({ ...sampleDraft(), serviceFrom: "gestern", serviceTo: "morgen" })).toEqual([
-      { text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom", "serviceTo"] },
+      {
+        code: "service_invalid",
+        text: "Der Leistungszeitraum ist kein Datum.",
+        fields: ["serviceFrom", "serviceTo"],
+      },
     ]);
   });
 });
