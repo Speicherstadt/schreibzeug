@@ -430,5 +430,6 @@ without it. `own-changes.ts` clears that index, as a text document does itself.
 
 Undoing in a spreadsheet, the engine moves each of the person's own changes to where its cells are now, going through
 every later change (`cell/model/UndoRedo.js` `CommuteRelated`). It did not compare the sheets: after a row was inserted
-on another sheet, undo wrote the old value one row too low. `undo-sheets.ts` skips changes on other sheets there.
+on another sheet, undo wrote the old value one row too low, and the selection and a moved chart followed it.
+`undo-sheets.ts` skips changes on other sheets there.
 Formulas that point to another sheet still follow, because the engine adjusts them before that and separately.

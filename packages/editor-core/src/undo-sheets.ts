@@ -9,29 +9,43 @@
  * davor, in `UndoRedoItemSerializable.CommuteRelated`.
  */
 
-/** cell/model/UndoRedo.js UndoRedoItemSerializable; was die ganze Mappe betrifft, nennt kein Blatt. */
-type SheetChange = { nSheetId?: string | null };
+/** cell/model/UndoRedo.js UndoRedoItemSerializable. Das Blatt steht je nach Art an einer anderen Stelle. */
+type SheetChange = {
+  nSheetId?: string | null;
+  /** Die Auswahl vor dem Schritt (CChangesPointChange); in der Umkehrung steht ihr Blatt unter `RedoSheetId`. */
+  oData?: { Point?: { RedoSheetId?: string | null } | null } | null;
+  /** Ein Diagramm, ein Bild oder eine Form (common/Drawings/DrawingsChanges.js). */
+  oClass?: { Class?: { worksheet?: { Id: string } | null } | null } | null;
+};
 type Changes = { prototype: { CommuteRelated(undone: SheetChange, later: SheetChange): boolean } };
 
-/** Die Klassen, die den Platz einer Änderung umrechnen. */
-const PLACED = [
-  "UndoRedoCell",
-  "UndoRedoWoorksheet",
-  "UndoRedoRowCol",
-  "UndoRedoComment",
-  "UndoRedoAutoFilters",
-] as const;
+/** Aus dem Rahmen der Tabelle (CellWindow): die Klassen, die den Platz einer Änderung umrechnen. */
+export type UndoSheetsWindow = {
+  AscCommonExcel: Record<
+    "UndoRedoCell" | "UndoRedoWoorksheet" | "UndoRedoRowCol" | "UndoRedoComment" | "UndoRedoAutoFilters",
+    Changes
+  >;
+  AscDFH: { CChangesDrawingsObjectNoId: Changes };
+};
 
-/** Aus dem Rahmen der Tabelle (CellWindow). */
-export type UndoSheetsWindow = { AscCommonExcel: Record<(typeof PLACED)[number], Changes> };
+const sheetOf = ({ nSheetId, oData, oClass }: SheetChange): string | null | undefined =>
+  nSheetId ?? oData?.Point?.RedoSheetId ?? oClass?.Class?.worksheet?.Id;
 
-/** Ob `later` Zellen auf dem Blatt von `change` verschieben kann. */
-export const mayShareSheet = (change: SheetChange, later: SheetChange): boolean =>
-  !change.nSheetId || !later.nSheetId || change.nSheetId === later.nSheetId;
+/** Ob `later` verschieben kann, was `change` betrifft; nennt eine kein Blatt, entscheidet die Engine. */
+export const mayShareSheet = (change: SheetChange, later: SheetChange): boolean => {
+  const [sheet, other] = [sheetOf(change), sheetOf(later)];
+  return !sheet || !other || sheet === other;
+};
 
-export const undoOnOwnSheet = ({ AscCommonExcel }: UndoSheetsWindow): void => {
-  for (const name of PLACED) {
-    const { prototype } = AscCommonExcel[name];
+export const undoOnOwnSheet = ({ AscCommonExcel, AscDFH }: UndoSheetsWindow): void => {
+  for (const { prototype } of [
+    AscCommonExcel.UndoRedoCell,
+    AscCommonExcel.UndoRedoWoorksheet,
+    AscCommonExcel.UndoRedoRowCol,
+    AscCommonExcel.UndoRedoComment,
+    AscCommonExcel.UndoRedoAutoFilters,
+    AscDFH.CChangesDrawingsObjectNoId,
+  ]) {
     const { CommuteRelated: follow } = prototype;
     prototype.CommuteRelated = function (undone, later) {
       return mayShareSheet(undone, later) ? follow.call(this, undone, later) : true;
