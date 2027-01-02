@@ -22,10 +22,8 @@ type SheetChange = {
     nCol?: number;
     /** Der Platz sortierter Zellen. */
     bbox?: Range;
-    /** Verschobene oder verbundene Zellen. */
+    /** Verschobene Zellen (UndoRedoData_FromTo), nur mit `sheetIdTo`; `nSheetId` ist das Blatt, von dem sie kommen. */
     from?: Range | null;
-    to?: Range | null;
-    /** Nur bei verschobenen (UndoRedoData_FromTo); `nSheetId` nennt das Blatt, von dem sie kommen. */
     sheetIdTo?: string | null;
   } | null;
   /** Ein Diagramm, ein Bild oder eine Form (common/Drawings/DrawingsChanges.js). */
@@ -58,9 +56,9 @@ const takenAway = ({ nSheetId, oData }: SheetChange): Range | null =>
 /** Ein Kommentar zur ganzen Mappe nennt kein Blatt und steht doch in der ersten Zelle. */
 const isIn = ({ r1, c1, r2, c2 }: Range, { nSheetId, oData }: SheetChange): boolean => {
   if (!nSheetId || !oData) return false;
-  const { nRow, nCol, bbox, from, to } = oData;
+  const { nRow, nCol, bbox, from, sheetIdTo } = oData;
   const cell = nRow !== undefined && nCol !== undefined && { r1: nRow, c1: nCol, r2: nRow, c2: nCol };
-  return [cell, bbox, from, to].some(
+  return [cell, bbox, sheetIdTo && from].some(
     (place) => place && r1 <= place.r1 && place.r2 <= r2 && c1 <= place.c1 && place.c2 <= c2,
   );
 };
