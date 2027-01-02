@@ -12,7 +12,8 @@ import { E2E_LOCAL_ROOT, E2E_LOCAL_TOKEN, E2E_LOCAL_URL } from "./local";
 test.use({ baseURL: E2E_LOCAL_URL });
 
 const openInApp = async (page: Page, name: string, bytes: Buffer | string) => {
-  const folder = `Beenden ${name} ${test.info().retry}`;
+  // Je Test einer: Zwei Tests mit derselben Datei laufen nebeneinander und schrieben sonst ineinander.
+  const folder = `Beenden ${test.info().testId} ${test.info().retry}`;
   await mkdir(join(E2E_LOCAL_ROOT, folder), { recursive: true });
   await writeFile(join(E2E_LOCAL_ROOT, folder, name), bytes);
   await page.addInitScript(() => Object.assign(window, { schreibzeugDesktop: true }));

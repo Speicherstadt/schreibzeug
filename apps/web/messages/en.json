@@ -1509,5 +1509,8 @@
   "errors_ink_too_many_points": "The signature has too many points.",
   "errors_ink_invalid_points": "The signature contains invalid points.",
   "errors_linearized": "A PDF reader could read this PDF as optimized for web viewing and show something different after signing than now, so Schreibzeug does not sign it. If it is not signed yet, a small change and saving usually helps; a PDF that is already signed cannot be signed further as it is.",
-  "text_page_copy_mark": "Copy"
+  "text_page_copy_mark": "Copy",
+  "waiting_text_named": "Your unsaved text in “{name}” is waiting in this window and will be back once you're signed in and the file is open. If you close the window now, it will be lost.",
+  "waiting_text_unnamed": "Your unsaved text is waiting in this window and will be back once you're signed in and the file is open. If you close the window now, it will be lost.",
+  "text_view_lost_text": "You can only view this file now, so your unsaved text could not be kept."
 }
