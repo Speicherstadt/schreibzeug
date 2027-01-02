@@ -39,8 +39,9 @@ export type Ended = Pick<Session, "baseVersion" | "key" | "cuts" | "struck"> & {
  * gespeicherte `version` ist: Das hat nur, wer nach der letzten Änderung am Protokoll ging (`left`), mit jeder
  * Kennung, die er bis dahin hatte. Ist es leer, kann es gekürzt sein, und wer vorher ging, hält das
  * Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`). Wer nur ansah und beim Streichen
- * schon keine Leitung mehr hatte, zählt hier noch mit: Ihn hält `struck` auf, das die nächste Sitzung erbt
- * (nur im Speicher, nicht nach einem Neustart).
+ * schon keine Leitung mehr hatte, zählt hier noch mit: Ihn hält `struck` auf, das die nächste Sitzung erbt, solange
+ * der Server läuft. Nur bei leerem Protokoll: Sonst beginnt sie an einer neuen Version, und sein Editor öffnet
+ * ohnehin neu (editor-core collab.ts `restarted`).
  */
 export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
   const { refused } = session.saveLock;
@@ -50,7 +51,8 @@ export const endedOf = (session: Session, left: readonly string[], version: numb
   const whole = session.issued.filter(
     ({ account, indexUser }) => !(`${account}${indexUser}` in refused) && stayed.has(indexUser),
   );
-  const { baseVersion, key, cuts, struck = [] } = session;
+  const { baseVersion, key, cuts } = session;
+  const struck = session.changes.length === 0 ? (session.struck ?? []) : [];
   return { ids: firstAndLast(whole).slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts, struck };
 };
 
