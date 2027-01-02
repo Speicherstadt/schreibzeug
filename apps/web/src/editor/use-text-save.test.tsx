@@ -41,6 +41,31 @@ const Probe = ({ revision }: { revision: number }) => {
   return null;
 };
 
+/** Prüfsummen, die noch rechnen: Das geschieht neben der Seite, und die vorgestellte Uhr wartet nicht darauf. */
+const hashing = new Set<Promise<unknown>>();
+const digest = crypto.subtle.digest.bind(crypto.subtle);
+vi.spyOn(crypto.subtle, "digest").mockImplementation((...args) => {
+  const hash = digest(...args);
+  hashing.add(hash);
+  return hash.finally(() => hashing.delete(hash));
+});
+const hashed = async (): Promise<void> => {
+  if (hashing.size === 0) return;
+  await Promise.all(hashing);
+  await vi.advanceTimersByTimeAsync(0);
+  return hashed();
+};
+
+/** Schritt für Schritt: Wie im Browser ist eine Prüfsumme fertig, lange bevor die nächste Sekunde um ist. */
+const wait = async (ms: number): Promise<void> => {
+  const step = Math.min(ms, 1_000);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(step);
+    await hashed();
+  });
+  if (ms > step) await wait(ms - step);
+};
+
 describe("useTextSave: der Speicherfehler", () => {
   let root: Root;
   let revision = 0;
@@ -49,7 +74,6 @@ describe("useTextSave: der Speicherfehler", () => {
     revision += 1;
     return act(async () => root.render(<Probe revision={revision} />));
   };
-  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -95,6 +119,7 @@ describe("useTextSave: der Speicherfehler", () => {
     expect(store).toHaveBeenCalledTimes(1);
     await type("");
     await act(async () => answer.reject(new TypeError("Failed to fetch")));
+    await wait(0);
     await wait(60_000);
     expect(saving.failure).toBeNull();
   });
@@ -111,6 +136,7 @@ describe("useTextSave: der Speicherfehler", () => {
     // Der Versuch gelingt, auch wenn inzwischen schon wieder etwas offen ist.
     await type("ab");
     await act(async () => stored.resolve());
+    await wait(0);
     expect(saving.failure).toBeNull();
   });
 
@@ -151,7 +177,6 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
     revision += 1;
     return act(async () => root.render(<Probe revision={revision} />));
   };
-  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
   /** Tippt „Weg“ über „Da“; die Antwort auf das Speichern geht verloren. */
   const loseAnswer = async (arrives: boolean) => {
     const server = await serverWith("Da");
@@ -257,6 +282,7 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
       throw changedSince();
     });
     await act(async () => answer.reject(changedSince()));
+    await wait(0);
     await vi.waitFor(() => expect(saving.saving).toBe(false));
     expect(saving.conflict).toBe(true);
     expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
