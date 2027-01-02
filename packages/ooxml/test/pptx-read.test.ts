@@ -51,4 +51,30 @@ describe("pptxSlides", () => {
   it("answers no slides for something that is not a presentation", () => {
     expect(pptxSlides(zipSync({ "word/document.xml": strToU8("<w:document/>") }))).toEqual([]);
   });
+
+  // Eine Notizseite gehört zu einer Folie (ECMA-376 Part 1, 13.3.5).
+  it("reads a notes slide once, and the first of two relationships with the same id", () => {
+    const slide = (text: string) => strToU8(`<p:sp><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:sp>`);
+    const relation = (id: string, target: string, type = "") =>
+      `<Relationship Id="${id}" Type="${type}" Target="${target}"/>`;
+    const notes = strToU8(relation("n", "../notesSlides/notesSlide1.xml", NOTES_TYPE));
+    const bytes = zipSync({
+      "ppt/presentation.xml": strToU8('<p:sldId r:id="r1"/><p:sldId r:id="r2"/>'),
+      "ppt/_rels/presentation.xml.rels": strToU8(
+        relation("r1", "slides/a.xml") + relation("r1", "slides/c.xml") + relation("r2", "slides/b.xml"),
+      ),
+      "ppt/slides/a.xml": slide("A"),
+      "ppt/slides/b.xml": slide("B"),
+      "ppt/slides/c.xml": slide("C"),
+      "ppt/slides/_rels/a.xml.rels": notes,
+      "ppt/slides/_rels/b.xml.rels": notes,
+      "ppt/notesSlides/notesSlide1.xml": strToU8(
+        '<p:sp><p:ph type="body"/><a:p><a:r><a:t>Notiz</a:t></a:r></a:p></p:sp>',
+      ),
+    });
+    expect(pptxSlides(bytes)).toEqual([
+      { title: undefined, paragraphs: ["A"], notes: ["Notiz"] },
+      { title: undefined, paragraphs: ["B"], notes: [] },
+    ]);
+  });
 });

@@ -28,6 +28,8 @@ export const API_MESSAGES = {
   changed_since: "Die Datei wurde inzwischen gespeichert. Lade die neue Fassung oder speichere eine Kopie.",
   /** A save from a session that is gone: its copy must not become the newest version. */
   session_gone: "Die gemeinsame Sitzung ist vorbei.",
+  not_all_saved:
+    "Was jemand gerade in der Datei geändert hat, ist noch nicht gespeichert. Versuche es in ein paar Sekunden noch einmal. Hilft das nicht, öffne die Datei und speichere sie.",
   bad_if_match: "If-Match nennt keine Version (erwartet: SHA-256 in Anführungszeichen).",
   not_an_image: "Das ist kein Bild im Format PNG, JPEG, GIF oder BMP.",
   image_not_found: "Dieses Bild gibt es nicht.",
@@ -65,6 +67,10 @@ export const API_MESSAGES = {
     "Vor dir unterschreiben noch andere. Du kannst unterschreiben, sobald du an der Reihe bist.",
   signing_link_invalid: "Dieser Link zum Unterschreiben gilt nicht (mehr).",
   signing_request_not_found: "Diesen Vorgang gibt es nicht.",
+  signing_mail_not_set_up: "Dieser Server kann keine E-Mails verschicken.",
+  signing_mail_limit:
+    "So viele E-Mails verschickt der Server für ein Konto in 24 Stunden nicht. Versuche es später noch einmal oder fordere die Unterschriften ohne Versand an.",
+  signing_mail_not_now: "An diese Person lässt sich gerade keine E-Mail verschicken.",
   signing_changed_meanwhile: "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.",
   signing_certificate_expired:
     "Der Server kann gerade nicht signieren: Sein Zertifikat gilt nicht (mehr). Es wurde nichts unterschrieben und nichts angefordert. Die Verwaltung des Servers muss das Zertifikat erneuern.",

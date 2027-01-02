@@ -130,6 +130,7 @@ shown says the list was cut ([search](https://github.com/Speicherstadt/schreibze
 - **Shared session:** send `x-schreibzeug-session-save` and `x-schreibzeug-session-member`; `409` if the relay knows the copy to be old ([collaboration](https://github.com/Speicherstadt/schreibzeug/blob/main/docs/internals/collaboration-saving.md#saving)).
 - **Role first:** whoever lacks the edit role gets `404` or `403`, whatever state the session is in.
 - **`If-Match: "<sha256>"`:** saves only while the newest version has this SHA-256, otherwise `409`; a malformed one gives `400` ([text files](text.md#saving)).
+- **While others edit:** without these headers, saving and restoring answer `409` with the code `not_all_saved` until their change is saved, usually a few seconds. Everyone who has the file open then gets your version.
 
 ### Copies, downloads and images { #copies-and-images }
 
@@ -213,12 +214,20 @@ What they do: [signatures from others](pdf.md#signatures-from-others). Bodies an
 | `GET /signature-requests/:id` | One request; `404` while its file is in the trash (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/events` | The request's log, oldest first (owner only, not with a read-only token) |
 | `GET /signature-requests/:id/content` | The request's PDF as signed so far (owner only) |
+| `POST /signature-requests/:id/mail` | Send a person their link again, `{ signer }`: their place in `signers`, from 0 (owner only) |
 | `DELETE /signature-requests/:id` | Cancel an open request; an ended one stays as it is (owner only) |
 
 A request has `id`, `fileId`, the frozen `version`, `status`, `createdAt`, `expiresAt`, `ordered`, and once it is
 completed `resultFileId` and, if the audit report is a [file of its own](pdf.md#audit-report), `reportFileId`. In
-`signers` it has each person with `name`, `email`, `status`, `signedAt`, `declineReason`, `fields` and `token`. The link
-to pass on is `<SCHREIBZEUG_URL>/sign/<token>`.
+`signers` it has each person with `name`, `email`, `status`, `signedAt`, `declineReason`, `fields`, `token` and `mail`.
+The link to pass on is `<SCHREIBZEUG_URL>/sign/<token>`.
+
+`mail` is `null` unless the server [sends this person's link](server-setup.md#email). Then it is `planned` (in a request in
+order, until it is their turn), `sending`, `sent` (the mail server accepted it) or `failed`, and `token` is `null`: no
+route gives that link out. Sending goes on after the answer, so read the request again for the outcome.
+
+Sending again answers `409` unless the person's email was sent or failed and they can still sign, `429` above the
+[limit](server-setup.md#email), and `400` without a mail server.
 
 `declineReason` is the text the person wrote when declining, up to 500 characters with line breaks; `null` without one.
 It is someone else's plain text: escape it before you put it into HTML. It is also `null` for a reason from before the
@@ -227,7 +236,7 @@ page said [who reads it](pdf.md#signatures-from-others).
 !!! warning "A link signs"
     Whoever has a person's link can sign in their name. Pass it only to them, and keep it out of logs.
 
-Each event of the log has `kind` (`created`, `opened`, `signed`, `declined`, `cancelled` or `expired`), `at`,
+Each event of the log has `kind` (`created`, `mailed`, `opened`, `signed`, `declined`, `cancelled` or `expired`), `at`,
 `signerName` (whose link it was; `null` for `created`, `cancelled` and `expired`), `ip`, `sha256` (the PDF as it was
 then) and `byRequester` (the browser was signed in as the requester). `ip` and `sha256` are `null` where they are not
 known, and `ip` always unless the operator turned on [`SCHREIBZEUG_SIGNING_LOG_IP`](server-setup.md#signing-log-ip).
@@ -240,6 +249,8 @@ A new request takes:
 - **`days`:** 1, 7 or 30.
 - **`version`:** the version the person saw.
 - **`ordered`:** sign in the order of `signers`, default `false`.
+- **`mail`:** the server sends the links to everyone with an `email`, default `false`. Only where `GET /info` has
+  `signatureMail`; otherwise `400`. Above 50 emails per account in 24 hours the answer is `429`, and nothing is created.
 
 It answers `400` for a file that is not a PDF or fields the PDF does not take. It answers `409` if a newer version was
 saved, or if the file's open editing session holds another version than `version`.
@@ -259,9 +270,10 @@ No session is needed.
 | `POST /sign/:token/decline` | `{ reason? }` ends the request; the owner can read the reason |
 
 - **The person learns** `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`, `waitingFor`,
-  `hasEmail` and `logsIp`.
+  `hasEmail`, `mailed` and `logsIp`.
 - **`waitingFor`** is how many before them have yet to sign, in a request in order; no names.
 - **`hasEmail`** is whether the requester entered an email address for them; the address itself is not in the answer.
+- **`mailed`** is whether the server sent them the link.
 - **`logsIp`** is whether the server stores their IP address in the log, or still holds one from when it did.
 - **Strokes:** at most 1 MB, 200 strokes and 20,000 points; `409` while others before the person have yet to sign.
 - **Signing and declining** must come from a page of this server or a trusted origin.

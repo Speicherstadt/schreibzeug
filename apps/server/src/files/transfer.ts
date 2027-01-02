@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Queryable } from "../db/database";
-import { invites, nodes, pendingShares, shares, signatureRequests } from "../db/schema";
+import { invites, nodes, pendingShares, shares, signatureMails, signatureRequests } from "../db/schema";
 import { ok, type Result } from "../result";
 import type { UserId } from "./access";
 import { createNumberedFolder } from "./store";
@@ -28,6 +28,11 @@ export const transferFiles = (db: Queryable, from: UserId, to: Recipient): Resul
     .run();
   db.update(invites).set({ createdBy: to.id }).where(eq(invites.createdBy, from)).run();
   db.update(signatureRequests).set({ createdBy: to.id }).where(eq(signatureRequests.createdBy, from)).run();
+  // Was noch hinausgeht, zählt ab jetzt für dieses Konto (signing/mails.ts).
+  db.update(signatureMails)
+    .set({ sentBy: to.id })
+    .where(and(eq(signatureMails.sentBy, from), eq(signatureMails.status, "planned")))
+    .run();
   db.update(nodes)
     .set({ ownerId: to.id, parentId: sql`coalesce(${nodes.parentId}, ${folder.value.node.id})` })
     .where(eq(nodes.ownerId, from))

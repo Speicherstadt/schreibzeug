@@ -14,14 +14,15 @@ const event = (kind: Event["kind"], signerName: string | null, byRequester = fal
 });
 
 /** Der Bericht auf den Seiten, die für diese Personen vorgesehen sind; null, wenn er nicht passt. */
-const reported = async (names: string[], events: Event[]) => {
-  const prepared = await withReportPages(formular, names);
+const reported = async (names: string[], events: Event[], mailed: string[] = []) => {
+  const prepared = await withReportPages(formular, names, mailed);
   if (!prepared.ok) throw new Error(prepared.error);
   const { pdf, pages } = prepared.value;
   const report = {
     document: "Vertrag.pdf",
     requester: "Olga",
     events: [event("created", null, true), ...events],
+    byMail: mailed.length > 0,
   };
   const entered = await enterReport(pdf, pages, report, AT);
   if (entered && !entered.ok) throw new Error(entered.error);
@@ -80,6 +81,12 @@ describe.skipIf(!hasPoppler("pdfsig"))("the pages of the report", () => {
 
   it("hold everything ten people with usual names can do", async () => {
     expect((await reported(TEN, TEN.flatMap(everything))).file).not.toBeNull();
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])("hold it with an email to each of %i people", async (count) => {
+    const names = TEN.slice(0, count).map((name) => `${name} ${"W".repeat(80)}`);
+    const events = names.flatMap((name) => [{ ...event("mailed", name), sha256: null }, ...everything(name)]);
+    expect((await reported(names, events, names)).file).not.toBeNull();
   });
 
   it.each([

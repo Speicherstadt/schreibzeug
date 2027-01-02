@@ -40,6 +40,7 @@ const request = (status: SignatureRequest["status"]): SignatureRequest => ({
       name: "Anna",
       email: "a@example.org",
       token: "t",
+      mail: null,
       status: status === "completed" ? "signed" : "pending",
       signedAt: null,
       declineReason: null,
@@ -62,6 +63,7 @@ const Host = () => {
     name: "a.pdf",
     editor: {} as PdfEditor,
     unsaved: false,
+    unseen: null,
     save: async () => true,
   });
   return (

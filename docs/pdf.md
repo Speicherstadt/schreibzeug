@@ -82,7 +82,7 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 
 1. Choose **Annotate → Sign digitally…**.
 2. Pick your certificate file (.p12 or .pfx, with an RSA key) and enter its password.
-3. The signed PDF is saved as a new version.
+3. The signed PDF is saved as a new version, and everyone who is connected gets it.
 
 The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you change a signed
 PDF and save it, its signatures no longer cover the whole file; after applying redactions they are invalid.
@@ -92,8 +92,7 @@ the file.
 
 ??? note "Which PDFs cannot be signed"
     Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
-    files. A signed PDF that you or someone else changed is not signed again until the change is saved, everyone has
-    closed it and you open it anew.
+    files. If someone else changes the PDF while you sign it, nothing is saved: look at the change, then sign again.
 
 When you open a signed PDF, Schreibzeug shows above the pages who signed and when. Each signature is shown as
 valid, invalid, or not covering what was added later (at most 32 are checked).
@@ -110,10 +109,11 @@ of their own; the file itself can go on being edited.
 
 1. Choose **Annotate → Request signatures…**.
 2. Add each person's name and click on the page to place their fields (up to 20 each). An email address is optional; it
-   only appears beside the name in your list.
+   appears beside the name in your list, and the link can go there.
 3. Optionally choose **Sign in order, person 1 first**. Later signers cannot sign before their turn, but can decline.
 4. Choose how long it holds: 1, 7 or 30 days. Then **Request signatures**.
-5. **Copy each link and send it yourself.** Schreibzeug sends no email, and nobody is told when it is their turn.
+5. **Copy each link and send it yourself,** unless Schreibzeug [sends them by email](#links-by-email). If you
+   pass them on, tell each person when it is their turn.
 
 Once everyone has signed, the result is a new file beside the original, “\<Name> (unterschrieben).pdf”, with an
 [audit report](#audit-report) at its end.
@@ -141,9 +141,25 @@ attempts a minute.
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
+### Links by email { #links-by-email }
+
+If whoever runs the server [set up a mail server](server-setup.md#email), **Send the links by email** is switched on for
+a new request. Everyone with an address gets their link from Schreibzeug, with your name, the file name and the deadline.
+You do not see that link.
+
+- **Email sent** means the mail server accepted it, not that it arrived. **Email not sent:** try **Send again**.
+- **Send again** sends the same link, for example as a reminder.
+- **In order,** each person gets the email only when it is their turn.
+- **If sending keeps failing** or an address is wrong, cancel the request and create a new one, without sending if need be.
+- **Without an address,** you get the person's link to pass on as before.
+- **Switch it off** to pass on all links yourself or to have someone [sign on your device](#signing-on-this-device).
+
+The server sends at most 50 emails per account in 24 hours. Inside [Kontext](kontext.md#signature-requests) the choice is
+not there.
+
 ### Who did what: log and audit report { #audit-report }
 
-**Log** under a request shows when it was created, opened, signed, declined, cancelled or ran out, with checksums
+**Log** under a request shows when it was created, when the mail server accepted an email with a link, and when it was opened, signed, declined, cancelled or ran out, with checksums
 (SHA-256), and with IP addresses if whoever runs the server [turned that on](server-setup.md#signing-log-ip). In the app only the owner of the file sees it; whoever runs the server can read
 it in the database.
 
@@ -173,7 +189,8 @@ takes a qualified electronic signature ([§ 126a BGB](https://www.gesetze-im-int
 
 - **Later changes show.** After every signature the server signs the PDF, so changed bytes make it invalid.
 - **Additions** leave it valid, but readers report that it no longer covers the whole file.
-- **It is not proof of identity.** The name is the one you typed, and you hold every link.
+- **It is not proof of identity.** The name is the one you typed, and you hold every link you pass on yourself. A link
+  sent [by email](#links-by-email) shows only that someone could read that mailbox; you typed that address too.
 - **The time** is in the audit report, by the server's clock, and in the signature's data, where a [timestamp service](installation.md#settings-server) can confirm it.
 - **The certificate is the server's.** A self-signed one shows as an unknown identity ([Certificate](server-setup.md#signing-certificate)).
 

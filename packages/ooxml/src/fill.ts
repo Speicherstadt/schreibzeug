@@ -26,8 +26,9 @@ const PLACEHOLDER = /\[[^\][<>]{1,60}\]/g;
 /**
  * A cell's formula (SpreadsheetML <f>, ECMA-376 Part 1, 18.3.1.40), empty or not. Its brackets are
  * structured references, "=SUM(Tabelle1[Betrag])", not placeholders, so formulas stay as they are.
+ * Eine ohne Ende reicht bis zum Schluss (closed-matches.ts).
  */
-const FORMULA = /(<f(?:\s[^>]*)?\/>|<f(?:\s[^>]*)?(?<!\/)>[\s\S]*?<\/f>)/;
+const FORMULA = /(<f(?:\s[^<>]*)?\/>|<f(?:\s[^<>]*)?(?<!\/)>[\s\S]*?(?:<\/f>|$))/;
 
 /** A part's XML in pieces: what may hold placeholders at even places, the formulas between. */
 const piecesOf = (xml: string): string[] => xml.split(FORMULA);

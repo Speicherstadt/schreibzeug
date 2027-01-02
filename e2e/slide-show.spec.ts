@@ -14,7 +14,7 @@ import {
   upload,
 } from "./app";
 import { partXml } from "./docx";
-import { shownSlide } from "./slide-show";
+import { refuseFullScreen, shownSlide } from "./slide-show";
 
 /** Womit eine Vorführung startet und wohin danach die Tasten gehen (#395); mehr in presentation.spec.ts. */
 
@@ -36,12 +36,6 @@ const withoutSlides = (pptx: Uint8Array): Uint8Array => {
   without("[Content_Types].xml", /<Override [^>]*PartName="\/ppt\/slides\/[^>]*>/g);
   return zipSync(files);
 };
-
-/** Ein Browser, der kein Vollbild gibt: Die Vorführung füllt dann die Fläche des Editors. */
-const refuseFullScreen = (page: Page) =>
-  page.addInitScript(() => {
-    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
-  });
 
 /** Hält eine Taste wie auf einer richtigen Tastatur: gedrückt, vier Wiederholungen, los. */
 const hold = async (page: Page, key: string) => {

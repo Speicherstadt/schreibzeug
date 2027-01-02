@@ -71,13 +71,19 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
     { signer: "Bernd Krause", intact: true, coversWholeFile: true },
   ]);
 
-  // Eine Änderung am signierten PDF sagt, was das Speichern täte; danach signiert der Dialog nicht mehr.
+  // Eine Änderung am signierten PDF sagt, was das Speichern täte. Der Dialog speichert sie und signiert den neuen Stand.
   await page
     .getByRole("toolbar", { name: "PDF-Werkzeuge" })
     .getByRole("button", { name: "Seite nach rechts drehen" })
     .click();
   await expect(notice).toContainText("Beim Speichern wird die Signatur ungültig.");
   await signWith(page, second, "geheim", "Nachtrag");
-  await expect(dialog.getByRole("alert")).toContainText("Das signierte PDF wurde geändert");
+  await expect(notice).toContainText("Grund: Nachtrag", { timeout: 60_000 });
+  const extended = { intact: true, coversWholeFile: false };
+  expect(await checkSignatures(await storedDocx(page, fileId))).toMatchObject([
+    extended,
+    extended,
+    { signer: "Bernd Krause", intact: true, coversWholeFile: true },
+  ]);
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });

@@ -31,6 +31,11 @@ export type SessionProgress = {
    */
   sentAway?: true;
   /**
+   * An derselben Version läuft inzwischen eine andere Sitzung, denn die eigene verfiel ungespeichert. Die Engine nimmt
+   * das Relay dort nicht auf, und was dort gespeichert ist, hat nichts von ihren Änderungen.
+   */
+  isOther?: true;
+  /**
    * Where the log stood when the newest version stored from here was made, if that also holds
    * changes the engine had not sent then.
    */
@@ -99,9 +104,14 @@ export const readProgress = (
   json: string,
   /** Ob die Engine beim Eintreffen noch Änderungen von anderen zu übernehmen hat. */
   hasPending = false,
+  /** Der Schlüssel der Sitzung, in der das Dokument geöffnet wurde. */
+  key?: string,
 ): SessionProgress => {
   const parsed = parseMessage(json);
   const own = collabMessage(parsed);
+  if (own?.type === "schreibzeug:session")
+    return key === undefined || own.key === key ? progress : { ...progress, isOther: true };
+  if (progress.isOther && own?.type === "schreibzeug:saved") return progress;
   if (progress.sentAway)
     return own?.type === "schreibzeug:saved" ? storedUpTo(progress, own.index) : progress;
   // The relay's index is the newest version's, which may hold less than an earlier one.

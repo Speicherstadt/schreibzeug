@@ -70,11 +70,17 @@ If the relay has started a new session at a different version, or the channel ha
 tells the engine that the reconnection failed. If the engine is still loading, the app opens the new version by itself
 (`use-session-file.ts`), as nothing is lost yet; after giving up, the engine is told once it listens.
 
+At the same version the session can be another one too, told by its key, if the old one ran out unsaved. The relay sends
+the engine away then, but the channel stays: while nobody has changed anything there, the relay takes the editor's copy.
+What is saved in that session holds none of its changes, so the editor does not count it (`session-progress.ts` `isOther`);
+otherwise it would no longer warn that they are only in this tab.
+
 Otherwise, and whenever the relay sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`).
 
 Its editor saves what is left once, right away. If that fails, the person can save by hand; once it is stored, nothing
-more is saved.
+more is saved. If the new version came while the editor was connected, the app opens it as soon as nothing is left
+([Versions from outside](#versions-from-outside)).
 
 The relay refuses the save with 409 if it knows the copy to be old ([Saving](#saving)): mostly because someone else
 stored the newest version or has gone on in a new session, or because it lacks a change of the others or still holds
@@ -141,9 +147,8 @@ It ends when the last person leaves, once a saved version holds its whole log; u
 whose connection dropped before their editor saved can restore it, and whoever opens the file next opens the session's
 version, plays the log and saves it.
 
-A version saved from outside the session in the meantime (a restored version, an upload, an MCP edit) is newer than
-the waiting changes and wins: the next person opens it, as without the session. A save by the session itself that
-arrived after its editor's connection had dropped does not count as from outside.
+A save by the session itself that arrived after its editor's connection had dropped belongs to the session. Any other
+version ends it ([Versions from outside](#versions-from-outside)).
 
 The file route announces a save before it stores anything (`saves.ts` `begin`), and the last person to leave ends the
 session only if a saved version holds the whole log and no save is running: one that arrives later is the newest
@@ -193,7 +198,8 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
   the newest version it would lose changes:
     - one from a session at another version than the file's currently open one, or from a session that
       ended with its log saved, or, if the relay knows who stored the newest version, one whose session
-      started before another session stored that version;
+      started before that version came from another session or from outside, or one that holds fewer changes than that
+      version of its own session, which ended with others unsaved;
     - one from a session with its log saved that still waits for its editors
       [after a restart](#restarting-the-server); if its log was saved at the restart already, also
       later, from any editor that has not joined since;
@@ -204,6 +210,10 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
   After a server restart the relay knows the open and the ended sessions from the database (an ended
   one if it ended at most an hour before). Otherwise a save from a session it no longer knows is
   stored: the editor's copy may be the only one of its changes.
+- A copy whose session ran out after an hour unsaved can also come while the next one, at the same version, is open. If
+  nobody has changed anything in that one, it goes on from the copy. If someone has, the copy is stored too, as it may be
+  the only one of its changes, but the next save of the open session replaces it; once someone has saved there, it is
+  refused.
 - One copy counts although its session has ended: that of the editor that stored the newest version,
   under any ID it had in that session and with the same account; another tab of the same person does not count
   (`src/collab/last-saver.ts`). If the connection breaks before the engine has sent the last keys, the session ends
@@ -212,12 +222,15 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
 
   It is still refused while someone else who may edit has the file open or is just opening it, while the person has
   it open in another tab (one still loading opens the new version instead), or while a later session holds unsaved
-  changes: the next save there would replace it. So is a copy that still holds a change undone since. After a server
-  restart the relay no longer knows who stored the newest version and refuses it too; the desktop app's own relay
-  never knows.
+  changes: the next save there would replace it. So is a copy that still holds a change undone since. After a
+  restart of the server the relay no longer knows who stored the newest version and refuses it too. The desktop app's own
+  relay also refuses it once the session has ended with its log saved, as there are no older versions to go back to
+  (`hub.ts` `keepsVersions`). After a session that ran out unsaved it takes further saves of the copy it took first.
 
-  The next session starts at the version stored this way. Whoever is only viewing the version before has to open the
-  file again.
+  Once the session has ended, only the editor that stored the newest version can follow it. So of two copies with
+  unsent changes the second never replaces the first.
+
+  The next session starts at the version stored this way, and whoever has the one before open gets it.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
@@ -286,6 +299,39 @@ arrives during the upload, the text that waited for it is in the document but no
 The engine's undo history tells: if its last step is no longer the one the copy had, or holds more (a paste starts its
 step before the font loads and fills it afterwards), the document stays “not saved yet” (`document.ts` `savedMarks`)
 and is saved again on its own.
+
+<a id="versions-from-outside"></a>
+
+### Versions from outside
+
+A digitally signed PDF, one with recognized text, a restored version, an MCP edit and a save over the API hold
+something the session's document does not have. The next save from the session would replace it, so the session ends
+with such a version, and the next one starts at it (`saves.ts` `replaced`, for both servers through `admission.ts`).
+
+- **Made from the session's document** (signed, text recognized): the save carries the session's headers and
+  `x-schreibzeug-session-replaces: 1`. It is refused with 409 `changed_since` if the log holds a change the file lacks,
+  saved or not, or the file still holds one that was undone. Without a connection it goes through if nobody has changed
+  anything since. Unlike for a save, it does not matter that the copy may be the only one of its changes: it can still be
+  saved itself.
+- **Everything else** is refused with 409 `not_all_saved` while the log is ahead of the newest version and someone who
+  may edit takes part, or their editor is still loading the file (`loading.ts`, for at most 75 s): they save within seconds. If that editor hangs, whoever opens the file gets the log and can save it
+  instead. If nobody is left who could, it wins over the waiting changes.
+
+While such a version is being written, the relay takes no other save of the file; on the server nothing comes in
+between, the desktop app waits for the disk.
+
+The relay then sends everyone the new session (`schreibzeug:session`, after `schreibzeug:saved` for what the file
+holds). The engine is told that its session is over, its editor saves what is left, and if nothing is, the page opens
+the new version and says so (`use-session-file.ts` `replacedBy`, `use-reopen.ts`). It waits while a dialog is open, a
+slide show runs, someone types into a field such as the file name, or a comment is begun beside the document, as all of
+these would be gone. The same goes for whoever stored the version: what they typed while it was signed or uploaded is
+not in it, so their document stays open too (`use-document-save.ts` `replaceUnlessFailed`). What had not reached the
+relay is refused, stays in the tab, and the line under the header says to download a copy.
+
+An old copy from before stays out, also after the session has ended; after a server restart as long as the relay knows
+the ended session.
+
+A file another program writes into the desktop app's folder is not noticed.
 
 ### Leaving the document
 

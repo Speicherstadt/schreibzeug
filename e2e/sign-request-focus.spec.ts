@@ -212,20 +212,15 @@ for (const width of [320, 360])
       const data = { version: 1, days: 7, signers };
       expect((await page.request.post(`${file}/signature-requests`, { data })).status()).toBe(201);
     }
-    // Ein anderes Programm speichert die Datei; der Server lehnt den neuen Vorgang deshalb ab.
+    const dialog = await openRequests(page);
+    // Ein anderes Programm speichert die Datei; einen neuen Vorgang gibt es erst wieder, wenn sie neu geöffnet ist.
     const content = await (await page.request.get(`${file}/content`)).body();
     expect((await page.request.put(`${file}/content`, { data: content })).ok()).toBe(true);
-    const dialog = await openRequests(page);
-    await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
-    await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
-    await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
-    await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
     await page.setViewportSize({ width, height: 640 });
-    await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+    await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
     await expect(dialog.getByRole("alert")).toContainText(
       "Die Datei wurde außerhalb des Editors gespeichert",
     );
-    await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
     await expect(dialog.getByTestId("signature-request")).toHaveCount(3);
     await expect(dialog.getByRole("alert")).toBeVisible();
 
