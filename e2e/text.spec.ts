@@ -1,5 +1,14 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
+import {
+  collectErrors,
+  createFile,
+  openFileId,
+  openOwnFolder,
+  pauseTyping,
+  row,
+  storedDocx,
+  typeOn,
+} from "./app";
 import { violations } from "./axe";
 
 /** The text editor's content, where typing goes. */
@@ -244,6 +253,84 @@ test.describe("text files", () => {
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 
+  test("typing on does not answer the question, the keyboard still does (#795)", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    const address = page.url();
+    await expect(dialog).toBeFocused();
+    await typeOn(page);
+    // Nach einem Blick aufs Blatt geht es weiter.
+    await pauseTyping(page);
+    await typeOn(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeEnabled();
+    expect(page.url()).toBe(address);
+
+    await pauseTyping(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(text(page)).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog).toBeFocused();
+    await pauseTyping(page);
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)");
+  });
+
+  test("typing on slowly, as into a sheet, does not answer the question either (#795)", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    // Länger als die Ruhezeit, wie mit zwei Fingern und einem Blick auf jede Taste.
+    for (const key of ["2", "5", "Tab", "2", "5", "Tab", "7", "Enter"]) {
+      await page.waitForTimeout(800);
+      await page.keyboard.press(key);
+    }
+    await expect(dialog).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Verwerfen und neu laden" })).toBeFocused();
+  });
+
+  test("pasting on, as into a sheet, does not answer the question (#795)", async ({ page }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    for (const key of ["Control+v", "Tab", "Control+v", "Enter"]) {
+      await page.waitForTimeout(800);
+      await page.keyboard.press(key);
+    }
+    await expect(dialog).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+  });
+
+  test("a click in the question leaves the caret in the field it came over", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));
+    const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, {
+      data: "Von nebenan",
+    });
+    expect(elsewhere.ok()).toBe(true);
+    await text(page).click();
+    await page.keyboard.type("Von hier");
+    const name = page.getByLabel("Dateiname");
+    await name.click();
+    const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+    await dialog.getByRole("paragraph").first().click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(name).toBeFocused();
+    // Playwright tippt am Eingabeweg des Systems vorbei: Echte Tasten brauchen die Schreibmarke im Feld.
+    expect(
+      await name.evaluate((field) => Boolean(document.getSelection()?.anchorNode?.contains(field))),
+    ).toBe(true);
+  });
+
   test("the answers to the question are a finger's size on a phone, and large text stays inside them", async ({
     page,
   }, testInfo) => {
@@ -402,6 +489,7 @@ test.describe("text files", () => {
     const save = page.getByRole("button", { name: "Speichern", exact: true });
     await save.click();
     await expect(dialog).toHaveAccessibleDescription(/Deine letzten Änderungen fehlen darin/);
+    await pauseTyping(page);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
@@ -496,11 +584,11 @@ test.describe("text files", () => {
     await text(other).click();
     await other.keyboard.type("?");
     const question = other.getByRole("dialog", { name: "Inzwischen geändert" });
-    // Beim Öffnen vorgelesen (#354), und der Fokus steht auf dem Weg, der den Text behält.
+    // Beim Öffnen vorgelesen (#354), und der Fokus steht auf keiner Antwort: Die nächste Taste gäbe sie sonst (#795).
     await expect(question).toHaveAccessibleDescription(
       "Diese Datei wurde gespeichert, nachdem du sie geöffnet hast. Speichern würde diese Änderung überschreiben. Lädst du die neue Fassung, geht dein Text verloren. Behalten kannst du ihn als Kopie.",
     );
-    await expect(question.getByRole("button", { name: "Als Kopie speichern" })).toBeFocused();
+    await expect(question).toBeFocused();
     await other.getByRole("button", { name: "Verwerfen und neu laden" }).click();
     await expect(text(other)).toHaveText("AnfangVon nebenan und mehr");
   });
