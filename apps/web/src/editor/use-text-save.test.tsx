@@ -119,7 +119,6 @@ describe("useTextSave: der Speicherfehler", () => {
     expect(store).toHaveBeenCalledTimes(1);
     await type("");
     await act(async () => answer.reject(new TypeError("Failed to fetch")));
-    await wait(0);
     await wait(60_000);
     expect(saving.failure).toBeNull();
   });
@@ -282,7 +281,6 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
       throw changedSince();
     });
     await act(async () => answer.reject(changedSince()));
-    await wait(0);
     await vi.waitFor(() => expect(saving.saving).toBe(false));
     expect(saving.conflict).toBe(true);
     expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
@@ -303,10 +301,10 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
   });
 
   it("vergisst den Fehler nach „Rückgängig“ gleich, wenn ohne Netz nichts hinausging", async () => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await loseAnswer(false);
     await type("Da");
     expect(saving.failure).toBeNull();
-    vi.restoreAllMocks();
+    onLine.mockRestore();
   });
 });
