@@ -371,3 +371,31 @@ test("whoever asks for a cell after the other one finished sees their value, wha
       expect(await storedNumber(ben, cell), cell).toBe(text);
   });
 });
+
+/** Sonst hielte Annas Engine Bens Sperre weiter für vergeben, und was sie dort tippt, fiele ohne ein Wort weg. */
+test("whoever deleted a row can write where the other one was refused (#783)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await withTwoPeople({ page, browser, baseURL }, { delay: 0, testInfo }, async (ben, lines) => {
+    await goTo(page, "A1");
+    await typeDown(page, ["1", "2", "3"], 20);
+    await expect.poll(() => valueAt(ben, "A3")).toBe("3");
+    for (const who of [page, ben]) await goTo(who, "A2");
+    for (const who of [page, ben]) await saveEnded(who);
+    lines.ben.hold();
+    await page.getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Zeile löschen", exact: true }).click();
+    await expect.poll(() => valueAt(page, "A2")).toBe("3");
+    await expect.poll(() => isSent(page)).toBe(true);
+    await typeDown(ben, ["8"], 0);
+    lines.ben.release();
+    await expect.poll(() => valueAt(ben, "A2")).toBe("3");
+    // Bis Bens Editor gesendet hat, wohin die Zeilen rückten, und damit seine Sperre zurückgibt.
+    await ben.waitForTimeout(1_500);
+    await goTo(page, "A2");
+    await typeDown(page, ["5"], 0);
+    for (const who of [page, ben]) await expect.poll(() => valueAt(who, "A2")).toBe("5");
+  });
+});
