@@ -40,7 +40,7 @@ export type FileActionsHandle = {
 
 /** Was hier auf dem Server etwas ändert: neue Datei, Kopie und Name. */
 const useSending = (node: FileNode | undefined, sayFailure: (text: string | null) => void) => {
-  const { commands } = useFiles();
+  const { commands, info } = useFiles();
   const queryClient = useQueryClient();
   const openCreated = useOpenCreated();
 
@@ -61,7 +61,9 @@ const useSending = (node: FileNode | undefined, sayFailure: (text: string | null
     const create = (into: string | null) => send(() => commands.createBlank(into, name, format));
     const created = await create(parentId).catch((error: unknown) => {
       // The folder may be one the user cannot add to (a file shared on its own): use their own files.
-      if (parentId !== null && isApiFailure(error) && (error.status === 403 || error.status === 404))
+      // On this computer nothing is shared: there the refusal is about the folder itself, and the person should know.
+      const elsewhere = parentId !== null && info.mode === "server";
+      if (elsewhere && isApiFailure(error) && (error.status === 403 || error.status === 404))
         return create(null);
       throw error;
     });

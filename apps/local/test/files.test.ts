@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   apiError,
@@ -210,6 +210,82 @@ describe("the local files API", () => {
     const inner = await created(await local.json("/api/folders", "POST", { parentId: folder.id, name: "I" }));
     const response = await local.json(`/api/nodes/${folder.id}`, "PATCH", { parentId: inner.id });
     expect(response.status).toBe(400);
+  });
+
+  it("keeps a file deleted that was still being written", async () => {
+    for (const name of Array.from({ length: 20 }, (_, index) => `Weg ${index}.docx`)) {
+      await writeFile(join(local.root, name), "alt");
+      const file = (await listing()).children.find((child) => child.name === name);
+      if (!file) throw new Error("no file");
+      const saved = local.request(`/api/files/${file.id}/content`, { method: "PUT", body: "neu" });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect((await local.request(`/api/nodes/${file.id}/trash`, { method: "POST" })).ok).toBe(true);
+      await saved;
+      expect(existsSync(join(local.root, name))).toBe(false);
+    }
+  });
+
+  it("knows a deleted file and a deleted folder again when they come back, but not a new one in their place", async () => {
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "alt");
+    const [folder] = (await listing()).children;
+    const inside = async (id: string) => (await listing(id)).children[0];
+    if (!folder) throw new Error("no folder");
+    const letter = await inside(folder.id);
+    await local.request(`/api/nodes/${folder.id}/trash`, { method: "POST" });
+
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "neu");
+    const [next] = (await listing()).children;
+    if (!next) throw new Error("no folder");
+    expect(next.id).not.toBe(folder.id);
+    expect((await inside(next.id))?.id).not.toBe(letter?.id);
+
+    await rename(join(local.trashed, "Post"), join(local.root, "Zurück"));
+    const back = (await listing()).children.find(({ name }) => name === "Zurück");
+    expect(back?.id).toBe(folder.id);
+    expect((await inside(folder.id))?.id).toBe(letter?.id);
+  });
+
+  it("knows a folder that is back again also when a file in it is asked for first", async () => {
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "x");
+    const folder = (await listing()).children[0]?.id ?? "";
+    const letter = (await listing(folder)).children[0]?.id;
+    await local.request(`/api/nodes/${folder}/trash`, { method: "POST" });
+    await rename(join(local.trashed, "Post"), join(local.root, "Post"));
+    const file = nodeSchema.parse(await (await local.request(`/api/nodes/${letter}`)).json());
+    expect(file).toMatchObject({ id: letter, parentId: folder });
+  });
+
+  it("knows a folder that is back again although something in it has changed since", async () => {
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "x");
+    const folder = (await listing()).children[0]?.id ?? "";
+    const letter = (await listing(folder)).children[0]?.id;
+    for (const id of [letter, folder]) await local.request(`/api/nodes/${id}/trash`, { method: "POST" });
+    await rename(join(local.trashed, "Post"), join(local.root, "Post"));
+    await rename(join(local.trashed, "Brief.docx"), join(local.root, "Post", "Brief.docx"));
+    expect((await listing()).children[0]?.id).toBe(folder);
+    expect((await listing(folder)).children[0]?.id).toBe(letter);
+  });
+
+  it("knows a file that is back again also when a link to another one is looked for first", async () => {
+    await writeFile(join(local.root, "Brief.docx"), "x");
+    const id = (await listing()).children[0]?.id;
+    await local.request(`/api/nodes/${id}/trash`, { method: "POST" });
+    await rename(join(local.trashed, "Brief.docx"), join(local.root, "Brief.docx"));
+    expect((await local.request(`/api/nodes/${crypto.randomUUID()}`)).status).toBe(404);
+    expect((await listing()).children[0]?.id).toBe(id);
+  });
+
+  it("does not take another hard link of a deleted file for it", async () => {
+    await mkdir(join(local.root, "Sicherung"));
+    await writeFile(join(local.root, "Brief.docx"), "x");
+    await link(join(local.root, "Brief.docx"), join(local.root, "Sicherung", "Brief.docx"));
+    const [backup, letter] = (await listing()).children;
+    await local.request(`/api/nodes/${letter?.id}/trash`, { method: "POST" });
+    expect((await listing(backup?.id)).children[0]?.id).not.toBe(letter?.id);
   });
 
   it("moves a deleted file into the trash", async () => {

@@ -24,12 +24,38 @@ export const uuidV5 = (name: string, namespace = NAMESPACE): string => {
   return format(hash.subarray(0, 16).toString("hex"));
 };
 
+/**
+ * What a file or folder keeps in the trash and when it comes back out (fs.Stats): a new one at its path has another.
+ * On Windows a new file can have the same inode and time of creation (test/units.test.ts), so its last change counts
+ * too; not that of a folder, which every entry in it changes.
+ */
+export type Identity = {
+  dev: number;
+  ino: number;
+  birthtimeMs: number;
+  mtimeMs: number;
+  isDirectory: () => boolean;
+};
+
+const keyOf = (self: Identity) =>
+  [self.dev, self.ino, self.birthtimeMs, self.isDirectory() ? "" : self.mtimeMs].join(":");
+
 export type Ids = {
-  idOf: (path: string) => string;
+  /** With `self`, a deleted file that is back has the id it had, wherever it is now. */
+  idOf: (path: string, self?: Identity) => string;
   /** The path of an id handed out by this process, or null. */
   pathOf: (id: string) => string | null;
   /** A file or folder moved: it, and for a folder everything in it, keeps its id. */
   moved: (from: string, to: string) => void;
+  /** The paths with an id at and below this one. */
+  within: (path: string) => string[];
+  /**
+   * These were deleted: nothing has their ids any more. Whatever comes to such a path next is another file and gets
+   * another id, so an open editor of the old one cannot save over it.
+   */
+  gone: (deleted: Array<{ path: string; self: Identity | null }>) => void;
+  /** Where a deleted file was, or null for an id that is not gone. */
+  goneFrom: (id: string) => string | null;
 };
 
 const isInside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
@@ -37,20 +63,31 @@ const isInside = (path: string, folder: string) => path === folder || path.start
 export const createIds = (): Ids => {
   const byPath = new Map<string, string>();
   const byId = new Map<string, string>();
+  /** Of each deleted file the path it had; its id stays taken. */
+  const gonePaths = new Map<string, string>();
 
   const remember = (path: string, id: string) => {
     byPath.set(path, id);
     byId.set(id, path);
   };
 
+  /** The ids of what was deleted, to know it again. */
+  const deletedIds = new Map<string, string>();
+
   return {
-    idOf: (path) => {
+    idOf: (path, self) => {
       const known = byPath.get(path);
       if (known) return known;
-      // A new file at a path that had a moved file's id before gets a fresh one only if that id
-      // still names the moved file; v5 of the path is free otherwise.
+      const back = self && deletedIds.get(keyOf(self));
+      if (back && gonePaths.delete(back)) {
+        remember(path, back);
+        return back;
+      }
+      // A new file at a path that had another file's id before, now moved or gone, gets a fresh one;
+      // v5 of the path is free otherwise.
       const derived = uuidV5(path);
-      const id = byId.has(derived) ? uuidV5(`${path}\u0000${byId.size}`) : derived;
+      const taken = byId.size + gonePaths.size;
+      const id = byId.has(derived) || gonePaths.has(derived) ? uuidV5(`${path}\u0000${taken}`) : derived;
       remember(path, id);
       return id;
     },
@@ -60,5 +97,18 @@ export const createIds = (): Ids => {
       for (const [path] of affected) byPath.delete(path);
       for (const [path, id] of affected) remember(`${to}${path.slice(from.length)}`, id);
     },
+    within: (path) => [...byPath.keys()].filter((known) => isInside(known, path)),
+    gone: (deleted) => {
+      for (const { path, self } of deleted) {
+        const id = byPath.get(path);
+        if (!id) continue;
+        byPath.delete(path);
+        byId.delete(id);
+        gonePaths.set(id, path);
+        // Without a time of creation, a new file with the inode of a deleted one would pass for it.
+        if (self && self.birthtimeMs > 0) deletedIds.set(keyOf(self), id);
+      }
+    },
+    goneFrom: (id) => gonePaths.get(id) ?? null,
   };
 };

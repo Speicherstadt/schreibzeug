@@ -2,9 +2,10 @@ import { UNITS as UNIT_LABELS, type UnitCode } from "@schreibzeug/einvoice/draft
 import { Plus, Trash2 } from "lucide-react";
 import { type FocusEvent, useRef } from "react";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { useNotice } from "../ui/use-notice";
 import type { LineForm } from "./e-invoice";
 import { Amount } from "./e-invoice-parts";
 import { useFieldProblems } from "./e-invoice-problems";
@@ -13,6 +14,14 @@ import { useFieldProblems } from "./e-invoice-problems";
 const showFocused = ({ currentTarget }: FocusEvent<HTMLSelectElement>) => {
   if (currentTarget.matches(":focus-visible"))
     currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+};
+
+/** Was nach dem Entfernen einer Position angesagt wird: Die nächste rückt nach und heißt danach genauso. */
+const removedText = (number: number, left: number): string => {
+  if (left === 0) return m.e_invoice_lines_removed_last({ number });
+  return left === 1
+    ? m.e_invoice_lines_removed_one({ number })
+    : m.e_invoice_lines_removed_other({ number, left });
 };
 
 type LinesProps = {
@@ -29,16 +38,26 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
   const problemsOf = useFieldProblems();
   const update = (index: number, patch: Partial<LineForm>) =>
     onChange(lines.map((line, at) => (at === index ? { ...line, ...patch } : line)));
-  const add = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [removed, notifyRemoved] = useNotice();
+  const add = () => {
+    // Sonst bliebe dieselbe Meldung nach dem nächsten Entfernen stumm.
+    notifyRemoved(null);
+    onAdd();
+  };
   const remove = (index: number) => {
     // Sonst rückt die nächste Position an diese Stelle und behält den Fokus; nach der letzten kommt keine.
-    if (index === lines.length - 1) add.current?.focus();
+    if (index === lines.length - 1) addButton.current?.focus();
     onChange(lines.filter((_, at) => at !== index));
+    notifyRemoved(removedText(index + 1, lines.length - 1));
   };
   const cell = "px-1 py-1 align-top";
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="relative flex flex-col gap-2">
+      <p role="status" data-testid="removed-line" className="sr-only">
+        {removed}
+      </p>
       {/* Auf dem Handy breiter als der Dialog: Dann rollt nur die Tabelle, nicht das ganze Formular. */}
       <div className="scroll-px-1 overflow-x-auto">
         <table className="w-full border-collapse text-xs">
@@ -142,7 +161,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
         </table>
       </div>
       <div>
-        <Button ref={add} variant="ghost" onClick={onAdd}>
+        <Button ref={addButton} variant="ghost" className={PHONE_WRAPPING} onClick={add}>
           <Plus size={14} />
           {m.e_invoice_lines_add()}
         </Button>

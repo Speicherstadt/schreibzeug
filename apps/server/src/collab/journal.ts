@@ -16,11 +16,9 @@ import type { Database, Queryable } from "../db/database";
 import { collabChanges, collabSessionIds, collabSessions } from "../db/schema";
 import { LOAD_BUDGET, type LoadBudget } from "./limits";
 import { chooseToLoad } from "./load-choice";
+import type { Ended } from "./restart";
 import { NO_SAVE_LOCK } from "./save-lock";
 import { createSession, type Issued, type Session, type StoredChange } from "./session";
-
-/** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
-export type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string; cuts: number };
 
 /** Eine beim Start geladene offene Sitzung; `whole`: die Kennungen, deren Kopie das ganze Protokoll hat. */
 export type Restored = { session: Session; storedAt: number; whole: string[] };

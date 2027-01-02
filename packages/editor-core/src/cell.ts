@@ -51,12 +51,13 @@ import { uniqueSorted } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
 import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { holdInput } from "./held-input";
+import { refuseLockedUndo } from "./locked-undo";
 import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
 import { takeBackRefusedCells } from "./refused-cell";
+import { selectingResolved } from "./resolved-comments";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
-import type { Comment } from "./state";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -83,6 +84,8 @@ export type SheetEditor = OpenedDocument<SheetState> & {
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** A click on a column's filter button: show its values (cell-data.ts). */
   onFilter: (listener: (request: FilterRequest) => void) => () => void;
+  /** „Rückgängig“ nahm nichts zurück, weil jemand anderes in einer der Zellen schreibt (locked-undo.ts). */
+  onUndoRefused: (listener: () => void) => () => void;
   lockCells: LockCells;
   /** Ob eine Kopie jetzt nur weniger hätte als die neueste Version: Das Autosave wartet dann. */
   copyLacks: () => boolean;
@@ -157,26 +160,6 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
   };
 };
 
-/**
- * Erledigte Kommentare markiert die Engine in ihren Zellen nicht, und zu dem, was sie nicht markiert,
- * springt sie auch nicht (cell/model/CellComment.js selectComment, _checkHidden). Für den Sprung zeigt
- * sie sie kurz. Nur für sie: `asc_showComments` zeichnet das Blatt neu, und die Zelle, die
- * `selectComment` eingefärbt hat, verlöre ihre Farbe (cell/view/WorkbookView.js showComments).
- */
-const selectingResolved = (
-  api: Pick<CellEngineApi, "asc_showComments">,
-  getComments: () => Comment[],
-  commands: CommentCommands,
-): CommentCommands => ({
-  ...commands,
-  select: (id) => {
-    if (!getComments().find((comment) => comment.id === id)?.resolved) return commands.select(id);
-    api.asc_showComments(true);
-    commands.select(id);
-    api.asc_showComments(false);
-  },
-});
-
 /** Hält Blätter, aktive Zelle und Daten der Auswahl im Store aktuell; gibt zurück, was die Daten neu liest. */
 const followSheets = ({
   win,
@@ -233,6 +216,7 @@ const cellBinding: EditorBinding<
     | "search"
     | "onContextMenu"
     | "onFilter"
+    | "onUndoRefused"
     | "lockCells"
     | "copyLacks"
   >
@@ -287,9 +271,11 @@ const cellBinding: EditorBinding<
       showReference(reference);
       dispatch({ type: "reference", value: reference });
     });
-    api.asc_registerCallback("asc_onDocumentContentReady", () =>
-      takeBackRefusedCells(api.wb, win.AscCommon.History),
-    );
+    const undoRefused = createListeners<void>();
+    api.asc_registerCallback("asc_onDocumentContentReady", () => {
+      takeBackRefusedCells(api.wb, win.AscCommon.History);
+      refuseLockedUndo(win, undoRefused.emit);
+    });
     const refreshData = followSheets({ win, api, dispatch });
     const gridCorner = () =>
       win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
@@ -327,6 +313,7 @@ const cellBinding: EditorBinding<
       copyLacks: () => isCellOpen(api) && api._haveOtherChanges() && !store.get().document.modified,
       onContextMenu: contextMenu.add,
       onFilter: filter.add,
+      onUndoRefused: undoRefused.add,
       charts: createChartCommands(api, win.Asc),
       rules: createRuleCommands(api, win.Asc),
       pivots: createPivotCommands(api, win.Asc, refreshData, textsOf(options).pivotValueName),
