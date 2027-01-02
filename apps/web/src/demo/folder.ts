@@ -183,6 +183,8 @@ export const createMemoryFolder = ({
       return ok({ node: toNode(found.value), bytes: found.value.bytes ?? new Uint8Array() });
     },
 
+    versionOf: (id) => entries.get(id)?.version ?? 1,
+
     write: (id, bytes, over = null) =>
       inTurn(id, async (): Promise<Result<FileNode>> => {
         const found = findEntry(id, "file");

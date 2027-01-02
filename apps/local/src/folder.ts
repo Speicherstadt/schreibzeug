@@ -257,6 +257,9 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       return ok({ node, bytes: new Uint8Array(await readFile(target)) });
     },
 
+    /** The file's version number now, without looking at the disk: the relay asks right before a save. */
+    versionOf,
+
     /**
      * Overwrites the file. With `over`, only while the file on disk is still those bytes (their
      * SHA-256, files-api ifMatchOf), also when another program wrote it meanwhile; saves of one

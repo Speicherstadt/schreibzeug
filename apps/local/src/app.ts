@@ -217,6 +217,7 @@ export const createLocalApp = ({
           collab?.hub,
           id,
           readSessionSave((name) => c.req.header(name)),
+          folder.versionOf(id),
         );
         if (!admitted.ok) return respond(c, admitted);
         const written = await folder.write(id, bytes, over).catch((error: unknown) => {
