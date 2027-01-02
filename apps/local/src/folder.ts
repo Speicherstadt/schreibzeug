@@ -196,16 +196,21 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
     return nodes.flatMap((node) => (node.ok ? [node.value] : []));
   };
 
-  const createFile = async (parentId: string | null, name: string, bytes: Uint8Array) => {
+  /** Something new in a folder; `make` puts it at its place on the disk. */
+  const create = async (
+    parentId: string | null,
+    name: string,
+    make: (target: string) => Promise<Result<unknown>>,
+  ): Promise<Result<FileNode>> => {
     const visible = visibleName(name);
     if (!visible.ok) return visible;
     const folder = await targetFolder(parentId);
     if (!folder.ok) return folder;
     const path = childPath(folder.value, name);
     const target = absolute(path);
-    if (!target || !(await isFree(path))) return fail<FileNode>("name_taken", "name_taken");
-    const written = await writeWhole(target, (temporary) => writeFile(temporary, bytes));
-    return written.ok ? nodeAt(path) : written;
+    if (!target || !(await isFree(path))) return fail("name_taken", "name_taken");
+    const made = await make(target);
+    return made.ok ? nodeAt(path) : made;
   };
 
   return {
@@ -226,19 +231,11 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       return ok({ folder: node, path: await pathTo(path), children: children.value });
     },
 
-    createFolder: async (parentId: string | null, name: string): Promise<Result<FileNode>> => {
-      const visible = visibleName(name);
-      if (!visible.ok) return visible;
-      const folder = await targetFolder(parentId);
-      if (!folder.ok) return folder;
-      const path = childPath(folder.value, name);
-      const target = absolute(path);
-      if (!target || !(await isFree(path))) return fail("name_taken", "name_taken");
-      const made = await attempt(mkdir(target), "folder_read_only");
-      return made.ok ? nodeAt(path) : made;
-    },
+    createFolder: (parentId: string | null, name: string) =>
+      create(parentId, name, (target) => attempt(mkdir(target), "folder_read_only")),
 
-    createFile,
+    createFile: (parentId: string | null, name: string, bytes: Uint8Array) =>
+      create(parentId, name, (target) => writeWhole(target, (temporary) => writeFile(temporary, bytes))),
 
     update: async (
       id: string,
