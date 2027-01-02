@@ -68,7 +68,7 @@ tells the engine that the reconnection failed. If the engine is still loading, t
 
 At the same version the session can be another one too, told by its key, if the old one ran out unsaved. The relay sends
 the engine away then, but the channel stays: while nobody has changed anything there, the relay takes the editor's copy.
-What is saved in that session holds none of its changes, so the editor does not count it (`collab.ts` `isOther`);
+What is saved in that session holds none of its changes, so the editor does not count it (`session-progress.ts` `isOther`);
 otherwise it would no longer warn that they are only in this tab.
 
 Otherwise, and whenever the relay sends an engine away with `drop`, the engine stays in view mode for good

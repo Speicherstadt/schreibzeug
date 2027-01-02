@@ -546,8 +546,9 @@ const followProgress = (
   api: PendingApi,
   dispatch: (event: CoreEvent) => void,
 ) =>
-  channel?.observe((json) => dispatch({ type: "message", json, hasPending: api._haveOtherChanges() })) ??
-  (() => {});
+  channel?.observe((json) =>
+    dispatch({ type: "message", json, hasPending: api._haveOtherChanges(), key: channel.key }),
+  ) ?? (() => {});
 
 /** The document in the format of its file: a CSV, a PDF with the changes in it, or converted by x2t. */
 const fileOf = async <Api extends { asc_nativeGetFile(): string }>(

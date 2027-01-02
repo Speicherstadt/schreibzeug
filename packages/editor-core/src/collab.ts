@@ -38,7 +38,10 @@ export type CollabChannel = {
    * before it are replayed to it.
    */
   listen: (listener: ChannelListener) => () => void;
-  /** Watches every message from the relay, ours included, from the moment it is delivered. */
+  /**
+   * Watches every message from the relay, ours included, from the moment it is delivered. Nach einem Abriss ist die
+   * erste wieder `schreibzeug:session`: Ihr Schlüssel sagt, ob es noch dieselbe Sitzung ist.
+   */
   observe: (observer: (json: string) => void) => () => void;
   close: () => void;
 };
@@ -121,22 +124,13 @@ export const joinSession = (
     const observers = new Set<(json: string) => void>();
     const pending: string[] = [];
     let socket: SocketLike;
-    let joined: SessionStart | null = null;
+    let baseVersion: number | null = null;
     /** Warum hier nichts mehr verbindet: Die Seite ist verlassen, oder das Dokument muss neu geöffnet werden. */
     let closed: false | "left" | "ended" = false;
     let attempt = 0;
     let open = false;
 
-    /**
-     * Ob an derselben Version inzwischen eine andere Sitzung läuft, weil die eigene ungespeichert verfiel. Die Engine
-     * nimmt das Relay dort nicht auf, und was dort gespeichert ist, hat nichts von ihren Änderungen: Zählte der Editor
-     * es mit, hielte er sie für gespeichert. Verbunden bleibt er, denn in einer Sitzung, in der noch niemand etwas
-     * geändert hat, nimmt das Relay seine Kopie an (apps/server collab/saves.ts `standingOf`).
-     */
-    const session = { isOther: false };
-
     const deliver = (json: string) => {
-      if (session.isOther && collabMessage(parseMessage(json))?.type === "schreibzeug:saved") return;
       for (const observer of observers) observer(json);
       if (!isOwnMessage(json)) listener?.message(json);
     };
@@ -151,6 +145,12 @@ export const joinSession = (
         if (open) socket.send(json);
       },
       listen: (next) => {
+        // Ihre Sitzung verfiel, während die Engine noch lud: Speichern könnte sie in der neuen nicht, ihr fehlt der
+        // Schlüssel. Verloren ist noch nichts.
+        if (pending.some((json) => (sessionStart(json)?.key ?? key) !== key)) {
+          end();
+          onOutdated?.();
+        }
         listener = next;
         // Es endete, während die Engine noch lud: Anmelden darf sie sich dann nicht mehr.
         if (closed === "ended") next.restarted();
@@ -191,17 +191,17 @@ export const joinSession = (
           const wasOpen = open;
           attempt = 0;
           open = true;
-          if (joined === null) {
-            joined = start;
+          if (baseVersion === null) {
+            baseVersion = start.baseVersion;
             resolve(channel(start));
-          } else if (start.baseVersion !== joined.baseVersion || (start.key !== joined.key && !listener)) {
+          } else if (start.baseVersion !== baseVersion) {
             end();
             if (!listener) onOutdated?.();
             else if (wasOpen) onReplaced?.(start.baseVersion);
-          } else {
-            session.isOther = start.key !== joined.key;
-            listener?.open();
-          }
+          } else if (listener) {
+            deliver(data);
+            listener.open();
+          } else pending.push(data);
           return;
         }
         if (listener) deliver(data);
@@ -211,12 +211,12 @@ export const joinSession = (
         const wasOpen = open;
         open = false;
         if (closed) return;
-        if (joined === null && attempt >= maxAttempts) {
+        if (baseVersion === null && attempt >= maxAttempts) {
           reject(new Error("The collaboration server is not reachable."));
           return;
         }
         if (wasOpen) listener?.lost();
-        if (joined !== null && (attempt >= RECONNECT_ATTEMPTS || FINAL_CODES.has(event?.code))) {
+        if (baseVersion !== null && (attempt >= RECONNECT_ATTEMPTS || FINAL_CODES.has(event?.code))) {
           end();
           return;
         }

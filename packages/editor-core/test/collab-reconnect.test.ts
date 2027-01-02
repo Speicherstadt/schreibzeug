@@ -125,40 +125,25 @@ describe("joinSession, Versuche und Verlassen", () => {
   );
 });
 
-it("zählt nicht mit, was in einer anderen Sitzung an derselben Version gespeichert ist", async () => {
+it("sagt nach einem Abriss, in welcher Sitzung sie jetzt ist, und bleibt auch in einer anderen verbunden", async () => {
   const at = setup();
   at.receive(session(1));
   const channel = await at.joining;
   channel.listen(at.listener);
-  const heard: string[] = [];
-  channel.observe((json) => heard.push(JSON.parse(json).type));
-  const saved = { type: "schreibzeug:saved", index: 9 };
-  at.receive(saved);
+  const heard: unknown[] = [];
+  channel.observe((json) => heard.push(JSON.parse(json)));
+  at.drop();
+  at.retry();
+  at.receive(session(1));
   // Ihre Sitzung verfiel ungespeichert, und jemand anderes begann eine neue.
   at.drop();
   at.retry();
   at.receive(session(1, "andere"));
-  at.receive({ type: "error", code: 4004 });
-  at.receive(saved);
-  expect(heard).toEqual(["schreibzeug:saved", "error"]);
-  // Verbunden bleibt sie: Solange dort noch niemand etwas geändert hat, nimmt das Relay ihre Kopie an.
+  expect(heard).toEqual([session(1), session(1, "andere")]);
+  // Solange dort noch niemand etwas geändert hat, nimmt das Relay ihre Kopie an (collab/saves.ts `standingOf`).
   expect(at.last().closed).toBe(false);
-  expect(at.events).toEqual(["open", "lost", "open", "message"]);
+  expect(at.events).toEqual(["open", "lost", "open", "lost", "open"]);
   expect(at.told).toEqual([]);
-});
-
-it("zählt wieder mit, wenn es nach einem Abriss dieselbe Sitzung ist", async () => {
-  const at = setup();
-  at.receive(session(1));
-  const channel = await at.joining;
-  channel.listen(at.listener);
-  const heard: string[] = [];
-  channel.observe((json) => heard.push(JSON.parse(json).type));
-  at.drop();
-  at.retry();
-  at.receive(session(1));
-  at.receive({ type: "schreibzeug:saved", index: 9 });
-  expect(heard).toEqual(["schreibzeug:saved"]);
 });
 
 describe("joinSession, solange die Engine noch lädt", () => {
@@ -182,8 +167,8 @@ describe("joinSession, solange die Engine noch lädt", () => {
     at.drop(1006);
     at.retry();
     at.receive(session(1, "andere"));
-    expect(at.told).toEqual(["outdated"]);
     channel.listen(at.listener);
+    expect(at.told).toEqual(["outdated"]);
     expect(at.events).toEqual(["restarted"]);
   });
 
