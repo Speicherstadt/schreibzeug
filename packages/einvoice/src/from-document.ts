@@ -70,10 +70,14 @@ const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(.+)$/;
 const STREET = /^\D.*\s\d+\s?[a-z]?(?:\s?-\s?\d+)?$/i;
-/** Postleitzahl und Ort, auch aus dem Ausland. */
-const PLACE = /^(?:[A-Z]{1,3}-)?\d{4,6}\s+\p{L}/u;
-/** Was in einem Textfeld sagt, dass es nicht nur die Anschrift des Empfängers ist: Beschriftung, E-Mail, Absender. */
-const NOT_ONLY_BUYER = /[:@]|anschrift|adresse|(?:liefer|leistungs|einsatz)ort|[–-]\s+\d{5}/i;
+/** Postleitzahl und Ort irgendwo in der Zeile, auch hinter „PLZ/Ort:“ oder in einer Anschrift in einer Zeile. */
+const PLACE = /(?<![\d.,/])\d{5}\s+\p{Lu}/u;
+/** Ein Ort im Ausland; er zählt nur unter einer Straße, sonst wäre auch „1000 Flyer“ einer. */
+const PLACE_ABROAD = /^(?:[A-Z]{1,3}[- ])?\d[\d-]{3,6}\s+\p{Lu}/u;
+/** Was zwischen Name und Straße stehen kann. Steht dort anderes, ist die erste Zeile vielleicht nicht der Name. */
+const ATTENTION = /^(?:Herrn?|Frau|z\.\s?Hd\.|zu Händen|c\/o|Abt\.|Abteilung|Buchhaltung)(?:\s|$)/i;
+/** Was sagt, dass in einem Textfeld nicht nur Name und Anschrift des Empfängers stehen. */
+const NOT_ONLY_BUYER = /[:@]|anschrift|adresse|empfänger|lieferung|(?:liefer|leistungs|einsatz)ort/i;
 
 /** The VAT ID formats with a fixed length, as the European Commission's VIES lists them. */
 const VAT_ID_FORMATS: Record<string, RegExp> = {
@@ -168,6 +172,85 @@ const addressInBlock = (lines: Line[]): FoundAddress | undefined => {
   };
 };
 
+/** „Hauptstr. 1“ und „Hauptstraße 1“ sind dieselbe Straße. */
+const squeezed = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/stra(?:ß|ss)e|str\./g, "str")
+    .replace(/\s+/g, "");
+
+/** Wie `addressInLine`, auch in langen Lücken schnell. */
+const addressInOneLine = (text: string) => addressInLine(text.replace(/\s+/g, " "));
+
+/** Was Kopfzeile, Fußzeile und Absenderzeile vom Verkäufer nennen: ob ein Name oder eine Straße mit Ort seine sind. */
+const sellerIn = (document: DocumentText, sender: string | undefined) => {
+  const letterhead = [...linesOf(document.headers), ...linesOf(document.footers)];
+  const postcodesIn = (texts: string[]) => texts.flatMap((text) => text.match(/(?<!\d)\d{5}(?!\d)/g) ?? []);
+  const named = new Set(postcodesIn(letterhead.filter((text) => PLACE.test(text))));
+  // „Rechnung an Kunde AG, …“ sieht aus wie eine Absenderzeile; nennt der Briefkopf einen Ort, gilt der.
+  const isSender =
+    sender !== undefined &&
+    !sender.includes(":") &&
+    (named.size === 0 || postcodesIn([sender]).some((postcode) => named.has(postcode)));
+  const texts = isSender ? [...letterhead, sender] : letterhead;
+  const postcodes = new Set(postcodesIn(texts));
+  const parts = new Set(
+    texts.flatMap((text) => text.split(/[·•|,;:\n]|\s[–/-]\s|\s{2,}|\s(?=\d{5}\s)/)).map(squeezed),
+  );
+  return {
+    isName: (name: string) => parts.has(squeezed(name)),
+    isPlace: (street: string | undefined, place: string) =>
+      street !== undefined &&
+      parts.has(squeezed(street)) &&
+      postcodesIn([place]).some((postcode) => postcodes.has(postcode)),
+  };
+};
+
+type Seller = ReturnType<typeof sellerIn>;
+
+/** Die Zeilen im Text, in Textfeldern und Tabellen, in denen der Ort einer Anschrift steht, ohne die des Verkäufers. */
+const othersPlaces = (document: DocumentText, lines: Line[], seller: Seller): Line[] => {
+  const cells = document.body
+    .flatMap((block) => (block.type === "table" ? block.rows.flat() : []))
+    .flatMap((cell) => cell.split("\n"))
+    .map((text): Line => ({ text, box: undefined }));
+  const inOrder = (all: Line[]) =>
+    all.filter((line, index) => {
+      const text = line.text.trim();
+      const isPlace = PLACE.test(text);
+      if (!isPlace && !PLACE_ABROAD.test(text)) return false;
+      const before = all.slice(Math.max(0, index - 3), index).map((one) => one.text.trim());
+      const street = addressInOneLine(text)?.street ?? before.reverse().find((one) => STREET.test(one));
+      return (isPlace || street !== undefined) && !seller.isPlace(street, text);
+    });
+  return [...inOrder(lines), ...inOrder(cells)];
+};
+
+/**
+ * Der Empfänger in einem Textfeld am Absatz mit der Rechnungsnummer, wenn der Brief damit beginnt; ab `start` stehen
+ * die Zeilen nach der Absenderzeile. Die Stelle sagt nicht, wessen Anschrift es ist. Darum zählt sie nur, wenn sie
+ * allein im Textfeld steht und im Brief außer der des Verkäufers kein anderer Ort einer Anschrift.
+ */
+const addressAtNumber = (document: DocumentText, all: Line[], start: number): FoundAddress | undefined => {
+  const lines = all.slice(start);
+  const number = lines.findIndex(({ text, box }) => box === undefined && text.trim() !== "");
+  const heading = lines[number];
+  if (!heading || !(NUMBER.test(heading.text) || NUMBER_IN_HEADING.test(heading.text))) return undefined;
+  const next = lines.findIndex(({ box }, index) => index > number && box === undefined);
+  const near = lines.slice(0, next < 0 ? undefined : next);
+  const seller = sellerIn(document, all[start - 1]?.text);
+  const [place, ...more] = othersPlaces(document, all, seller).filter((line) => line !== heading);
+  if (place?.box === undefined || more.length > 0) return undefined;
+  const field = near.filter(({ text, box }) => box === place.box && !addressInOneLine(text));
+  const [block = [], ...otherBlocks] = blocksIn(field);
+  if (otherBlocks.length > 0 || block.at(-1) !== place) return undefined;
+  const between = block.slice(1, -2);
+  if (block.length < 3 || !between.every(({ text }) => ATTENTION.test(text.trim()))) return undefined;
+  if (!STREET.test(block.at(-2)?.text.trim() ?? "")) return undefined;
+  if (seller.isName(block[0]?.text ?? "")) return undefined;
+  return block.some(({ text }) => NOT_ONLY_BUYER.test(text)) ? undefined : addressInBlock(block);
+};
+
 /**
  * The address field: the first block of text after the sender's line, auch wenn an einer seiner Zeilen ein Textfeld
  * hängt. Eine Anschrift in einem Textfeld davor geht vor, außer es ist die der Absenderzeile: Sie steht oft auch im
@@ -180,7 +263,7 @@ const addressField = (document: DocumentText, lines: Line[]): FoundAddress => {
   const rest = lines.slice(start);
   const last = rest.filter(({ box }) => box === undefined)[FIELD_LINES - 1];
   const after = last ? rest.slice(0, rest.indexOf(last) + 1) : rest;
-  const atNumber = () => addressAtNumber(rest, () => othersPlaces(document, lines)) ?? {};
+  const atNumber = () => addressAtNumber(document, lines, start) ?? {};
   if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? atNumber();
   const field = blocksIn(after.filter(({ box }) => box === undefined))[0] ?? [];
   const before = field[0] ? after.slice(0, after.indexOf(field[0])) : after;
@@ -190,57 +273,6 @@ const addressField = (document: DocumentText, lines: Line[]): FoundAddress => {
     return same && block.some(({ text }) => text.trim() === sender.name) ? undefined : found;
   });
   return inBox ?? addressInBlock(field) ?? atNumber();
-};
-
-/** „Hauptstr. 1“ und „Hauptstraße 1“ sind dieselbe Straße. */
-const squeezed = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/stra(?:ß|ss)e|str\./g, "str")
-    .replace(/\s+/g, "");
-
-/**
- * Die Zeilen im Text, in Textfeldern und Tabellen, in denen der Ort einer Anschrift steht, ohne die des Verkäufers:
- * Seine stehen in Kopf- und Fußzeile und in der Absenderzeile.
- */
-const othersPlaces = (document: DocumentText, lines: Line[]): Line[] => {
-  const sender = lines.find(({ text }) => addressInLine(text) !== undefined && !text.includes(":"))?.text;
-  const sellers = squeezed([...linesOf(document.headers), ...linesOf(document.footers), sender].join("\n"));
-  const cells = document.body
-    .flatMap((block) => (block.type === "table" ? block.rows.flat() : []))
-    .flatMap((cell) => cell.split("\n"))
-    .map((text): Line => ({ text, box: undefined }));
-  const isOthers = (all: Line[], pattern: RegExp) => (line: Line, index: number) => {
-    const text = line.text.trim();
-    if (addressInLine(text)) return line.text !== sender;
-    if (!pattern.test(text)) return false;
-    const before = all.slice(Math.max(0, index - 3), index).map((one) => one.text.trim());
-    const street = before.reverse().find((one) => STREET.test(one));
-    const postcode = /\d+/.exec(text)?.[0] ?? "";
-    return !(street && sellers.includes(squeezed(street)) && sellers.includes(postcode));
-  };
-  return [...lines.filter(isOthers(lines, PLACE)), ...cells.filter(isOthers(cells, POSTCODE_CITY))];
-};
-
-/**
- * Der Empfänger in einem Textfeld am Absatz mit der Rechnungsnummer, wenn der Brief damit beginnt; `lines` sind die
- * Zeilen nach der Absenderzeile. Die Stelle sagt nicht, wessen Anschrift es ist. Darum zählt sie nur, wenn sie allein
- * im Textfeld steht und der Brief außer der des Verkäufers keine andere hat.
- */
-const addressAtNumber = (lines: Line[], places: () => Line[]): FoundAddress | undefined => {
-  const number = lines.findIndex(({ text, box }) => box === undefined && text.trim() !== "");
-  const heading = lines[number]?.text ?? "";
-  if (!NUMBER.test(heading) && !NUMBER_IN_HEADING.test(heading)) return undefined;
-  const next = lines.findIndex(({ box }, index) => index > number && box === undefined);
-  const near = lines.slice(0, next < 0 ? undefined : next);
-  const [place, ...more] = places();
-  if (place?.box === undefined || more.length > 0) return undefined;
-  const field = near.filter(({ text, box }) => box === place.box && addressInLine(text) === undefined);
-  const [block = [], ...otherBlocks] = blocksIn(field);
-  if (otherBlocks.length > 0 || block.at(-1) !== place) return undefined;
-  if (block.some(({ text }) => NOT_ONLY_BUYER.test(text))) return undefined;
-  const found = addressInBlock(block);
-  return found?.street ? found : undefined;
 };
 
 const emptyParty = (): DraftParty => ({ name: "", street: "", postcode: "", city: "", country: "DE" });

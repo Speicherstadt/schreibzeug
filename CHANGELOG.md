@@ -122,8 +122,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
   text in the box could come twice.
 - **E-invoices, address in a text box**: the dialog also finds the buyer when the text box with the address sits at
-  the paragraph with the invoice number, if the letter starts with that paragraph and has no other address than the
-  seller's.
+  the paragraph with the invoice number. The letter has to start with that paragraph; if the dialog sees another
+  address besides the seller's in it, the buyer stays empty.
 
 **Upgrading:**
 
