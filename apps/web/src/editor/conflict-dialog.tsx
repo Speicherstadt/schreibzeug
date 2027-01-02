@@ -16,9 +16,9 @@ export type ConflictDialogProps = {
 };
 
 /**
- * Someone saved the text file after it was opened here (use-text-save.ts): saving would
- * overwrite their change, so nothing is saved until the person chooses. Der Hauptknopf ist die Antwort, die
- * nichts verliert (DESIGN.md, „Bausteine“).
+ * Jemand hat die Textdatei gespeichert, nachdem sie hier aufging (use-text-save.ts): Speichern überschriebe diese
+ * Änderung, deshalb wird nichts gespeichert, bis die Person wählt. Der Hauptknopf ist die Antwort, die nichts
+ * verliert (DESIGN.md, „Bausteine“).
  */
 export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: ConflictDialogProps) => {
   const textId = useId();

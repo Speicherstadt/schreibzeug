@@ -25,8 +25,8 @@ const variants: Record<Variant, string> = {
 /** A finger's size on a phone (44 px, WCAG 2.5.5); from `sm` on the variant's own size. */
 export const TOUCH_SIZE = "max-sm:h-11 max-sm:min-w-11";
 
-/** Für Knöpfe in Rückfragen: umbricht in großer Schrift, statt aus dem Dialog zu ragen. */
-export const WRAPPING = "h-auto! min-h-9 max-sm:min-h-11";
+/** Für Rückfragen: umbricht in großer Schrift, statt aus dem Dialog zu ragen; am Handy so hoch wie `TOUCH_SIZE`. */
+export const WRAPPING = "h-auto! py-1 min-h-9 max-sm:min-h-11";
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
