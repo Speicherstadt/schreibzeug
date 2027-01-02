@@ -69,8 +69,8 @@ const IBAN = /IBAN\s*:?\s*([A-Z]{2}\d{2}(?:\s?[A-Z\d]){11,30})/i;
 const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(.+)$/;
-/** Eine Postleitzahl vor einem Ort: fünf Ziffern irgendwo in der Zeile oder vier am Anfang (Österreich, Schweiz). */
-const POSTCODE = /^\d{4}(?=\s+\p{Lu})|(?<![\d.])\d{5}(?=\s+\p{Lu})/gu;
+/** Eine Postleitzahl vor einem Ort, irgendwo in der Zeile: fünf Ziffern oder vier (Österreich, Schweiz, Luxemburg). */
+const POSTCODE = /(?<![\d.])\d{4,5}(?=\s+\p{Lu})/gu;
 const STREET = /^\D.*\s\d+\s?[a-z]?(?:\s?-\s?\d+)?$/i;
 
 /** The VAT ID formats with a fixed length, as the European Commission's VIES lists them. */
@@ -186,8 +186,7 @@ const addressAtNumber = (
   const sellers = [sender, ...letterhead].filter((one) => one !== undefined);
   const sellersPostcodes = new Set(sellers.map((seller) => seller.postcode));
   const [postcode, ...others] = linesOf(document.body)
-    .flatMap((text) => text.split("\n"))
-    .flatMap((text) => text.trim().match(POSTCODE) ?? [])
+    .flatMap((text) => text.match(POSTCODE) ?? [])
     .filter((found) => !sellersPostcodes.has(found));
   if (sellers.length === 0 || !postcode || others.length > 0) return undefined;
   const next = lines.findIndex(({ box }, index) => index > number && box === undefined);

@@ -280,6 +280,10 @@ describe("an invoice read from a .docx with text boxes", () => {
         `<w:tbl><w:tr>${text("Kunde AG</w:t><w:br/><w:t>1010 Wien")}</w:tr></w:tbl>`,
       ],
       ["in an indented line", p(r("Kunde AG")) + p(r("   1010 Wien"))],
+      ["with the letter A before the postcode", p(r("A-1010 Wien"))],
+      ["with the letters CH before the postcode", p(r("CH-8001 Zürich"))],
+      ["with the letter L before the postcode", p(r("L-1234 Luxemburg"))],
+      ["in one line", p(r("Rechnung an: Wiener Kunde, Ring 1, 1010 Wien"))],
     ])("leaves the buyer open when the letter has an address from abroad %s", async (_, other) => {
       expect((await draftOf(above, heading(box(...site)), other)).buyer.name).toBe("");
     });
