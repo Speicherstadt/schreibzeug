@@ -13,9 +13,12 @@ export const useReopen = (reopen: (() => void) | undefined, isHeldBack: boolean)
   }, [isHeldBack, reopen]);
 };
 
-/** Ein offener Dialog, oder ein Textfeld neben dem Dokument mit Angefangenem, etwa ein Kommentar. */
+/**
+ * Ein offener Dialog, ein Feld, in das jemand gerade tippt (der Dateiname, die Suche), oder ein Textfeld neben dem
+ * Dokument mit Angefangenem, etwa ein Kommentar.
+ */
 const isInUse = (): boolean =>
-  document.querySelector("dialog[open]") !== null ||
+  document.querySelector("dialog[open], input:focus:not([type=checkbox], [type=radio])") !== null ||
   [...document.querySelectorAll("textarea")].some(({ value }) => value.trim() !== "");
 
 /** So oft sieht `useReopenUnused` nach, ob Dialog und Textfeld wieder frei sind. */

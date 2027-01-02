@@ -194,7 +194,9 @@ test("eine wiederhergestellte Version bleibt, wenn Ben das Dokument offen hat un
   await expectEditorReady(page, collectErrors(page));
 });
 
-test("eine laufende Vorführung geht weiter; erst danach öffnet die neue Fassung", async ({ page }, testInfo) => {
+test("eine laufende Vorführung geht weiter; erst danach öffnet die neue Fassung", async ({
+  page,
+}, testInfo) => {
   await openOwnFolder(page, testInfo);
   await createFile(page, "Präsentation", "Vortrag");
   await expectEditorReady(page, collectErrors(page));
