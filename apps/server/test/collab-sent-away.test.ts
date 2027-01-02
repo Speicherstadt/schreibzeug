@@ -36,3 +36,18 @@ it("hat Ben inzwischen etwas geändert, geht beides nicht: Sie verdrängte seine
   expect(s.hub.mayReplace(file, copy, 5)).toBe(false);
   expect(s.hub.begin(file, copy, 5)).toBe(false);
 });
+
+it("ist Ben danach gegangen, ohne zu speichern, wird sie eine Version, aber seine Änderung bleibt in der Sitzung", async () => {
+  const { file, ben, copy, session } = await fullLog();
+  s.hub.message(ben.id, change(["b1"]));
+  s.hub.close(ben.id);
+  expect(s.hub.mayReplace(file, copy, 5)).toBe(false);
+  const save = { ...session, member: copy.member };
+  expect(s.hub.begin(file, save, 5)).toBe(true);
+  s.hub.stored(file, 6, save);
+  expect(s.hub.session(file)).toMatchObject({
+    baseVersion: 5,
+    savedIndex: 1,
+    changes: [{}, { change: '"b1"' }],
+  });
+});

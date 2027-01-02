@@ -9,7 +9,7 @@ import { useDocumentSave } from "./use-document-save";
 
 const store = vi.fn();
 const exportDocument = vi.fn(async () => ({ bytes: new Uint8Array(), seen: 0 }));
-const engine = { failed: false, modified: false, ended: false };
+const engine = { failed: false, modified: false, ended: false, typing: false };
 const editor = {
   store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
   save: () => exportDocument(),
@@ -316,7 +316,7 @@ describe("useDocumentSave, wenn das Relay die Engine wegschickt", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     exportDocument.mockResolvedValue({ bytes: new Uint8Array(), seen: 0 });
-    Object.assign(engine, { ended: false, modified: false });
+    Object.assign(engine, { ended: false, modified: false, typing: false });
     vi.useRealTimers();
   });
 
@@ -368,6 +368,40 @@ describe("useDocumentSave, wenn das Relay die Engine wegschickt", () => {
       { ...session, replaces: true },
     ]);
     expect(saving.finished).toBe(true);
+  });
+
+  it("ersetzt auch, wenn nur die offene Zelle oder die Kopie etwas Ungesendetes hält", async () => {
+    store.mockResolvedValue(undefined);
+    Object.assign(engine, { modified: false, typing: true });
+    await sendAway();
+    await act(async () => root.unmount());
+    root = createRoot(document.createElement("div"));
+    engine.typing = false;
+    exportDocument.mockResolvedValue({
+      bytes: new Uint8Array(),
+      seen: 46,
+      session,
+      unsentAt: { seen: 46, cuts: 0 },
+    } as never);
+    await sendAway();
+    expect(store.mock.calls.map(([, given]) => given)).toEqual([
+      { ...session, replaces: true },
+      { ...session, replaces: true },
+    ]);
+  });
+
+  it("speichert gewöhnlich, solange die Engine verbunden ist, auch mit Ungesendetem: Sonst öffneten alle neu", async () => {
+    store.mockResolvedValue(undefined);
+    engine.ended = false;
+    exportDocument.mockResolvedValue({
+      bytes: new Uint8Array(),
+      seen: 46,
+      session,
+      unsentAt: { seen: 46, cuts: 0 },
+    } as never);
+    await act(async () => root.render(<Probe connected modified />));
+    await act(async () => void (await saving.save()));
+    expect(store.mock.calls).toEqual([[new Uint8Array(), session]]);
   });
 
   it("versucht es nicht anders, wenn niemand sagt, was aus dem Speichern wurde", async () => {
