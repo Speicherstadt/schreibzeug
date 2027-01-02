@@ -192,8 +192,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   next try loads the fonts again. Without a network a PDF now works if the browser still has the fonts of its text.
 - **PDF/A from a PDF, readable text**: text in Helvetica, Times or Courier that the PDF does not embed, and in embedded
   Type 1 or CFF fonts (LaTeX, Acrobat Distiller, Ghostscript), turned into wrong characters, without a message, also in
-  the archive. It now looks as in the original. **Check PDF/A files you made or archived from such PDFs with an earlier
-  version** and make them again from the original; PDF/A from documents, spreadsheets and presentations is not affected
+  the archive. It now shows the right characters. **Check PDF/A files you made or archived from such PDFs with an earlier
+  version** and make them again from the original. PDF/A made from documents, spreadsheets and presentations did not
+  have this fault. Text in these fonts drawn as an outline, such as artificial bold, is still missing in the PDF/A
   ([PDF/A](https://schreibzeug.app/pdf.html#pdfa)).
 - **Desktop app, a new file with the name of a deleted one**: a window that still has the deleted file open no longer
   saves over the new one. It says at once that its file no longer exists (Markdown and text files: with the next save)
