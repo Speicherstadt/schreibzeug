@@ -14,21 +14,21 @@ const STAYS_MS = 1_000;
  * fragen, und fragt dafür vorher die Seite.
  */
 export const WaitingText = () => {
-  const isWaiting = useSyncExternalStore(textDrafts.subscribe, textDrafts.isWaiting);
+  const isInWindow = useSyncExternalStore(textDrafts.subscribe, textDrafts.isInWindow);
   const name = useSyncExternalStore(textDrafts.subscribe, textDrafts.fileName);
   const [isAsking, setIsAsking] = useState(false);
   const stayedAt = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!isWaiting) return;
-    // Im Augenblick gefragt: Der Weg über einen anderen Dienst nimmt den Text mit und verlässt die Seite sofort.
+    if (!isInWindow) return;
+    // Im Augenblick gefragt: Der Weg über einen anderen Dienst nimmt den Text mit.
     const warn = (event: BeforeUnloadEvent) => {
       if (textDrafts.isWaiting()) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     const stopAnswering = inDesktopApp()
       ? answerMayClose(() => {
-          if (!textDrafts.isWaiting()) return true;
+          if (!textDrafts.isInWindow()) return true;
           if (stayedAt.current !== null && performance.now() - stayedAt.current <= STAYS_MS) return "stays";
           setIsAsking(true);
           return "asking";
@@ -39,7 +39,7 @@ export const WaitingText = () => {
       stopAnswering?.();
       setIsAsking(false);
     };
-  }, [isWaiting]);
+  }, [isInWindow]);
 
   const stay = () => {
     stayedAt.current = performance.now();

@@ -37,15 +37,20 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
     for (const listener of listeners) listener();
   };
 
+  /** Was für den Weg über einen anderen Dienst abgelegt ist. */
+  const stored = () => attempt(() => storage().getItem(KEY));
+  const parsed = (text: string) => attempt(() => JSON.parse(text) as TextDraft[]) ?? [];
+
   /** Holt zurück, was vor dem Verlassen der Seite abgelegt wurde, und löscht es dort. */
   const pickUp = () => {
-    const stored = attempt(() => storage().getItem(KEY));
-    if (!stored) return;
+    const found = stored();
+    if (!found) return;
     attempt(() => storage().removeItem(KEY));
-    const found = attempt(() => JSON.parse(stored) as TextDraft[]) ?? [];
-    for (const draft of found) drafts.set(draft.fileId, draft);
+    for (const draft of parsed(found)) drafts.set(draft.fileId, draft);
     changed();
   };
+
+  const waiting = () => (drafts.size > 0 ? [...drafts.values()] : parsed(stored() ?? "[]"));
 
   return {
     pickUp,
@@ -72,8 +77,16 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
     },
     /** Ob Text verloren ginge, wenn die Seite jetzt schließt. */
     isWaiting: () => drafts.size > 0,
+    /**
+     * Ob er mit dem Fenster verloren ginge. Auch, wenn er schon für den Weg über einen anderen Dienst abgelegt ist:
+     * Bis der Server antwortet, steht die Seite noch da.
+     */
+    isInWindow: () => drafts.size > 0 || Boolean(stored()),
     /** Wie die Datei heißt, deren Text wartet; `null`, wenn es keine oder mehrere sind. */
-    fileName: (): string | null => (drafts.size === 1 && [...drafts.values()][0]?.name) || null,
+    fileName: (): string | null => {
+      const [only, ...others] = waiting();
+      return (others.length === 0 && only?.name) || null;
+    },
     /** Ruft `listener` nach jeder Änderung; ergibt, was das beendet. */
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -82,11 +95,11 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
     /** Für einen Weg, der die Seite verlässt und zu ihr zurückführt; scheitert er, bleibt alles hier. */
     across: async (leave: () => Promise<void>) => {
       if (drafts.size > 0) {
-        const stored = attempt(() => {
+        const isStored = attempt(() => {
           storage().setItem(KEY, JSON.stringify([...drafts.values()]));
           return true;
         });
-        if (stored) {
+        if (isStored) {
           drafts.clear();
           changed();
         }
