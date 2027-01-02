@@ -294,11 +294,8 @@ test("says why no sum is shown, before anything is clicked, and only then", asyn
   await expect(reason).toHaveText(/^Im Dokument steht ein Rechnungsbetrag von 1\.125,74/);
 });
 
-test("says that the sums differ once the typing stops, not with every digit", async ({ page }, testInfo) => {
-  const dialog = await openIncomplete(page, testInfo);
-  const price = dialog.getByLabel("Einzelpreis, Position 1");
-  await price.fill("");
-  await expect(notice(dialog)).toHaveText(NO_SUMS);
+/** Was die Zeile unter den Summen von jetzt an nacheinander sagt. */
+const recordNotice = async (dialog: Locator) => {
   const said = await notice(dialog).evaluateHandle((line) => {
     const texts: string[] = [];
     new MutationObserver(() => texts.push(line.textContent ?? "")).observe(line, {
@@ -308,9 +305,57 @@ test("says that the sums differ once the typing stops, not with every digit", as
     });
     return texts;
   });
+  return async () => (await said.jsonValue()).filter((text) => text !== "");
+};
+
+test("says that the sums differ once the typing stops, not with every digit", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  const price = dialog.getByLabel("Einzelpreis, Position 1");
+  await price.fill("");
+  await expect(notice(dialog)).toHaveText(NO_SUMS);
+  const said = await recordNotice(dialog);
   await price.pressSequentially("1234", { delay: 100 });
   await expect(notice(dialog)).toHaveText(/^Im Dokument steht ein Rechnungsbetrag von 1\.125,74/);
-  expect((await said.jsonValue()).filter((text) => text !== "")).toHaveLength(1);
+  expect(await said()).toHaveLength(1);
+});
+
+test("waits for the end of the typing also when a sum comes by that it named before", async ({
+  page,
+}, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  const price = dialog.getByLabel("Einzelpreis, Position 1");
+  await price.fill("10");
+  await expect(notice(dialog)).toHaveText(/ergeben 273,70/);
+  await price.fill("");
+  await expect(notice(dialog)).toHaveText(NO_SUMS);
+  const said = await recordNotice(dialog);
+  // Unterwegs steht wieder 10 da.
+  await price.pressSequentially("1000", { delay: 100 });
+  await expect(notice(dialog)).toHaveText(/ergeben 4\.986,10/);
+  expect(await said()).toHaveLength(1);
+});
+
+test("keeps the line below the sums inside the dialog with large text on a narrow phone", async ({
+  page,
+}, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  for (const [price, text] of [
+    ["", NO_SUMS],
+    ["1234", /^Im Dokument steht/],
+  ] as const) {
+    await dialog.getByLabel("Einzelpreis, Position 1").fill(price);
+    await expect(notice(dialog)).toHaveText(text);
+    // Was links aus dem Dialog ragt, lässt sich auch nicht hereinrollen.
+    const room = await notice(dialog).evaluate(
+      (line) =>
+        line.getBoundingClientRect().left - (line.closest("fieldset")?.getBoundingClientRect().left ?? 0),
+    );
+    expect(room, String(text)).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test("keeps the buttons whole with large text on a phone", async ({ page }, testInfo) => {
