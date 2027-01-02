@@ -62,7 +62,10 @@ for (const before of [[], ["Auftrag"]])
     });
     await expectReplaced(ben);
     await expect(signatureNotice(ben)).toContainText("Digital signiert von Anna Berger");
-    expect((await checkSignatures(await stored(page))).at(-1)).toMatchObject({ intact: true, coversWholeFile: true });
+    expect((await checkSignatures(await stored(page))).at(-1)).toMatchObject({
+      intact: true,
+      coversWholeFile: true,
+    });
 
     await rotateAndSave(ben);
     const signatures = await checkSignatures(await stored(ben));
