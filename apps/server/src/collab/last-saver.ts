@@ -78,9 +78,12 @@ export const isAlone = (
   return !open?.changes.length && !members.some(isOther);
 };
 
-export const createLastSavers = () => {
+/** `keepsVersions`: hub.ts `HubDeps` */
+export const createLastSavers = (keepsVersions: boolean) => {
   const savers = new Map<string, LastSaver>();
   return {
+    /** Ob die Kopie auf seine Version folgen darf, obwohl ihre Sitzung zu Ende ist. */
+    mayFollow: (saver: LastSaver, save: SessionSave): boolean => keepsVersions && isSaver(saver, save),
     /** Wer `newest` gespeichert hat; niemand, wenn sie von außen kam oder von vor einem Neustart ist. */
     of: (fileId: string, newest: number | undefined): LastSaver | undefined => {
       const saver = savers.get(fileId);

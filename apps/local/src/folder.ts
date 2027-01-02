@@ -250,8 +250,6 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       const { path, ...node } = found.value;
       const target = absolute(path);
       const moved = target ? await trash(target) : fail<null>("not_found", "not_found");
-      // A new file of that name gets the same id (ids.ts): no copy of this one belongs to it.
-      if (moved.ok) versions.set(id, versionOf(id) + 1);
       return moved.ok ? ok({ ...node, trashedAt: new Date().toISOString() }) : moved;
     },
 

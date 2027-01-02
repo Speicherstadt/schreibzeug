@@ -215,7 +215,7 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
   it open in another tab (one still loading opens the new version instead), or while a later session holds unsaved
   changes: the next save there would replace it. So is a copy that still holds a change undone since. After a
   restart of the server the relay no longer knows who stored the newest version and refuses it too. The desktop app's own
-  relay always refuses it, as there are no older versions to go back to (`apps/local/src/app.ts` `writeThroughRelay`).
+  relay always refuses it, as there are no older versions to go back to (`hub.ts` `keepsVersions`).
 
   Once the session has ended, only the editor that stored the newest version can follow it. So of two copies with
   unsent changes the second never replaces the first.

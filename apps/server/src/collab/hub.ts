@@ -48,6 +48,11 @@ export type HubDeps = {
   setTimer?: (run: () => void, ms: number) => () => void;
   /** Ob es eine Version der Datei noch gibt (files/thinning.ts `hasVersion`); ohne gibt es jede. */
   hasVersion?: (fileId: string, version: number) => boolean;
+  /**
+   * Ob Verdrängtes unter „Versionen“ bleibt. Ohne das nimmt der Hub auch vom letzten Speicherer keine Kopie mehr, deren
+   * Sitzung zu Ende ist (last-saver.ts): Was sie überschriebe, wäre weg.
+   */
+  keepsVersions?: boolean;
   /** Wo das Protokoll mitgeschrieben wird (journal.ts); ohne lebt es nur im Speicher. */
   journal?: Journal;
 };
@@ -108,6 +113,7 @@ export const createHub = ({
   idleMs = IDLE_SESSION_MS,
   setTimer = unrefTimer,
   hasVersion = () => true,
+  keepsVersions = true,
   journal = NO_JOURNAL,
 }: HubDeps) => {
   const sessions = new Map<string, Session>();
@@ -126,7 +132,7 @@ export const createHub = ({
    * changed document or locks, DocsCoServer.js auth).
    */
   const ended = new Map<string, Ended>();
-  const savers = createLastSavers();
+  const savers = createLastSavers(keepsVersions);
   /** How many sessions each file has had in this process: which one a session is. */
   const generations = new Map<string, number>();
   /**
@@ -283,13 +289,12 @@ export const createHub = ({
     ): Promise<string | null> => {
       const allowed = await access(fileId, user.id);
       if (allowed === null) return null;
-      const { version } = allowed;
       idle.stop(fileId);
       // A version stored from outside while a kept session waited (a restored version, an upload)
       // is newer than the session's changes: it wins, as it would have without the session.
-      if (membersOf(fileId).length === 0 && storedAt.get(fileId) !== version) sessions.delete(fileId);
+      if (membersOf(fileId).length === 0 && storedAt.get(fileId) !== allowed.version) sessions.delete(fileId);
       // Another connection may have started the session while we looked the version up.
-      const session = sessions.get(fileId) ?? startSession(fileId, version);
+      const session = sessions.get(fileId) ?? startSession(fileId, allowed.version);
       sessions.set(fileId, session);
       const connectionId = crypto.randomUUID();
       connections.set(connectionId, { fileId, user, viewer: allowed.role === "view", send, close });

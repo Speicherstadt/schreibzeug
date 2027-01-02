@@ -16,7 +16,7 @@ import {
 import { blankDocx, blankPptx, blankXlsx } from "@schreibzeug/ooxml";
 import type { BlobStore } from "@schreibzeug/server/blobs";
 import { admit } from "@schreibzeug/server/collab/admission";
-import type { Hub, HubDeps } from "@schreibzeug/server/collab/hub";
+import { createHub, type Hub, type HubDeps } from "@schreibzeug/server/collab/hub";
 import { collabRoutes } from "@schreibzeug/server/collab/routes";
 import type { Disk } from "@schreibzeug/server/disk";
 import { imageTypeOf, mediaNameOf, parseMediaName } from "@schreibzeug/server/files/media";
@@ -67,21 +67,19 @@ export const ownerAccess =
     return file.ok && file.value.version !== null ? { version: file.value.version, role: "owner" } : null;
   };
 
+/** The hub for such a folder. It keeps no older versions: what a late copy replaced would be gone. */
+export const localHub = (folder: Folder, deps: Omit<HubDeps, "access" | "keepsVersions"> = {}): Hub =>
+  createHub({ ...deps, access: ownerAccess(folder), keepsVersions: false });
+
 type Saving = { folder: Folder; hub: Hub | undefined; id: string; save: SessionSave | null };
 
-/**
- * Writes the file if the relay takes the version, and tells it what came of it (server files/session-save.ts). The
- * newest version only for one made from the document: with it, the relay would also take a late copy whose session is
- * over (server collab/last-saver.ts). Here nothing tells it that another program has written the file since, or that a
- * window opens while the copy is being written, and there is no older version to go back to.
- */
+/** Writes the file if the relay takes the version, and tells it what came of it (server files/session-save.ts). */
 const writeThroughRelay = async (
   { folder, hub, id, save }: Saving,
   bytes: Uint8Array,
   over: string | null,
 ): Promise<Result<FileNode>> => {
-  const newest = save?.replaces ? folder.versionOf(id) : undefined;
-  const admitted = admit(hub, id, save, newest);
+  const admitted = admit(hub, id, save, folder.versionOf(id));
   if (!admitted.ok) return admitted;
   const written = await folder.write(id, bytes, over).catch((error: unknown) => {
     admitted.value(null);

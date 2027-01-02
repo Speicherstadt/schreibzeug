@@ -1,7 +1,7 @@
 /** Die Speichern aus gemeinsamen Sitzungen (files-api SessionSaves): welche der Hub annimmt, und was danach gilt. */
 import type { SessionSave, SessionSaves } from "@schreibzeug/files-api";
 import type { Ended } from "./journal";
-import { isAlone, isBehind, isSaver, type LastSavers, type Member } from "./last-saver";
+import { isAlone, isBehind, type LastSavers, type Member } from "./last-saver";
 import { isFrom, isOld } from "./restart";
 import { asHeld, hasUnsavedChanges, markSaved, type Session, type Step, sessionMessage } from "./session";
 
@@ -51,7 +51,7 @@ export const savesOf = (hub: Hub): SessionSaves => {
   const standingOf = (fileId: string, save: SessionSave, newest?: number): "current" | "resumed" | "old" => {
     const open = sessions.get(fileId);
     const saver = isFrom(open, save) ? undefined : savers.of(fileId, newest);
-    if (saver && isSaver(saver, save) && isAlone(open, membersOf(fileId), saver)) return "resumed";
+    if (saver && savers.mayFollow(saver, save) && isAlone(open, membersOf(fileId), saver)) return "resumed";
     const couldFollow = !open || open.baseVersion === save.baseVersion;
     if (saver && couldFollow && isBehind(saver, save)) return "old";
     if (isOld(open, ended.get(fileId), awaiting.has(fileId), save)) return "old";
