@@ -106,6 +106,7 @@ export const NodeTable = <N extends FileNode>({
   const [sort, setSort] = useSort(list);
   const body = useRef<HTMLTableSectionElement>(null);
   const emptyNote = useRef<HTMLDivElement>(null);
+  const around = useRef<HTMLDivElement>(null);
   const sorted = sortNodes(nodes, sort);
   const { notice, failure, dismiss, context } = useTableMessages(sorted, list, body, emptyNote);
   useImperativeHandle(messages, () => context);
@@ -117,55 +118,57 @@ export const NodeTable = <N extends FileNode>({
   };
   return (
     <TableNotice.Provider value={context}>
-      <TableMessages notice={notice} failure={failure} onDismiss={dismiss} />
-      {nodes.length === 0 ? (
-        <div
-          data-testid="node-table-empty"
-          ref={emptyNote}
-          tabIndex={-1}
-          className="py-16 text-center outline-none text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
-        >
-          {empty}
-        </div>
-      ) : (
-        <RowMenu value={menu}>
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: Die Tasten kommen von den Knöpfen und Kästchen darin */}
-          <div className="relative" onKeyDown={selectable ? selection.onKeyDown : undefined}>
-            {selection.selected.length > 0 && (
-              // Ohne eigene Höhe, damit keine Zeile rutscht: Sie liegt über den Köpfen neben dem Kästchen für alle und
-              // haftet beim Scrollen oben. Eine Fehlermeldung haftet dort auch, dann scrollt die Leiste mit. Große
-              // Schrift am Handy: Sie bricht um und bekommt ihren Platz.
-              <div
-                ref={selection.bar}
-                className={`relative z-1 h-0 @max-2xs:h-auto ${failure ? "" : "[@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-2"}`}
-              >
-                <div className="absolute inset-x-0 top-0 ml-8 max-sm:ml-[44px] @max-2xs:static @max-2xs:ml-0">
-                  <SelectionBar selected={selection.selected} onClear={selection.clear} />
-                </div>
-              </div>
-            )}
-            <table
-              className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button,input)]:scroll-mt-28 [@media(min-height:20rem)]:@max-[21rem]:[&_:is(a,button,input)]:scroll-mt-36"
-              data-testid="node-table"
-            >
-              <NodeTableHead sort={sort} onSort={onSort} select={selectable ? selection.head : null} />
-              <tbody ref={body}>
-                {sorted.map((node) => (
-                  <NodeRow
-                    key={node.id}
-                    node={node}
-                    actions={actions}
-                    detail={detail}
-                    openable={openable}
-                    select={selectable ? selection.rowOf(node) : null}
-                    showMenu={(at, back) => menu.show({ id: node.id, at, back })}
-                  />
-                ))}
-              </tbody>
-            </table>
+      <div ref={around} data-list>
+        <TableMessages notice={notice} failure={failure} onDismiss={dismiss} around={around} />
+        {nodes.length === 0 ? (
+          <div
+            data-testid="node-table-empty"
+            ref={emptyNote}
+            tabIndex={-1}
+            className="py-16 text-center outline-none text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
+          >
+            {empty}
           </div>
-        </RowMenu>
-      )}
+        ) : (
+          <RowMenu value={menu}>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: Die Tasten kommen von den Knöpfen und Kästchen darin */}
+            <div className="relative" onKeyDown={selectable ? selection.onKeyDown : undefined}>
+              {selection.selected.length > 0 && (
+                // Ohne eigene Höhe, damit keine Zeile rutscht: Sie liegt über den Köpfen neben dem Kästchen für alle und
+                // haftet beim Scrollen oben. Eine Fehlermeldung haftet dort auch, dann scrollt die Leiste mit. Große
+                // Schrift am Handy: Sie bricht um und bekommt ihren Platz.
+                <div
+                  ref={selection.bar}
+                  className={`relative z-1 h-0 @max-2xs:h-auto ${failure || notice?.look === "shown" ? "" : "[@media(min-height:20rem)]:sticky [@media(min-height:20rem)]:top-2"}`}
+                >
+                  <div className="absolute inset-x-0 top-0 ml-8 max-sm:ml-[44px] @max-2xs:static @max-2xs:ml-0">
+                    <SelectionBar selected={selection.selected} onClear={selection.clear} />
+                  </div>
+                </div>
+              )}
+              <table
+                className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button,input)]:scroll-mt-[max(7rem,var(--done,0px))]"
+                data-testid="node-table"
+              >
+                <NodeTableHead sort={sort} onSort={onSort} select={selectable ? selection.head : null} />
+                <tbody ref={body}>
+                  {sorted.map((node) => (
+                    <NodeRow
+                      key={node.id}
+                      node={node}
+                      actions={actions}
+                      detail={detail}
+                      openable={openable}
+                      select={selectable ? selection.rowOf(node) : null}
+                      showMenu={(at, back) => menu.show({ id: node.id, at, back })}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </RowMenu>
+        )}
+      </div>
     </TableNotice.Provider>
   );
 };
