@@ -268,12 +268,14 @@ Text documents, spreadsheets and presentations have the same menu item ([engine]
 
 The PDF/A embeds every font, as it must.
 
-One limit: a PDF that leaves out one of the 14 standard fonts (Helvetica, Times, Courier and their styles, which a
-reader brings along) is drawn with the converter's own copies, and those are Type 1 fonts; x2t, however, only embeds
-TrueType, OpenType and CFF fonts (`PdfFile/PdfWriter.cpp` `GetFont`), so the text in these fonts becomes outlines: it
-looks the same but cannot be searched or copied.
+One limit: this build of x2t only embeds TrueType fonts (`PdfFile/PdfWriter.cpp` `GetFont`). Text in other fonts becomes
+outlines: it looks the same but cannot be searched or copied. That goes for the 14 standard fonts a PDF may leave out
+(Helvetica, Times, Courier and their styles, Symbol, ZapfDingbats; x2t has its own copies) and for embedded Type 1 and
+CFF fonts, as LaTeX, Distiller and Ghostscript write them.
 
-Text in fonts the PDF embeds stays text.
+For the outlines x2t opened the font by its name and got one of ours, so every letter became another one (#788).
+`engine/scripts/draw-with-own-font.ts` has it open the font's own file instead; it aborts if a new x2t has the place
+differently (`e2e/pdf-a-fonts.spec.ts`).
 
 ## Pens
 

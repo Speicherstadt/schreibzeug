@@ -12,8 +12,8 @@
  *   dist/dictionaries/<lang>/             Hunspell dictionaries for the spell checker, with their licenses
  *   dist/licenses/                        engine and font licenses
  *
- * One fix is made to the built sdkjs (patchSpellWorker) and two to x2t (keep-pdf-strings.ts,
- * write-pdf-author.ts).
+ * One fix is made to the built sdkjs (patchSpellWorker) and three to x2t (keep-pdf-strings.ts,
+ * write-pdf-author.ts, draw-with-own-font.ts).
  * checkScriptHooks makes sure the places where packages/editor-core keeps a document's own code from
  * running are still where it expects.
  *
@@ -27,6 +27,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { drawWithOwnFont } from "./draw-with-own-font";
 import { keepPdfStrings } from "./keep-pdf-strings";
 import { describeTransfer, type Report, runSteps } from "./progress";
 import { writePdfAuthor } from "./write-pdf-author";
@@ -70,7 +71,8 @@ const stampOf = (spec: EngineSpec): string => {
     .update(readFileSync(import.meta.path))
     .update(readFileSync(join(import.meta.dir, "progress.ts")))
     .update(readFileSync(join(import.meta.dir, "keep-pdf-strings.ts")))
-    .update(readFileSync(join(import.meta.dir, "write-pdf-author.ts")));
+    .update(readFileSync(join(import.meta.dir, "write-pdf-author.ts")))
+    .update(readFileSync(join(import.meta.dir, "draw-with-own-font.ts")));
   for (const file of frameFiles()) hash.update(relative(engineDir, file)).update(readFileSync(file));
   return hash.digest("hex");
 };
@@ -275,7 +277,8 @@ const extractConverter = async (spec: ReleaseAsset): Promise<void> => {
 
 const patchConverter = (): void => {
   const file = join(distDir, "x2t/x2t.wasm");
-  writeFileSync(file, writePdfAuthor(keepPdfStrings(new Uint8Array(readFileSync(file)))));
+  const original = new Uint8Array(readFileSync(file));
+  writeFileSync(file, drawWithOwnFont(writePdfAuthor(keepPdfStrings(original))));
 };
 
 const generateFonts = async (): Promise<void> => {
