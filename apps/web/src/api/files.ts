@@ -124,6 +124,29 @@ const trashCommands = (api: ApiClient) => ({
   restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
 });
 
+/**
+ * Woraus die Datei gemacht ist, die an die Stelle der offenen kommt. Fehlt ihr etwas, scheitert das Speichern mit
+ * `changed_since`: eine Änderung der Sitzung (`session`), oder eine Version, die neuer ist als die mit diesem
+ * SHA-256 (`over`).
+ */
+export type MadeFrom = { session?: SessionSave | undefined; over?: string | undefined };
+
+/** Speichert `bytes` als neue Version; was für ein Speichern es ist, sagen die Köpfe. */
+const putContent = (api: ApiClient, id: string, bytes: Uint8Array, headers: Record<string, string>) =>
+  // hc types only form and JSON bodies; `init` is spread last into fetch (hono/dist/client/client.js).
+  expectJson(
+    api.files[":id"].content.$put(
+      { param: { id } },
+      {
+        init: {
+          body: bytes as BodyInit,
+          headers: { "content-type": "application/octet-stream", ...headers },
+        },
+      },
+    ),
+    nodeSchema,
+  );
+
 /** The writes. Each returns the node it touched; the lists are refreshed afterwards. */
 export const fileCommands = (api: ApiClient) => ({
   createFolder: (parentId: string | null, name: string) =>
@@ -190,39 +213,22 @@ export const fileCommands = (api: ApiClient) => ({
     expectJson(api.invites[":token"].accept.$post({ param: { token } }), nodeSchema),
   /** `session`: the shared session the file comes from and how much of its log it holds. */
   save: (id: string, bytes: Uint8Array, session?: SessionSave) =>
-    // hc types only form and JSON bodies; `init` is spread last into fetch (hono/dist/client/client.js).
-    expectJson(
-      api.files[":id"].content.$put(
-        { param: { id } },
-        {
-          init: {
-            body: bytes as BodyInit,
-            headers: {
-              "content-type": "application/octet-stream",
-              ...(session ? sessionSaveHeaders(session) : {}),
-            },
-          },
-        },
-      ),
-      nodeSchema,
-    ),
+    putContent(api, id, bytes, session ? sessionSaveHeaders(session) : {}),
+  /**
+   * Speichert eine aus dem offenen Dokument gemachte Datei an seiner Stelle (files-api `SessionSave.replaces`):
+   * 409 „changed_since“, wenn ihr eine Änderung fehlt, oder mit `over`, wenn inzwischen jemand gespeichert hat.
+   */
+  replace: (id: string, bytes: Uint8Array, { session, over }: MadeFrom) =>
+    putContent(api, id, bytes, {
+      ...(session ? sessionSaveHeaders({ ...session, replaces: true }) : {}),
+      ...(over ? { "if-match": ifMatchHeader(over) } : {}),
+    }),
   /**
    * Saves only over the version whose content has that SHA-256: a conflict (409, code "changed_since")
-   * when someone saved in between (the text editor, signing a signed PDF; files-api ifMatchOf).
+   * when someone saved in between (the text editor; files-api ifMatchOf).
    */
   saveOver: (id: string, bytes: Uint8Array, sha256: string) =>
-    expectJson(
-      api.files[":id"].content.$put(
-        { param: { id } },
-        {
-          init: {
-            body: bytes as BodyInit,
-            headers: { "content-type": "application/octet-stream", "if-match": ifMatchHeader(sha256) },
-          },
-        },
-      ),
-      nodeSchema,
-    ),
+    putContent(api, id, bytes, { "if-match": ifMatchHeader(sha256) }),
   addImage: (id: string, bytes: Uint8Array) =>
     expectJson(
       api.files[":id"].media.$post(

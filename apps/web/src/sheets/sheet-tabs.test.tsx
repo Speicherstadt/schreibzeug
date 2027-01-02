@@ -19,7 +19,7 @@ const waitingCommands = () => {
   const commands: SheetCommands = {
     show: () => {},
     add: () => ask("add"),
-    rename: (name, signal) => ask(name, signal),
+    rename: (id, name, signal) => ask(`${id}: ${name}`, signal),
     remove: () => ask("remove"),
   };
   const answer = (outcome: SheetOutcome) => act(async () => asked.at(-1)?.resolve(outcome));
@@ -80,6 +80,30 @@ it("keeps the dialog and the name typed when the sheets stay locked, and closes 
   expect(field()?.value).toBe("Ausgaben");
   await click("Umbenennen", dialog() ?? undefined);
   await answer("done");
+  expect(dialog()).toBeNull();
+});
+
+it("renames the sheet it was opened for, and only says so once that is gone", async () => {
+  const { asked, commands } = waitingCommands();
+  const sheet = (id: string) => ({ id, name: `Blatt ${id}`, hidden: false });
+  const showSheets = (ids: string[]) =>
+    act(async () => root.render(<Page commands={commands} sheets={ids.map(sheet)} />));
+  await showSheets(["1", "2"]);
+  await openRename();
+  await type("Ausgaben");
+  // Jemand anderes fügt ein Blatt davor ein, und gezeigt wird dieses.
+  await showSheets(["3", "1", "2"]);
+  expect(field()?.value).toBe("Ausgaben");
+  await click("Umbenennen", dialog() ?? undefined);
+  expect(asked.map(({ name }) => name)).toEqual(["1: Ausgaben"]);
+  await showSheets(["3", "2"]);
+  expect(asked[0]?.signal?.aborted).toBe(true);
+  expect(field()).toBeNull();
+  // Der Fokus ist auf der Meldung, nicht auf dem Knopf: Weitertippen schlösse sie sonst ungelesen.
+  expect(document.activeElement?.textContent).toBe(
+    "Nicht umbenannt: Dieses Blatt wurde inzwischen gelöscht.",
+  );
+  await click("Schließen", dialog() ?? undefined);
   expect(dialog()).toBeNull();
 });
 

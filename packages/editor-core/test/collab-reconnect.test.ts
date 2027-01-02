@@ -21,7 +21,10 @@ const setup = (maxAttempts = 3) => {
     opened.push(socket);
     return socket;
   };
+  const told: string[] = [];
   const joining = joinSession("ws://x", {
+    onOutdated: () => void told.push("outdated"),
+    onReplaced: (version) => void told.push(`replaced ${version}`),
     createSocket,
     maxAttempts,
     setTimer: (run, ms) => {
@@ -42,10 +45,10 @@ const setup = (maxAttempts = 3) => {
     lost: () => events.push("lost"),
     restarted: () => events.push("restarted"),
   };
-  return { joining, opened, due, waits, last, receive, drop, retry, events, listener };
+  return { joining, told, opened, due, waits, last, receive, drop, retry, events, listener };
 };
 
-const session = (baseVersion: number) => ({ type: "schreibzeug:session", baseVersion, key: "k" });
+const session = (baseVersion: number, key = "k") => ({ type: "schreibzeug:session", baseVersion, key });
 const sum = (values: number[]) => values.reduce((total, ms) => total + ms, 0);
 
 describe("joinSession, Versuche und Verlassen", () => {
@@ -122,6 +125,27 @@ describe("joinSession, Versuche und Verlassen", () => {
   );
 });
 
+it("sagt nach einem Abriss, in welcher Sitzung sie jetzt ist, und bleibt auch in einer anderen verbunden", async () => {
+  const at = setup();
+  at.receive(session(1));
+  const channel = await at.joining;
+  channel.listen(at.listener);
+  const heard: unknown[] = [];
+  channel.observe((json) => heard.push(JSON.parse(json)));
+  at.drop();
+  at.retry();
+  at.receive(session(1));
+  // Ihre Sitzung verfiel ungespeichert, und jemand anderes begann eine neue.
+  at.drop();
+  at.retry();
+  at.receive(session(1, "andere"));
+  expect(heard).toEqual([session(1), session(1, "andere")]);
+  // Solange dort noch niemand etwas geändert hat, nimmt das Relay ihre Kopie an (collab/saves.ts `standingOf`).
+  expect(at.last().closed).toBe(false);
+  expect(at.events).toEqual(["open", "lost", "open", "lost", "open"]);
+  expect(at.told).toEqual([]);
+});
+
 describe("joinSession, solange die Engine noch lädt", () => {
   it("sagt es auch einer Engine, die erst danach zuhört, wenn das Relay für immer schloss", async () => {
     const at = setup();
@@ -134,6 +158,18 @@ describe("joinSession, solange die Engine noch lädt", () => {
     channel.listen(at.listener);
     expect(at.due).toEqual([]);
     expect(at.events).toContain("restarted");
+  });
+
+  it("öffnet die Datei neu, wenn an derselben Version inzwischen eine andere Sitzung läuft", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    at.drop(1006);
+    at.retry();
+    at.receive(session(1, "andere"));
+    channel.listen(at.listener);
+    expect(at.told).toEqual(["outdated"]);
+    expect(at.events).toEqual(["restarted"]);
   });
 
   it("meldet ihr keine Sitzung an einer anderen Version als ihre eigene", async () => {

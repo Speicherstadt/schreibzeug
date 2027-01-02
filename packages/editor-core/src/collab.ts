@@ -38,7 +38,10 @@ export type CollabChannel = {
    * before it are replayed to it.
    */
   listen: (listener: ChannelListener) => () => void;
-  /** Watches every message from the relay, ours included, from the moment it is delivered. */
+  /**
+   * Watches every message from the relay, ours included, from the moment it is delivered. Nach einem Abriss ist die
+   * erste wieder `schreibzeug:session`: Ihr Schlüssel sagt, ob es noch dieselbe Sitzung ist.
+   */
   observe: (observer: (json: string) => void) => () => void;
   close: () => void;
 };
@@ -95,6 +98,11 @@ export type JoinOptions = {
   setTimer?: (run: () => void, ms: number) => void;
   /** The session went on at another version before the engine listened: join again, nothing is lost. */
   onOutdated?: () => void;
+  /**
+   * The same once the engine listens, while connected: someone stored `version` in place of the session's. The
+   * engine is told too (`restarted`), and its editor first saves what is left.
+   */
+  onReplaced?: (version: number) => void;
 };
 
 /**
@@ -108,6 +116,7 @@ export const joinSession = (
     maxAttempts = RECONNECT_ATTEMPTS,
     setTimer = (run, ms) => setTimeout(run, ms),
     onOutdated,
+    onReplaced,
   }: JoinOptions = {},
 ): Promise<CollabChannel> =>
   new Promise((resolve, reject) => {
@@ -136,6 +145,12 @@ export const joinSession = (
         if (open) socket.send(json);
       },
       listen: (next) => {
+        // Ihre Sitzung verfiel, während die Engine noch lud: Speichern könnte sie in der neuen nicht, ihr fehlt der
+        // Schlüssel. Verloren ist noch nichts.
+        if (pending.some((json) => (sessionStart(json)?.key ?? key) !== key)) {
+          end();
+          onOutdated?.();
+        }
         listener = next;
         // Es endete, während die Engine noch lud: Anmelden darf sie sich dann nicht mehr.
         if (closed === "ended") next.restarted();
@@ -173,6 +188,7 @@ export const joinSession = (
         if (typeof data !== "string") return;
         const start = sessionStart(data);
         if (start !== null) {
+          const wasOpen = open;
           attempt = 0;
           open = true;
           if (baseVersion === null) {
@@ -181,9 +197,11 @@ export const joinSession = (
           } else if (start.baseVersion !== baseVersion) {
             end();
             if (!listener) onOutdated?.();
-          } else {
-            listener?.open();
-          }
+            else if (wasOpen) onReplaced?.(start.baseVersion);
+          } else if (listener) {
+            deliver(data);
+            listener.open();
+          } else pending.push(data);
           return;
         }
         if (listener) deliver(data);

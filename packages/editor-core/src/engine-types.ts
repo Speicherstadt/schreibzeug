@@ -554,6 +554,15 @@ export type FontFile = {
   stream_index?: number;
 };
 
+/**
+ * common/Drawings/Externals.js `g_fonts_streams`: die Bytes einer geladenen Schrift. `asc_marker` steht daran, sobald
+ * die Engine die Schrift zum Messen oder Zeichnen öffnet (common/libfont/engine.js `CreateNativeStreamByIndex`).
+ */
+export type FontStream = { asc_marker?: boolean };
+
+/** The plain font is the first `size` bytes of `data`. */
+export type FontBytes = { data: Uint8Array; size: number };
+
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */
 export interface FontLoader {
   /** Relative to the frame's page, ending in "/". */
@@ -592,7 +601,11 @@ export interface EngineWindow extends Window {
     c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
     c_oAscAsyncActionType: { BlockInteraction: number };
   };
-  AscFonts: FallbackFontWindow["AscFonts"];
+  AscFonts: FallbackFontWindow["AscFonts"] & {
+    g_fonts_streams: FontStream[];
+    /** common/libfont/map.js: die Bytes dazu, ein Blick in den Speicher der Engine. */
+    getFontStream(index: number): FontBytes;
+  };
   AscCommon: FallbackFontWindow["AscCommon"] & {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
     offlineMode: string;
@@ -1093,8 +1106,8 @@ export interface CellEngineApi
   asc_checkDataRange(dialog: number, range: string, full: boolean, inRows?: boolean, type?: number): number;
   /** The range a new pivot table would take: the table around the selection (cell/api.js). */
   asc_getAddPivotTableOptions(): { asc_getRange(): string | null } | null;
-  /** A pivot table of the source range on a new sheet; undefined where the range has no headings. */
-  asc_insertPivotNewWorksheet(source: string, sheetName: string): EnginePivotTable | undefined;
+  /** A pivot table of the source range on a new sheet, once its lock is granted. */
+  asc_insertPivotNewWorksheet(source: string, sheetName: string): void;
   asc_addChartDrawingObject(settings: EngineChartSettings): void;
   /**
    * The rule of the selection, or an error id (c_oAscError.ID) where it holds different ones; then

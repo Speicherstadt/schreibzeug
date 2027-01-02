@@ -3,31 +3,49 @@ import {
   autosaveDelay,
   type CollabChannel,
   type CoreState,
+  hasOwnUnsavedChanges,
   hasUnsavedChanges,
   type OpenedDocument,
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isLost, messageOf, ownFailure } from "../api/client";
+import type { MadeFrom } from "../api/files";
 import { m } from "../paraglide/messages";
 import { inEditor } from "./in-editor";
+import type { OnReplace } from "./props";
 import { useServerClosing } from "./use-server-closing";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
 const BUSY_RETRY_MS = 1_000;
 
 /**
+ * Ob die Person seit der Kopie etwas eingegeben hat. Was die Kopie vom Protokoll hält, ist gespeichert: Das Relay sagt
+ * es ohne Verbindung nicht.
+ */
+const hasTypedSince = ({ seen }: SavedDocument, { session, ...state }: CoreState): boolean =>
+  hasOwnUnsavedChanges({ ...state, session: { ...session, saved: Math.max(session.saved, seen) } });
+
+/** Speichert eine Datei an die Stelle der offenen, gemacht aus `copy`. */
+export type ReplaceWith = (bytes: Uint8Array, from: MadeFrom, copy: SavedDocument) => Promise<void>;
+
+/**
  * Storing a file made from the document as the newest version (OCR, digital signature), as long as
  * the engine has not failed; both take a while, so it is asked once the file is made.
+ *
+ * Sie öffnet sich nicht, wenn die Person seit der Kopie etwas eingegeben hat: Es stünde nur noch hier. Dann geht es
+ * weiter wie bei allen anderen, die das Dokument offen haben (use-reopen.ts `useReopenUnused`).
  */
 export const replaceUnlessFailed = (
-  editor: { store: { get: () => CoreState } } | null,
-  onReplace: ((bytes: Uint8Array, over?: string) => Promise<void>) | undefined,
-) =>
+  editor: { store: { get: () => CoreState }; markSaved: (copy: SavedDocument) => void } | null,
+  onReplace: OnReplace | undefined,
+): ReplaceWith | undefined =>
   onReplace &&
-  (async (bytes: Uint8Array, over?: string): Promise<void> => {
+  (async (bytes, from, copy) => {
     if (editor?.store.get().document.failed) throw ownFailure(m.use_document_save_engine_failed());
-    await onReplace(bytes, over);
+    const openStored = await onReplace(bytes, from);
+    editor?.markSaved(copy);
+    if (!editor || !hasTypedSince(copy, editor.store.get())) openStored();
   });
 
 /** `auto`: Es speichert von selbst und lässt eine offene Zelle offen (editor-core cell-saving.ts). */
