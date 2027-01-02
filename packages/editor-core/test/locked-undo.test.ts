@@ -167,7 +167,9 @@ describe("refuseLockedUndo", () => {
       start([own], [locked(7, 2)], [moveTo("1")]).expectRefused();
     }
     // Erst nachgerückt, dann weg: Es zählt, wo sie beim Verschieben lag.
-    start([cell(3, 1)], [locked(7, 2)], [rows(ADD_ROWS, 1), moveTo("2")]).expectUndone();
+    const sortAbove = change(SHEET, SORT, { bbox: { r1: 3, c1: 1, r2: 4, c2: 1 } });
+    for (const own of [cell(3, 1), sortAbove])
+      start([own], [locked(4, 1)], [rows(ADD_ROWS, 1), moveTo("2")]).expectUndone();
     start([cell(6, 1)], [locked(6, 1)], [moveTo("2")]).expectRefused();
   });
 
