@@ -453,9 +453,11 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
 The text editor reports a document as loaded after its first pages and lays out the rest bit by bit on a timer, also
 everything behind a change, and then the page count in headers and footers (`word/Editor/Document.js`
 `ContinueRecalculationLoop`, `private_RecalculateHdrFtrPageCountUpdate`). `ToRendererPart` draws only what is laid out.
-So `layOut` (`src/word-layout.ts`) first takes the remaining steps itself, with room for the browser in between, waits
-while the engine has paused the layout (`RecalcInfo.Paused`, until the picture of someone else is loaded), and fails
-after two minutes instead of giving a part of the document. Spreadsheets and presentations are drawn whole.
+So `layOut` (`src/word-layout.ts`) first takes the remaining steps itself, with room for the browser in between, and
+fails after two minutes instead of giving a part of the document. It also waits while the engine loads the fonts for a
+change of someone else (`isSaveFonts_Images`, `word/api.js` `pre_Save`): the change is in the document already, but not
+laid out, so text would be missing, and a layout still running is paused (`RecalcInfo.Paused`). Spreadsheets and
+presentations are drawn whole.
 
 “Download as PDF/A” asks x2t for the same PDF as PDF/A-2 (`m_bIsPDFA` in the job;
 `X2tConverter/src/cextracttools.h` → `PdfFile.cpp` `CreatePdf(isPDFA)`): XMP metadata with
