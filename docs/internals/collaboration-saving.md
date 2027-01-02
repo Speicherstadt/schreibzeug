@@ -224,36 +224,6 @@ The file route tells the relay (`saves.ts` `stored`), even if the editor's conne
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
-<a id="versions-from-outside"></a>
-
-### Versions from outside
-
-A digitally signed PDF, one with recognized text, a restored version, an MCP edit and a save over the API hold
-something the session's document does not have. The next save from the session would replace it, so the session ends
-with such a version, and the next one starts at it (`saves.ts` `replaced`, for both servers through `admission.ts`).
-
-- **Made from the session's document** (signed, text recognized): the save carries the session's headers and
-  `x-schreibzeug-session-replaces: 1`. It is refused with 409 `changed_since` if the log holds a change the file lacks,
-  saved or not, or the file still holds one that was undone. Without a connection it goes through if nobody has changed
-  anything since. Unlike for a save, it does not matter that the copy may be the only one of its changes: it can still be
-  saved itself.
-- **Everything else** is refused with 409 `not_all_saved` while the log is ahead of the newest version and someone who
-  may edit takes part: they save within seconds. If nobody is left who could, it wins over the waiting changes.
-
-While such a version is being written, the relay takes no other save of the file; on the server nothing comes in
-between, the desktop app waits for the disk.
-
-The relay then sends everyone the new session (`schreibzeug:session`, after `schreibzeug:saved` for what the file
-holds). The engine is told that its session is over, its editor saves what is left, and if nothing is, the page opens
-the new version and says so (`use-session-file.ts` `replacedBy`, `use-reopen.ts`). It waits while a dialog is open or a
-comment is begun beside the document, as both would be gone. What had not reached the relay is
-refused, stays in the tab, and the line under the header says to download a copy.
-
-An old copy from before stays out, also after the session has ended; after a server restart as long as the relay knows
-the ended session.
-
-A file another program writes into the desktop app's folder is not noticed.
-
 Versions are numbered as they are saved, so the index of the newest is what is saved, even if it is lower than that of
 an earlier one (a slower save that began before a faster one).
 
@@ -319,6 +289,38 @@ arrives during the upload, the text that waited for it is in the document but no
 The engine's undo history tells: if its last step is no longer the one the copy had, or holds more (a paste starts its
 step before the font loads and fills it afterwards), the document stays “not saved yet” (`document.ts` `savedMarks`)
 and is saved again on its own.
+
+<a id="versions-from-outside"></a>
+
+### Versions from outside
+
+A digitally signed PDF, one with recognized text, a restored version, an MCP edit and a save over the API hold
+something the session's document does not have. The next save from the session would replace it, so the session ends
+with such a version, and the next one starts at it (`saves.ts` `replaced`, for both servers through `admission.ts`).
+
+- **Made from the session's document** (signed, text recognized): the save carries the session's headers and
+  `x-schreibzeug-session-replaces: 1`. It is refused with 409 `changed_since` if the log holds a change the file lacks,
+  saved or not, or the file still holds one that was undone. Without a connection it goes through if nobody has changed
+  anything since. Unlike for a save, it does not matter that the copy may be the only one of its changes: it can still be
+  saved itself.
+- **Everything else** is refused with 409 `not_all_saved` while the log is ahead of the newest version and someone who
+  may edit takes part: they save within seconds. If that editor hangs, whoever opens the file gets the log and can save it
+  instead. If nobody is left who could, it wins over the waiting changes.
+
+While such a version is being written, the relay takes no other save of the file; on the server nothing comes in
+between, the desktop app waits for the disk.
+
+The relay then sends everyone the new session (`schreibzeug:session`, after `schreibzeug:saved` for what the file
+holds). The engine is told that its session is over, its editor saves what is left, and if nothing is, the page opens
+the new version and says so (`use-session-file.ts` `replacedBy`, `use-reopen.ts`). It waits while a dialog is open, a
+slide show runs, someone types into a field such as the file name, or a comment is begun beside the document, as all of
+these would be gone. What had not reached the relay is refused, stays in the tab, and the line under the header says to
+download a copy.
+
+An old copy from before stays out, also after the session has ended; after a server restart as long as the relay knows
+the ended session.
+
+A file another program writes into the desktop app's folder is not noticed.
 
 ### Leaving the document
 

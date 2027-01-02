@@ -29,7 +29,7 @@ export const API_MESSAGES = {
   /** A save from a session that is gone: its copy must not become the newest version. */
   session_gone: "Die gemeinsame Sitzung ist vorbei.",
   not_all_saved:
-    "Was jemand gerade in der Datei geändert hat, ist noch nicht gespeichert. Versuche es in ein paar Sekunden noch einmal.",
+    "Was jemand gerade in der Datei geändert hat, ist noch nicht gespeichert. Versuche es in ein paar Sekunden noch einmal. Hilft das nicht, öffne die Datei und speichere sie.",
   bad_if_match: "If-Match nennt keine Version (erwartet: SHA-256 in Anführungszeichen).",
   not_an_image: "Das ist kein Bild im Format PNG, JPEG, GIF oder BMP.",
   image_not_found: "Dieses Bild gibt es nicht.",
