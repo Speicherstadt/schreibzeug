@@ -56,6 +56,11 @@ describe("Dialog, der von selbst kommt", () => {
     expect(press(300, { key: "Escape" })).toBe(true);
   });
 
+  it("schließt mit Escape auch für jemanden, der es schnell hintereinander drückt", async () => {
+    await show(true);
+    expect([0, 300, 600, 900].map((at) => press(at, { key: "Escape" }))).toEqual([false, false, false, true]);
+  });
+
   it("gilt nicht für einen, den man selbst öffnet", async () => {
     await show(false);
     expect(press(0, { key: "Tab" })).toBe(true);
