@@ -128,9 +128,7 @@ test("right after opening the archive gets every page", async ({ page }, testInf
   expect(await pagesOf(await reply.body())).toBe(PAGES);
 });
 
-test("every page is there although the engine pauses the layout", async ({
-  page,
-}, testInfo) => {
+test("every page is there although the engine pauses the layout", async ({ page }, testInfo) => {
   await open(page, testInfo);
   // Wie bei Schriften für jemand anderen, bis sie da sind (word/Editor/CollaborativeEditing.js OnEnd_Load_Objects).
   await (await engineFrame(page)).evaluate(() => {
