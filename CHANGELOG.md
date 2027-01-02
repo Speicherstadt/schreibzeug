@@ -121,6 +121,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   program has a file open, or the drive is full, the message now says so. Before, it said "Internal error", and a folder
   you may not read looked empty. On a full drive, "Make a copy" no longer leaves half a file
   ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Desktop app, private files**: saving a file on macOS or Linux now keeps who may read and change it. Before, a file
+  only you could read could be read by other accounts on the computer after the first save. Files saved before this
+  version keep the rights they have now: check those that should be private.
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,

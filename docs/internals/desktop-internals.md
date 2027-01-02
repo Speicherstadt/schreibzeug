@@ -147,7 +147,9 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
 - **Files are the files**: a folder in the app is a folder on the disk, a file is a file.
 
   New documents, uploads, copies, renaming and moving happen there; a save overwrites the file (first written under a
-  temporary name next to it, then renamed).
+  temporary name next to it, then renamed). The new file takes over the group and the rights of the old one
+  (`src/file-rights.ts`), and until then only the person can read it. If the group cannot be set, because the person is
+  not in it, the group gets what everyone else has. Access control lists and extended attributes are not taken over.
 
   Hidden files, Office's `~$` lock files and `desktop.ini`/`Thumbs.db` are not listed, and a new file, folder or name
   that the list would hide is rejected (400) before anything happens on the disk.
