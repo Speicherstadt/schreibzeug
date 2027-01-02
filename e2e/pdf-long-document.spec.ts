@@ -127,6 +127,21 @@ test("right after opening the archive gets every page", async ({ page }, testInf
   expect(await pagesOf(await reply.body())).toBe(PAGES);
 });
 
+test("every page is there although the engine pauses the layout, as for a picture of someone else", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo);
+  // word/Editor/Document.js: angehalten, bis das Bild geladen ist (CollaborativeEditing.js OnEnd_Load_Objects).
+  await (await engineFrame(page)).evaluate(() => {
+    type Logic = { PauseRecalculate(): void; ResumeRecalculate(): void };
+    const { editor } = window as unknown as { editor: { WordControl: { m_oLogicDocument: Logic } } };
+    const document = editor.WordControl.m_oLogicDocument;
+    document.PauseRecalculate();
+    setTimeout(() => document.ResumeRecalculate(), 2_000);
+  });
+  expect(await pagesOf(await downloaded(page, "Als PDF herunterladen"))).toBe(PAGES);
+});
+
 test("right after opening every page is printed", async ({ page }, testInfo) => {
   await measurePrint(page);
   await open(page, testInfo);
