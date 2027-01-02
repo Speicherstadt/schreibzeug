@@ -74,10 +74,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   made a second one.
 - **Spreadsheets, renaming a sheet that someone else deletes**: the dialog now says that the sheet has been deleted.
   Before, it jumped to another sheet, and "Rename" changed that one.
-- **Spreadsheets, undoing several steps with several people**: going back past inserted or deleted rows and columns now
-  restores each value in its own cell. Before, from the second undo on, the old value could land in a cell next to it,
-  over what was there, without a word. It was enough that someone else had the spreadsheet open. A spreadsheet changed
-  this way may still hold the wrong value.
+- **Spreadsheets, undoing inserted and deleted rows and columns with several people**: undo now restores each value in
+  its own cell, also when you undo several steps or someone else inserts or deletes rows meanwhile. Before, an old value
+  could land in a cell next to it, over what was there, without a word. For several steps it was enough that someone else
+  had the spreadsheet open. A spreadsheet changed this way may still hold the wrong value.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
   last save was lost without a warning. If saving fails, or if text still waits for you to sign in again, the window asks

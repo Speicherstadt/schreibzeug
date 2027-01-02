@@ -57,7 +57,7 @@ import { takeBackRefusedCells } from "./refused-cell";
 import { selectingResolved } from "./resolved-comments";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
-import { countUndoneInPairs, type UndoAgainWindow } from "./undo-again";
+import { type UndoAgainWindow, undoPastLines } from "./undo-again";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -270,7 +270,7 @@ const cellBinding: EditorBinding<
     });
     api.asc_registerCallback("asc_onDocumentContentReady", () => {
       takeBackRefusedCells(api.wb, win.AscCommon.History);
-      countUndoneInPairs(win as CellWindow & UndoAgainWindow);
+      undoPastLines(win as CellWindow & UndoAgainWindow);
     });
     const refreshData = followSheets({ win, api, dispatch });
     const gridCorner = () =>

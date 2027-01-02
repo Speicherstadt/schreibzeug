@@ -1,23 +1,31 @@
 /*
- * Mehrmals „Rückgängig“ nacheinander in der Tabelle, zu zweit (#822).
+ * „Rückgängig“ in der Tabelle, zu zweit, über eingefügte und gelöschte Zeilen und Spalten hinweg (#822).
  *
- * Zu zweit nimmt die Engine einen Schritt mit einem Gegenstück zurück und hängt es an den gemeinsamen Verlauf
- * (common/collaborativeHistory.js `UndoOwnPoint`). Beim nächsten „Rückgängig“ rechnet sie jede spätere Änderung auf die
- * Zelle um und will dabei beide übergehen. In der Tabelle legt sie das Gegenstück aber neu an (cell/model/History.js
- * `Item_ToSerializable`), und die Markierung ging verloren: Es schob die Zelle allein, und der alte Wert landete daneben.
+ * Zu zweit nimmt die Engine einen Schritt mit einem Gegenstück zurück, das sie an den gemeinsamen Verlauf hängt
+ * (common/collaborativeHistory.js `UndoOwnPoint`). Was inzwischen von anderen kam, rechnet sie dabei um, als hätte es den
+ * Schritt nie gegeben. Für frühere Schritte soll danach beides nicht mehr zählen, der Schritt und sein Gegenstück.
  *
- * Hat jemand anderes zwischen Schritt und Gegenstück Zeilen, Spalten oder Zellen verschoben, zählen stattdessen beide:
- * Dessen Zeilen sind so gezählt, wie das Blatt mit dem Schritt aussah. Gibt es die Zelle dann nicht, nimmt die Engine
- * nichts zurück, statt zu raten.
+ * In der Tabelle ging daran zweierlei schief:
+ * - Sie legt das Gegenstück neu an (cell/model/History.js `Item_ToSerializable`), und seine Markierung ging verloren. Es
+ *   verschob die Zellen früherer Schritte allein, und deren alter Wert landete daneben.
+ * - Beim Umrechnen fremder Zeilen und Spalten nahm sie ein falsches Vorzeichen und deren Höhe statt der eigenen
+ *   (cell/model/UndoRedo.js `UndoRedoWoorksheet.CommuteRelated`). Schon der zurückgeholte Inhalt einer gelöschten Zeile
+ *   konnte so über der nächsten landen.
  */
+
+type Area = { r1: number; c1: number; r2: number; c2: number };
+/** cell/model/UndoRedo.js UndoRedoData_FromToRowCol: Zeilen oder Spalten von bis. */
+type Lines = { from: number; to: number };
+/** UndoRedoData_FromTo: `sheetIdTo` nur, wenn die Zellen auf ein anderes Blatt kamen. */
+type Moved = { from: Area; to: Area; sheetIdTo?: string | null };
 
 /** cell/model/UndoRedo.js UndoRedoItemSerializable */
 type Change = {
   oClass?: unknown;
   nActionType?: number;
   nSheetId?: string | null;
-  IsReverted(): boolean | undefined;
-  /** Ob das Umrechnen die Änderung übergeht. */
+  oData?: unknown;
+  /** Ob frühere Schritte die Änderung übergehen. */
   SetReverted(isReverted: boolean): void;
 };
 
@@ -26,57 +34,124 @@ type SharedHistory = {
   Changes: (Change | null)[];
   /** Die eigenen Schritte, die sich noch zurücknehmen lassen. */
   OwnRanges: { Position: number; Length: number }[];
-  /** Nimmt den letzten zurück und hängt sein Gegenstück an `Changes`. */
+  /** Nimmt den letzten zurück und hängt sein Gegenstück an `Changes`; fehlen die Zellen, fällt er nur heraus. */
   UndoOwnPoint(): unknown[];
 };
 
-/** cell/model/History.js `AscCH`: was Zellen an einen anderen Platz bringt. */
-const MOVES = [
-  "historyitem_Worksheet_AddRows",
-  "historyitem_Worksheet_RemoveRows",
-  "historyitem_Worksheet_AddCols",
-  "historyitem_Worksheet_RemoveCols",
+/** cell/model/UndoRedo.js UndoRedoWoorksheet */
+type WorksheetChanges = {
+  /** Rechnet `undone` und `later` um, als käme `undone` zuletzt; `false`, wenn das nicht geht. */
+  CommuteRelated(undone: Change, later: Change): boolean;
+  /** Schreibt in `area`, wo es nach der Änderung liegt; `false`, wenn es das dann nicht mehr gibt. */
+  CommuteRelatedRange(area: Area, change: Change): boolean;
+};
+
+const LINES = {
+  historyitem_Worksheet_AddRows: { axis: "rows", isAdded: true },
+  historyitem_Worksheet_RemoveRows: { axis: "rows", isAdded: false },
+  historyitem_Worksheet_AddCols: { axis: "columns", isAdded: true },
+  historyitem_Worksheet_RemoveCols: { axis: "columns", isAdded: false },
+} as const;
+const SHIFTS = [
   "historyitem_Worksheet_ShiftCellsLeft",
   "historyitem_Worksheet_ShiftCellsRight",
   "historyitem_Worksheet_ShiftCellsTop",
   "historyitem_Worksheet_ShiftCellsBottom",
-  "historyitem_Worksheet_MoveRange",
 ] as const;
 
 /** Aus dem Rahmen der Tabelle (CellWindow). */
 export type UndoAgainWindow = {
   AscCommon: { CollaborativeEditing?: { CoHistory: SharedHistory } | undefined };
-  AscCommonExcel: { g_oUndoRedoWorksheet: unknown };
-  AscCH: Record<(typeof MOVES)[number], number>;
+  AscCommonExcel: { g_oUndoRedoWorksheet: WorksheetChanges };
+  /** cell/model/History.js */
+  AscCH: Record<keyof typeof LINES | (typeof SHIFTS)[number] | "historyitem_Worksheet_MoveRange", number>;
 };
 
-export const countUndoneInPairs = ({ AscCommon, AscCommonExcel, AscCH }: UndoAgainWindow): void => {
+const moveBy = (lines: Lines, by: number): true => {
+  lines.from += by;
+  lines.to += by;
+  return true;
+};
+const sizeOf = ({ from, to }: Lines): number => to - from + 1;
+
+/**
+ * Tauscht zwei Änderungen an Zeilen oder an Spalten: `undone` kommt danach zuletzt, `later` so, als hätte es den
+ * zurückgenommenen Schritt nie gegeben. `false`, wenn eine mitten in der anderen liegt.
+ */
+const swap = (
+  undone: { lines: Lines; isAdded: boolean },
+  later: { lines: Lines; isAdded: boolean },
+): boolean => {
+  const own = undone.lines;
+  const other = later.lines;
+  // Zurückgeholte Zeilen sind noch nicht da: Sie haben nur eine Stelle, keine Höhe. Ebenso fremde, neu eingefügte.
+  const ownEnd = undone.isAdded ? own.from - 1 : own.to;
+  const otherEnd = later.isAdded ? other.from - 1 : other.to;
+  if (otherEnd < own.from) return moveBy(own, later.isAdded ? sizeOf(other) : -sizeOf(other));
+  if (ownEnd < other.from) return moveBy(other, undone.isAdded ? sizeOf(own) : -sizeOf(own));
+  return false;
+};
+
+/** Alles in einer Änderung, was einen Platz nennt. */
+const placesOf = (data: unknown): object[] => {
+  const { from, to } = data as Partial<Moved>;
+  return [data, from, to].filter((place) => typeof place === "object" && place !== null);
+};
+
+/** Merkt sich, wo Änderungen liegen; gibt zurück, was sie wieder dorthin setzt. */
+const keepPlaces = (changes: Change[]): (() => void) => {
+  const kept = changes
+    .flatMap(({ oData }) => placesOf(oData))
+    .map((place) => ({ place, before: { ...place } }));
+  return () => {
+    for (const { place, before } of kept) Object.assign(place, before);
+  };
+};
+
+export const undoPastLines = ({ AscCommon, AscCommonExcel, AscCH }: UndoAgainWindow): void => {
   const history = AscCommon.CollaborativeEditing?.CoHistory;
   if (!history) return;
-  const { UndoOwnPoint: undo } = history;
-  const moves = new Set<number | undefined>(MOVES.map((name) => AscCH[name]));
-  const changesBetween = (start: number, end: number): Change[] =>
-    history.Changes.slice(start, end).filter((change) => change !== null);
-  /** Die Blätter, auf denen diese Änderungen Zellen verschoben haben und das beim Umrechnen noch zählt. */
-  const sheetsMoved = (changes: Change[]): (string | null | undefined)[] =>
-    changes
-      .filter(
-        ({ oClass, nActionType }) => oClass === AscCommonExcel.g_oUndoRedoWorksheet && moves.has(nActionType),
-      )
-      .filter((change) => !change.IsReverted())
-      .map(({ nSheetId }) => nSheetId);
+  const { g_oUndoRedoWorksheet: sheetChanges } = AscCommonExcel;
+  const lineKinds = new Map(
+    (Object.keys(LINES) as (keyof typeof LINES)[]).map((name) => [AscCH[name], LINES[name]]),
+  );
+  const shifts = new Set(SHIFTS.map((name) => AscCH[name]));
+  const MOVE = AscCH.historyitem_Worksheet_MoveRange;
+  const movesCells = ({ oClass, nActionType = 0 }: Change): boolean =>
+    oClass === sheetChanges &&
+    (lineKinds.has(nActionType) || shifts.has(nActionType) || nActionType === MOVE);
 
+  /** Die Zellen auf dem Blatt der Änderung, die sie weichen lässt oder verschiebt. */
+  const areasOf = ({ nActionType, nSheetId, oData }: Change): Area[] => {
+    if (nActionType !== MOVE) return [oData as Area];
+    const { from, to, sheetIdTo } = oData as Moved;
+    return (sheetIdTo ?? nSheetId) === nSheetId ? [from, to] : [from];
+  };
+
+  const { CommuteRelated: follow } = sheetChanges;
+  sheetChanges.CommuteRelated = (undone, later) => {
+    const own = lineKinds.get(undone.nActionType ?? 0);
+    if (!own) return follow.call(sheetChanges, undone, later);
+    if (!movesCells(later) || undone.nSheetId !== later.nSheetId) return true;
+    const other = lineKinds.get(later.nActionType ?? 0);
+    if (!other) return areasOf(later).every((area) => sheetChanges.CommuteRelatedRange(area, undone));
+    if (own.axis !== other.axis) return true;
+    return swap(
+      { lines: undone.oData as Lines, isAdded: own.isAdded },
+      { lines: later.oData as Lines, isAdded: other.isAdded },
+    );
+  };
+
+  const { UndoOwnPoint: undo } = history;
   history.UndoOwnPoint = () => {
-    const step = history.OwnRanges.at(-1);
+    const start = history.OwnRanges.at(-1)?.Position ?? history.Changes.length;
     const end = history.Changes.length;
+    const since = history.Changes.slice(start).filter((change) => change !== null);
+    const putBack = keepPlaces(since.filter(movesCells));
     const result = undo.call(history);
-    if (!step || history.Changes.length === end) return result;
-    const stepEnd = step.Position + step.Length;
-    const counterpart = changesBetween(end, history.Changes.length);
-    const meanwhile = sheetsMoved(changesBetween(stepEnd, end));
-    const areBothCounted = sheetsMoved(counterpart).some((sheet) => meanwhile.includes(sheet));
-    const undone = changesBetween(step.Position, stepEnd);
-    for (const change of areBothCounted ? undone : counterpart) change.SetReverted(!areBothCounted);
+    // Ging es nicht, gilt der Schritt weiter, und was die Engine bis dahin umgerechnet hat, stimmte nicht mehr.
+    if (history.Changes.length === end) putBack();
+    for (const counterpart of history.Changes.slice(end)) counterpart?.SetReverted(true);
     return result;
   };
 };
