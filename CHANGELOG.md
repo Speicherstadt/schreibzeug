@@ -49,6 +49,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   whether you want to stay. If nothing answers, the app still ends within about ten seconds.
   The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Signed out while a text file had unsaved text**: the sign-in page now says so, and that it comes back if you sign in
+  with the same account and keep the page open. In Kontext, the module stays marked as unsaved until the text is saved;
+  before, the mark went away. Signing out in Kontext drops the text, as signing out in Schreibzeug already did.
 - **Unsaved text in a text file after signing in again**: if you may only view the file by then, a message says that the
   text could not be kept. Until the file is open again, the browser warns before you close the tab, not only on the
   sign-in page.
@@ -118,6 +121,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
   such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
   in. Before, the sign-in page opened once more.
+- **Word files with text boxes**: Claude and the e-invoice dialog now read the text beside a text box, for example an
+  invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
+  text in the box could come twice.
 
 **Upgrading:**
 

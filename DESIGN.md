@@ -215,6 +215,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - Was sich ohne Zutun ändert, steht in einer `role="status"`-Zeile, die vorher schon da ist; eine, die erst mit dem Text
   kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“, Hochladen und „Liste nicht aktualisiert“ über
   die Zeile des Rahmens (`files/page-status.tsx`), andere Fehler als `role="alert"`.
+  Was die Anmeldeseite zu wartendem Text zeigt, sagt eine Zeile über allen Seiten an (`account/waiting-text.tsx`).
 - Gilt in einem Menü höchstens einer von mehreren Einträgen (Ausrichtung, Zoom, Sortierung), bekommt die Gruppe mit
   `choiceOf` (`ui/menu-choice.ts`) einen Namen und `menuitemradio`; Schalter wie Fett bleiben `menuitemcheckbox`, auch
   Hoch- und Tiefgestellt, die bei ihnen stehen.
