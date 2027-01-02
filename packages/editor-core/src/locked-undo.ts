@@ -97,6 +97,7 @@ export const refuseLockedUndo = (win: LockedUndoWindow, onRefused: () => void): 
   const { g_oUndoRedoCell: CELL, g_oUndoRedoWorksheet: SHEET } = win.AscCommonExcel;
   const SORT = win.AscCH.historyitem_Worksheet_Sort;
   const moves = new Set<number | undefined>(MOVES.map((name) => win.AscCH[name]));
+  const isMove = ({ oClass, nActionType }: Change) => oClass === SHEET && moves.has(nActionType);
 
   /** Die Zellen einer eigenen Änderung, wo sie jetzt liegen; `null`, wenn es sie nicht mehr gibt. */
   const areaNow = ({ oClass, nActionType, oData }: Change, later: Change[]): Range | null | undefined => {
@@ -117,12 +118,13 @@ export const refuseLockedUndo = (win: LockedUndoWindow, onRefused: () => void): 
     const changes = history.Changes as (Change | null)[];
     const end = step.Position + step.Length;
     const own = changes.slice(step.Position, end).filter((change) => change !== null);
-    if (own.some(({ oClass, nActionType }) => oClass === SHEET && moves.has(nActionType))) return false;
-    const later = changes.slice(end).filter((change) => change !== null && !change.IsReverted?.());
-    const areas = own.map((change) => ({
-      sheet: change.nSheetId ?? "",
-      area: areaNow(change, later as Change[]),
-    }));
+    if (own.some(isMove)) return false;
+    // Nur was Zellen verschiebt, ändert ihren Platz; alles andere kostete nach einem großen Einfügen Sekunden.
+    const later = changes
+      .slice(end)
+      .filter((change) => change !== null)
+      .filter((change) => isMove(change) && !change.IsReverted?.());
+    const areas = own.map((change) => ({ sheet: change.nSheetId ?? "", area: areaNow(change, later) }));
     // Fehlt eine der Zellen inzwischen, nimmt die Engine vom ganzen Schritt nichts zurück.
     if (areas.some(({ area }) => area === null)) return false;
     return areas.some(({ sheet, area }) => area && held.some((lock) => overlaps(lock, { sheet, area })));
