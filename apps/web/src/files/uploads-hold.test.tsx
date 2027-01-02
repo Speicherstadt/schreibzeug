@@ -93,6 +93,29 @@ it("says what failed while it asked, and leaves it to the next list after “Ble
   expect(missedOf("anna")).toEqual([failure]);
 });
 
+it("lets a screen reader hear that the open question has become another one", async () => {
+  await ask();
+  const text = document.getElementById(dialog()?.getAttribute("aria-describedby") ?? "");
+  expect(text?.textContent).toBe(m.uploads_hold_text());
+  await act(async () => {
+    keepMissed("anna", failure);
+    run.end();
+  });
+  expect(text?.isConnected).toBe(true);
+  expect(text?.textContent).toBe(failure.text);
+  expect(text?.getAttribute("aria-live")).toBe("polite");
+});
+
+it("asks again for a failure that was already waiting when the person stopped the upload", async () => {
+  await act(async () => keepMissed("anna", failure));
+  await ask();
+  expect(dialog()?.textContent).toContain(m.uploads_hold_text());
+  await click(m.uploads_hold_leave());
+  await act(async () => run.end());
+  expect(await ask()).toBe("asking");
+  expect(dialog()?.textContent).toContain(failure.text);
+});
+
 it("asks for a failure nobody has read yet, but tells nobody else of it", async () => {
   await act(async () => {
     run.end();
