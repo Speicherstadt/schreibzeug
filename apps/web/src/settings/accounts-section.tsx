@@ -8,6 +8,7 @@ import { accountKeys } from "../api/accounts";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { mayHaveWorked, sentOnline } from "../api/lost";
+import { shortName } from "../files/table-notice";
 import { formatDayTime } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -18,11 +19,13 @@ import { NotLoaded } from "../ui/not-loaded";
 import { StaleList } from "../ui/stale-list";
 import { type AccountAction, AccountRow } from "./account-row";
 import { DeleteAccountDialog, type DeletePlan, planFor, useDeleteAccount } from "./delete-account-dialog";
+import { DoneNotice, useDone } from "./done-notice";
 
 /** Was gleich oder nach einer Rückfrage läuft; das Löschen fragt in einem eigenen Dialog. */
 type Chosen = { entry: ManagedAccount; action: Exclude<AccountAction, { kind: "delete" }> };
 
-const doneText = ({ entry: { name }, action }: Chosen): string => {
+const doneText = ({ entry, action }: Chosen): string => {
+  const name = shortName(entry.name);
   if (action.kind === "lock")
     return action.locked
       ? m.accounts_section_locked_done({ name })
@@ -156,7 +159,7 @@ export const AccountsSection = () => {
   const queryClient = useQueryClient();
   const headingId = useId();
   const list = useQuery(accounts.list());
-  const [said, setSaid] = useState("");
+  const [done, say] = useDone();
   const section = useRef<HTMLElement>(null);
   const [link, setLink] = useState<{ name: string; email: string; link: ResetLink } | null>(null);
   const [asking, setAsking] = useState<Chosen | null>(null);
@@ -174,10 +177,12 @@ export const AccountsSection = () => {
       setLink({ name: entry.name, email: entry.email, link: await accounts.resetLink(entry.id) });
     },
     onMutate: () => {
-      setSaid("");
+      say(null);
       return sentOnline();
     },
-    onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
+    // Der neue Link steht mit dem Namen schon auf der Seite und hat den Fokus.
+    onSuccess: (_value, chosen) =>
+      say({ text: doneText(chosen), look: chosen.action.kind === "reset" ? "said" : "shown" }),
     onSettled: refresh,
   });
   const remove = useDeleteAccount(({ id, name }) => {
@@ -185,7 +190,7 @@ export const AccountsSection = () => {
     // dahin gilt es als in Arbeit, sonst böte der Dialog wieder „Abbrechen“ und „Konto löschen“ an.
     if (id === me.id) return signOut();
     setDeleting(null);
-    setSaid(m.accounts_section_deleted_done({ name }));
+    say({ text: m.accounts_section_deleted_done({ name: shortName(name) }), look: "shown" });
     refresh();
   });
   /** Der Fokus geht zurück an das Menü der Zeile, aus dem der Link kam, nicht an die Seite. */
@@ -199,7 +204,7 @@ export const AccountsSection = () => {
     if (action.kind === "delete") {
       remove.forget();
       run.reset();
-      setSaid("");
+      say(null);
       return setDeleting(planFor(entry));
     }
     const chosen = { entry, action };
@@ -216,15 +221,13 @@ export const AccountsSection = () => {
       aria-labelledby={headingId}
       className="flex flex-col gap-3 outline-none"
     >
+      <DoneNotice done={done} section={section} />
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="m-0 text-base font-semibold">
           {m.accounts_section_title()}
         </h2>
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_hint()}</p>
       </div>
-      <p role="status" className="m-0 break-words text-sm">
-        {said}
-      </p>
       {/* Sonst in der Zeile des Kontos; hat es inzwischen jemand gelöscht, gibt es die nicht mehr. */}
       {failure && !inList && (
         <Failure within={section} className="[overflow-wrap:anywhere]">
