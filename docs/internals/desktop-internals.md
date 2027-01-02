@@ -151,6 +151,20 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
 
   Hidden files, Office's `~$` lock files and `desktop.ini`/`Thumbs.db` are not listed, and a new file, folder or name
   that the list would hide is rejected (400) before anything happens on the disk.
+- **What the system refuses** comes back as an answer with a code (`src/disk-errors.ts`, `src/disk-steps.ts`): no rights or a read-only drive
+  (`EACCES`, `EPERM`, `EROFS`) as `folder_read_only`, `folder_unreadable` or `file_unreadable`, a full drive (`ENOSPC`,
+  `EDQUOT`) as `disk_full`.
+
+  If renaming or moving fails, the server tries whether the folders can be written to. If so, only the file is the reason
+  (`entry_locked`): Windows refuses to replace one that is read-only or open in another program. One that cannot even be
+  read is `file_in_use`. The errors of Windows are only simulated in the tests.
+
+  A copy goes straight to its name and is removed if it fails: on macOS the copy of a locked file is locked too and could
+  not be renamed.
+
+  Recent files and the search by ID skip a subfolder that cannot be read.
+
+  Deleting is up to the system's trash, which gives no reason: always `trash_failed`.
 - **IDs**: the API names nodes by UUID; here a node's ID is a UUID v5 of its path below the top level, so a link stays
   the same after a restart.
 
