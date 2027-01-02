@@ -26,7 +26,7 @@ export const useEditorPage = ({
   node: FileNode | undefined;
   parentId: string | null;
   owned: boolean;
-  onRestored: () => void;
+  onRestored: (stored?: FileNode) => void;
 }) => {
   const { queries, commands, info } = useFiles();
   const queryClient = useQueryClient();

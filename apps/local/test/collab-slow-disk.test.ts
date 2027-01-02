@@ -107,4 +107,39 @@ describe("the local relay, when a window closes while its save is written", () =
     expect(replayed.map((c) => c.change)).toEqual(['"c1"', '"c2"', '"c3"']);
     expect(hub.session(id)?.savedIndex).toBe(2);
   });
+
+  it("does not let the other window's save replace a signed version that is being written (#743)", async () => {
+    const { app, hub, gate, headers } = await start();
+    const created = await app.request("/api/files/blank", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ parentId: null, name: "Bericht", format: "docx" }),
+    });
+    const { id } = (await created.json()) as { id: string };
+    const messages: Record<string, unknown>[] = [];
+    const other = (await hub.open(id, { id: "local", name: "T" }, (m) => messages.push(m))) as string;
+    hub.message(other, { type: "auth", user: { id: "local" } });
+    const change = { type: "saveChanges", startSaveChanges: true, endSaveChanges: true, changes: ["b1"] };
+    hub.message(other, change);
+    const put = (index: number, more: Record<string, string> = {}) =>
+      app.request(`/api/files/${id}/content`, {
+        method: "PUT",
+        headers: { ...headers, [SESSION_SAVE_HEADER]: `1:${index}:${messages[0]?.key}`, ...more },
+        body: new Uint8Array([index]),
+      });
+    const writing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    Object.assign(gate, { hold: true, writing: writing.resolve, release: release.promise });
+    const signed = put(1, { "x-schreibzeug-session-replaces": "1" });
+    await writing.promise;
+    hub.message(other, change);
+    expect((await put(2)).status).toBe(409);
+    release.resolve();
+    expect((await signed).status).toBe(200);
+    // Der andere Editor erfährt, dass seine zweite Änderung in keiner Version steht, und dass es eine neue gibt.
+    expect(messages.slice(-2)).toMatchObject([
+      { type: "schreibzeug:saved", index: 1, length: 2 },
+      { type: "schreibzeug:session", baseVersion: 2 },
+    ]);
+  });
 });

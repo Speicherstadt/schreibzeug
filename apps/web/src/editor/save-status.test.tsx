@@ -115,6 +115,16 @@ describe("documentStatusOf", () => {
       { finished: false, restarting: false },
     ).participants;
 
+  it("gilt als geändert, solange etwas in keiner Version steht, auch wenn das Relay es hat oder es noch getippt wird", () => {
+    const isModified = (state: Partial<CoreState>) =>
+      documentStatusOf({ ...initialCoreState, ...state }, { finished: false, restarting: false }).modified;
+    const { document, session } = initialCoreState;
+    expect(isModified({})).toBe(false);
+    expect(isModified({ session: { ...session, seen: 2, saved: 1 } })).toBe(true);
+    for (const open of ["typing", "held", "pasting"])
+      expect(isModified({ document: { ...document, [open]: true } })).toBe(true);
+  });
+
   it("nennt die anderen nur, solange die Engine erfährt, wer noch da ist", () => {
     expect(shownFor({})).toEqual([ben]);
     expect(shownFor({ connected: false })).toEqual([]);

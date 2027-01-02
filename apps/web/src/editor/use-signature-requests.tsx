@@ -36,12 +36,15 @@ export const useSignatureRequests = ({
   name,
   editor,
   unsaved,
+  unseen,
   save,
 }: {
   fileId: string | undefined;
   name: string;
   editor: PdfEditor | null;
   unsaved: boolean;
+  /** Warum die neueste Version Seiten haben kann, die der Editor nicht zeigt; null, wenn er sie zeigt. */
+  unseen: string | null;
   save: () => Promise<boolean>;
 }): SignatureRequestsHandle => {
   const { info, queries, signatureRequests: api } = useFiles();
@@ -57,7 +60,7 @@ export const useSignatureRequests = ({
   const refreshAfterFailure = () => void refresh();
   useSettledNotice(requests.data, setNotice);
 
-  const prepare = usePrepare({ fileId, unsaved, save });
+  const prepare = usePrepare({ fileId, unsaved, unseen, save });
   const create = useCreate({
     fileId,
     prepared,
@@ -190,14 +193,18 @@ const useRequestList = (openFile: string | undefined, opened: boolean) => {
 const usePrepare = ({
   fileId,
   unsaved,
+  unseen,
   save,
 }: {
   fileId: string | undefined;
   unsaved: boolean;
+  unseen: string | null;
   save: () => Promise<boolean>;
 }) => {
   const { queries, commands } = useFiles();
   const queryClient = useQueryClient();
+  const unseenNow = useRef(unseen);
+  unseenNow.current = unseen;
   return useMutation({
     mutationFn: async (): Promise<Prepared> => {
       if (!fileId) throw ownFailure(m.use_signature_requests_no_file());
@@ -205,6 +212,9 @@ const usePrepare = ({
       const current = await askNow(queryClient, queries.node(fileId));
       const version = current.version ?? 1;
       const bytes = await commands.content(fileId, version);
+      // Zuletzt, denn auch während der Anfragen kann sie ersetzt worden sein. Kommt das erst danach, lehnt der Server
+      // den Vorgang ab, weil `version` nicht mehr die neueste ist.
+      if (unseenNow.current !== null) throw ownFailure(unseenNow.current);
       return { version, pages: await pagesOf(bytes) };
     },
   });

@@ -154,6 +154,35 @@ describe("joinSession", () => {
     expect(events).toEqual(["restarted"]);
   });
 
+  it("says which version replaced the session's, but only while connected", async () => {
+    const replaced: number[] = [];
+    const join = async () => {
+      const sockets = fakeSockets();
+      const timers = manualTimers();
+      const joining = joinSession("ws://x", {
+        createSocket: sockets.create,
+        setTimer: timers.setTimer,
+        onReplaced: (version) => replaced.push(version),
+      });
+      sockets.receive(session(1));
+      const { events, listener } = recorder();
+      (await joining).listen(listener);
+      return { sockets, timers, events };
+    };
+    const connected = await join();
+    connected.sockets.receive(session(2));
+    expect(connected.events).toEqual(["open", "restarted"]);
+    expect(connected.sockets.last().closed).toBe(true);
+    expect(replaced).toEqual([2]);
+
+    const back = await join();
+    back.sockets.drop();
+    back.timers.runAll();
+    back.sockets.receive(session(2));
+    expect(back.events.at(-1)).toBe("restarted");
+    expect(replaced).toEqual([2]);
+  });
+
   // During an update an editor and the relay can be of different versions (docs/internals/collaboration-protocol.md).
   it("goes on with a session when one of our own messages does not fit, and keeps it from the engine", async () => {
     const sockets = fakeSockets();
