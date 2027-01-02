@@ -29,6 +29,7 @@ import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
 import { versionParamOf } from "./files/version-view";
 import { textDrafts } from "./lib/text-drafts";
+import { PageFailure } from "./page-failure";
 import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
 import { Shell } from "./shell";
@@ -70,6 +71,24 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
   }
 };
 
+/** So lange gilt die Antwort, wer angemeldet ist. */
+const SESSION_MS = 5 * 60_000;
+
+/**
+ * Wer angemeldet ist, oder `null`. Danach fragt die App neu, bevor sie die Seite öffnet: In einem anderen Tab kann sich
+ * jemand anderes angemeldet haben, und die Seite nennt sonst den falschen Namen und hebt Text für die falsche Person
+ * auf. Kommt keine Antwort, gilt die alte weiter; der Server prüft ohnehin jede Anfrage selbst.
+ */
+const whoIsSignedIn = async ({ queryClient, account: { session } }: RouterContext) => {
+  const known = queryClient.getQueryData(session.queryKey);
+  try {
+    return await queryClient.fetchQuery({ ...session, staleTime: SESSION_MS });
+  } catch (error) {
+    if (known !== undefined) return known;
+    throw error;
+  }
+};
+
 /** Eine Adresse, zu der es keine Seite gibt. */
 const NotFound = () => {
   usePageTitle(m.router_not_found_title());
@@ -101,7 +120,7 @@ const signedInRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "signed-in",
   beforeLoad: async ({ context, location }) => {
-    const user = await context.queryClient.ensureQueryData(context.account.session);
+    const user = await whoIsSignedIn(context);
     if (!user) {
       await signInSilently(context, location.href);
       throw redirect({ to: "/login", search: { redirect: location.href } });
@@ -131,7 +150,7 @@ const loginRoute = createRoute({
     error: z.string().optional(),
   }),
   beforeLoad: async ({ context }) => {
-    if (await context.queryClient.ensureQueryData(context.account.session)) throw redirect({ to: "/" });
+    if (await whoIsSignedIn(context)) throw redirect({ to: "/" });
     // Hierher führt jedes Ende einer Sitzung, auch ohne Abmelden; die Seite lädt dabei nicht neu.
     forgetCopiedImages();
     textDrafts.pickUp();
@@ -251,7 +270,13 @@ const routeTree = rootRoute.addChildren([
 
 /** `history`: where the route lives; the browser's path by default, after the "#" in the demo. */
 export const createAppRouter = (context: RouterContext, history?: RouterHistory) =>
-  createRouter({ routeTree, context, defaultPreload: "intent", ...(history ? { history } : {}) });
+  createRouter({
+    routeTree,
+    context,
+    defaultPreload: "intent",
+    defaultErrorComponent: PageFailure,
+    ...(history ? { history } : {}),
+  });
 
 declare module "@tanstack/react-router" {
   interface Register {
