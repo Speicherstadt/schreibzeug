@@ -18,6 +18,8 @@ export type EngineFrame = {
   remove: () => void;
   /** Das Dokument ist offen: Ab jetzt bekommt es den Fokus auch aus Menüs und Werkzeugleiste. */
   loaded: () => void;
+  /** Ob die Seite alle ihre Skripte hat. Fehlt eins, scheitert das Öffnen oft erst später, mit einem beliebigen Fehler. */
+  isComplete: () => boolean;
 };
 
 /**
@@ -47,6 +49,14 @@ const isEngineLoaded = (win: Window | null, kind: EditorKind): win is EngineWind
     return false;
   }
 };
+
+/**
+ * Was die Seite neben der Engine lädt (engine/frame/editor): jQuery und die Liste der Schriften. Gefragt ist deren
+ * Version, denn die Listen selbst löscht die Engine, sobald sie sie gelesen hat (`checkAllFonts` in sdk-all-min.js).
+ */
+const hasPageScripts = (
+  win: EngineWindow & { jQuery?: unknown; __all_fonts_js_version__?: number },
+): boolean => Boolean(win.jQuery && win.__all_fonts_js_version__);
 
 type FocusableWindow = Pick<Window, "addEventListener" | "focus"> & {
   document: Pick<Document, "hasFocus" | "activeElement" | "body">;
@@ -183,7 +193,7 @@ export const mountEngineFrame = (container: HTMLElement, options: FrameOptions):
           state.isLoading = false;
         };
         leaveFocusInUse(win, element.ownerDocument, () => state.isLoading);
-        resolve({ window: win, element, remove, loaded });
+        resolve({ window: win, element, remove, loaded, isComplete: () => hasPageScripts(win) });
       } else {
         remove();
         reject(new Error("The editor engine is missing. Run `bun run engine:prepare`."));

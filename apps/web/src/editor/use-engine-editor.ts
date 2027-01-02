@@ -2,6 +2,7 @@ import {
   type CoreState,
   convertForEngine,
   type EditorKind,
+  type EngineFrame,
   type EngineWindow,
   mountEngineFrame,
   type OpenedDocument,
@@ -33,6 +34,13 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   /** Die Engine ist ausgefallen (editor-core `failed`), oder die Person hat keinen Zugriff mehr. */
   locked: boolean;
 };
+
+/** Fehlt der Seite der Engine ein Skript, sagt ihr Fehler nichts über die Datei. */
+const unlessIncomplete =
+  ({ isComplete }: Pick<EngineFrame, "isComplete">) =>
+  (error: unknown): never => {
+    throw isComplete() ? error : new Error("The editor engine is missing a script.", { cause: error });
+  };
 
 /** Sagt der Engine, wenn sich ihr Platz ändert. */
 const useResize = (
@@ -122,7 +130,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           expectReply: expectOk,
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
-        });
+        }).catch(unlessIncomplete(frame));
         const { media } = await converted;
         cleanup = () => {
           opened.close();

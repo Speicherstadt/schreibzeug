@@ -20,6 +20,7 @@ describe("whyNotOpened", () => {
       "Die Datei ließ sich nicht öffnen. Die Seite hat im Browser nicht vollständig geladen. Lade sie neu.";
     for (const text of [
       "The editor engine is missing. Run `bun run engine:prepare`.",
+      "The editor engine is missing a script.",
       "The editor engine did not load in time.",
       "The document did not open in time.",
       "The engine reported error -24.",
