@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { createFolder, hold, openOwnFolder, row, rowMenuButton, upload } from "./app";
+import { violations } from "./axe";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const umsatzXlsx = join(import.meta.dirname, "../test-files/umsatz.xlsx");
@@ -205,13 +205,7 @@ test.describe("selecting several rows", () => {
     await box(page, "hello.docx").check();
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze();
-      expect(
-        violations.map(({ id }) => id),
-        scheme,
-      ).toEqual([]);
+      expect(await violations(page), scheme).toEqual([]);
     }
   });
 });
