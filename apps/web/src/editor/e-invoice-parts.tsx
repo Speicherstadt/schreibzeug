@@ -202,6 +202,8 @@ const SETTLED_MS = 1_000;
 const useSettled = (text: string): string => {
   const [settled, setSettled] = useState("");
   useEffect(() => {
+    // Sonst stünde ein Text, der schon einmal da war, sofort wieder da.
+    setSettled("");
     const timer = setTimeout(() => setSettled(text), SETTLED_MS);
     return () => clearTimeout(timer);
   }, [text]);
@@ -237,7 +239,7 @@ export const TotalsNotice = ({
     <p
       role="status"
       data-testid="totals-notice"
-      className={`m-0 self-end text-sm text-pretty empty:sr-only ${totals ? "text-[var(--warning)]" : "text-[var(--muted-foreground)]"}`}
+      className={`m-0 self-end text-sm text-pretty hyphens-auto [overflow-wrap:anywhere] empty:sr-only ${totals ? "text-[var(--warning)]" : "text-[var(--muted-foreground)]"}`}
     >
       {totals ? other : needed}
     </p>
