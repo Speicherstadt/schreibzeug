@@ -299,6 +299,16 @@ test.describe("text files", () => {
     await expect(dialog.getByRole("button", { name: "Verwerfen und neu laden" })).toBeFocused();
   });
 
+  test("pasting on, as into a sheet, does not answer the question (#795)", async ({ page }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    for (const key of ["Control+v", "Tab", "Control+v", "Enter"]) {
+      await page.waitForTimeout(800);
+      await page.keyboard.press(key);
+    }
+    await expect(dialog).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+  });
+
   test("a click in the question leaves the caret in the field it came over", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));

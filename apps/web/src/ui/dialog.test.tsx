@@ -63,6 +63,15 @@ describe("Dialog, der von selbst kommt", () => {
     answer?.focus();
     expect(press(9_000, { key: "c", ctrlKey: true })).toBe(true);
     expect(document.activeElement).toBe(answer);
+    expect(press(9_100, { key: "Tab" })).toBe(true);
+  });
+
+  it.each(["ctrlKey", "metaKey"])("hält Einfügen auch nach einer Pause für Tippen (%s)", async (modifier) => {
+    await show(true);
+    document.querySelector("button")?.focus();
+    expect(press(5_000, { key: "v", [modifier]: true })).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector("dialog"));
+    expect(press(5_200, { key: "Enter" })).toBe(false);
   });
 
   it("zählt Einfügen mit Strg+V zum Tippen, Funktions- und Umschalttasten nicht", async () => {
