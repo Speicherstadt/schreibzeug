@@ -216,8 +216,13 @@ A digitally signed PDF is not changed, because that would break the signature.
 **File → Download as PDF/A** gives you a PDF/A-2 with your changes; the saved file stays as it is. The copy is
 drawn anew and holds no digital signature any more.
 
-If the original leaves out a standard font such as Helvetica, Times or Courier, that text looks the
-same but can no longer be searched or copied.
+Text in some fonts can no longer be searched or copied: standard fonts the original leaves out, such as Helvetica,
+Times or Courier, and embedded Type 1 and CFF fonts, which LaTeX and Acrobat Distiller often write. Where such text is
+drawn with an outline, for instance as artificial bold, it is missing in the PDF/A. Look through the PDF/A before you
+delete the original.
+
+Up to version 0.1.44 such text could turn into wrong characters. Check PDF/A files made or archived from PDFs with
+them, and keep the originals until then.
 
 ## E-invoices in PDFs { #e-invoices-zugferd }
 
