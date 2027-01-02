@@ -1012,6 +1012,7 @@
   "conflict_dialog_text": "This file was saved after you opened it. Saving would overwrite that change. If you load the new version, your text will be lost. You can keep it as a copy.",
   "conflict_dialog_save_copy": "Save as copy",
   "conflict_dialog_creating": "Creating…",
+  "conflict_dialog_not_loaded": "New version not loaded: {reason} Your text is still here.",
   "conflict_dialog_reload": "Discard and reload",
   "edit_page_unsupported": "Schreibzeug can't edit this file yet.",
   "edit_page_only_viewing": "You can now only view this file. What you typed last may be missing.",

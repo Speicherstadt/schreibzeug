@@ -26,6 +26,7 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   opens its menu ([files](https://schreibzeug.app/files.html#selection)).
 - **Text files, changed by someone else meanwhile**: the question now says that loading the new version loses your text,
   and so does the button ("Discard and reload"). The highlighted button is "Save as copy", which loses nothing.
+  If the new version cannot be loaded, your text now stays. Before, it was gone as well.
 - **Leaving a folder while something still runs**: if moving, deleting, copying, downloading, renaming or creating
   fails after you have gone to another folder, the list you are in says so, or the next one you open. A single download
   now arrives even if you have left the folder. Before, both were lost without a word.
