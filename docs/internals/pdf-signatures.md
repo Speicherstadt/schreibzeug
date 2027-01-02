@@ -145,9 +145,12 @@ and starts a new one. Changes not yet saved are saved first: the request freezes
 shows its pages.
 
 If the file was saved from outside meanwhile (the API, a restored version), the editor still shows another version than
-the newest until the dialog is closed: the app then starts no new request (`isReplaced`), and the server refuses one
+the newest until the dialog is closed: the app then starts no new request (`unseen`), and the server refuses one
 begun before (`409`), because its version is no longer the newest. The server also refuses one while the open session
 holds another version (collab/hub.ts `storedVersion`).
+
+Without a connection, or once the editor has to be reloaded, the app starts none either: nobody would know whether the
+editor shows the newest version.
 
 For each person a name and, optionally, an email address: when the request is made, nobody has to know yet who signs on
 the spot and who through the link. Schreibzeug only shows the address in the list; without one it is stored and answered

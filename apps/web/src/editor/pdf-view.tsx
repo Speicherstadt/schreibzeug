@@ -17,6 +17,7 @@ import { clipboardHint } from "./common-menus";
 import { loadPdfSign, SignatureNotice } from "./digital-signature";
 import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
+import type { FileActions } from "./file-menu";
 import { PDF_SHORTCUTS } from "./help-dialogs";
 import { InvoiceCard, useEmbeddedInvoice } from "./invoice-card";
 import { engineLeaving } from "./leave-source";
@@ -139,6 +140,16 @@ const addTextBox = (editor: PdfEditor | null) => {
   editor?.focus();
 };
 
+/**
+ * Warum die neueste Version eine sein kann, die hier niemand sieht (use-signature-requests.tsx): Sie trat an die Stelle
+ * der offenen, oder der Editor erfährt ohne Verbindung nicht, was andere speichern.
+ */
+const unseenOf = ({ document }: PdfState, { onReplaced }: FileActions): string | null => {
+  if (onReplaced) return m.errors_signing_changed_outside();
+  if (document.ended) return `${m.save_status_ended()}${m.save_status_ended_editing()}`;
+  return document.connected ? null : m.save_status_reconnecting();
+};
+
 /** "Seite 1 von 2", under the pages. */
 const PdfPosition = ({ state }: { state: PdfState }) => {
   const pages = Math.max(state.document.pages, 1);
@@ -196,7 +207,7 @@ export const PdfView = ({
     name,
     editor,
     unsaved: hasUnsavedChanges(state),
-    isReplaced: fileActions.onReplaced !== undefined,
+    unseen: unseenOf(state, fileActions),
     save: saving.save,
   });
 

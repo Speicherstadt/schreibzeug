@@ -40,7 +40,7 @@ const Probe = () => {
     name: "f.pdf",
     editor: {} as PdfEditor,
     unsaved: false,
-    isReplaced: false,
+    unseen: null,
     save: async () => true,
   });
   return handle.dialog;
