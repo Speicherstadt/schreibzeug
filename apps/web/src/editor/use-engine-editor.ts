@@ -95,7 +95,10 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     // The converter and the frame load at once: x2t compiles and converts the file in its worker
     // while the frame parses sdkjs. A failure shows when the document opens with it.
     const converted = convertForEngine(reading, kind);
-    converted.catch(() => {});
+    const unconverted = converted.then(
+      () => null,
+      (reason: unknown) => reason,
+    );
     mountEngineFrame(host, { kind, enginePath: ENGINE_PATH })
       .then(async (frame) => {
         cleanup = () => {
@@ -131,7 +134,9 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
         setEditor({ ...opened, hidesPictures: hasPlaceholder(media) });
       })
       .catch(async (error: unknown) => {
-        const reason = cancelled ? null : await whyNotOpened(error, kind, unopened);
+        // Scheiterte es am Umwandeln, kennt editor-core davon nur noch den Text (document.ts `fail`).
+        const cause = (await Promise.race([unconverted, null])) ?? error;
+        const reason = cancelled ? null : await whyNotOpened(cause, kind, unopened);
         if (!cancelled) setFailure(reason);
       });
 
