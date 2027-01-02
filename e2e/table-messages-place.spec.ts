@@ -224,6 +224,58 @@ for (const size of SIZES)
       expect(await top(page, "Ordner 15")).toBeCloseTo(before, 0);
     });
 
+for (const size of SIZES) {
+  test(`in a list that is scrolled the next row takes the place of one restored with the mouse (${size.width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size);
+    await openList(page, testInfo, 30, true);
+    await putAt(page, "Ordner 20", 40);
+    const before = await top(page, "Ordner 20");
+    await clickThere(page, page.getByRole("button", { name: "Ordner 20 wiederherstellen" }));
+    await expect(row(page, "Ordner 20")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ordner 19 wiederherstellen" })).toBeFocused();
+    await page.waitForTimeout(300);
+    expect(await top(page, "Ordner 19")).toBeCloseTo(before, 0);
+  });
+
+  test(`in a list that is scrolled a failure from the menu of a row moves no row (${size.width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size);
+    await openList(page, testInfo, 30);
+    await fails(page, "**/api/nodes/*/trash");
+    await putAt(page, "Ordner 15", 40);
+    const before = await top(page, "Ordner 15");
+    await clickThere(page, row(page, "Ordner 15").getByRole("button").last());
+    await clickThere(page, page.getByRole("menuitem", { name: "In den Papierkorb" }));
+    await expect(page.getByRole("alert")).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await top(page, "Ordner 15")).toBeCloseTo(before, 0);
+  });
+}
+
+test("the name of the folder that several were moved to is cut when it is long", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openList(page, testInfo, 2);
+  const name = `Ablage ${"sehr lang ".repeat(18)}Ende`;
+  expect((await page.request.post("/api/folders", { data: { parentId: null, name } })).ok()).toBe(true);
+  await page.reload();
+  await choose(page, ["Ordner 01", "Ordner 02"]);
+  await page.getByRole("button", { name: "Verschieben", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(name).first().click();
+  await dialog
+    .getByRole("button", { name: /verschieben/i })
+    .last()
+    .click();
+  await expect(status(page)).toContainText("2 Einträge nach „Ablage");
+  await expect(status(page)).toContainText("…");
+  await expect(status(page)).not.toContainText(name);
+});
+
 test("with the keyboard the row with the focus comes out from under a failure", async ({
   page,
 }, testInfo) => {
