@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { boundedUnzip } from "./unzip";
-import { type CellValue, cellXml, columnName } from "./xlsx";
+import { type CellValue, cellXml, columnName, SHEET_LIMITS } from "./xlsx";
 
 /*
  * Appends rows below the last row of a sheet of an existing workbook (SpreadsheetML, ECMA-376
@@ -35,7 +35,7 @@ export const appendRows = (
 ): { ok: true; value: Appended } | { ok: false; error: string } => {
   const files = boundedUnzip(xlsx);
   const part = (path: string) => (files[path] ? strFromU8(files[path]) : "");
-  const sheets = [...part("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/g)].map(([tag]) => ({
+  const sheets = [...part("xl/workbook.xml").matchAll(/<sheet\b[^<>]*>/g)].map(([tag]) => ({
     name: unescapeXml(attribute(tag, "name") ?? ""),
     relationId: attribute(tag, "r:id"),
   }));
@@ -46,15 +46,21 @@ export const appendRows = (
       error: `Ein Blatt „${sheet ?? ""}“ gibt es nicht. Blätter: ${sheets.map((entry) => `„${entry.name}“`).join(", ")}.`,
     };
   }
-  const relation = [...part("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)]
+  const relation = [...part("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^<>]*>/g)]
     .map(([tag]) => tag)
     .find((tag) => attribute(tag, "Id") === chosen.relationId);
   const path = partPath(attribute(relation ?? "", "Target") ?? "worksheets/sheet1.xml");
   const xml = part(path);
   if (!xml) return { ok: false, error: "Das Blatt fehlt in der Datei." };
 
-  const last = Math.max(0, ...[...xml.matchAll(/<row\b[^>]*\sr="(\d+)"/g)].map((match) => Number(match[1])));
+  const last = [...xml.matchAll(/<row\b[^<>]*\sr="(\d+)"/g)]
+    .map((match) => Number(match[1]))
+    .filter((number) => number <= SHEET_LIMITS.rows)
+    .reduce((highest, number) => Math.max(highest, number), 0);
   const firstRow = last + 1;
+  const lastRow = last + rows.length;
+  if (lastRow > SHEET_LIMITS.rows)
+    return { ok: false, error: "Unter der letzten Zeile des Blatts ist kein Platz mehr." };
   const added = rows
     .map(
       (cells, offset) =>
@@ -64,7 +70,6 @@ export const appendRows = (
           .join("")}</row>`,
     )
     .join("");
-  const lastRow = firstRow + rows.length - 1;
   const withRows = /<sheetData\s*\/>/.test(xml)
     ? xml.replace(/<sheetData\s*\/>/, `<sheetData>${added}</sheetData>`)
     : xml.replace("</sheetData>", `${added}</sheetData>`);
@@ -73,7 +78,9 @@ export const appendRows = (
   const updated = withRows.replace(
     /<dimension ref="([A-Z]+\d+)(?::([A-Z]+)\d+)?"\s*\/>/,
     (_, from: string, toColumn?: string) => {
-      const right = columnName(Math.max(width - 1, toColumn ? columnIndex(toColumn) : 0));
+      const right = columnName(
+        Math.max(width - 1, toColumn ? Math.min(columnIndex(toColumn), SHEET_LIMITS.columns - 1) : 0),
+      );
       return `<dimension ref="${from}:${right}${Math.max(lastRow, 1)}"/>`;
     },
   );

@@ -116,7 +116,7 @@ it("text recognition and a digital signature", async () => {
   const shared = { editor, bytes, readOnly: false, onReplace: async () => {} };
   const ocr = await render(() => useOcr({ ...shared, signed: false }));
   expect(await ask(ocr.now.dialog, "onRun", () => {})).toBe(`Der Text konnte nicht erkannt werden: ${SAYS}`);
-  const signing = await render(() => useDigitalSigning({ ...shared, modified: false }));
+  const signing = await render(() => useDigitalSigning(shared));
   const request = {
     certificate: new Uint8Array(makeP12("Anna", "geheim")),
     password: "geheim",

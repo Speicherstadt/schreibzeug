@@ -32,7 +32,7 @@ import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
 import { useLeaveAfterSave } from "./use-leave-after-save";
-import { useReopenToView } from "./use-reopen-to-view";
+import { useReopen, useReopenUnused } from "./use-reopen";
 import { useSaveBeforeClose } from "./use-save-before-close";
 
 export type EditorHeaderProps = {
@@ -152,7 +152,7 @@ export const EditorHeader = ({
   format,
   document,
   failure,
-  saving: { save, saving, failure: saveFailure },
+  saving: { save, saving, failure: lastFailure },
   ready,
   readOnly = false,
   file,
@@ -177,13 +177,18 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
-  const { noAccess = false, onOnlyViewing } = file;
+  const { noAccess = false, onOnlyViewing, onReplaced } = file;
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
   const leaving = useLeaveAfterSave(readOnly ? null : unsaved, saving);
   useSaveBeforeClose(leaving);
-  useReopenToView(onOnlyViewing, { failed: document.failed, isLeaving: leaving.isLeaving });
+  const isHeldBack = document.failed || leaving.isLeaving;
+  useReopen(onOnlyViewing, isHeldBack);
+  // Was hier noch ungespeichert ist, speichert der Editor erst; lehnt der Server es ab, steht es nur noch hier.
+  useReopenUnused(onReplaced, isHeldBack || saving || (!readOnly && document.modified));
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
+  // Trat eine andere Version an ihre Stelle, nennt das den Grund: Die Antwort des Servers sagt nur, dass die Sitzung vorbei ist.
+  const saveFailure = lastFailure && onReplaced ? m.edit_page_replaced_unsaved() : lastFailure;
   const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (
     <MenuBar

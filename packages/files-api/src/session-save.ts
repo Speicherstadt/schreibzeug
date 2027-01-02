@@ -21,6 +21,9 @@ const SESSION_CUTS_HEADER = "x-schreibzeug-session-cuts";
  */
 const SESSION_MEMBER_HEADER = "x-schreibzeug-session-member";
 
+/** Und dass die Datei aus der Kopie erst gemacht ist (`SessionSave.replaces`). */
+const SESSION_REPLACES_HEADER = "x-schreibzeug-session-replaces";
+
 /**
  * `key` is missing only from an editor loaded before sessions had one (`<base version>:<n>`): the
  * relay then knows the session by its version alone, as that editor expects. `cuts` is missing from
@@ -34,6 +37,11 @@ export type SessionSave = {
   member?: string | undefined;
   /** Das Konto, das speichert: vom Server ergänzt, nie aus der Anfrage. Die anderen kennen `member` auch. */
   account?: string;
+  /**
+   * Die Datei entstand aus der Kopie, hält aber mehr, als im Dokument der anderen steht: eine digitale Signatur,
+   * erkannten Text. Das nächste Speichern aus der Sitzung verdrängte das, also endet sie mit dieser Version.
+   */
+  replaces?: boolean;
 };
 
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
@@ -48,6 +56,14 @@ export type SessionSaves = {
   stored: (fileId: string, version: number, save: SessionSave) => void;
   /** The save stored nothing. */
   abandon: (fileId: string) => void;
+  /**
+   * Ob eine Version die der Sitzung ersetzen darf: eine aus ihrem Dokument gemachte (`from`, `SessionSave.replaces`),
+   * wenn ihr keine Änderung fehlt, und eine von außen (ohne `from`), wenn alles gespeichert ist. Nach true nimmt das
+   * Relay kein anderes Speichern der Datei an, bis `replaced` kommt.
+   */
+  mayReplace: (fileId: string, from: SessionSave | null, newest?: number) => boolean;
+  /** So eine Version ist gespeichert, oder null, wenn nicht: Die Sitzung ist zu Ende, und die nächste beginnt an ihr. */
+  replaced: (fileId: string, version: number | null, from: SessionSave | null) => void;
 };
 
 /** The header's value for a save. */
@@ -59,6 +75,7 @@ export const sessionSaveHeaders = (save: SessionSave): Record<string, string> =>
   [SESSION_SAVE_HEADER]: sessionSaveHeader(save),
   ...(save.cuts === undefined ? {} : { [SESSION_CUTS_HEADER]: String(save.cuts) }),
   ...(save.member ? { [SESSION_MEMBER_HEADER]: save.member } : {}),
+  ...(save.replaces ? { [SESSION_REPLACES_HEADER]: "1" } : {}),
 });
 
 /** Dasselbe, wie der Server es aus einer Anfrage liest (`sessionSaveOf`), mit dem Konto, von dem sie kommt. */
@@ -70,7 +87,9 @@ export const readSessionSave = (
     cuts: header(SESSION_CUTS_HEADER),
     member: header(SESSION_MEMBER_HEADER),
   });
-  return save && account !== undefined ? { ...save, account } : save;
+  if (!save) return null;
+  const replaces = header(SESSION_REPLACES_HEADER) === "1";
+  return { ...save, ...(account === undefined ? {} : { account }), ...(replaces ? { replaces } : {}) };
 };
 
 /** What a save says it holds, or null for a save from outside a session. */

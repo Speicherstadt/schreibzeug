@@ -29,7 +29,7 @@ export const useEditorPage = ({
   owned: boolean;
   /** Vor dem Wiederherstellen einer Version (files/versions-dialog.tsx). */
   beforeRestore?: () => Promise<boolean>;
-  onRestored: () => void;
+  onRestored: (stored?: FileNode) => void;
 }) => {
   const { queries, commands } = useFiles();
   const queryClient = useQueryClient();
