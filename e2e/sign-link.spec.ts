@@ -108,6 +108,25 @@ test("the signing page says in plain words why the PDF does not open (#774)", as
   await expect(guest.getByTestId("signing-document")).toHaveRole("alert");
 });
 
+test("a PDF that does not open tells the guest whom to ask, and cannot be signed (#774)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  await guest
+    .context()
+    .route("**/api/sign/*/content", (route) =>
+      route.fulfill({ contentType: "application/pdf", body: "%PDF-1.7 kaputt" }),
+    );
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveText(
+    "Das PDF ließ sich nicht öffnen. Sag bitte der Person Bescheid, die dich um die Unterschrift bittet.",
+  );
+  await expect(guest.getByRole("button", { name: "Unterschreiben …" })).toBeDisabled();
+});
+
 test("someone without an account signs the PDF in their fields through their link", async ({
   page,
   browser,

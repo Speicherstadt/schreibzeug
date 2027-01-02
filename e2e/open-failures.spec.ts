@@ -66,6 +66,8 @@ const MISSING = [
   },
   { what: "the scripts of the engine", path: "**/sdkjs/**", status: 503, says: INCOMPLETE },
   { what: "the rest of the engine", path: "**/sdk-all.js", status: 503, says: INCOMPLETE },
+  { what: "the list of fonts", path: "**/AllFonts.js", status: 503, says: INCOMPLETE },
+  { what: "jQuery", path: "**/jquery.min.js", status: null, says: INCOMPLETE },
   { what: "the fonts", path: "**/fonts/**", status: null, says: INCOMPLETE },
   { what: "the converter", path: "**/x2t/x2t.js", status: 500, says: INCOMPLETE },
   { what: "the converter's program", path: "**/x2t/x2t.wasm", status: 503, says: INCOMPLETE },
