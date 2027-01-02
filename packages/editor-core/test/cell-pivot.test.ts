@@ -231,7 +231,11 @@ describe("the pivot commands", () => {
     const commands = createPivotCommands(fakeApi(pivotTable([])), Asc, () => {}, valueName);
     commands.toggleField(2, true);
     commands.toggleField(1, false);
-    expect(calls).toEqual([["addField", 2], ["set", 0, "Summe von Betrag", null], ["removeField", 1]]);
+    expect(calls).toEqual([
+      ["addField", 2],
+      ["set", 0, "Summe von Betrag", null],
+      ["removeField", 1],
+    ]);
   });
 
   it("keep the name a value already has, such as one given in Excel", () => {
