@@ -151,7 +151,7 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
 
   Hidden files, Office's `~$` lock files and `desktop.ini`/`Thumbs.db` are not listed, and a new file, folder or name
   that the list would hide is rejected (400) before anything happens on the disk.
-- **What the system refuses** comes back as an answer with a code (`src/disk-steps.ts`): no rights or a read-only drive
+- **What the system refuses** comes back as an answer with a code (`src/disk-errors.ts`, `src/disk-steps.ts`): no rights or a read-only drive
   (`EACCES`, `EPERM`, `EROFS`) as `folder_read_only`, `folder_unreadable` or `file_unreadable`, a full drive (`ENOSPC`,
   `EDQUOT`) as `disk_full`.
 

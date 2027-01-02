@@ -5,7 +5,8 @@ import { copyName, type FileNode, type FolderListing } from "@schreibzeug/files-
 import { sha256Of } from "@schreibzeug/server/blobs";
 import { mimeOf } from "@schreibzeug/server/files/mime";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
-import { attempt, isGone, move, readable, writeWhole } from "./disk-steps";
+import { attempt, isGone } from "./disk-errors";
+import { move, readable, writeWhole } from "./disk-steps";
 import type { Ids } from "./ids";
 
 /**
