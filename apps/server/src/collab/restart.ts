@@ -4,7 +4,7 @@
  * Sitzung endet und weitergeht, und was er beim Start aus dem Journal wieder aufnimmt.
  */
 import type { SessionSave } from "@schreibzeug/files-api";
-import type { Ended, Journal, Loaded } from "./journal";
+import type { Journal, Loaded } from "./journal";
 import { asHeld, createSession, hasUnsavedChanges, type Issued, type Session } from "./session";
 
 /** How many session ids of an ended session stay valid for a restore: the latest ones (`firstAndLast`). */
@@ -28,11 +28,20 @@ const firstAndLast = (ids: readonly Issued[]): Issued[] =>
     return ids.findIndex(isSame) === at || ids.findLastIndex(isSame) === at;
   });
 
+/** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
+export type Ended = Pick<Session, "baseVersion" | "key" | "cuts" | "struck"> & {
+  ids: Issued[];
+  version: number;
+};
+
 /**
  * Wie eine Sitzung mit ganz gespeichertem Protokoll endet: mit den Kennungen, deren Kopie die
  * gespeicherte `version` ist: Das hat nur, wer nach der letzten Änderung am Protokoll ging (`left`), mit jeder
  * Kennung, die er bis dahin hatte. Ist es leer, kann es gekürzt sein, und wer vorher ging, hält das
- * Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`).
+ * Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`). Wer nur ansah und beim Streichen
+ * schon keine Leitung mehr hatte, zählt hier noch mit: Ihn hält `struck` auf, das die nächste Sitzung erbt, solange
+ * der Server läuft. Nur bei leerem Protokoll: Sonst beginnt sie an einer neuen Version, und der Kanal seines
+ * Editors endet, bevor der sich wieder anmeldet (editor-core collab.ts `restarted`).
  */
 export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
   const { refused } = session.saveLock;
@@ -43,7 +52,8 @@ export const endedOf = (session: Session, left: readonly string[], version: numb
     ({ account, indexUser }) => !(`${account}${indexUser}` in refused) && stayed.has(indexUser),
   );
   const { baseVersion, key, cuts } = session;
-  return { ids: firstAndLast(whole).slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
+  const struck = session.changes.length === 0 ? (session.struck ?? []) : [];
+  return { ids: firstAndLast(whole).slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts, struck };
 };
 
 /** Was der Hub über seine Sitzungen weiß und ein Neustart aus dem Journal füllt (`restoreLoaded`). */
@@ -82,7 +92,7 @@ export const restoreLoaded = (
 /**
  * A new session at `version`, with `key` unless it continues the last one: one at the version the
  * last session stored is where that one's editors restore into, so it takes over their ids, the key
- * they save with and the count of cuts, which tells a copy from before one that is still under way.
+ * they save with, the count of cuts, which tells a copy from before one that is still under way, and what was cut.
  */
 const sessionAfter = (fileId: string, version: number, last: Ended | undefined, key: string): Session => {
   const continued = last?.version === version ? last : undefined;
@@ -90,7 +100,7 @@ const sessionAfter = (fileId: string, version: number, last: Ended | undefined, 
   // A restore hands back the index an inherited id had; new joiners must start past all of them.
   const nextIndexUser = Math.max(1, ...issued.map(({ indexUser }) => indexUser + 1));
   const session = createSession(fileId, version, continued?.key ?? key);
-  return { ...session, cuts: continued?.cuts ?? 0, issued, nextIndexUser };
+  return { ...session, cuts: continued?.cuts ?? 0, struck: continued?.struck ?? [], issued, nextIndexUser };
 };
 
 /** Beginnt eine Sitzung (`sessionAfter`) und schreibt sie mit; was zur Datei im Journal stand, geht. */

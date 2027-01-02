@@ -266,3 +266,17 @@ export const useClickFocus = () => {
     },
   };
 };
+
+/** Holt nach, was hinter einem modalen Dialog niemand hört: `act` läuft, sobald keiner mehr offen ist. */
+export const useOnceUncovered = (waiting: boolean, act: () => void) =>
+  useEffect(() => {
+    if (!waiting) return;
+    const check = () => {
+      if (!isBehindDialog()) act();
+    };
+    // Bei jedem Rendern: Ging der Dialog mit seiner Zeile, ist er weg, ohne dass ein `close` kommt.
+    check();
+    // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
+    document.addEventListener("close", check, true);
+    return () => document.removeEventListener("close", check, true);
+  });

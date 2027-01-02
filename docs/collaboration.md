@@ -91,7 +91,7 @@ Before the server restarts, for an update for example, the open editors save at 
 ??? note "Why a document sometimes has to be reopened"
     Someone else changed the document while you were away, you were alone in it and everything was saved when the
     connection broke, your right to edit was withdrawn, or the editor stopped after an error. If you only view it,
-    also when someone's last words from before a break arrive.
+    also when someone's last words from before a break arrive, or when someone undid something before it.
 
     The others go on as usual. What had reached the server is there again after **Reload**.
 

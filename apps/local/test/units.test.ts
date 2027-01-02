@@ -28,6 +28,40 @@ describe("ids", () => {
     expect(ids.idOf("AB/y.docx")).not.toBe(file);
   });
 
+  it("are gone with a deleted folder, for it and everything in it: what comes after is another file", () => {
+    const ids = createIds();
+    const [folder, file, other] = [ids.idOf("A"), ids.idOf("A/x.docx"), ids.idOf("AB/x.docx")];
+    const goneWith = (path: string) =>
+      ids.gone(ids.within(path).map((inside) => ({ path: inside, self: null })));
+    goneWith("A");
+    expect([ids.pathOf(folder), ids.pathOf(file)]).toEqual([null, null]);
+    expect(ids.pathOf(other)).toBe("AB/x.docx");
+    const again = ids.idOf("A/x.docx");
+    expect(again).not.toBe(file);
+    goneWith("A");
+    expect([file, again]).not.toContain(ids.idOf("A/x.docx"));
+  });
+
+  it("do not know a file again on a drive without times of creation: a new one may have its inode", () => {
+    const ids = createIds();
+    const self = { dev: 1, ino: 2, birthtimeMs: 0, mtimeMs: 2_000, isDirectory: () => false };
+    const deleted = ids.idOf("a.docx", self);
+    ids.gone([{ path: "a.docx", self }]);
+    expect(ids.idOf("b.docx", self)).not.toBe(deleted);
+  });
+
+  it("do not take a new file for a deleted one that only has its inode and time of creation", () => {
+    // Windows gives a new file the time of creation of one of the same name that went up to 15 seconds before (MS-FSA
+    // 2.1.1.2, 2.1.5.1.1), and on FAT its file ID is its place in the folder, which the new one can take
+    // (BY_HANDLE_FILE_INFORMATION). Only what was written last tells them apart.
+    const ids = createIds();
+    const self = { dev: 1, ino: 2, birthtimeMs: 1_000, mtimeMs: 2_000, isDirectory: () => false };
+    const deleted = ids.idOf("a.docx", self);
+    ids.gone([{ path: "a.docx", self }]);
+    expect(ids.idOf("a.docx", { ...self, mtimeMs: 9_000 })).not.toBe(deleted);
+    expect(ids.idOf("b.docx", self)).toBe(deleted);
+  });
+
   it("give a new file at a moved file's old path an id of its own", () => {
     const ids = createIds();
     const moved = ids.idOf("a.docx");

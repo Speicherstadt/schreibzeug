@@ -1,11 +1,11 @@
 import { closingOf } from "./closing";
 import { isFromViewer, withUser } from "./incoming";
 import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
-import { type Ended, type Journal, NO_JOURNAL } from "./journal";
+import { type Journal, NO_JOURNAL } from "./journal";
 import { createLastSavers } from "./last-saver";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { createLoading } from "./loading";
-import { accepts, endedOf, restoreLoaded, startAfter } from "./restart";
+import { accepts, type Ended, endedOf, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
 import { savesOf } from "./saves";
 import {

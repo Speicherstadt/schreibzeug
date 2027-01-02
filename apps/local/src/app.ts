@@ -71,6 +71,13 @@ export const ownerAccess =
 export const localHub = (folder: Folder, deps: Omit<HubDeps, "access" | "keepsVersions"> = {}): Hub =>
   createHub({ ...deps, access: ownerAccess(folder), keepsVersions: false });
 
+/** Whoever has the file open learns at once that it is gone, not only with the next save. */
+const trashAndTell = async (folder: Folder, hub: Hub | undefined, id: string): Promise<Result<FileNode>> => {
+  const trashed = await folder.trash(id);
+  if (trashed.ok) await hub?.revalidate();
+  return trashed;
+};
+
 type Saving = { folder: Folder; hub: Hub | undefined; id: string; save: SessionSave | null };
 
 /** Writes the file if the relay takes the version, and tells it what came of it (server files/session-save.ts). */
@@ -189,7 +196,7 @@ export const createLocalApp = ({
         return respond(c, await folder.update(c.req.valid("param").id, update));
       })
       .post("/nodes/:id/trash", validate("param", idParam), async (c) =>
-        respond(c, await folder.trash(c.req.valid("param").id)),
+        respond(c, await trashAndTell(folder, collab?.hub, c.req.valid("param").id)),
       )
       .get("/trash", (c) => c.json([]))
       .get("/shared", (c) => c.json([]))
