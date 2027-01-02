@@ -1,28 +1,63 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import type { Notice } from "../files/table-notice";
+import { useOnceUncovered } from "../ui/return-focus";
+import { useNotice } from "../ui/use-notice";
 
-/** Was geklappt hat. `heard`: nur für den Screenreader, weil es auf der Seite schon anders zu sehen ist. */
-export type Done = { text: string; heard?: boolean };
+/** Was geklappt hat, bis es nach ein paar Sekunden geht; hinter einem Dialog erst, wenn er zu ist. */
+export const useDone = () => {
+  const [done, say] = useNotice<Notice>();
+  const [waiting, setWaiting] = useState<Notice | null>(null);
+  useOnceUncovered(waiting !== null, () => {
+    say(waiting);
+    setWaiting(null);
+  });
+  const announce = (next: Notice | null) => {
+    if (!next) say(null);
+    setWaiting(next);
+  };
+  return [done, announce] as const;
+};
+
+/** Holt die Zeile mit dem Fokus unter der Meldung hervor, zuletzt den Knopf: Die Zeile kann höher sein als der Platz. */
+const uncoverFocus = (section: HTMLElement) => {
+  const focused = document.activeElement;
+  const row = focused?.closest("li");
+  // Ein offenes Menü liegt über der Meldung und soll nicht unter dem Zeiger wegrücken.
+  if (!row || !section.contains(row) || row.querySelector('[aria-expanded="true"]')) return;
+  // In Klammern: Neuere Browser geben ein Promise zurück.
+  for (const element of [row, focused]) void element?.scrollIntoView?.({ block: "nearest" });
+};
 
 /**
  * Die Zeile dafür steht immer da, damit ein Screenreader sie ansagt. Sie haftet beim Scrollen oben und nimmt keinen
- * Platz, damit keine Zeile rutscht (wie die Leiste der Auswahl in files/node-table.tsx). Läge die Zeile mit dem Fokus
- * darunter, rückt die Seite ein Stück.
+ * Platz, damit keine Zeile rutscht (wie die Leiste der Auswahl in files/node-table.tsx). Solange sie zu sehen ist, hält
+ * mit `--done` Abstand, was in `section` den Fokus bekommt (account-row.tsx).
  */
-export const DoneNotice = ({ done, rows }: { done: Done | null; rows: RefObject<HTMLElement | null> }) => {
-  const isShown = done !== null && !done.heard;
-  useEffect(() => {
-    const row = isShown ? document.activeElement?.closest("li") : null;
-    // In Klammern: Neuere Browser geben ein Promise zurück, und React nähme es für die Funktion zum Aufräumen.
-    if (row && rows.current?.contains(row)) void row.scrollIntoView?.({ block: "nearest" });
-  }, [isShown, rows]);
+export const DoneNotice = ({
+  done,
+  section,
+}: {
+  done: Notice | null;
+  section: RefObject<HTMLElement | null>;
+}) => {
+  const line = useRef<HTMLParagraphElement>(null);
+  const shown = done?.look === "shown" ? done.text : null;
+  useLayoutEffect(() => {
+    const around = section.current;
+    if (shown === null || !around || !line.current) return;
+    around.style.setProperty("--done", `calc(${line.current.offsetHeight}px + 0.75rem)`);
+    uncoverFocus(around);
+    return () => void around.style.removeProperty("--done");
+  }, [shown, section]);
   return (
     <div className="sticky top-2 z-1 -mb-3 h-0">
       <p
+        ref={line}
         role="status"
         className={
-          isShown
-            ? "absolute inset-x-0 top-0 m-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm shadow [overflow-wrap:anywhere]"
-            : "sr-only"
+          shown === null
+            ? "sr-only"
+            : "absolute inset-x-0 top-0 m-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm shadow [overflow-wrap:anywhere]"
         }
       >
         {done?.text}

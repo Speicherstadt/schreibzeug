@@ -17,10 +17,9 @@ import { CopyLine } from "../ui/copy-line";
 import { Failure } from "../ui/failure";
 import { NotLoaded } from "../ui/not-loaded";
 import { StaleList } from "../ui/stale-list";
-import { useNotice } from "../ui/use-notice";
 import { type AccountAction, AccountRow } from "./account-row";
 import { DeleteAccountDialog, type DeletePlan, planFor, useDeleteAccount } from "./delete-account-dialog";
-import { type Done, DoneNotice } from "./done-notice";
+import { DoneNotice, useDone } from "./done-notice";
 
 /** Was gleich oder nach einer Rückfrage läuft; das Löschen fragt in einem eigenen Dialog. */
 type Chosen = { entry: ManagedAccount; action: Exclude<AccountAction, { kind: "delete" }> };
@@ -160,7 +159,7 @@ export const AccountsSection = () => {
   const queryClient = useQueryClient();
   const headingId = useId();
   const list = useQuery(accounts.list());
-  const [done, say] = useNotice<Done>();
+  const [done, say] = useDone();
   const section = useRef<HTMLElement>(null);
   const [link, setLink] = useState<{ name: string; email: string; link: ResetLink } | null>(null);
   const [asking, setAsking] = useState<Chosen | null>(null);
@@ -182,7 +181,8 @@ export const AccountsSection = () => {
       return sentOnline();
     },
     // Der neue Link steht mit dem Namen schon auf der Seite und hat den Fokus.
-    onSuccess: (_value, chosen) => say({ text: doneText(chosen), heard: chosen.action.kind === "reset" }),
+    onSuccess: (_value, chosen) =>
+      say({ text: doneText(chosen), look: chosen.action.kind === "reset" ? "said" : "shown" }),
     onSettled: refresh,
   });
   const remove = useDeleteAccount(({ id, name }) => {
@@ -190,7 +190,7 @@ export const AccountsSection = () => {
     // dahin gilt es als in Arbeit, sonst böte der Dialog wieder „Abbrechen“ und „Konto löschen“ an.
     if (id === me.id) return signOut();
     setDeleting(null);
-    say({ text: m.accounts_section_deleted_done({ name: shortName(name) }) });
+    say({ text: m.accounts_section_deleted_done({ name: shortName(name) }), look: "shown" });
     refresh();
   });
   /** Der Fokus geht zurück an das Menü der Zeile, aus dem der Link kam, nicht an die Seite. */
@@ -221,7 +221,7 @@ export const AccountsSection = () => {
       aria-labelledby={headingId}
       className="flex flex-col gap-3 outline-none"
     >
-      <DoneNotice done={done} rows={section} />
+      <DoneNotice done={done} section={section} />
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="m-0 text-base font-semibold">
           {m.accounts_section_title()}
