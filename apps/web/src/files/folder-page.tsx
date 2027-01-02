@@ -306,7 +306,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         )}
       </PageHeader>
 
-      <DragMoveProvider messages={messages}>
+      <DragMoveProvider nodes={listing.data?.children ?? []} messages={messages}>
         {folderId && listing.data && (
           <Breadcrumb path={listing.data.path} shared={role !== "owner"} root={rootLabel(info)} />
         )}

@@ -1,5 +1,15 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { createContext, type DragEvent, type ReactNode, type RefObject, useContext, useState } from "react";
+import {
+  createContext,
+  type DragEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type Target, useBulkActions } from "./bulk-actions";
 import type { TableContext } from "./table-notice";
 
@@ -16,20 +26,53 @@ export const useDragMove = () => useContext(DragMove);
 
 /** Zeilen auf dem Weg in einen anderen Ordner, für die Tabelle und den Pfad darüber (folder-page.tsx). */
 export const DragMoveProvider = ({
+  nodes,
   messages,
   children,
 }: {
+  /** Was die Liste gerade zeigt. */
+  nodes: readonly FileNode[];
   messages: RefObject<TableContext | null>;
   children: ReactNode;
 }) => {
   const [dragged, setDragged] = useState<readonly FileNode[] | null>(null);
   const { move } = useBulkActions();
-  const end = () => setDragged(null);
+  const end = useCallback(() => setDragged(null), []);
   const drop = (target: Target) => {
-    if (dragged && messages.current) void move(messages.current, dragged, target);
+    // Was die Liste seit dem Anfassen verlassen hat, etwa in einem anderen Fenster verschoben, bleibt, wo es nun ist.
+    const moving = nodes.filter(({ id }) => dragged?.some((each) => each.id === id));
+    if (moving.length > 0 && messages.current) void move(messages.current, moving, target);
     end();
   };
   return <DragMove value={{ dragged, start: setDragged, end, drop }}>{children}</DragMove>;
+};
+
+/**
+ * Anfang und Ende des Ziehens für die Zeile, die jemand anfasst. Verlässt sie dabei die Liste, kommt kein `dragend`
+ * mehr; ohne dieses Ende verschöbe sie, wer danach eine Datei vom Rechner auf einem Ordner ablegt.
+ */
+export const useDragSource = () => {
+  const drag = useDragMove();
+  const isSource = useRef(false);
+  const stop = drag?.end;
+  useEffect(
+    () => () => {
+      if (isSource.current) stop?.();
+    },
+    [stop],
+  );
+  return (
+    drag && {
+      start: (nodes: readonly FileNode[]) => {
+        isSource.current = true;
+        drag.start(nodes);
+      },
+      end: () => {
+        isSource.current = false;
+        drag.end();
+      },
+    }
+  );
 };
 
 /** Ob `target` nimmt, was darüber ist (`ready`), oder ablehnt. */

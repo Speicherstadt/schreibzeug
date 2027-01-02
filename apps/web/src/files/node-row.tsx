@@ -6,7 +6,7 @@ import { formatChanged, formatSize, isEditable, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import type { ContextMenuProps } from "../ui/context-menu";
 import { isBehindDialog, isTouchScreen } from "../ui/return-focus";
-import { DROP_LOOK, useDragMove, useDropTarget } from "./drag-move";
+import { DROP_LOOK, useDragMove, useDragSource, useDropTarget } from "./drag-move";
 import { FileBadge } from "./file-badge";
 import { isRunning } from "./running";
 import { SelectBox } from "./select-box";
@@ -89,7 +89,7 @@ const menuHandlers = (showMenu: ShowMenu, isTouch: () => boolean, isSelectable: 
 
 /** Eigene Zeilen lassen sich ziehen, auf Touch-Geräten nicht. */
 const useDraggable = (node: FileNode, select: RowSelect | null) => {
-  const drag = useDragMove();
+  const drag = useDragSource();
   if (!drag || !select || node.role !== "owner" || isTouchScreen()) return {};
   return {
     draggable: true,

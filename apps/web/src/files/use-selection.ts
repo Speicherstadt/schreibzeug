@@ -10,6 +10,8 @@ export const useSelection = (order: readonly string[], say: (count: number) => v
   // Das zuletzt benutzte Kästchen: Ein Umschalt-Klick wählt von dort.
   const anchor = useRef<string | null>(null);
   const selected: Selection = new Set(order.filter((id) => chosen.has(id)));
+  // Sonst wäre eine Zeile, die zurückkommt (aus dem Papierkorb geholt), wieder gewählt, ohne dass es jemand tat.
+  if (selected.size < chosen.size) setChosen(selected);
   const change = (next: Selection) => {
     setChosen(next);
     say(next.size);
