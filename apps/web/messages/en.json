@@ -1126,6 +1126,7 @@
   "search_bar_replace_with": "Replace with",
   "search_bar_replace_all": "Replace all",
   "sheet_view_csv_notice": "CSV file: only the values of the first sheet are saved, without formatting and formulas.",
+  "sheet_view_undo_refused": "Not undone: someone else is typing in one of the cells. Try again when they are done.",
   "sheet_view_download_csv": "Download as CSV",
   "sheet_view_context_menu": "Context menu",
   "slide_view_present": "Present",
