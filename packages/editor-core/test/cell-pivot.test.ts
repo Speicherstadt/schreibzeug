@@ -30,11 +30,15 @@ const valueName = (summary: keyof typeof GERMAN_SUMMARIES, field: string) =>
 const calls: unknown[][] = [];
 /** Jede Änderung kommt mit der Antwort auf die Sperre (sdkjs cell/api.js _changePivotWithLockExt). */
 const record =
-  (name: string) =>
+  (name: string, change?: (field: number) => void) =>
   (api: CellEngineApi, ...args: unknown[]) => {
     // The table itself is left out; what is recorded are the numbers passed.
-    const change = [name, ...args.filter((arg) => typeof arg === "number")];
-    api.collaborativeEditing?.lock([{}], (isGranted) => isGranted && calls.push(change));
+    const numbers = args.filter((arg) => typeof arg === "number");
+    api.collaborativeEditing?.lock([{}], (isGranted) => {
+      if (!isGranted) return;
+      calls.push([name, ...numbers]);
+      change?.(numbers[0] ?? -1);
+    });
   };
 
 /** A value of the table, or a change to one, keeping what is set on it. */
@@ -69,7 +73,8 @@ const pivotTable = (
   asc_getColumnFields: () => indexes(values.length > 1 ? [VALUES_FIELD] : []),
   asc_getPageFields: () => indexes([0]),
   asc_getDataFields: () => values,
-  asc_addField: record("addField"),
+  // Die Engine benennt den neuen Wert selbst, mit ihrem englischen „Sum“.
+  asc_addField: record("addField", (field) => values.push(dataValue(field, "Sum von Betrag", 9))),
   asc_removeField: record("removeField"),
   asc_moveToRowField: record("toRows"),
   asc_moveToColField: record("toColumns"),
@@ -223,21 +228,28 @@ describe("the pivot commands", () => {
 
   it("put fields in and out and name a new value in German", () => {
     calls.length = 0;
-    const values = [dataValue(2, "Sum von Betrag", 9)];
-    const commands = createPivotCommands(fakeApi(pivotTable(values)), Asc, () => {}, valueName);
+    const commands = createPivotCommands(fakeApi(pivotTable([])), Asc, () => {}, valueName);
     commands.toggleField(2, true);
     commands.toggleField(1, false);
+    expect(calls).toEqual([["addField", 2], ["set", 0, "Summe von Betrag", null], ["removeField", 1]]);
+  });
+
+  it("keep the name a value already has, such as one given in Excel", () => {
+    calls.length = 0;
+    const values = [dataValue(2, "Umsatz gesamt", 9)];
+    const commands = createPivotCommands(fakeApi(pivotTable(values)), Asc, () => {}, valueName);
+    commands.toggleField(1, false);
+    commands.toggleField(2, true);
     expect(calls).toEqual([
-      ["addField", 2],
-      ["set", 0, "Summe von Betrag", null],
       ["removeField", 1],
-      ["set", 0, "Summe von Betrag", null],
+      ["addField", 2],
+      ["set", 1, "Summe von Betrag", null],
     ]);
   });
 
   it("name a new value only once the engine has put it in, with several people after the relay's answer", () => {
     calls.length = 0;
-    const api = fakeApi(pivotTable([dataValue(2, "Sum von Betrag", 9)]));
+    const api = fakeApi(pivotTable([]));
     const answers: (() => void)[] = [];
     const { lock } = api.collaborativeEditing;
     api.collaborativeEditing.lock = (wanted, answer) => {
