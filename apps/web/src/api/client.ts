@@ -99,7 +99,7 @@ type OwnFailure = Error & { own: true };
 export const ownFailure = (text: string, cause?: unknown): OwnFailure =>
   Object.assign(new Error(text, { cause }), { own: true as const });
 
-const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
+export const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
 /**
  * So beginnt es in Chromium, Firefox und Safari, wenn `fetch`, ein Modul oder das Skript eines Workers keine Antwort
@@ -123,14 +123,14 @@ const UNANSWERED = new RegExp(
  * Eine Anfrage ohne Antwort, kein Programmfehler. Nur am Text erkannt: Ein Fehler aus dem Rahmen der Engine ist hier
  * keine Instanz von `TypeError`, und aus einem Worker (x2t, Tesseract) kommt nur der Text.
  */
-const isUnanswered = (error: unknown): boolean => UNANSWERED.test(reasonOf(error));
+export const isUnanswered = (error: unknown): boolean => UNANSWERED.test(reasonOf(error));
 
 /** Der Status, wenn der Server x2t oder Tesseract statt einer Datei etwas anderes schickte; er steht nur im Text. */
 const ANSWERED =
   /^(?:\w*Error: )?(?:x2t\.wasm could not be loaded from \S+ \(|Network error while fetching \S+ Response code: )(\d+)/;
 
 /** Darüber antwortete ein Proxy, der den Server nicht erreicht, wie in `isLost`. */
-const refusedStatus = (error: unknown): string | undefined => {
+export const refusedStatus = (error: unknown): string | undefined => {
   const status = ANSWERED.exec(reasonOf(error))?.[1];
   return Number(status) <= 500 ? status : undefined;
 };

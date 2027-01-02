@@ -93,6 +93,8 @@ export const takeOverInput = (
   const locks = followLocks(api);
   const takeOver = () => locks.takeOver(endInput);
   api.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, takeOver, isOpen, win));
+  // Die Frage stellt hier niemand; ohne Antwort wartete die Engine ohne Ende.
+  api.asc_registerCallback("asc_onAdvancedOptions", () => onFailure("The document needs a password."));
   api.asc_registerCallback("asc_onCoAuthoringDisconnect", () => keepInput(takeOver));
   api.asc_registerCallback("asc_onStartAction", (_type, id) => {
     if (binding.leavesInputWhenLost && id === win.Asc.c_oAscAsyncAction.Disconnect) keepInput(takeOver);

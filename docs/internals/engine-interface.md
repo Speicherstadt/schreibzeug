@@ -76,10 +76,13 @@ something. The app keeps the two apart, so a message never blames the server for
   server cannot be reached.” A step here that loads something on the way (fonts, pictures, the converter, the text recognition)
   keeps that message too; `UNANSWERED` there knows the browsers' words for it. If the server answers with an error
   instead of the converter or a language of the text recognition, the person reads its status.
-- **Opening a file** does both (`apps/web/src/editor/open-failure.ts`), for the editors, older versions and the page to
-  sign: a file the converter or the engine cannot read “may be damaged or protected with a password”. The frame cannot
-  tell why the engine did not load, so the app asks for its page once more, past the browser's cache, and says what
-  the server answered, or that it cannot be reached. If that page comes, the person is asked to reload.
+- **Opening a file** has its own rule (`whyNotOpened` in `apps/web/src/editor/open-failure.ts`), for the editors,
+  older versions and the page to sign. The frame, the engine and the converter only tell that something is missing,
+  not why. So the app asks for the page of the frame once more, past the browser's cache. Without an answer, or with
+  an error, the person reads that and is asked to reload later. If the server answers but a script, a font or the
+  converter did not load, they are asked to reload now. Only then is it the file, which “may be damaged or protected
+  with a password”. The engine asks for the password of a PDF with `asc_onAdvancedOptions`; nobody answers here, so
+  that counts as a failure too (`src/engine-errors.ts`).
 - **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
   they are. Every other error it throws is technical.
 

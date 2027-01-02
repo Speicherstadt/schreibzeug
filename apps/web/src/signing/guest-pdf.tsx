@@ -1,6 +1,7 @@
 import { initialPdfState, openPdfDocument, type PdfEditor } from "@schreibzeug/editor-core";
 import { useEffect, useMemo, useRef } from "react";
 import { UserProvider } from "../account/context";
+import type { Unopened } from "../editor/open-failure";
 import type { OpenedFile } from "../editor/opened-file";
 import { useEngineEditor } from "../editor/use-engine-editor";
 import { m } from "../paraglide/messages";
@@ -27,10 +28,20 @@ export const GuestPdf = ({ name, bytes, signerName, onReady }: GuestPdfProps) =>
   );
 };
 
+/** Was hilft, wenn es am PDF liegt: Ändern kann es nur, wer um die Unterschrift bittet. */
+const UNOPENED: Unopened = { lead: m.guest_pdf_failed, unreadable: m.guest_pdf_unreadable };
+
 const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName">) => {
   const container = useRef<HTMLDivElement>(null);
   const file = useMemo<OpenedFile>(() => ({ name, bytes, readOnly: true }), [name, bytes]);
-  const { editor, failure } = useEngineEditor(container, { file }, "pdf", openPdfDocument, initialPdfState);
+  const { editor, failure } = useEngineEditor(
+    container,
+    { file },
+    "pdf",
+    openPdfDocument,
+    initialPdfState,
+    UNOPENED,
+  );
   useEffect(() => onReady(editor), [editor, onReady]);
   const status = failure ? "failed" : editor ? "ready" : "loading";
   return (
@@ -41,7 +52,11 @@ const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName
         data-status={status}
         // Ein Screenreader hört, wenn das PDF offen ist und „Unterschreiben …“ geht.
         role={failure ? "alert" : "status"}
-        className={status === "ready" ? "sr-only" : "m-0 px-4 py-2 text-sm text-[var(--muted-foreground)]"}
+        className={
+          status === "ready"
+            ? "sr-only"
+            : `m-0 px-4 py-2 text-sm ${failure ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`
+        }
       >
         {failure ? failure : status === "ready" ? m.guest_pdf_ready() : m.guest_pdf_loading()}
       </p>

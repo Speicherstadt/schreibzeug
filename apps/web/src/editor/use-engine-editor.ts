@@ -3,6 +3,7 @@ import {
   convertForEngine,
   type EditorKind,
   type EngineWindow,
+  mountEngineFrame,
   type OpenedDocument,
   type OpenOptions,
   type Store,
@@ -14,10 +15,10 @@ import { expectOk } from "../api/client";
 import { kindOf } from "../lib/format";
 import { readScreenReader, writeScreenReader } from "../settings/screen-reader";
 import { readSpellCheck } from "../settings/spell-check";
-import { newConverter } from "./engine";
+import { ENGINE_PATH, newConverter } from "./engine";
 import { engineTexts } from "./engine-texts";
 import type { FileActions } from "./file-menu";
-import { mountEngine, openFailure } from "./open-failure";
+import { type Unopened, whyNotOpened } from "./open-failure";
 import type { OpenedFile } from "./opened-file";
 import { isPhone } from "./use-mobile-view";
 
@@ -33,10 +34,31 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   locked: boolean;
 };
 
+/** Sagt der Engine, wenn sich ihr Platz ändert. */
+const useResize = (
+  container: RefObject<HTMLDivElement | null>,
+  editor: Pick<OpenedDocument<CoreState>, "resize"> | null,
+): void => {
+  useEffect(() => {
+    const host = container.current;
+    if (!editor || !host) return;
+    const onResize = () => editor.resize();
+    window.addEventListener("resize", onResize);
+    // Auch was in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice, ohne Zugriff die Werkzeugleiste), ändert den Platz;
+    // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
+    const sizes = new ResizeObserver(() => editor.resize({ keepPlace: true }));
+    sizes.observe(host);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      sizes.disconnect();
+    };
+  }, [editor, container]);
+};
+
 /**
  * Mounts the engine of one editor in the container and opens the file with it; closes both when the
  * file changes. `open` is the editor's entry point in editor-core (openWordDocument, …) and must be
- * a stable function.
+ * a stable function, and so must `unopened`, what the person reads if it does not open.
  */
 export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState>(
   container: RefObject<HTMLDivElement | null>,
@@ -44,6 +66,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   kind: EditorKind,
   open: (win: EngineWindow, options: OpenOptions) => Promise<E>,
   initialState: S,
+  unopened?: Unopened,
 ): EngineEditorHandle<E, S> => {
   const noAccess = fileActions?.noAccess ?? false;
   // Who edits: the engine shows the name at the cursor and on comments; the relay checks the id.
@@ -73,7 +96,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     // while the frame parses sdkjs. A failure shows when the document opens with it.
     const converted = convertForEngine(reading, kind);
     converted.catch(() => {});
-    mountEngine(host, kind, () => cancelled)
+    mountEngineFrame(host, { kind, enginePath: ENGINE_PATH })
       .then(async (frame) => {
         cleanup = () => {
           converter.terminate();
@@ -107,30 +130,18 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
         frame.loaded();
         setEditor({ ...opened, hidesPictures: hasPlaceholder(media) });
       })
-      .catch((error: unknown) => {
-        if (!cancelled) setFailure(openFailure(error));
+      .catch(async (error: unknown) => {
+        const reason = cancelled ? null : await whyNotOpened(error, kind, unopened);
+        if (!cancelled) setFailure(reason);
       });
 
     return () => {
       cancelled = true;
       cleanup();
     };
-  }, [container, file, kind, open, userId, userName]);
+  }, [container, file, kind, open, userId, userName, unopened]);
 
-  useEffect(() => {
-    const host = container.current;
-    if (!editor || !host) return;
-    const onResize = () => editor.resize();
-    window.addEventListener("resize", onResize);
-    // Auch was in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice, ohne Zugriff die Werkzeugleiste), ändert den Platz;
-    // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
-    const sizes = new ResizeObserver(() => editor.resize({ keepPlace: true }));
-    sizes.observe(host);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      sizes.disconnect();
-    };
-  }, [editor, container]);
+  useResize(container, editor);
 
   // Switched in the menu or with Strg+Alt+Z in the document: kept for the next document.
   useEffect(() => {
