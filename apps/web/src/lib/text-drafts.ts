@@ -65,11 +65,10 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
       drafts.clear();
       changed();
     },
-    /** Gibt den Text der Datei heraus, einmal: Danach hat ihn der Editor. */
-    take: (fileId: string): UnsavedText | null => {
-      const draft = drafts.get(fileId) ?? null;
+    /** Der Text der Datei; er wartet weiter, bis der Editor ihn hat (`drop`). */
+    read: (fileId: string): UnsavedText | null => drafts.get(fileId) ?? null,
+    drop: (fileId: string) => {
       if (drafts.delete(fileId)) changed();
-      return draft;
     },
     /** Ob Text verloren ginge, wenn die Seite jetzt schließt. */
     isWaiting: () => drafts.size > 0,

@@ -1488,6 +1488,7 @@
   "errors_ink_invalid_points": "Die Unterschrift enthält ungültige Punkte.",
   "errors_linearized": "Ein PDF-Programm könnte dieses PDF als für die Web-Anzeige optimiert lesen und nach dem Signieren anders anzeigen als jetzt, deshalb signiert Schreibzeug es nicht. Ist es noch nicht signiert, hilft meist eine kleine Änderung und Speichern; ein schon signiertes PDF lässt sich so nicht weiter signieren.",
   "text_page_copy_mark": "Kopie",
-  "waiting_text_named": "In „{name}“ ist Text noch nicht gespeichert. Er wartet in diesem Fenster und ist wieder da, wenn du die Datei nach dem Anmelden öffnest. Schließt du das Fenster jetzt, geht er verloren.",
-  "waiting_text_unnamed": "Hier ist Text noch nicht gespeichert. Er wartet in diesem Fenster und ist wieder da, wenn du die Datei nach dem Anmelden öffnest. Schließt du das Fenster jetzt, geht er verloren."
+  "waiting_text_named": "Dein ungespeicherter Text in „{name}“ wartet in diesem Fenster und ist wieder da, sobald du angemeldet bist und die Datei offen ist. Schließt du es jetzt, geht er verloren.",
+  "waiting_text_unnamed": "Dein ungespeicherter Text wartet in diesem Fenster und ist wieder da, sobald du angemeldet bist und die Datei offen ist. Schließt du es jetzt, geht er verloren.",
+  "text_view_lost_text": "Du darfst diese Datei nur noch ansehen. Dein ungespeicherter Text ließ sich deshalb nicht übernehmen."
 }

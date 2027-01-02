@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useReturnFocus } from "./return-focus";
+import { isHostPageFocused, useReturnFocus } from "./return-focus";
 
 export type DialogProps = {
   open: boolean;
@@ -30,6 +30,18 @@ const widths = {
 };
 
 /**
+ * `close()` gibt den Fokus an das Feld zurück, das ihn vorher hatte. Nach einem Mausklick im Dialog bleibt die
+ * Schreibmarke in Chromium aber dort: Das Feld hat den Ring und nimmt keine Taste an. Ein neuer Fokus holt sie zurück.
+ */
+const restoreCaret = () => {
+  const field = document.activeElement;
+  const isField = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+  if (!isField || isHostPageFocused()) return;
+  field.blur();
+  field.focus();
+};
+
+/**
  * A modal on the native <dialog>: focus trap, Escape and the backdrop come from the browser, so the
  * dialog stays accessible without a library. Closed over a document, the focus goes back into it.
  * It hangs on the body: moved with a row that the list sorts anew, an open one would no longer be
@@ -51,7 +63,10 @@ export const Dialog = ({
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (!open && dialog.open) {
+      dialog.close();
+      restoreCaret();
+    }
   }, [open]);
   useReturnFocus(open);
 

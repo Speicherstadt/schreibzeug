@@ -131,7 +131,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht löschen); einen
   langen Inhalt läse er am Stück.
   Heißt Abbrechen etwas Bestimmtes, sagt der Knopf es (`cancel`): „Bleiben“ neben „Ohne Speichern schließen“
-  (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt.
+  (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt, und in der
+  Desktop-App, solange ungespeicherter Text auf die Anmeldung wartet (`account/waiting-text.tsx`).
   Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
   verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`).
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und

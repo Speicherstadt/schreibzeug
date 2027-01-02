@@ -36,7 +36,7 @@ enum Answer {
     Stays,
 }
 
-/// Jede Seite ohne offene Datei lässt die Frage unbeantwortet: Sie darf zugehen.
+/// Eine Seite, die nichts zu verlieren hat, lässt die Frage unbeantwortet: Sie darf zugehen.
 fn answer_of(text: &str) -> Answer {
     match text.trim_matches('"') {
         "false" => Answer::Saving,

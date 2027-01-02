@@ -91,7 +91,9 @@ of that tab (`apps/web/src/lib/text-drafts.ts`).
 
 Once the same person has signed in again there and the file opens, the text is back and saves on its own, over the
 version it came from: if someone saved the file in the meantime, the question above comes. If the person may only read
-the file by then, it opens without the text, which is dropped.
+the file by then, it opens without the text, which is dropped, and a message says so. Until the editor has the text, it
+keeps waiting: closing the window while the file loads does not lose it. Text that the person chose to leave unsaved does
+not wait (`apps/web/src/editor/use-unsaved-text.ts`).
 
 The text is dropped when someone else signs in or the person signs out in that tab. It reaches the browser's storage
 only for the way through another sign-in service (Kontext), which reloads the page: `sessionStorage` of the tab holds

@@ -36,6 +36,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   whether you want to stay. If nothing answers, the app still ends within about ten seconds.
   The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Dialogs over a field**: if you close a dialog with the mouse, you can go on typing in the field behind it. Before, in
+  Chrome and Edge, it looked active but took no keys until you clicked it again.
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
