@@ -178,6 +178,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   text in the box could come twice.
 - **E-invoices, address in a text box**: the dialog also finds the buyer when the text box with the address sits at
   the paragraph with the invoice number, if the letter names the seller and the dialog finds no other address in it.
+- **E-invoices, clearer dialog**: when no totals are shown yet, it says what they need. The message about a VAT rate
+  that can't be read gives an example, and the button under the items says “Add item”. Screen readers say which item
+  was removed and how many are left.
 
 **Upgrading:**
 
