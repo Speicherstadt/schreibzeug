@@ -111,7 +111,9 @@ export const startRequest = async (
   const changedMeanwhile = changedSince(deps, still.value.node, fileId, input.version);
   if (changedMeanwhile) return fail("conflict", changedMeanwhile);
   return db.transaction((tx) => {
-    const room = roomForMails(tx, owner, input.signers.filter(isMailed).length, now);
+    const mailed = input.signers.filter(isMailed).length;
+    // Ohne Versand gilt keine Grenze: Nach einer Übertragung (files/transfer.ts) kann das Konto schon darüber liegen.
+    const room = mailed > 0 ? roomForMails(tx, owner, mailed, now) : ok(null);
     if (!room.ok) return room;
     const request = createRequest(
       tx,
