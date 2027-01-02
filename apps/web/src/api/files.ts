@@ -124,20 +124,25 @@ const trashCommands = (api: ApiClient) => ({
   restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
 });
 
-/** The writes. Each returns the node it touched; the lists are refreshed afterwards. */
-export const fileCommands = (api: ApiClient) => ({
-  createFolder: (parentId: string | null, name: string) =>
-    expectJson(api.folders.$post({ json: { parentId, name } }), nodeSchema),
-  createBlank: (parentId: string | null, name: string, format: BlankFormat) =>
-    expectJson(api.files.blank.$post({ json: { parentId, name, format } }), nodeSchema),
-  upload: (parentId: string | null, file: File, signal?: AbortSignal) =>
+/** `signal` bricht ab, auch mitten in der Datei. */
+const uploadTo =
+  (api: ApiClient) =>
+  (parentId: string | null, file: File, signal?: AbortSignal): Promise<FileNode> =>
     expectJson(
       api.files.$post(
         { form: { file, ...(parentId ? { parentId } : {}) } },
         signal ? { init: { signal } } : undefined,
       ),
       nodeSchema,
-    ),
+    );
+
+/** The writes. Each returns the node it touched; the lists are refreshed afterwards. */
+export const fileCommands = (api: ApiClient) => ({
+  createFolder: (parentId: string | null, name: string) =>
+    expectJson(api.folders.$post({ json: { parentId, name } }), nodeSchema),
+  createBlank: (parentId: string | null, name: string, format: BlankFormat) =>
+    expectJson(api.files.blank.$post({ json: { parentId, name, format } }), nodeSchema),
+  upload: uploadTo(api),
   /** A copy of the file behind another app's link, as a new file (POST /files/import). */
   importFile: (url: string, name?: string) =>
     expectJson(api.files.import.$post({ json: { url, ...(name ? { name } : {}) } }), nodeSchema),

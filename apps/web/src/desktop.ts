@@ -19,8 +19,8 @@ export const runDesktopCommand = (command: DesktopCommand): void =>
 
 /**
  * Ob das Fenster zugehen darf: ja oder noch nicht, weil der Editor speichert (`slow`: schon lange, er fragt die
- * Person). Ist das Speichern gescheitert oder hält etwas anderes das Fenster, fragt ein Dialog sie (`asking`), bis sie geht oder bleibt (`stays`). Eine App,
- * die nur ja und nein kennt, schließt bei allem außer `false`.
+ * Person). Ist das Speichern gescheitert oder hält etwas anderes das Fenster, fragt ein Dialog sie (`asking`), bis sie
+ * geht oder bleibt (`stays`). Eine App, die nur ja und nein kennt, schließt bei allem außer `false`.
  */
 export type MayClose = boolean | "slow" | "asking" | "stays";
 
@@ -30,7 +30,10 @@ export type MayClose = boolean | "slow" | "asking" | "stays";
  */
 export const ANSWER_MS = 1_000;
 
-/** Was das Fenster gerade halten kann: der offene Editor, Text, der auf die Anmeldung wartet, und was hochlädt oder scheiterte. */
+/**
+ * Was das Fenster gerade halten kann: der offene Editor, Text, der auf die Anmeldung wartet, und was hochlädt oder
+ * scheiterte.
+ */
 const holding = new Set<() => MayClose>();
 
 /** Frei ist das Fenster erst, wenn es niemand mehr hält; sonst gilt die erste andere Antwort. */
