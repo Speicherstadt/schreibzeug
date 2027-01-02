@@ -42,15 +42,15 @@ export const writeWhole = async (target: string, bytes: Uint8Array): Promise<Res
   const temporary = temporaryIn(dirname(target));
   try {
     const written = await attempt(writeFile(temporary, bytes), "folder_read_only");
-    if (!written.ok) return written;
-    if (await renamed(temporary, target)) return ok(null);
+    if (written.ok && (await renamed(temporary, target))) return ok(null);
+    // A network drive may refuse only once the file is there.
+    await discard(temporary);
+    // If the folder took the temporary file, it is about the one to be replaced.
+    return written.ok ? fail("forbidden", "entry_locked") : written;
   } catch (error) {
     await discard(temporary);
     throw error;
   }
-  await discard(temporary);
-  // The folder took the temporary file, so it is about the one to be replaced.
-  return fail("forbidden", "entry_locked");
 };
 
 /** Whether the file may be read, as a failed copy does not say which of the two files it is about. */
@@ -76,7 +76,9 @@ export const copyWhole = async (from: string, to: string): Promise<Result<null>>
       throw error;
     },
   );
-  return copied.ok ? ok(null) : copied;
+  if (copied.ok) return ok(null);
+  if (copied.error.kind !== "name_taken") await discard(to);
+  return copied;
 };
 
 /** With `over`, only while the file is still those bytes (their SHA-256). */
