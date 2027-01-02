@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type FrameLocator, type Page } from "@playwright/test";
 import {
   type Credentials,
   createFile,
@@ -46,7 +46,14 @@ const signInAgain = async (page: Page, { email, password }: Credentials) => {
 };
 
 /** Was die Anmeldeseite von selbst über wartenden Text sagt (#778). */
-const waitingHint = (page: Page) => page.getByRole("main").getByRole("status");
+const waitingHint = (page: Page | FrameLocator) =>
+  page
+    .getByRole("main")
+    .getByText("Deine letzten Änderungen in einer Textdatei sind noch nicht gespeichert.");
+
+/** Die Zeilen, die schon vor dem Wechsel der Seite da sind: Nur was in sie kommt, sagt ein Screenreader sicher an. */
+const statusLines = (page: Page) =>
+  page.evaluateHandle(() => [...document.querySelectorAll('[role="status"]')]);
 
 /** Was der Browser für den Tab und die Seite aufbewahrt, womöglich auf der Platte. */
 const kept = (page: Page) =>
@@ -59,9 +66,15 @@ test("unsaved text is there again and saved after signing in again in the same t
 }, testInfo) => {
   const person = credentialsFor(testInfo);
   await openOwnFolder(page, testInfo);
+  const lines = await statusLines(page);
   const fileId = await typeWithoutSession(page, () => endSessions(person.email));
   expect(await kept(page)).not.toContain("nur hier");
-  await expect(waitingHint(page)).toContainText("Melde dich mit demselben Konto an");
+  await expect(waitingHint(page)).toContainText("Mit demselben Konto");
+  await expect
+    .poll(() =>
+      lines.evaluate((all) => all.filter((line) => line.isConnected).map((line) => line.textContent)),
+    )
+    .toContain(await waitingHint(page).textContent());
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     expect(await violations(page, "main")).toEqual([]);
@@ -139,7 +152,7 @@ test("whoever signs in instead gets none of the unsaved text, nor does it wait f
   );
   await page.goto(`/edit/${fileId}`);
   await expect(page.getByLabel("Passwort")).toBeVisible();
-  await expect(waitingHint(page)).toBeEmpty();
+  await expect(waitingHint(page)).toHaveCount(0);
   await signInAgain(page, anna);
   await expect(text(page)).toBeVisible();
   await expect(text(page)).not.toContainText("nur hier");
@@ -199,7 +212,7 @@ test("Kontext keeps the mark while text waits for the sign-in in its frame, unti
   expect((await marks()).at(-1)).toBe(true);
   const typed = (await marks()).length;
   await content.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await expect(frame.getByRole("main").getByRole("status")).toContainText("noch nicht gespeichert");
+  await expect(waitingHint(frame)).toBeVisible();
   // Auch nicht für einen Augenblick dazwischen: Kontext hielte das Modul sonst für fertig.
   await expect.poll(async () => (await marks()).length).toBeGreaterThan(typed);
   expect((await marks()).slice(typed)).not.toContain(false);
@@ -220,7 +233,7 @@ test("Kontext keeps the mark while text waits for the sign-in in its frame, unti
     (window as unknown as { tell: (message: unknown) => void }).tell({ source: "kontext", type: "logout" }),
   );
   await expect(frame.getByLabel("Passwort")).toBeVisible();
-  await expect(frame.getByRole("main").getByRole("status")).toBeEmpty();
+  await expect(waitingHint(frame)).toHaveCount(0);
   await expect.poll(async () => (await marks()).at(-1)).toBe(false);
 });
 
