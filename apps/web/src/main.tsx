@@ -47,6 +47,14 @@ const onRequestError = (error: unknown) => {
   queryClient.setQueryData(account.session.queryKey, null);
   void router.navigate({ to: "/login", search: { redirect: router.state.location.href } });
 };
+/**
+ * Ging eine Seite ohne Antwort auf, wer angemeldet ist (router.tsx `whoIsSignedIn`), fragt sie neu, sobald der Server
+ * wieder etwas beantwortet: Sonst stünden die Dateien der einen Person unter dem Namen der anderen.
+ */
+const onAnswer = () => {
+  const asked = queryClient.getQueryState(account.session.queryKey);
+  if (asked?.status === "error" && asked.data) void router.invalidate();
+};
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -58,7 +66,7 @@ const queryClient = new QueryClient({
     // das Netz wieder da ist, auch nach „Abbrechen“ (TanStack Query, Network Mode).
     mutations: { networkMode: "always" },
   },
-  queryCache: new QueryCache({ onError: onRequestError }),
+  queryCache: new QueryCache({ onError: onRequestError, onSuccess: onAnswer }),
   mutationCache: new MutationCache({
     // Abbrechen lässt sich eine Änderung nicht. Das Abmelden und das Anmelden nehmen die alten aus dem
     // Zwischenspeicher: Fehlt sie dort, gilt ihr 401 der vorigen Sitzung (#507).
