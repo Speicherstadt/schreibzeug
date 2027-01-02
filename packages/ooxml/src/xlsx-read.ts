@@ -109,24 +109,31 @@ const cellsOf = (row: string, shared: string[], dates: boolean[]): SheetCell[] =
   return cells.slice(0, cells.findLastIndex(({ text }) => text.trim() !== "") + 1);
 };
 
+type RowXml = { index: number; content: string };
+
+/** Die Zeilen in der Reihenfolge der Datei. Ohne Nummer folgt eine auf die unterste bisher. */
+const rowsIn = (sheet: string): RowXml[] =>
+  // An empty row may be written as <row …/> (a row with only a height, say); it holds no cells.
+  closedMatches(sheet, /<row\b([^<>]*?)(?:\/>|>([\s\S]*?)(<\/row>|$))/g).reduce<{
+    rows: RowXml[];
+    lowest: number;
+  }>(
+    ({ rows, lowest }, [, attributes = "", content = ""]) => {
+      const index = Number(attribute(attributes, "r") ?? lowest + 2) - 1;
+      if (!isInside(index, SHEET_LIMITS.rows)) return { rows, lowest };
+      rows.push({ index, content });
+      return { rows, lowest: Math.max(lowest, index) };
+    },
+    { rows: [], lowest: -1 },
+  ).rows;
+
 /**
  * Die Zeilen eines Blatts, in denen etwas steht. Die Lücken bleiben Lücken: Eine einzige Zelle darf ganz unten oder
  * ganz rechts stehen, und aufgefüllt bräuchte das Blatt viele Gigabyte.
  */
 const sheetRows = (sheet: string, shared: string[], dates: boolean[]): SheetRow[] => {
-  const rows = new Map<number, SheetCell[]>();
-  const last = { index: -1 };
-  // An empty row may be written as <row …/> (a row with only a height, say); it holds no cells.
-  for (const [, attributes = "", content = ""] of closedMatches(
-    sheet,
-    /<row\b([^<>]*?)(?:\/>|>([\s\S]*?)(<\/row>|$))/g,
-  )) {
-    // Ohne Nummer folgt eine Zeile auf die unterste bisher.
-    const index = Number(attribute(attributes, "r") ?? last.index + 2) - 1;
-    if (!isInside(index, SHEET_LIMITS.rows)) continue;
-    last.index = Math.max(last.index, index);
-    rows.set(index, cellsOf(content, shared, dates));
-  }
+  // Nennt die Datei eine Zeile mehrmals, gilt die letzte.
+  const rows = new Map(rowsIn(sheet).map(({ index, content }) => [index, cellsOf(content, shared, dates)]));
   return [...rows]
     .filter(([, cells]) => cells.length > 0)
     .sort(([a], [b]) => a - b)

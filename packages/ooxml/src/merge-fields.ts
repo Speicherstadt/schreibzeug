@@ -28,21 +28,23 @@ const marks = (run: Run, type: "begin" | "separate" | "end"): boolean =>
 
 type Field = { begin: Run; between: Run[]; end: Run };
 
+type Scan = { fields: Field[]; open?: Omit<Field, "end"> };
+
 /** Die Felder vom "begin" bis zum nächsten "end" in einem späteren Lauf; ohne das ist es keins. */
-const complexFields = (runs: Run[]): Field[] => {
-  const fields: Field[] = [];
-  // Höchstens eines: Ein "begin" in einem offenen Feld steht in `between`.
-  const open: Omit<Field, "end">[] = [];
-  for (const run of runs) {
-    const field = open[0];
-    if (field && marks(run, "end")) {
-      fields.push({ ...field, end: run });
-      open.pop();
-    } else if (field) field.between.push(run);
-    else if (marks(run, "begin")) open.push({ begin: run, between: [] });
-  }
-  return fields;
-};
+const complexFields = (runs: Run[]): Field[] =>
+  runs.reduce<Scan>(
+    ({ fields, open }, run) => {
+      if (!open) return marks(run, "begin") ? { fields, open: { begin: run, between: [] } } : { fields };
+      if (marks(run, "end")) {
+        fields.push({ ...open, end: run });
+        return { fields };
+      }
+      // Auch ein "begin": In einem offenen Feld steht es in `between`.
+      open.between.push(run);
+      return { fields, open };
+    },
+    { fields: [] },
+  ).fields;
 
 /** A complex MERGEFIELD as a simple field; anything else (nested, across paragraphs) stays as it is. */
 const simplified = (xml: string, { begin, between, end }: Field): string => {
