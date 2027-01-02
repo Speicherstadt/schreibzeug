@@ -94,10 +94,10 @@ window goes elsewhere, the app asks the pages concerned (`src-tauri/src/asking.r
 
    | Answer | Meaning | The app |
    |---|---|---|
-   | `true`, or none | nothing is open, or it is saved, and no text waits for the sign-in ([Saving](text-internals.md#saving)) | goes on |
+   | `true`, or none | nothing is open, or it is saved, no text waits for the sign-in ([Saving](text-internals.md#saving)), nothing is being uploaded, and no failure is still to be shown | goes on |
    | `false` | the editor saves | waits, with a limit |
    | `"slow"` | after ten seconds the dialog asks whether to wait | as with `"asking"`; if the app ends, as with `false` |
-   | `"asking"` | the save failed, or text waits for the sign-in, and a dialog asks | brings the window to the front and waits for the person |
+   | `"asking"` | the save failed, text waits for the sign-in, files are being uploaded, or a failure was not shown yet, and a dialog asks | brings the window to the front and waits for the person |
    | `"stays"` | the person stays, or someone else changed the text file and that dialog is open | brings the window to the front, closes nothing, keeps the folder |
 
    The limit is five seconds if the app ends, otherwise 20, because an engine can be busy that long in a large document.

@@ -214,7 +214,7 @@ If one of these, a move, a renaming, a new folder or file, or an action for seve
 left, the alert shows above the list that is open then, or above the next one if none is, for example in the editor
 (`missed-failures.ts`). It takes no focus, waits until an open dialog is closed, and joins an alert that already stands
 there. Only the person who started the action sees it, and reloading the page drops it. What succeeded after leaving is
-not said; a download still arrives. Uploads and versions are not part of this.
+not said; a download still arrives. Versions are not part of this.
 
 Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
 failed *Empty trash*, on the trash page as a whole, as long as that page is still open. A failed move or renaming says so in its dialog.
@@ -225,9 +225,18 @@ The same goes for a new folder or file whose dialog was closed before the answer
 and the line above the list says that it was created (while another dialog is open, once that closes). When an entry
 is gone, the focus goes on to the next row, after a failed copy too.
 
-If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
-sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`), and
-the list loads again to show what holds.
+An upload goes on when its folder is left, and back in the folder it says again how many files are left (`uploads.ts`).
+Once the last file is through, one alert names all that failed, above the list that is open then or above the next one,
+as described. After the session ended, it stands there once the same person has signed in again with the password; the
+way through another sign-in service reloads the page and drops it. As long as anything is being uploaded, the browser
+asks on every page before the tab closes or reloads. The desktop app shows a dialog (`uploads-hold.tsx`): if everything
+arrives while it asks, the window closes; if something fails, the dialog says so. It also asks for failures of any kind
+that no list has shown yet. Whoever closes anyway stops the upload. Before a file is sent, its beginning is read
+(`use-upload.ts`): a dropped folder, or a file moved or changed since, fails there and is never called perhaps uploaded.
+
+If the browser was online when a request to create, upload, copy, move, rename, trash, restore from the trash or
+delete was sent, but no answer came back, the message says that it may have worked (`wasLost` in
+`apps/web/src/api/lost.ts`), and the list loads again to show what holds.
 
 While the dialog for a new entry or for renaming is open, it says so there; a move says so in its dialog and above the
 list, because the dialog may go with its row.

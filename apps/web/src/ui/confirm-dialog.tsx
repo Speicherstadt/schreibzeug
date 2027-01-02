@@ -53,7 +53,8 @@ export const ConfirmDialog = ({
     >
       {asked && (
         <>
-          <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
+          {/* Wechselt der Text, während der Dialog fragt (files/uploads-hold.tsx), sagt ein Screenreader ihn an. */}
+          <p id={textId} aria-live="polite" className="m-0 text-sm text-[var(--muted-foreground)]">
             {asked.text}
           </p>
           {children && (

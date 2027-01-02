@@ -32,6 +32,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Leaving a folder while something still runs**: if moving, deleting, copying, downloading, renaming or creating
   fails after you have gone to another folder, the list you are in says so, or the next one you open. A single download
   now arrives even if you have left the folder. Before, both were lost without a word.
+- **Uploads, going elsewhere meanwhile**: if files could not be uploaded, the list you are in says so, or the next one
+  you open, also if you have left the folder. Back in the folder you see again how many are left. The browser or the
+  desktop app asks before the tab or window closes while something is being uploaded. Before, all this happened without a
+  word. A second upload no longer removes the messages of the first. If a folder was dropped, or a file was moved or
+  changed meanwhile, the message says that it could not be read instead of that the server cannot be reached.
 - **Desktop app on Windows**: dragging rows in the list and dropping files on a folder should now work in its window;
   Tauri's own drop handler blocked both.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the

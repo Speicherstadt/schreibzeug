@@ -130,12 +130,14 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   des Dialogs, aber nur, solange die Datei offen und ihr Text seit dem Klick gleich ist (`editor/use-text-copy.ts`).
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   (außer `uninvited`, unten) und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader
-  sie beim Öffnen vorlesen kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die
+  sie beim Öffnen vorlesen kann; wechselt der Text, während sie offen ist, sagt er ihn an (`aria-live`).
+  Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die
   Folgen nennt (eine Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht
   löschen); einen langen Inhalt läse er am Stück.
   Heißt Abbrechen etwas Bestimmtes, sagt der Knopf es (`cancel`): „Bleiben“ neben „Ohne Speichern schließen“
   (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt, und in der
-  Desktop-App, solange ungespeicherter Text auf die Anmeldung wartet (`account/waiting-text.tsx`).
+  Desktop-App, solange ungespeicherter Text auf die Anmeldung wartet (`account/waiting-text.tsx`) oder etwas hochlädt
+  oder scheiterte und noch niemand es las (`files/uploads-hold.tsx`).
   Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
   verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`), oder was die
   Eingaben behält: „Als Kopie speichern“ neben „Verwerfen und neu laden“ (`editor/conflict-dialog.tsx`).

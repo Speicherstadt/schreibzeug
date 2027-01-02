@@ -124,6 +124,18 @@ const trashCommands = (api: ApiClient) => ({
   restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
 });
 
+/** `signal` bricht ab, auch mitten in der Datei. */
+const uploadTo =
+  (api: ApiClient) =>
+  (parentId: string | null, file: File, signal?: AbortSignal): Promise<FileNode> =>
+    expectJson(
+      api.files.$post(
+        { form: { file, ...(parentId ? { parentId } : {}) } },
+        signal ? { init: { signal } } : undefined,
+      ),
+      nodeSchema,
+    );
+
 /**
  * Woraus die Datei gemacht ist, die an die Stelle der offenen kommt. Fehlt ihr etwas, scheitert das Speichern mit
  * `changed_since`: eine Änderung der Sitzung (`session`), oder eine Version, die neuer ist als die mit diesem
@@ -153,8 +165,7 @@ export const fileCommands = (api: ApiClient) => ({
     expectJson(api.folders.$post({ json: { parentId, name } }), nodeSchema),
   createBlank: (parentId: string | null, name: string, format: BlankFormat) =>
     expectJson(api.files.blank.$post({ json: { parentId, name, format } }), nodeSchema),
-  upload: (parentId: string | null, file: File) =>
-    expectJson(api.files.$post({ form: { file, ...(parentId ? { parentId } : {}) } }), nodeSchema),
+  upload: uploadTo(api),
   /** A copy of the file behind another app's link, as a new file (POST /files/import). */
   importFile: (url: string, name?: string) =>
     expectJson(api.files.import.$post({ json: { url, ...(name ? { name } : {}) } }), nodeSchema),

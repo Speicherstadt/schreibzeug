@@ -53,6 +53,9 @@ in these cases:
 - **A window no longer answers:** the app goes on without it, after about ten seconds if it ends, otherwise after 20.
 - **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
 
+While files are still being uploaded, the window asks before it closes. If all arrive meanwhile, it closes by itself; if
+one fails, it says so. It also asks if something else failed that no list has shown you yet.
+
 If your computer refuses something, the app says why, and your files stay as they are:
 
 - **The folder is read-only**, or you may not write to it: nothing in it can be saved, created, renamed or copied. To keep
