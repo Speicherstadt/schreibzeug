@@ -362,6 +362,33 @@ describe("collaboration session", () => {
     });
   });
 
+  it("keeps the lock with the changes made under it, for the others to take both together", () => {
+    // Wie die Engine sendet, in einem Teil (common/docscoapi.js saveChanges). Mit `releaseLock` wäre die Zelle bei
+    // Anna frei, bevor ihre Engine Bens Wert übernimmt, und sie schriebe darüber (cell/api.js onLocksReleased, #783).
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben")],
+      ["b", { type: "getLock", block: [{ guid: "B2" }] }],
+      [
+        "b",
+        {
+          type: "saveChanges",
+          changes: JSON.stringify(["7"]),
+          startSaveChanges: true,
+          endSaveChanges: true,
+          deleteIndex: null,
+          releaseLocks: true,
+        },
+      ],
+    ]);
+    const locks = [{ block: { guid: "B2" }, user: "ben2" }];
+    expect(log[3]?.out).toMatchObject([
+      { to: "others", message: { type: "saveChanges", changes: [{ change: '"7"' }], locks } },
+      { to: "self", message: { type: "releaseLock", locks } },
+      { to: "self", message: { type: "unSaveLock" } },
+    ]);
+  });
+
   it("passes cursors on to the others", () => {
     const { log } = run([
       ["a", auth("anna")],
