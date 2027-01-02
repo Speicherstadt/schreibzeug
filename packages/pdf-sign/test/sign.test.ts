@@ -224,12 +224,16 @@ describe("signPdf and checkSignatures", () => {
   });
 
   // Ein Backslash vor einem Zeilenende setzt die Zeichenkette fort (ISO 32000-1, 7.3.4.2).
-  it("reads a reason that goes on in the next line", async () => {
-    const head = "%PDF-1.7\n<</Reason(Auftrag \\\nbest\\344tigt \\(1\\))";
-    const range = (size: number) =>
-      `/ByteRange [0 ${head.length + 60} ${head.length + 64} ${size}]`.padEnd(60);
-    const pdf = new TextEncoder().encode(`${head}${range(2)}<00>>>`);
-    expect((await checkSignatures(pdf)).map(({ reason }) => reason)).toEqual(["Auftrag bestätigt (1)"]);
+  it.each([
+    ["LF", "\n"],
+    ["CR", "\r"],
+    ["CR LF", "\r\n"],
+  ])("reads a reason that goes on in the next line, after %s", async (_, end) => {
+    const head = `%PDF-1.7\n<</Reason(Auftrag \\${end}best\\344tigt \\(1\\) C:\\\\${end}D)`;
+    const range = `/ByteRange [0 ${head.length + 60} ${head.length + 64} 2]`.padEnd(60);
+    const pdf = new TextEncoder().encode(`${head}${range}<00>>>`);
+    const [check] = await checkSignatures(pdf);
+    expect(check?.reason?.replace(/\r\n?/g, "\n")).toBe("Auftrag bestätigt (1) C:\\\nD");
   });
 
   it("refuses a ByteRange that reaches beyond the file", async () => {
