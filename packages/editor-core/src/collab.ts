@@ -235,7 +235,11 @@ export const joinSession = (
           end();
           return;
         }
-        setTimer(connect, reconnectDelay(attempt));
+        // Hat sie inzwischen neu angefangen (`rejoin`), gibt es schon eine andere.
+        const lost = socket;
+        setTimer(() => {
+          if (socket === lost) connect();
+        }, reconnectDelay(attempt));
         attempt += 1;
       };
     };

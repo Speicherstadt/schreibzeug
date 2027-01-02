@@ -126,7 +126,8 @@ else does not hold the old value. It closes the file and opens it again in the s
 - **Connection:** the stand-in for socket.io ends the channel only if the engine does not ask for a new one right away;
   otherwise the channel joins again (`frame-socket.ts` `leaveUnlessBack`, `collab.ts` `rejoin`). For the relay that is a
   new connection: it checks the rights again and sends the whole log.
-- **What stays:** sheet, position, selection, zoom and images (`src/cell-reopen.ts`). The old picture stands until the new
+- **What stays:** sheet, position, selection, zoom and images (`src/cell-reopen.ts`); of several selected ranges only the
+  last one, and nothing on the other sheets. Comments that were undone leave the list. The old picture stands until the new
   one is drawn, measured at 0.1 seconds, and up to 0.5 seconds with 350,000 cells.
 - **Several undos in a row:** after reopening, the next one waits a second and then catches up with all of them, also
   with what was cut while the file was opening.
@@ -282,6 +283,15 @@ holds the lock.
 
 Text documents and presentations have no such check. Tried with the same order of messages (typing, bold, alignment,
 font size; moving, typing in and deleting a shape), both copies ended up the same.
+
+Undo in a spreadsheet asks for no lock at all. While someone else is typing in one of the cells of the last step,
+`locked-undo.ts` leaves the step as it is and tells the app. It works out where the cells are now on copies, the way the
+engine does when it undoes (`common/collaborativeHistory.js` `CommuteRelated`): `GetReverseOwnChanges` itself changes the
+history, formulas included, and can run only once per step.
+
+Steps that move, insert or delete cells, and the format of whole rows or columns, are undone without that check. And if
+the other person starts typing while the undo is already on its way, the check comes too early. In these cases the
+copies can differ.
 
 One gap is left: while an engine is saving, it asks for locks only afterwards (`common/docscoapi.js` `askLock`). A
 value that is finished before the relay's yes to the save arrives goes out without a lock, and if someone else types

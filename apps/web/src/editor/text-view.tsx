@@ -42,8 +42,8 @@ export type TextViewProps = {
   onStore: (bytes: Uint8Array, over: string) => Promise<unknown>;
   fileActions: FileActions;
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  /** Opens the newest version in place of this text. */
-  onReload: () => void;
+  /** Lädt die neueste Fassung; erst der Aufruf des Ergebnisses öffnet sie anstelle dieses Textes. */
+  onReload: () => Promise<() => void>;
   /** Keeps these bytes as a new file (where: use-editor-page.ts createFile). */
   onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
   /** Opens that file in place of this one. */

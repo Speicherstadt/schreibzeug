@@ -1,4 +1,5 @@
 import type { CollabChannel } from "./collab";
+import { followFreedLocks } from "./freed-locks";
 
 type Handler = (...args: unknown[]) => void;
 
@@ -88,6 +89,7 @@ export const createFrameSocketIO = (frame: FrameScope, channel: CollabChannel) =
       map.set(name, [...(map.get(name) ?? []), handler]);
     let stopListening = () => {};
     const emptySave = followEmptySave();
+    const freedSince = followFreedLocks();
 
     const socket = {
       auth: options.auth,
@@ -128,7 +130,9 @@ export const createFrameSocketIO = (frame: FrameScope, channel: CollabChannel) =
           try {
             const message = frame.JSON.parse(json);
             const isAnswerDue = emptySave.heard(message);
+            const freed = freedSince(message);
             fire("message", message);
+            if (freed) fire("message", frame.JSON.parse(JSON.stringify(freed)));
             if (isAnswerDue) fire("message", frame.JSON.parse(EMPTY_SAVE_DONE));
           } catch (error) {
             frame.reportError(error);

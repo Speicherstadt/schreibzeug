@@ -3,8 +3,21 @@ export type SheetPlace = {
   model: { getName(): string; selectionRange: { getLast(): { clone(): object } } };
   getVisibleRange(): { r1: number; c1: number };
   setSelection(range: object): void;
-  scrollToCell(row: number, column: number): void;
+  /** Rollt um so viele Schritte; einer ist eine Zeile in Standardhöhe, nicht die nächste Zeile. */
+  scrollVertical(steps: number): void;
+  scrollHorizontal(steps: number): void;
+  getVScrollStep(): number;
+  getHScrollStep(): number;
+  /** Wie viele Schritte von `to` bis `from` liegen; mit `true` ohne das angeschnittene Stück. */
+  _rowDiffToSmooth(from: number, to: number, skipScrollCorrect: true): number;
+  _colDiffToSmooth(from: number, to: number, skipScrollCorrect: true): number;
+  /** Wie viele Pixel der ersten Zeile und Spalte oben und links abgeschnitten sind. */
+  getScrollCorrect(): number;
+  getHorizontalScrollCorrect(): number;
 };
+
+/** cell/model/Workbook.js: Kommentare eines Blatts oder der ganzen Mappe. */
+export type Commented = { aComments: { asc_getId(): string }[] };
 
 /** cell/view/WorkbookView.js: Beim Neuöffnen entsteht eine neue, auf denselben Elementen. */
 export type RetiringView = {
@@ -30,11 +43,13 @@ export type ReopeningApi = {
   asc_setZoom(factor: number): void;
   asc_getWorksheetsCount(): number;
   asc_getWorksheetName(index: number): string;
+  asc_getWorksheetId(index: number): string;
   asc_getActiveWorksheetIndex(): number;
   asc_showWorksheet(index: number): void;
   asc_showComments(resolved: boolean): void;
   asc_Resize(): void;
   onDocumentContentReady(): void;
+  wbModel: Commented & { getWorksheet(index: number): Commented };
   CoAuthoringApi: { onChangesIndex?(length: number): void };
   controller: EventsController;
   /** common/editorscommon.js: ob die Engine selbst auf Maus und Fenster hört. */
@@ -47,27 +62,54 @@ type ImageUrls = { getUrls(): Record<string, string>; addUrls(urls: Record<strin
 
 type Timers = Pick<Window, "setInterval" | "clearInterval">;
 
+/** Jedes Blatt nach seiner Stelle. */
+const sheetsOf = <Value>(api: ReopeningApi, read: (index: number) => Value): Value[] =>
+  Array.from({ length: api.asc_getWorksheetsCount() }, (_, index) => read(index));
+
 const placeOf = (api: ReopeningApi) => {
   const sheet = api.wb.getWorksheet();
   return {
+    id: api.asc_getWorksheetId(api.asc_getActiveWorksheetIndex()),
     name: sheet.model.getName(),
     selection: sheet.model.selectionRange.getLast().clone(),
-    top: sheet.getVisibleRange(),
+    first: sheet.getVisibleRange(),
+    cut: { top: sheet.getScrollCorrect(), left: sheet.getHorizontalScrollCorrect() },
     zoom: api.asc_getZoom(),
   };
 };
 
-const goBackTo = (api: ReopeningApi, { name, selection, top, zoom }: ReturnType<typeof placeOf>): void => {
+type Place = ReturnType<typeof placeOf>;
+
+/** Das Blatt von vorher, auch wenn sein Name zurückgenommen ist; -1, wenn es das Blatt selbst ist. */
+const indexOf = (api: ReopeningApi, { id, name }: Place): number => {
+  const index = sheetsOf(api, api.asc_getWorksheetId.bind(api)).indexOf(id);
+  return index < 0 ? sheetsOf(api, api.asc_getWorksheetName.bind(api)).indexOf(name) : index;
+};
+
+const goBackTo = (api: ReopeningApi, place: Place): void => {
+  const { selection, first, cut, zoom } = place;
   if (api.asc_getZoom() !== zoom) api.asc_setZoom(zoom);
-  const names = Array.from({ length: api.asc_getWorksheetsCount() }, (_, at) => api.asc_getWorksheetName(at));
-  const index = names.indexOf(name);
-  // Auch das Blatt kann zurückgenommen sein: Dann bleibt das, das die Engine zeigt.
+  const index = indexOf(api, place);
+  // Dann bleibt das Blatt, das die Engine zeigt.
   if (index < 0) return;
   api.asc_showWorksheet(index);
   const sheet = api.wb.getWorksheet();
   sheet.setSelection(selection);
-  sheet.scrollToCell(top.r1, top.c1);
+  // Nicht mit `scrollToCell`: Das rollt um so viele Standardhöhen, wie Zeilen dazwischen liegen (WorksheetView.js).
+  const now = sheet.getVisibleRange();
+  const down = (cut.top - sheet.getScrollCorrect()) / sheet.getVScrollStep();
+  sheet.scrollVertical(sheet._rowDiffToSmooth(first.r1, now.r1, true) + down);
+  const right = (cut.left - sheet.getHorizontalScrollCorrect()) / sheet.getHScrollStep();
+  sheet.scrollHorizontal(sheet._colDiffToSmooth(first.c1, now.c1, true) + right);
 };
+
+/** Die Kennungen aller Kommentare. Nach dem Neuöffnen meldet die Engine nur die, die es gibt, keinen, der fehlt. */
+const commentIdsOf = (api: ReopeningApi): Set<string> =>
+  new Set(
+    [api.wbModel, ...sheetsOf(api, (index) => api.wbModel.getWorksheet(index))].flatMap(({ aComments }) =>
+      aComments.map((comment) => comment.asc_getId()),
+    ),
+  );
 
 /**
  * Die alte Ansicht hörte sonst weiter auf die Eingabezeile und hielte das alte Blatt fest. Die Engine räumt sie nur
@@ -186,9 +228,15 @@ export const followCuts = (
 export const reopenAfterCuts = (
   win: Timers & Pick<Window, "document"> & { AscCommon: { g_oDocumentUrls: ImageUrls } },
   api: ReopeningApi & { asc_registerCallback(name: "asc_onDocumentContentReady", opened: () => void): void },
-  store: { get(): { session: { seen: number } } },
+  store: { get(): { session: { seen: number }; comments: readonly { id: string }[] } },
+  dispatch: (event: { type: "commentsRemoved"; ids: string[] }) => void,
 ): void => {
   const urls = win.AscCommon.g_oDocumentUrls;
   const cuts = followCuts(api, { win, urls, length: () => store.get().session.seen });
-  api.asc_registerCallback("asc_onDocumentContentReady", () => cuts.opened());
+  api.asc_registerCallback("asc_onDocumentContentReady", () => {
+    cuts.opened();
+    const there = commentIdsOf(api);
+    const ids = store.get().comments.flatMap(({ id }) => (there.has(id) ? [] : [id]));
+    if (ids.length > 0) dispatch({ type: "commentsRemoved", ids });
+  });
 };

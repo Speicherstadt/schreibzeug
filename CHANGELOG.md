@@ -26,6 +26,7 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   opens its menu ([files](https://schreibzeug.app/files.html#selection)).
 - **Text files, changed by someone else meanwhile**: the question now says that loading the new version loses your text,
   and so does the button ("Discard and reload"). The highlighted button is "Save as copy", which loses nothing.
+  If the new version cannot be loaded, your text now stays. Before, it was gone as well.
 - **Leaving a folder while something still runs**: if moving, deleting, copying, downloading, renaming or creating
   fails after you have gone to another folder, the list you are in says so, or the next one you open. A single download
   now arrives even if you have left the folder. Before, both were lost without a word.
@@ -73,6 +74,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   saved file could hold either.
 - **Spreadsheets, inserting or deleting rows and columns together**: a cell that someone else opened at the same moment
   without changing it no longer stays locked for you. Before, what you typed there next was dropped without a word.
+- **Spreadsheets, undo with several people**: if someone else is typing in a cell you undo, nothing is undone and the
+  editor says so; once they are done, undo works. Before, you kept seeing different values.
+- **Still locked after a break in the connection**: if someone else left a cell, paragraph, shape or PDF annotation while
+  your connection was gone for a moment, you can change it again. Before, it stayed locked for you until you reloaded.
 - **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
   still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
   longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
@@ -100,6 +105,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   letters and digits never answer. If you were typing in a field, such as the file's name, you can go on there after you
   answer or close the question. Before, if you clicked in or beside the question in Chrome, Edge or the desktop app, the
   field looked active but took no keys until you clicked it again.
+- **Desktop app, no permission or no space**: if a folder is read-only, a folder or file must not be read, another
+  program has a file open, or the drive is full, the message now says so. Before, it said "Internal error", and a folder
+  you may not read looked empty. On a full drive, "Make a copy" no longer leaves half a file
+  ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
@@ -177,6 +186,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   text in the box could come twice.
 - **E-invoices, address in a text box**: the dialog also finds the buyer when the text box with the address sits at
   the paragraph with the invoice number, if the letter names the seller and the dialog finds no other address in it.
+- **E-invoices, clearer dialog**: when no totals are shown yet, it says what they need. The message about a VAT rate
+  that can't be read gives an example, and the button under the items says “Add item”. Screen readers say which item
+  was removed and how many are left.
 
 **Upgrading:**
 

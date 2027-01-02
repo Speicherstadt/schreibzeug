@@ -12,6 +12,8 @@ const host = document.createElement("div");
 let root: Root;
 let failCopy: (message: string) => void;
 let reopen: () => void;
+let load: ReturnType<typeof Promise.withResolvers<() => void>>;
+let shown: number;
 
 const Page = () => {
   const [open, setOpen] = useState(true);
@@ -19,7 +21,10 @@ const Page = () => {
   return (
     <ConflictDialog
       open={open}
-      onReload={() => {}}
+      onReload={() => {
+        load = Promise.withResolvers();
+        return load.promise;
+      }}
       onSaveCopy={() =>
         new Promise((_, reject) => {
           failCopy = (message) => reject(ownFailure(message));
@@ -33,10 +38,12 @@ const Page = () => {
 const dialog = () => document.querySelector("dialog");
 const message = () => dialog()?.querySelector("[role=alert]")?.textContent;
 const saveCopy = () => act(async () => dialog()?.querySelector("button")?.click());
+const reload = () => act(async () => dialog()?.querySelectorAll("button")[1]?.click());
 // Wie Escape im Browser: Der Dialog geht zu und meldet es.
 const close = () => act(async () => dialog()?.close());
 
 beforeEach(async () => {
+  shown = 0;
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root.render(<Page />));
@@ -86,4 +93,44 @@ it("highlights the answer that loses nothing", () => {
     button.className.includes(buttonClass("primary")),
   );
   expect(main.map((button) => button.textContent)).toEqual([m.conflict_dialog_save_copy()]);
+});
+
+const arrive = (to = load) =>
+  act(async () =>
+    to.resolve(() => {
+      shown += 1;
+    }),
+  );
+
+it("shows the new version only once it is loaded, and a refusal by the server instead", async () => {
+  const loading = () => dialog()?.querySelector("[role=status]")?.textContent;
+  expect(loading()).toBe("");
+  await reload();
+  expect(loading()).toBe(m.page_states_loading());
+  expect(shown).toBe(0);
+  await act(async () => load.reject(ownFailure("Gestört.")));
+  expect(message()).toBe(m.conflict_dialog_not_loaded({ reason: "Gestört." }));
+  expect(loading()).toBe("");
+  expect(shown).toBe(0);
+
+  await reload();
+  expect(message()).toBeUndefined();
+  await arrive();
+  expect(shown).toBe(1);
+});
+
+it("keeps the text when the question was closed while the new version loaded", async () => {
+  await reload();
+  const first = load;
+  await close();
+  await act(async () => reopen());
+  await arrive(first);
+  expect(shown).toBe(0);
+
+  await reload();
+  const second = load;
+  await close();
+  await act(async () => second.reject(ownFailure("Gestört.")));
+  await act(async () => reopen());
+  expect(message()).toBeUndefined();
 });

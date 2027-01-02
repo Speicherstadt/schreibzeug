@@ -28,6 +28,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import type { UpgradeWebSocket } from "hono/ws";
 import { z } from "zod";
+import { isFull } from "./disk-errors";
 import type { Folder } from "./folder";
 import { createSessionBases } from "./session-bases";
 
@@ -108,6 +109,9 @@ const respond = <T>(c: Context, result: Result<T>, status: 200 | 201 = 200) =>
   result.ok
     ? c.json(result.value as object, status)
     : c.json({ error: result.error }, statusOf(result.error.kind));
+
+/** A full drive can stop whatever was to be written: a file, a folder, an image added while editing. */
+const unexpected = (error: unknown) => fail("internal", isFull(error) ? "disk_full" : "internal");
 
 const idParam = z.object({ id: nodeIdSchema });
 const parentQuery = z.object({ parent: z.union([z.literal("root"), nodeIdSchema]).default("root") });
@@ -200,7 +204,7 @@ export const createLocalApp = ({
       )
       .get("/trash", (c) => c.json([]))
       .get("/shared", (c) => c.json([]))
-      .get("/recent", async (c) => c.json(await folder.recent()))
+      .get("/recent", async (c) => respond(c, await folder.recent()))
       // No versions or trash of our own to count; the drive is what can run full.
       .get("/storage", async (c) =>
         c.json({ usage: null, disk: await disk(), uploadLimit: maxUploadBytes } satisfies Storage),
@@ -271,8 +275,8 @@ export const createLocalApp = ({
       .route("/", collab ? collabRoutes(collab) : new Hono<AuthEnv>())
       .all("*", (c) => respond(c, fail("not_found", "server_only")))
       .onError((error, c) => {
-        log("[local]", error);
-        return c.json({ error: apiError("internal", "internal") }, 500);
+        if (!isFull(error)) log("[local]", error);
+        return respond(c, unexpected(error));
       })
   );
 };

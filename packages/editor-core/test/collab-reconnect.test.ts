@@ -211,6 +211,20 @@ describe("rejoin", () => {
     expect(at.told).toEqual([]);
   });
 
+  it("fängt auch ohne Netz nur einmal an, wenn schon ein neuer Versuch ansteht", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    at.drop(1006);
+    channel.rejoin();
+    at.retry();
+    expect(at.opened).toHaveLength(2);
+    // Bricht auch die neue ab, geht es wie sonst weiter.
+    at.drop(1006);
+    at.retry();
+    expect(at.opened).toHaveLength(3);
+  });
+
   it("ist zu Ende, wenn das Relay sie nicht mehr hineinlässt", async () => {
     const at = await rejoined();
     at.channel.listen(at.listener);

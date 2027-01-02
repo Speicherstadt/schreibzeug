@@ -1,7 +1,7 @@
 import type { CollaborativeUndo, SendingHistory } from "./blocked-undo";
 import type { CellEditorView, CellFormula, CellFragment, CellSheet } from "./cell-engine-types";
 import type { FontLoadingApi } from "./cell-fonts";
-import type { EventsController, RetiringView, SheetPlace } from "./cell-reopen";
+import type { Commented, EventsController, RetiringView, SheetPlace } from "./cell-reopen";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { ChartClass } from "./chart-font-size";
 import type { CommentWindow } from "./comment-changes";
@@ -17,6 +17,7 @@ import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { SlideCommentWindow, SlideListWindow } from "./list-changes";
+import type { LockedUndoWindow } from "./locked-undo";
 import type { EngineHighlight, MarkingApi } from "./marking";
 import type { SendingRelay, SharedHistory } from "./own-changes";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
@@ -1085,7 +1086,8 @@ export interface CellEngineApi
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
   /** cell/model/Workbook.js: calculates what depends on a changed cell. */
-  wbModel: {
+  wbModel: Commented & {
+    getWorksheet(index: number): Commented;
     dependencyFormulas: { addToChangedCell2(sheetId: string, row: number, column: number): void };
     sortDependency(): void;
     getAllFormulas(): CellFormula[];
@@ -1139,14 +1141,16 @@ export interface CellEngineApi
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscCH: LockedUndoWindow["AscCH"];
   AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
-  AscCommon: EngineWindow["AscCommon"] & {
-    /** common/Drawings/WorkEvents.js: copies the event into the one the engine reads its keys from. */
-    check_KeyboardEvent(event: KeyboardEvent): void;
-    /** cell/model/History.js: the points up to `Index` are in the document. */
-    History: SheetHistory & { TurnOff(): void; TurnOn(): void };
-  };
-  AscCommonExcel: {
+  AscCommon: EngineWindow["AscCommon"] &
+    LockedUndoWindow["AscCommon"] & {
+      /** common/Drawings/WorkEvents.js: copies the event into the one the engine reads its keys from. */
+      check_KeyboardEvent(event: KeyboardEvent): void;
+      /** cell/model/History.js: the points up to `Index` are in the document. */
+      History: SheetHistory & { TurnOff(): void; TurnOn(): void };
+    };
+  AscCommonExcel: LockedUndoWindow["AscCommonExcel"] & {
     getFragmentsText(fragments: CellFragment[]): string;
     /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
     getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];

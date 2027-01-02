@@ -359,6 +359,50 @@ test.describe("text files", () => {
     expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   });
 
+  test("the new version replaces the text only once it is there, and a failure says so in the question", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    await page.route("**/api/files/*/content*", (route) => route.abort());
+    const reload = dialog.getByRole("button", { name: "Verwerfen und neu laden" });
+    await reload.click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Neue Fassung nicht geladen: Der Server ist nicht erreichbar. Dein Text ist noch da.",
+    );
+    expect(await violations(page, "dialog[open]")).toEqual([]);
+    await expect(reload).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+
+    // Der Text lässt sich weiter als Kopie behalten.
+    await page.unroute("**/api/files/*/content*");
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)");
+    expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier");
+  });
+
+  test("the new version loads at the second try", async ({ page }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    await page.route("**/api/files/*/content*", (route) => route.abort(), { times: 1 });
+    const reload = dialog.getByRole("button", { name: "Verwerfen und neu laden" });
+    await reload.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await reload.click();
+    await expect(text(page)).toHaveText("Von nebenan");
+    await expect(dialog).toBeHidden();
+    await expect(text(page)).toBeFocused();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und hier");
+    await expectSaved(page);
+    expect(await stored(page, openFileId(page))).toBe("Von nebenan und hier");
+
+    // Ein zweites Mal: Auch danach steht die neue Fassung da.
+    await page.request.put(`/api/files/${openFileId(page)}/content`, { data: "Noch neuer" });
+    await page.keyboard.type("!");
+    await expect(dialog).toBeVisible();
+    await reload.click();
+    await expect(text(page)).toHaveText("Noch neuer");
+  });
+
   test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {
     const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
     await page.keyboard.press("Escape");

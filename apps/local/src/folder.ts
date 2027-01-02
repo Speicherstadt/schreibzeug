@@ -1,10 +1,11 @@
 import type { Stats } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
-import { sha256Of } from "@schreibzeug/server/blobs";
 import { mimeOf } from "@schreibzeug/server/files/mime";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
+import { attempt } from "./disk-errors";
+import { allClosed, copyWhole, move, overwrite, writeWhole } from "./disk-steps";
 import type { Ids } from "./ids";
 
 /**
@@ -31,18 +32,30 @@ const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIn
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const childPath = (folder: string, name: string): string => (folder ? `${folder}/${name}` : name);
 
-/** The file that newly created content goes into, written whole before it takes the real name. */
-const temporaryName = (target: string) => join(target, "..", `.~schreibzeug-${crypto.randomUUID()}`);
+/** Folders first, then by name, as the list shows them. */
+const inListOrder = (a: FileNode, b: FileNode): number =>
+  Number(b.kind === "folder") - Number(a.kind === "folder") ||
+  a.name.localeCompare(b.name, "de", { sensitivity: "base" }) ||
+  a.name.localeCompare(b.name);
 
-const writeWhole = async (target: string, bytes: Uint8Array) => {
-  const temporary = temporaryName(target);
-  try {
-    await writeFile(temporary, bytes);
-    await rename(temporary, target);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-};
+/** What the list shows of a folder on the disk, as names. */
+const visibleNames = (folder: string): Promise<Result<string[]>> =>
+  attempt(
+    readdir(folder).then((names) => names.filter(isVisible)),
+    "folder_unreadable",
+  );
+
+const thereOf = (nodes: Result<FileNode>[]): FileNode[] =>
+  nodes.flatMap((node) => (node.ok ? [node.value] : []));
+
+const listingOf = (
+  folder: FileNode | null,
+  path: FileNode[],
+  children: Result<FileNode[]>,
+): Result<FolderListing> => (children.ok ? ok({ folder, path, children: children.value }) : children);
+
+const newest = (files: FileNode[], limit: number): FileNode[] =>
+  files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
 
 export type FolderDeps = {
   root: string;
@@ -138,22 +151,27 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
   };
 
   const nodeAt = async (path: string): Promise<Result<FileNode>> => {
-    const stats = path && isVisible(nameOf(path)) ? await statOf(path) : null;
+    const target = path && isVisible(nameOf(path)) ? absolute(path) : null;
+    // The rights to ask about a file are those of its folder; without them it is not gone.
+    const asked = target ? await attempt(stat(target), "folder_unreadable").catch(() => null) : null;
+    if (asked && !asked.ok) return asked;
+    const stats = asked?.value;
     return stats && (stats.isFile() || stats.isDirectory())
       ? ok(toNode(path, stats, path.includes("/") ? await statOf(parentOf(path)) : null))
       : fail("not_found", "not_found");
   };
 
-  const visibleChildren = async (folder: string): Promise<string[]> => {
+  const visibleChildren = async (folder: string): Promise<Result<string[]>> => {
     const target = absolute(folder);
-    const names = target ? await readdir(target).catch(() => [] as string[]) : [];
-    return names.filter(isVisible).map((name) => childPath(folder, name));
+    const names = target ? await visibleNames(target) : fail<string[]>("not_found", "not_found");
+    return names.ok ? ok(names.value.map((name) => childPath(folder, name))) : names;
   };
 
   /** Looks for an id this process has not handed out yet, e.g. a link opened after a restart. */
   const search = async (id: string, folder = "", depth = 0): Promise<string | null> => {
     if (depth > MAX_DEPTH) return null;
-    for (const path of await visibleChildren(folder)) {
+    const children = await visibleChildren(folder).catch(() => null);
+    for (const path of children?.ok ? children.value : []) {
       const stats = await statOf(path);
       if (ids.idOf(path, stats ?? undefined) === id) return path;
       const found = stats?.isDirectory() ? await search(id, path, depth + 1) : null;
@@ -171,8 +189,9 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const find = async (id: string): Promise<Result<FileNode & { path: string }>> => {
     const path = await pathOf(id);
-    const node = path ? await nodeAt(path) : fail<FileNode>("not_found", "not_found");
-    return node.ok && path ? ok({ ...node.value, path }) : fail("not_found", "not_found");
+    if (path === null) return fail("not_found", "not_found");
+    const node = await nodeAt(path);
+    return node.ok ? ok({ ...node.value, path }) : node;
   };
 
   const findKind = async (id: string, kind: FileNode["kind"]) => {
@@ -196,36 +215,36 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
     return !existing || (self !== undefined && existing.ino === self.ino && existing.dev === self.dev);
   };
 
-  const list = async (folder: string): Promise<FileNode[]> => {
-    const nodes = await Promise.all((await visibleChildren(folder)).map(nodeAt));
-    return nodes
-      .flatMap((node) => (node.ok ? [node.value] : []))
-      .sort(
-        (a, b) =>
-          Number(b.kind === "folder") - Number(a.kind === "folder") ||
-          a.name.localeCompare(b.name, "de", { sensitivity: "base" }) ||
-          a.name.localeCompare(b.name),
-      );
+  const list = async (folder: string): Promise<Result<FileNode[]>> => {
+    const children = await visibleChildren(folder);
+    if (!children.ok) return children;
+    const listed = thereOf(await Promise.all(children.value.map(nodeAt)));
+    const isClosed = listed.length === 0 && (await allClosed(children.value.map((path) => join(root, path))));
+    return isClosed ? fail("forbidden", "folder_unreadable") : ok(listed.sort(inListOrder));
   };
 
   /** The folders from below the root down to the folder itself, as the breadcrumb shows them. */
   const pathTo = async (path: string): Promise<FileNode[]> => {
     const parts = path.split("/");
     const paths = parts.map((_, index) => parts.slice(0, index + 1).join("/"));
-    const nodes = await Promise.all(paths.map(nodeAt));
-    return nodes.flatMap((node) => (node.ok ? [node.value] : []));
+    return thereOf(await Promise.all(paths.map(nodeAt)));
   };
 
-  const createFile = async (parentId: string | null, name: string, bytes: Uint8Array) => {
+  /** Something new in a folder; `make` puts it at its place on the disk. */
+  const create = async (
+    parentId: string | null,
+    name: string,
+    make: (target: string) => Promise<Result<unknown>>,
+  ): Promise<Result<FileNode>> => {
     const visible = visibleName(name);
     if (!visible.ok) return visible;
     const folder = await targetFolder(parentId);
     if (!folder.ok) return folder;
     const path = childPath(folder.value, name);
     const target = absolute(path);
-    if (!target || !(await isFree(path))) return fail<FileNode>("name_taken", "name_taken");
-    await writeWhole(target, bytes);
-    return nodeAt(path);
+    if (!target || !(await isFree(path))) return fail("name_taken", "name_taken");
+    const made = await make(target);
+    return made.ok ? nodeAt(path) : made;
   };
 
   return {
@@ -234,26 +253,18 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
     findFile: (id: string) => findKind(id, "file"),
 
     listing: async (parentId: string | null): Promise<Result<FolderListing>> => {
-      if (parentId === null) return ok({ folder: null, path: [], children: await list("") });
+      if (parentId === null) return listingOf(null, [], await list(""));
       const folder = await findKind(parentId, "folder");
       if (!folder.ok) return folder;
       const { path, ...node } = folder.value;
-      return ok({ folder: node, path: await pathTo(path), children: await list(path) });
+      return listingOf(node, await pathTo(path), await list(path));
     },
 
-    createFolder: async (parentId: string | null, name: string): Promise<Result<FileNode>> => {
-      const visible = visibleName(name);
-      if (!visible.ok) return visible;
-      const folder = await targetFolder(parentId);
-      if (!folder.ok) return folder;
-      const path = childPath(folder.value, name);
-      const target = absolute(path);
-      if (!target || !(await isFree(path))) return fail("name_taken", "name_taken");
-      await mkdir(target);
-      return nodeAt(path);
-    },
+    createFolder: (parentId: string | null, name: string) =>
+      create(parentId, name, (target) => attempt(mkdir(target), "folder_read_only")),
 
-    createFile,
+    createFile: (parentId: string | null, name: string, bytes: Uint8Array) =>
+      create(parentId, name, (target) => writeWhole(target, bytes)),
 
     update: async (
       id: string,
@@ -272,7 +283,8 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       if (next === path) return nodeAt(path);
       const [from, to, self] = [absolute(path), absolute(next), await statOf(path)];
       if (!from || !to || !self || !(await isFree(next, self))) return fail("name_taken", "name_taken");
-      await rename(from, to);
+      const moved = await move(from, to);
+      if (!moved.ok) return moved;
       ids.moved(path, next);
       return nodeAt(next);
     },
@@ -285,7 +297,8 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       const target = found.ok ? absolute(found.value.path) : null;
       if (!found.ok || !target) return found.ok ? fail("not_found", "not_found") : found;
       const { path: _, ...node } = found.value;
-      return ok({ node, bytes: new Uint8Array(await readFile(target)) });
+      const bytes = await attempt(readFile(target), "file_unreadable");
+      return bytes.ok ? ok({ node, bytes: new Uint8Array(bytes.value) }) : bytes;
     },
 
     /** The file's version number now, without looking at the disk: the relay asks right before a save. */
@@ -301,9 +314,8 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
         const found = await findKind(id, "file");
         const target = found.ok ? absolute(found.value.path) : null;
         if (!found.ok || !target) return found.ok ? fail("not_found", "not_found") : found;
-        if (over !== null && sha256Of(await readFile(target)) !== over)
-          return fail("conflict", "changed_since");
-        await writeWhole(target, bytes);
+        const replaced = await overwrite(target, bytes, over);
+        if (!replaced.ok) return replaced;
         const written = await nodeAt(found.value.path);
         // Last, so that the relay hears of the new number before anyone can ask for it (`versionOf`).
         const version = versionOf(id) + 1;
@@ -320,28 +332,34 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
         const next = childPath(parentOf(path), copyName(name, attempt, mark));
         const [from, to] = [absolute(path), absolute(next)];
         if (from && to && (await isFree(next))) {
-          await copyFile(from, to);
-          return nodeAt(next);
+          const copied = await copyWhole(from, to);
+          if (copied.ok) return nodeAt(next);
+          // Someone took the name since `isFree`, such as a second copy made at the same time.
+          if (copied.error.kind !== "name_taken") return copied;
         }
       }
       return fail("name_taken", "name_taken");
     },
 
     /** The files changed last, anywhere under the root (bounded, so a huge folder stays quick). */
-    recent: async (limit = 50): Promise<FileNode[]> => {
+    recent: async (limit = 50): Promise<Result<FileNode[]>> => {
       const files: FileNode[] = [];
-      const walk = async (folder: string, depth: number): Promise<void> => {
-        for (const node of await list(folder)) {
+      const walk = async (nodes: FileNode[], depth: number): Promise<void> => {
+        for (const node of nodes) {
           if (files.length >= MAX_WALKED) return;
           if (node.kind === "file") files.push(node);
           else if (depth < MAX_DEPTH) {
             const path = await pathOf(node.id);
-            if (path) await walk(path, depth + 1);
+            // A subfolder that cannot be read has nothing to show here.
+            const inside = path ? await list(path).catch(() => null) : null;
+            if (inside?.ok) await walk(inside.value, depth + 1);
           }
         }
       };
-      await walk("", 0);
-      return files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
+      const top = await list("");
+      if (!top.ok) return top;
+      await walk(top.value, 0);
+      return ok(newest(files, limit));
     },
   };
 };

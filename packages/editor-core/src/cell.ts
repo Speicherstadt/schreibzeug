@@ -36,13 +36,7 @@ import { type CellCommentWindow, mergeCellCommentChanges } from "./comment-chang
 import { joinCommentsOnSameCell, type SameCellWindow } from "./comment-same-cell";
 import { cellCommentEvents, commentEvents } from "./comment-state";
 import { waitForUnlock } from "./comment-wait";
-import {
-  type CommentCommands,
-  cellCommentApi,
-  commentOfCell,
-  createCommentCommands,
-  selectingResolved,
-} from "./comments";
+import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
 import type { CoreEvent } from "./core-state";
 import {
   EDITOR_FORMAT,
@@ -58,9 +52,11 @@ import { uniqueSorted } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
 import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { holdInput } from "./held-input";
+import { refuseLockedUndo } from "./locked-undo";
 import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
 import { takeBackRefusedCells } from "./refused-cell";
+import { selectingResolved } from "./resolved-comments";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
 import {
@@ -89,6 +85,8 @@ export type SheetEditor = OpenedDocument<SheetState> & {
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** A click on a column's filter button: show its values (cell-data.ts). */
   onFilter: (listener: (request: FilterRequest) => void) => () => void;
+  /** „Rückgängig“ nahm nichts zurück, weil jemand anderes in einer der Zellen schreibt (locked-undo.ts). */
+  onUndoRefused: (listener: () => void) => () => void;
   lockCells: LockCells;
   /** Ob eine Kopie jetzt nur weniger hätte als die neueste Version: Das Autosave wartet dann. */
   copyLacks: () => boolean;
@@ -219,6 +217,7 @@ const cellBinding: EditorBinding<
     | "search"
     | "onContextMenu"
     | "onFilter"
+    | "onUndoRefused"
     | "lockCells"
     | "copyLacks"
   >
@@ -273,11 +272,13 @@ const cellBinding: EditorBinding<
       showReference(reference);
       dispatch({ type: "reference", value: reference });
     });
-    if (options.mode === "view") reopenAfterCuts(win, api, store);
+    const undoRefused = createListeners<void>();
+    if (options.mode === "view") reopenAfterCuts(win, api, store, dispatch);
     else
-      api.asc_registerCallback("asc_onDocumentContentReady", () =>
-        takeBackRefusedCells(api.wb, win.AscCommon.History),
-      );
+      api.asc_registerCallback("asc_onDocumentContentReady", () => {
+        takeBackRefusedCells(api.wb, win.AscCommon.History);
+        refuseLockedUndo(win, undoRefused.emit);
+      });
     const refreshData = followSheets({ win, api, dispatch });
     const gridCorner = () =>
       win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
@@ -315,6 +316,7 @@ const cellBinding: EditorBinding<
       copyLacks: () => isCellOpen(api) && api._haveOtherChanges() && !store.get().document.modified,
       onContextMenu: contextMenu.add,
       onFilter: filter.add,
+      onUndoRefused: undoRefused.add,
       charts: createChartCommands(api, win.Asc),
       rules: createRuleCommands(api, win.Asc),
       pivots: createPivotCommands(api, win.Asc, refreshData, textsOf(options).pivotValueName),

@@ -42,7 +42,7 @@ export const TextPage = ({
   // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
   const readOnly = node.role === "view" || version !== undefined;
   const unsavedText = () => (version === undefined ? textDrafts.read(fileId) : null);
-  const opened = useTextFile(fileId, generation, version, unsavedText, readOnly);
+  const { opened, loadNewer } = useTextFile(fileId, generation, version, unsavedText, readOnly);
   const toCurrent = () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true });
   const page = useEditorPage({
     name: node.name,
@@ -80,7 +80,7 @@ export const TextPage = ({
     return (
       <TextView
         // A reloaded or restored version is a new text: the editor starts over with it.
-        key={`${fileId}:${generation}`}
+        key={`${fileId}:${generation}:${opened.count}`}
         file={opened.file}
         name={node.name}
         markdown={kindOf(node) === "md"}
@@ -88,7 +88,7 @@ export const TextPage = ({
         onStore={store}
         fileActions={version === undefined ? page.actions : withoutCopy(page.actions)}
         onRename={page.onRename}
-        onReload={reload}
+        onReload={loadNewer}
         onCreateCopy={createCopy}
         // Ohne auf ein laufendes Speichern zu warten (use-leave-after-save.ts): Die Kopie hat alles, und was
         // bis dahin noch getippt würde, fehlte ihr.
