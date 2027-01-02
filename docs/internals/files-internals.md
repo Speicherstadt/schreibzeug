@@ -197,8 +197,12 @@ in place of the empty list.
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an alert naming the
 entry, and so does a failed *Empty trash*.
 
-It stays in view while the list scrolls (not in a very low window, as at 400 % zoom, where it would leave no room for
-the list), and goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or
+Alerts and confirmations take no room, so no row moves when one comes or goes. They lie at the top of the page, over the
+search field, and stay in view while the list scrolls (not in a very low window, as at 400 % zoom, where they would
+leave no room for the list). If the search field or a button with the focus would be covered, the message moves down to
+the list (`apps/web/src/ui/floating-message.ts`).
+
+An alert goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or
 file (other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
 opened.
 

@@ -171,8 +171,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, nach „Abbrechen“ angelegt, in den Papierkorb gelegt, wiederhergestellt oder endgültig
   gelöscht ist;
-  Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
-  hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
+  Fehler darunter als `role="alert"`, höchstens `max-h-24` hoch. Beides nimmt keinen Platz, damit keine Zeile rutscht:
+  Es liegt oben auf der Seite über dem Suchfeld, unter den Menüs, und haftet ab `20rem` Fensterhöhe beim Scrollen
+  (`ui/floating-message.ts`); Kopf und Zeilen halten mit `scroll-mt-*` Abstand, und hat dort oben etwas den Fokus,
+  weicht die Meldung zur Liste aus. Ist die Seite schmaler als `21rem`,
   darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/internals/files-internals.md`,
   „The file list“. Liegt der Fokus darin, geht er mit zur nächsten Meldung oder in die Liste), Ordner oben. Je Zeile
   höchstens ein
@@ -227,7 +229,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
   Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. In der Liste der Konten haften sie oben
-  und nehmen keinen Platz (`settings/done-notice.tsx`); Fehler stehen dort in der Zeile des Kontos. Kopier-Knöpfe sind
+  und nehmen keinen Platz, wie in den Dateilisten (`settings/done-notice.tsx`); Fehler stehen dort in der Zeile des Kontos. Kopier-Knöpfe sind
   immer `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
   Fehler sagt die Live-Region des Knopfes an.
 
