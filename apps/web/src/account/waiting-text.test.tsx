@@ -45,6 +45,7 @@ describe("Text, der auf die Anmeldung wartet", () => {
     await act(async () => root.unmount());
     document.body.replaceChildren();
     delete desktop.schreibzeugDesktop;
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -102,6 +103,42 @@ describe("Text, der auf die Anmeldung wartet", () => {
     await click("Ohne Speichern schließen");
     expect(desktop.schreibzeugMayClose).toBeUndefined();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each(["Bleiben", "Ohne Speichern schließen"])(
+    "lässt die Seite nach „%s“ erst gehen, wenn die App die Antwort hat (#762)",
+    async (answer) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      await act(async () => keep());
+      const go = vi.fn();
+      const way = Promise.withResolvers<() => void>();
+      await act(async () => void textDrafts.across(() => way.promise));
+      expect(await ask()).toBe("asking");
+      way.resolve(go);
+      await click(answer);
+      // Von einer Seite, die geht, bekäme die App unter Linux keine Antwort mehr und schlösse das Fenster.
+      expect(await ask()).toBe(answer === "Bleiben" ? "stays" : undefined);
+      expect(go).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(go).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("hält die Seite weiter auf, wenn das Fenster gleich nach „Bleiben“ wieder fragt (#762)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const now = vi.spyOn(performance, "now").mockReturnValue(50_000);
+    await act(async () => keep());
+    const go = vi.fn();
+    const way = Promise.withResolvers<() => void>();
+    await act(async () => void textDrafts.across(() => way.promise));
+    expect(await ask()).toBe("asking");
+    way.resolve(go);
+    await click("Bleiben");
+    now.mockReturnValue(51_001);
+    expect(await ask()).toBe("asking");
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(go).not.toHaveBeenCalled();
+    expect(dialog()).not.toBeNull();
   });
 
   it("überlässt es im Browser dem Browser", async () => {

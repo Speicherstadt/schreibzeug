@@ -336,6 +336,8 @@ test("the desktop app still asks while the way to the other service is being ask
   await expect(page).toHaveURL(/\/login/);
   await expect(question(page)).toBeVisible();
   await question(page).getByRole("button", { name: "Bleiben" }).click();
+  // Erst muss die App davon erfahren, dann geht die Seite: Unterwegs käme keine Antwort mehr an.
+  expect(await mayClose(page)).toBe("stays");
   await expect(page).toHaveURL(/\/edit\//);
   await expect(text(page)).toHaveText("nur hier");
 });
