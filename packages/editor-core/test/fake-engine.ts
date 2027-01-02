@@ -323,6 +323,11 @@ export const createFakeEngine = (): FakeEngine => {
           m_oLogicDocument: {
             ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
+            // Der Umbruch ist fertig (word-layout.ts).
+            FullRecalc: { Id: null },
+            HdrFtrRecalc: { Id: null },
+            ContinueRecalculationLoop: () => {},
+            private_RecalculateHdrFtrPageCountUpdate: () => {},
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true, Elements: {}, CurId: -1 },
             SelectSearchElement: record(calls, "SelectSearchElement"),

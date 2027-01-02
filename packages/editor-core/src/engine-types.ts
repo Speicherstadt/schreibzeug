@@ -37,6 +37,7 @@ import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
+import type { LayingOutDocument } from "./word-layout";
 import type { DraggedTableClass } from "./word-mobile-table";
 import type {
   ChangingDocument,
@@ -444,6 +445,7 @@ export interface WordEngineApi
     m_oLogicDocument: MailMergeDocument &
       JoiningDocument &
       LaidOutDocument &
+      LayingOutDocument &
       ChangingDocument &
       CommentDocument &
       CommentedDocument &
