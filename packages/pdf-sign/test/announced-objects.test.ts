@@ -16,7 +16,7 @@ const W = "/W [1 2 1]";
  * Ein PDF mit Querverweis-Stream für seine vier Objekte, der `named` nennt (/Size oder /Index). `more`: so viele weitere
  * ohne Daten davor.
  */
-const pdfNaming = (named: string, more: string[] = []): Uint8Array => {
+const pdfNaming = (named: string, more: string[] = [], w = W): Uint8Array => {
   const empty = more.map(
     (entries) => `<< /Type /XRef ${entries} /Root 1 0 R /Length 0 >>\nstream\n\nendstream`,
   );
@@ -26,7 +26,7 @@ const pdfNaming = (named: string, more: string[] = []): Uint8Array => {
   const offsets = OBJECTS.map((_, at) => 9 + bodies.slice(0, at).join("").length);
   const xref = 9 + bodies.join("").length;
   const rows = [[0, 0, 0, 0], ...[...offsets, xref].map((at) => [1, at >> 8, at & 255, 0])].flat();
-  const head = `4 0 obj\n<< /Type /XRef ${W} ${named} /Root 1 0 R /Length ${rows.length} >>\nstream\n`;
+  const head = `4 0 obj\n<< /Type /XRef ${w} ${named} /Root 1 0 R /Length ${rows.length} >>\nstream\n`;
   return ascii(
     `%PDF-1.7\n${bodies.join("")}${head}${String.fromCharCode(...rows)}\nendstream\nendobj\nstartxref\n${xref}\n%%EOF\n`,
   );
@@ -79,5 +79,32 @@ describe("a PDF whose cross-reference stream names more objects than it holds", 
     expect(await draw(pdf)).toMatchObject(refused);
     // Sonst waren es mehrere Sekunden.
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("a PDF whose cross-reference stream is damaged", () => {
+  it.each([
+    "/Size /a",
+    "/Size 5 /Index 7",
+    "/Size 20000 /Filter /FlateDecode",
+    "/Size 20000 /Filter /Unknown",
+  ])("is still read with %s, but not changed", async (named) => {
+    const pdf = pdfNaming(named);
+    expect(await shownPages(pdf)).toEqual(A4);
+    expect(await draw(pdf)).toMatchObject({ ok: false, code: "xref_mismatch" });
+  });
+
+  it.each(["", "/Size 5 /Index [/a /b]"])("is still read with „%s“", async (named) => {
+    expect(await shownPages(pdfNaming(named))).toEqual(A4);
+  });
+
+  it.each([
+    ["/Size 20000", ""],
+    ["/Size 20000", "/W [/a 2 1]"],
+    ["/Index [0 3000000]", W],
+  ])("is refused with %s %s", async (named, w) => {
+    const refused = { ok: false, code: "too_many_objects" };
+    expect(await shownPages(pdfNaming(named, [], w))).toMatchObject(refused);
+    expect(await draw(pdfNaming(named, [], w))).toMatchObject(refused);
   });
 });
