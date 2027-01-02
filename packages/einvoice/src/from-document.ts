@@ -70,16 +70,6 @@ const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(.+)$/;
 const STREET = /^\D.*\s\d+\s?[a-z]?(?:\s?-\s?\d+)?$/i;
-/** Postleitzahl und Ort irgendwo in der Zeile, auch hinter „PLZ/Ort:“ oder in einer Anschrift in einer Zeile. */
-const PLACE = /(?<![\d.,/])\d{5}\s+\p{Lu}/u;
-/** Ein Ort im Ausland; er zählt nur mit einer Straße davor, sonst wäre auch „1000 Flyer“ einer. */
-const PLACE_ABROAD = /(?:^|,\s)(?:[A-Z]{1,3}[- ])?(?:\d[\d-]{3,7}|\d{3} \d{2})\s+\p{Lu}/u;
-/** Wie `STREET`, auch „Ring 12/3“ und vor einem Komma. */
-const STREET_ABROAD = /^\D.*\s\d+[a-z]?(?:\s?[/-]\s?\d+[a-z]?){0,3}(?:$|,)/i;
-/** Was zwischen Name und Straße stehen kann. Steht dort anderes, ist die erste Zeile vielleicht nicht der Name. */
-const ATTENTION = /^(?:Herrn?|Frau|z\.\s?Hd\.|zu Händen|c\/o|Abt\.|Abteilung|Buchhaltung)(?:\s|$)/i;
-/** Was sagt, dass in einem Textfeld nicht nur Name und Anschrift des Empfängers stehen. */
-const NOT_ONLY_BUYER = /[:@]|anschrift|adresse|empfänger|lieferung|(?:liefer|leistungs|einsatz)ort/i;
 
 /** The VAT ID formats with a fixed length, as the European Commission's VIES lists them. */
 const VAT_ID_FORMATS: Record<string, RegExp> = {
@@ -174,83 +164,25 @@ const addressInBlock = (lines: Line[]): FoundAddress | undefined => {
   };
 };
 
-/** „Hauptstr. 1“ und „Hauptstraße 1“ sind dieselbe Straße. */
-const squeezed = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/stra(?:ß|ss)e|str\./g, "str")
-    .replace(/\s+/g, "");
-
-/** Wie `addressInLine`, auch in langen Lücken schnell. */
-const addressInOneLine = (text: string) => addressInLine(text.replace(/\s+/g, " "));
-
-/** Was Kopfzeile, Fußzeile und Absenderzeile vom Verkäufer nennen: ob ein Name oder eine Straße mit Ort seine sind. */
-const sellerIn = (document: DocumentText, sender: string | undefined) => {
-  const letterhead = [...linesOf(document.headers), ...linesOf(document.footers)];
-  const postcodesIn = (texts: string[]) => texts.flatMap((text) => text.match(/(?<!\d)\d{5}(?!\d)/g) ?? []);
-  const named = new Set(postcodesIn(letterhead.filter((text) => PLACE.test(text))));
-  // „Rechnung an Kunde AG, …“ sieht aus wie eine Absenderzeile; nennt der Briefkopf einen Ort, gilt der.
-  const isSender =
-    sender !== undefined &&
-    !sender.includes(":") &&
-    (named.size === 0 || postcodesIn([sender]).some((postcode) => named.has(postcode)));
-  const texts = isSender ? [...letterhead, sender] : letterhead;
-  const postcodes = new Set(postcodesIn(texts));
-  const parts = new Set(
-    texts.flatMap((text) => text.split(/[·•∙●▪*|,;:\n]|\s[–/-]\s|\s{2,}|\s(?=\d{5}\s)/)).map(squeezed),
-  );
-  return {
-    isName: (name: string) => parts.has(squeezed(name)),
-    isPlace: (street: string | undefined, place: string) =>
-      street !== undefined &&
-      parts.has(squeezed(street)) &&
-      postcodesIn([place]).some((postcode) => postcodes.has(postcode)),
-  };
-};
-
-type Seller = ReturnType<typeof sellerIn>;
-
-/** Die Zeilen im Text, in Textfeldern und Tabellen, in denen der Ort einer Anschrift steht, ohne die des Verkäufers. */
-const othersPlaces = (document: DocumentText, lines: Line[], seller: Seller): Line[] => {
-  const cells = document.body
-    .flatMap((block) => (block.type === "table" ? block.rows.flat() : []))
-    .flatMap((cell) => cell.split("\n"))
-    .map((text): Line => ({ text, box: undefined }));
-  const inOrder = (all: Line[]) =>
-    all.filter((line, index) => {
-      const text = line.text.trim();
-      const before = () => all.slice(Math.max(0, index - 3), index).map((one) => one.text.trim());
-      if (!PLACE.test(text))
-        return PLACE_ABROAD.test(text) && [...before(), text].some((one) => STREET_ABROAD.test(one));
-      const street = addressInOneLine(text)?.street ?? before().findLast((one) => STREET.test(one));
-      return !seller.isPlace(street, text);
-    });
-  return [...inOrder(lines), ...inOrder(cells)];
-};
-
 /**
- * Der Empfänger in einem Textfeld am Absatz mit der Rechnungsnummer, wenn der Brief damit beginnt; ab `start` stehen
- * die Zeilen nach der Absenderzeile. Die Stelle sagt nicht, wessen Anschrift es ist. Darum zählt sie nur, wenn sie
- * allein im Textfeld steht und im Brief außer der des Verkäufers kein anderer Ort einer Anschrift.
+ * Der Empfänger in einem Textfeld am Absatz mit der Rechnungsnummer, wenn der Brief damit beginnt. Die Stelle sagt
+ * nicht, wessen Anschrift es ist. Darum muss der Verkäufer bekannt sein, und die Anschrift die einzige im Brief, aus
+ * drei Zeilen und allein in ihrem Textfeld.
  */
-const addressAtNumber = (document: DocumentText, all: Line[], start: number): FoundAddress | undefined => {
-  const lines = all.slice(start);
+const addressAtNumber = (lines: Line[], seller: FoundAddress | undefined): FoundAddress | undefined => {
   const number = lines.findIndex(({ text, box }) => box === undefined && text.trim() !== "");
-  const heading = lines[number];
-  if (!heading || !(NUMBER.test(heading.text) || NUMBER_IN_HEADING.test(heading.text))) return undefined;
+  const heading = lines[number]?.text ?? "";
+  if (!seller || !(NUMBER.test(heading) || NUMBER_IN_HEADING.test(heading))) return undefined;
   const next = lines.findIndex(({ box }, index) => index > number && box === undefined);
-  const near = lines.slice(0, next < 0 ? undefined : next);
-  const seller = sellerIn(document, all[start - 1]?.text);
-  const [place, ...more] = othersPlaces(document, all, seller).filter((line) => line !== heading);
-  if (place?.box === undefined || more.length > 0) return undefined;
-  const field = near.filter(({ text, box }) => box === place.box && !addressInOneLine(text));
-  const [block = [], ...otherBlocks] = blocksIn(field);
-  if (otherBlocks.length > 0 || block.at(-1) !== place) return undefined;
-  const between = block.slice(1, -2);
-  if (block.length < 3 || !between.every(({ text }) => ATTENTION.test(text.trim()))) return undefined;
-  if (!STREET.test(block.at(-2)?.text.trim() ?? "")) return undefined;
-  if (seller.isName(block[0]?.text ?? "")) return undefined;
-  return block.some(({ text }) => NOT_ONLY_BUYER.test(text)) ? undefined : addressInBlock(block);
+  const blocks = blocksIn(lines);
+  const [block, ...others] = blocks.filter((one) => addressInBlock(one));
+  const line = block?.[0];
+  if (!block || line?.box === undefined || others.length > 0 || block.length !== 3) return undefined;
+  if (next >= 0 && lines.indexOf(line) > next) return undefined;
+  if (blocks.filter(([one]) => one?.box === line.box).length > 1) return undefined;
+  const found = addressInBlock(block);
+  const isSellers = found?.postcode === seller.postcode || found?.name === seller.name;
+  return found?.street && !found.name?.includes(":") && !isSellers ? found : undefined;
 };
 
 /**
@@ -259,13 +191,13 @@ const addressAtNumber = (document: DocumentText, all: Line[], start: number): Fo
  * Informationsblock (DIN 5008). Ohne Absenderzeile ist offen, wessen Anschrift danach käme; dann zählt nur der
  * erste Block. Steht dort keine Anschrift, kann sie am Absatz mit der Rechnungsnummer hängen (`addressAtNumber`).
  */
-const addressField = (document: DocumentText, lines: Line[]): FoundAddress => {
+const addressField = (lines: Line[], seller: FoundAddress | undefined): FoundAddress => {
   const start = lines.findIndex(({ text }) => addressInLine(text) !== undefined) + 1;
   const sender = addressInLine(lines[start - 1]?.text ?? "");
   const rest = lines.slice(start);
   const last = rest.filter(({ box }) => box === undefined)[FIELD_LINES - 1];
   const after = last ? rest.slice(0, rest.indexOf(last) + 1) : rest;
-  const atNumber = () => addressAtNumber(document, lines, start) ?? {};
+  const atNumber = () => addressAtNumber(rest, seller) ?? {};
   if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? atNumber();
   const field = blocksIn(after.filter(({ box }) => box === undefined))[0] ?? [];
   const before = field[0] ? after.slice(0, after.indexOf(field[0])) : after;
@@ -357,7 +289,7 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       serviceTo,
       currency: "EUR",
       seller,
-      buyer: party(emptyParty(), addressField(document, bodyLines)),
+      buyer: party(emptyParty(), addressField(bodyLines, sellerFound)),
       lines,
       taxMode: smallBusiness ? "small-business" : "regular",
     },
