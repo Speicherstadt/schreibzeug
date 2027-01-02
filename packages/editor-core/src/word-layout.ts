@@ -12,10 +12,20 @@ import { onPages } from "./word-mobile-view";
 export type LayingOutDocument = {
   FullRecalc: { Id: number | null };
   HdrFtrRecalc: { Id: number | null };
-  /** Angehalten, ohne Timer, bis etwa das Bild einer anderen Person geladen ist (PauseRecalculate). */
+  /** Angehalten, ohne Timer, bis die Engine fortsetzt (PauseRecalculate). */
   RecalcInfo: { Paused: boolean };
   ContinueRecalculationLoop(timer: number): void;
   private_RecalculateHdrFtrPageCountUpdate(): void;
+};
+
+/** word/api.js, as far as it says what the layout waits for. */
+export type LayingOutApi = {
+  /**
+   * Die Änderung einer anderen Person steht schon im Dokument, umgebrochen wird sie aber erst mit ihren Schriften
+   * (pre_Save bis pre_SaveCallback). Gezeichnet fehlte bis dahin Text, auch der ringsum.
+   */
+  isSaveFonts_Images: boolean;
+  WordControl: { IsReaderMode(): boolean; m_oLogicDocument: LayingOutDocument };
 };
 
 /** Die Timer gehören dem Rahmen der Engine. */
@@ -52,16 +62,22 @@ const breathe = () =>
 /** Solange die Engine selbst auf etwas wartet, gibt es nichts zu tun. */
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
-/** Bricht das Dokument fertig um, ohne die Oberfläche anzuhalten; wirft, wenn es kein Ende nimmt. */
+/**
+ * Bricht das Dokument fertig um, ohne die Oberfläche anzuhalten; wirft, wenn es kein Ende nimmt. Die Mobilansicht hat
+ * einen eigenen Umbruch; den der Seiten macht onPages in einem Zug, hier wartet sie nur auf die Engine.
+ */
 export const layOutFully = async (
   win: LayoutWindow,
-  document: LayingOutDocument,
+  api: LayingOutApi,
   limitMs = LIMIT_MS,
 ): Promise<void> => {
+  const { WordControl } = api;
+  const document = WordControl.m_oLogicDocument;
+  const isHeld = () => api.isSaveFonts_Images || document.RecalcInfo.Paused;
   const end = performance.now() + limitMs;
-  while (layOutNext(win, document) || document.RecalcInfo.Paused) {
+  while (isHeld() || (!WordControl.IsReaderMode() && layOutNext(win, document))) {
     if (performance.now() > end) throw new Error("The document was not laid out in time.");
-    await (document.RecalcInfo.Paused ? pause() : breathe());
+    await (isHeld() ? pause() : breathe());
     if (win.closed) throw new Error("The document was closed.");
   }
 };
@@ -73,10 +89,7 @@ export const layOutFullyNow = (win: LayoutWindow, document: LayingOutDocument): 
 
 /** Was ein Textdokument für ein PDF braucht (document.ts PdfDrawing). */
 export const pagesForPdf = {
-  /** Die Mobilansicht hat einen eigenen Umbruch; den der Seiten macht onPages in einem Zug. */
-  layOut: async (api: WordEngineApi, win: LayoutWindow): Promise<void> => {
-    if (!api.WordControl.IsReaderMode()) await layOutFully(win, api.WordControl.m_oLogicDocument);
-  },
+  layOut: (api: WordEngineApi, win: LayoutWindow): Promise<void> => layOutFully(win, api),
   printCommands: (api: WordEngineApi, win: LayoutWindow): Uint8Array =>
     onPages(api, () => {
       layOutFullyNow(win, api.WordControl.m_oLogicDocument);
