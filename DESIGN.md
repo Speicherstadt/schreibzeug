@@ -139,9 +139,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Eingaben behält: „Als Kopie speichern“ neben „Verwerfen und neu laden“ (`editor/conflict-dialog.tsx`).
   Jede Frage, die von selbst kommt, auch die, ob ein Assistent das Dokument ändern darf (`editor/use-agent.tsx`),
   bekommt `uninvited` (`ui/dialog.tsx`, bei `primary: "cancel"` von selbst), denn sie kann mitten ins Tippen kommen.
-  Der Fokus beginnt dann auf dem Dialog statt auf einem Knopf: Die nächste Leertaste gäbe sonst die Antwort. Ihr Text
-  ist die Beschreibung des Dialogs und lässt sich nicht markieren: Ein Mausklick nähme dem Feld dahinter sonst die
-  Schreibmarke.
+  Der Fokus beginnt dann auf dem Dialog statt auf einem Knopf: Die nächste Leertaste gäbe sonst die Antwort. Tasten
+  nimmt sie erst an, wenn 0,7 s niemand getippt hat (`ui/use-typing-pause.ts`), denn in Tabellen gehört auch Tab zum
+  Tippen; nach einem Klick in den Dialog gelten sie sofort. Ihr Text ist die Beschreibung des Dialogs und lässt sich
+  nicht markieren: Ein Mausklick nähme dem Feld dahinter sonst die Schreibmarke.
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).

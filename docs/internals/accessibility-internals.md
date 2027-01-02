@@ -75,7 +75,9 @@ For developers and auditors. The short version is under [Accessibility](https://
 - **Questions that come up by themselves** start with the focus on the dialog, not on a button (`uninvited` in
   `src/ui/dialog.tsx`): a text file changed meanwhile, unsaved changes that could not be saved, text that waits for
   the sign-in, and an assistant that wants to change the document. The person may be typing, and the next space
-  would be an answer. A screen reader still gets the title and the text; Tab leads to the answers, Escape closes.
+  would be an answer. Keys count only after 0.7 seconds without one, or after a click in the dialog
+  (`src/ui/use-typing-pause.ts`), because in a sheet Tab and Enter are part of typing. Shortcuts with Ctrl, Alt or ⌘
+  still work. A screen reader gets the title and the text; then Tab leads to the answers, and Escape closes.
 - **Toolbars** are one Tab stop each, as the [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)
   intends: Tab reaches the last button used, the arrow keys, Home and End go along the buttons; lists like the font
   keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useReturnFocus } from "./return-focus";
+import { useTypingPause } from "./use-typing-pause";
 
 export type DialogProps = {
   open: boolean;
@@ -22,9 +23,10 @@ export type DialogProps = {
   describedBy?: string | undefined;
   /**
    * Für eine Frage, die von selbst kommt, vielleicht mitten ins Tippen (DESIGN.md, „Bausteine“). Der Fokus beginnt
-   * auf dem Dialog: Auf einem Knopf gäbe die nächste Leertaste schon die Antwort. Und ein Mausklick im Dialog lässt
-   * die Schreibmarke im Feld dahinter. Nähme er sie mit, hätte das Feld danach in Chromium den Ring, aber keine Taste
-   * käme an, auch nicht nach `blur()` und `focus()`. Dafür lässt sich der Text im Dialog nicht markieren.
+   * auf dem Dialog: Auf einem Knopf gäbe die nächste Leertaste schon die Antwort. Aus demselben Grund gelten Tasten
+   * erst nach einer kurzen Pause (use-typing-pause.ts). Und ein Mausklick im Dialog lässt die Schreibmarke im Feld
+   * dahinter. Nähme er sie mit, hätte das Feld danach in Chromium den Ring, aber keine Taste käme an, auch nicht nach
+   * `blur()` und `focus()`. Dafür lässt sich der Text im Dialog nicht markieren.
    */
   uninvited?: boolean;
   children: ReactNode;
@@ -54,6 +56,7 @@ export const Dialog = ({
   children,
 }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
+  const { wait, settle, swallow } = useTypingPause();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -66,9 +69,10 @@ export const Dialog = ({
       content.inert = uninvited;
       dialog.showModal();
       content.inert = false;
+      if (uninvited) wait();
     }
     if (!open && dialog.open) dialog.close();
-  }, [open, uninvited]);
+  }, [open, uninvited, wait]);
   useReturnFocus(open);
 
   return createPortal(
@@ -84,6 +88,8 @@ export const Dialog = ({
         if (locked) event.preventDefault();
       }}
       onClose={onClose}
+      onKeyDownCapture={uninvited ? swallow : undefined}
+      onPointerDownCapture={settle}
       onClick={(event) => {
         if (event.target === ref.current && !locked) onClose();
       }}

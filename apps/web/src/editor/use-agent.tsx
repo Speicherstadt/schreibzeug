@@ -186,7 +186,9 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       uninvited
       onClose={() => answer("declined")}
     >
-      <p id={textId} className="m-0 text-sm">{m.use_agent_consent_text({ name })}</p>
+      <p id={textId} className="m-0 text-sm">
+        {m.use_agent_consent_text({ name })}
+      </p>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={() => answer("declined")}>
           {m.use_agent_decline()}
