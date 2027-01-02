@@ -4,14 +4,13 @@ import {
   type DragEvent,
   type ReactNode,
   type RefObject,
-  useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { type Target, useBulkActions } from "./bulk-actions";
 import type { TableContext } from "./table-notice";
+import { hasFiles } from "./use-upload";
 
 type DragMoveContext = {
   dragged: readonly FileNode[] | null;
@@ -37,42 +36,22 @@ export const DragMoveProvider = ({
 }) => {
   const [dragged, setDragged] = useState<readonly FileNode[] | null>(null);
   const { move } = useBulkActions();
-  const end = useCallback(() => setDragged(null), []);
+  const end = () => setDragged(null);
+  // Hat die angefasste Zeile die Liste verlassen, kommt kein `dragend`. Zeigerereignisse gibt es erst nach dem Ziehen
+  // wieder (HTML, Drag-and-drop processing model).
+  useEffect(() => {
+    if (!dragged) return;
+    const over = () => setDragged(null);
+    window.addEventListener("pointermove", over);
+    return () => window.removeEventListener("pointermove", over);
+  }, [dragged]);
   const drop = (target: Target) => {
     // Was die Liste seit dem Anfassen verlassen hat, etwa in einem anderen Fenster verschoben, bleibt, wo es nun ist.
-    const moving = nodes.filter(({ id }) => dragged?.some((each) => each.id === id));
+    const moving = (dragged ?? []).filter((each) => nodes.some(({ id }) => id === each.id));
     if (moving.length > 0 && messages.current) void move(messages.current, moving, target);
     end();
   };
   return <DragMove value={{ dragged, start: setDragged, end, drop }}>{children}</DragMove>;
-};
-
-/**
- * Anfang und Ende des Ziehens für die Zeile, die jemand anfasst. Verlässt sie dabei die Liste, kommt kein `dragend`
- * mehr; ohne dieses Ende verschöbe sie, wer danach eine Datei vom Rechner auf einem Ordner ablegt.
- */
-export const useDragSource = () => {
-  const drag = useDragMove();
-  const isSource = useRef(false);
-  const stop = drag?.end;
-  useEffect(
-    () => () => {
-      if (isSource.current) stop?.();
-    },
-    [stop],
-  );
-  return (
-    drag && {
-      start: (nodes: readonly FileNode[]) => {
-        isSource.current = true;
-        drag.start(nodes);
-      },
-      end: () => {
-        isSource.current = false;
-        drag.end();
-      },
-    }
-  );
 };
 
 /** Ob `target` nimmt, was darüber ist (`ready`), oder ablehnt. */
@@ -105,10 +84,12 @@ export const useDropTarget = (target: Target, allows: () => boolean) => {
     // Auch wer ablehnt, nimmt `dragenter` an: Sonst meldet der Browser alles Weitere der Seite statt diesem Element
     // (HTML, Drag-and-drop processing model), und die Ablehnung wäre nie zu sehen.
     onDragEnter: (event: DragEvent) => {
+      if (hasFiles(event)) return;
       event.preventDefault();
       show(event);
     },
     onDragOver: (event: DragEvent) => {
+      if (hasFiles(event)) return;
       if (allowed) event.preventDefault();
       show(event);
     },
@@ -116,7 +97,9 @@ export const useDropTarget = (target: Target, allows: () => boolean) => {
     onDragLeave: (event: DragEvent) => {
       if (!isInside(event)) setOver(null);
     },
+    // Eine Datei vom Rechner lädt die Seite hoch (use-upload.ts), auch wenn das Ziehen davor noch nicht zu Ende ist.
     onDrop: (event: DragEvent) => {
+      if (hasFiles(event)) return drag.end();
       event.preventDefault();
       setOver(null);
       if (allowed) drag.drop(target);

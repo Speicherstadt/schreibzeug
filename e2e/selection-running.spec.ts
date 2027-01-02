@@ -145,12 +145,14 @@ test.describe("when the list changes meanwhile", () => {
     await expect(bar(page)).toContainText("1 ausgewählt");
   });
 
-  test("a row that leaves while it is dragged does not go along with a file dropped later", async ({
+  test("what was dragged when the row in hand left does not go along with a file dropped later", async ({
     page,
   }, testInfo) => {
     await openOwnFolder(page, testInfo);
-    for (const name of ["Ziel", "Eins"]) await createFolder(page, name);
+    for (const name of ["Ziel", "Eins", "Zwei"]) await createFolder(page, name);
     const id = await idOf(page, "Eins");
+    await box(page, "Eins").check();
+    await box(page, "Zwei").check();
     const arrive = await holdUpload(page);
     await pickUp(page, "Eins");
     await elsewhere(page, `${id}/trash`, "POST");
@@ -169,6 +171,7 @@ test.describe("when the list changes meanwhile", () => {
     await expect(row(page, "vom-rechner.txt")).toBeVisible();
     expect(changes).toEqual([]);
     await expect(row(page, "Eins")).toBeVisible();
+    await expect(row(page, "Zwei")).toBeVisible();
   });
 
   test("only the rows still in the list go where the selection is dropped", async ({ page }, testInfo) => {
