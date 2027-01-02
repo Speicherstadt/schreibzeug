@@ -32,7 +32,7 @@ const sheetOf = ({ nSheetId, oData, oClass }: SheetChange): string | null | unde
   nSheetId ?? oData?.Point?.RedoSheetId ?? oClass?.Class?.worksheet?.Id;
 
 /** Ob `later` verschieben kann, was `change` betrifft; nennt eine kein Blatt, entscheidet die Engine. */
-export const mayShareSheet = (change: SheetChange, later: SheetChange): boolean => {
+const mayShareSheet = (change: SheetChange, later: SheetChange): boolean => {
   const [sheet, other] = [sheetOf(change), sheetOf(later)];
   return !sheet || !other || sheet === other;
 };
