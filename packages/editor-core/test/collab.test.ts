@@ -409,6 +409,40 @@ describe("createFrameSocketIO", () => {
       expect(first.events).toEqual([["connect"]]);
       expect(sockets.last().closed).toBe(false);
     });
+
+    it("sagt es der Engine auch, wenn die neue Verbindung scheitert, bevor sie zuhört", async () => {
+      const sockets = fakeSockets();
+      const network = { up: true };
+      const createSocket: CreateSocket = (url) => {
+        const socket = sockets.create(url);
+        // Firefox hält `setTimeout(…, 0)` in einem Tab im Hintergrund eine Sekunde zurück, `onclose` nicht.
+        if (!network.up) queueMicrotask(() => socket.onclose?.({ code: 1006 }));
+        return socket;
+      };
+      const timers = manualTimers();
+      const joining = joinSession("ws://x", { createSocket, setTimer: timers.setTimer });
+      sockets.receive(session(1));
+      const io = createFrameSocketIO({ JSON, reportError: () => {} }, await joining);
+      const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const first = io({});
+      await later();
+      network.up = false;
+      first.disconnect();
+      const events: unknown[][] = [];
+      const second = io({});
+      for (const name of ["connect", "disconnect"])
+        second.on(name, (...args) => events.push([name, ...args]));
+      await later();
+      for (let failed = 0; failed < 3; failed += 1) {
+        timers.runAll();
+        await later();
+      }
+      expect(events).toEqual([["disconnect", "transport close"]]);
+      network.up = true;
+      timers.runAll();
+      sockets.receive(session(1));
+      expect(events.at(-1)).toEqual(["connect"]);
+    });
   });
 
   it("reports what the engine throws in its own frame, where it notices that it failed (#658)", async () => {
