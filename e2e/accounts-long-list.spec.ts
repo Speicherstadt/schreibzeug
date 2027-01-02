@@ -102,29 +102,40 @@ test("a row that the message does not cover stays where it is", async ({ page },
   expect(await top(page, email)).toBeCloseTo(before, 0);
 });
 
-/** Ein Menü, das schon offen ist, wenn die Bestätigung zu einem anderen Konto kommt: in der Zeile ganz oben. */
-const openMenuBeforeDone = async (page: Page, email: string) => {
+/** Macht Konto 40 zum Admin; die Antwort kommt erst mit `answer`, dann steht die Meldung da. */
+const actSlowly = async (page: Page) => {
   const answer = Promise.withResolvers<void>();
   await page.route("**/api/admin/accounts/x40/role", async (route) => {
     await answer.promise;
     await route.fulfill({ status: 204 });
   });
   await act(page, "x40@example.org", "Zum Admin machen");
-  await putAt(page, email, 0);
-  await accountMenu(page, email).click();
-  const before = await top(page, email);
-  answer.resolve();
   const message = page.getByRole("status").filter({ hasText: "Konto 40 ist jetzt Admin." });
-  await expect(message).toBeVisible();
-  return { before, message };
+  return { message, answer: answer.resolve };
 };
+
+test("who has scrolled on before the message comes stays there", async ({ page }, testInfo) => {
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  const { message, answer } = await actSlowly(page);
+  const email = "x10@example.org";
+  await putAt(page, email, 100);
+  const before = await top(page, email);
+  answer();
+  await expect(message).toBeInViewport({ ratio: 1 });
+  expect(await top(page, email)).toBeCloseTo(before, 0);
+});
 
 test("an open menu stays where it is when the message comes, and its button is free after Escape", async ({
   page,
 }, testInfo) => {
   await openFiftyAccounts(page, credentialsFor(testInfo).email);
   const email = "x30@example.org";
-  const { before, message } = await openMenuBeforeDone(page, email);
+  const { message, answer } = await actSlowly(page);
+  await putAt(page, email, 0);
+  await accountMenu(page, email).click();
+  const before = await top(page, email);
+  answer();
+  await expect(message).toBeVisible();
   await expect(page.getByRole("menu")).toBeVisible();
   expect(await top(page, email)).toBeCloseTo(before, 0);
   await page.keyboard.press("Escape");
