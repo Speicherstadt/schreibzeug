@@ -101,10 +101,12 @@ const useSending = (node: FileNode | undefined, sayFailure: (text: string | null
 export const useFileActions = ({
   node,
   onClose,
+  beforeRestore,
   onRestored,
 }: {
   node: FileNode | undefined;
   onClose: () => void;
+  beforeRestore?: (() => Promise<boolean>) | undefined;
   onRestored: (stored?: FileNode) => void;
 }): FileActionsHandle => {
   const { info } = useFiles();
@@ -143,7 +145,13 @@ export const useFileActions = ({
         />
       ))}
       {server && node && (
-        <VersionsDialog file={node} open={dialog === "versions"} onClose={close} onRestored={onRestored} />
+        <VersionsDialog
+          file={node}
+          open={dialog === "versions"}
+          onClose={close}
+          beforeRestore={beforeRestore}
+          onRestored={onRestored}
+        />
       )}
       {server && node?.role === "owner" && (
         <ShareDialog node={node} open={dialog === "share"} onClose={close} />

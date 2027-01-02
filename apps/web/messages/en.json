@@ -1175,6 +1175,7 @@
   "slide_view_present": "Present",
   "slide_view_position": "Slide {current} of {total}",
   "slide_view_context_menu": "Context menu",
+  "text_page_not_restored": "Not restored: your text could not be saved first. You can download it under “File”.",
   "text_page_no_copy_name": "There is no free name for the copy.",
   "text_view_position": "Line {line}, column {column}",
   "text_view_encoding": "Character encoding",

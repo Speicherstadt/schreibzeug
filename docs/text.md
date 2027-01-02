@@ -37,6 +37,9 @@ If someone else saved in the meantime, it asks:
 - **Discard and reload** opens their version and throws your text away for good. If their version cannot be loaded, your
   text stays.
 
+Restoring an older version from the editor saves your text first. If that fails, nothing is restored, and you can
+download your text under **File**; if someone else saved in the meantime, it asks as above.
+
 There is no editing together in text files: whoever saves second is asked (above).
 
 !!! warning "Signed out while you had unsaved text?"
