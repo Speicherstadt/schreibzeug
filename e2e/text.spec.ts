@@ -359,6 +359,37 @@ test.describe("text files", () => {
     await expect(text(page)).toHaveText("EinsZwei und drei");
   });
 
+  test("what is typed while the text is saved over the restored version stays", async ({
+    page,
+  }, testInfo) => {
+    await savedNote(page, testInfo);
+    await restoreFirst(page);
+    await expect(text(page)).toHaveText("Eins");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Noch einmal dieselbe Version: Der Inhalt bleibt gleich, und der Server nimmt ein Speichern darüber an.
+    const release = await hold(page, "**/versions/1/restore");
+    await restoreFirst(page);
+    await page.keyboard.press("Escape");
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    const gate = Promise.withResolvers<void>();
+    const isSaving = Promise.withResolvers<void>();
+    await page.route("**/api/files/*/content", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      isSaving.resolve();
+      await gate.promise;
+      await route.continue();
+    });
+    await page.keyboard.type("abc");
+    await release();
+    await isSaving.promise;
+    await page.keyboard.type(" def");
+    gate.resolve();
+    await expectSaved(page);
+    await expect(text(page)).toHaveText("Einsabc def");
+    expect(await stored(page, openFileId(page))).toBe("Eins\nabc def");
+  });
+
   test("restoring a version without anything open saves nothing before", async ({ page }, testInfo) => {
     await savedNote(page, testInfo);
     const saves: string[] = [];
