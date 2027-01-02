@@ -13,8 +13,10 @@ import type { Cents } from "./types";
  * guessed that an invoice would then claim.
  */
 
-/** A paragraph or a table, as the document reader gives them (@schreibzeug/ooxml docxContent). */
-export type TextBlock = { type: "paragraph"; text: string } | { type: "table"; rows: string[][] };
+/** A paragraph or a table, as the document reader gives them (@schreibzeug/ooxml docxContent); `box`: in which text box. */
+export type TextBlock =
+  | { type: "paragraph"; text: string; box?: number }
+  | { type: "table"; rows: string[][] };
 export type DocumentText = { body: TextBlock[]; headers: TextBlock[]; footers: TextBlock[] };
 
 export type DocumentPrefill = {
@@ -136,19 +138,29 @@ const addressInLine = (line: string): FoundAddress | undefined => {
   return { name: parts[0], street, postcode, city };
 };
 
-/** The address field: the lines after the sender's line up to the first empty one. */
-const addressField = (paragraphs: string[]): FoundAddress => {
-  const start = paragraphs.findIndex((line) => addressInLine(line) !== undefined) + 1;
-  const block: string[] = [];
-  for (const line of paragraphs.slice(start, start + 8)) {
-    if (line.trim() === "") {
-      if (block.length > 0) break;
-      continue;
-    }
-    block.push(line.trim());
+/** Eine Zeile eines Absatzes und in welchem Textfeld sie steht. */
+type Line = { text: string; box: number | undefined };
+
+/** So viele Zeilen hat das Anschriftfeld höchstens. */
+const FIELD_LINES = 8;
+
+/** The lines in blocks: an empty line ends one, and so does the edge of a text box. */
+const blocksIn = (lines: Line[]): Line[][] => {
+  const blocks: Line[][] = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.text.trim() === "") continue;
+    const before = lines[index - 1];
+    if (before && before.text.trim() !== "" && before.box === line.box) blocks.at(-1)?.push(line);
+    else blocks.push([line]);
   }
+  return blocks;
+};
+
+/** Name, street and place of an address in several lines. */
+const addressInBlock = (lines: Line[]): FoundAddress | undefined => {
+  const block = lines.slice(0, FIELD_LINES).map(({ text }) => text.trim());
   const place = block.findIndex((line) => POSTCODE_CITY.test(line));
-  if (place < 1) return {};
+  if (place < 1) return undefined;
   const [, postcode, city] = POSTCODE_CITY.exec(block[place] ?? "") ?? [];
   const street = block
     .slice(0, place)
@@ -160,6 +172,29 @@ const addressField = (paragraphs: string[]): FoundAddress => {
     postcode,
     city: real(city),
   };
+};
+
+/**
+ * The address field: the first block of text after the sender's line, auch wenn an einer seiner Zeilen ein Textfeld
+ * hängt. Eine Anschrift in einem Textfeld davor geht vor, außer es ist die der Absenderzeile: Sie steht oft auch im
+ * Informationsblock (DIN 5008). Ohne Absenderzeile ist offen, wessen Anschrift danach käme; dann zählt nur der
+ * erste Block.
+ */
+const addressField = (lines: Line[]): FoundAddress => {
+  const start = lines.findIndex(({ text }) => addressInLine(text) !== undefined) + 1;
+  const sender = addressInLine(lines[start - 1]?.text ?? "");
+  const rest = lines.slice(start);
+  const last = rest.filter(({ box }) => box === undefined)[FIELD_LINES - 1];
+  const after = last ? rest.slice(0, rest.indexOf(last) + 1) : rest;
+  if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? {};
+  const field = blocksIn(after.filter(({ box }) => box === undefined))[0] ?? [];
+  const before = field[0] ? after.slice(0, after.indexOf(field[0])) : after;
+  const inBox = first(blocksIn(before.filter(({ box }) => box !== undefined)), (block) => {
+    const found = addressInBlock(block);
+    const same = found?.postcode === sender.postcode && found?.street === sender.street;
+    return same && block.some(({ text }) => text.trim() === sender.name) ? undefined : found;
+  });
+  return inBox ?? addressInBlock(field) ?? {};
 };
 
 const emptyParty = (): DraftParty => ({ name: "", street: "", postcode: "", city: "", country: "DE" });
@@ -184,9 +219,10 @@ const statedTotalIn = (texts: string[]): Cents | undefined => {
 
 /** The invoice the document's text describes, as far as it can be read. */
 export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
-  const paragraphs = document.body.flatMap((block) =>
-    block.type === "paragraph" ? block.text.split("\n") : [],
+  const bodyLines = document.body.flatMap((block): Line[] =>
+    block.type === "paragraph" ? block.text.split("\n").map((text) => ({ text, box: block.box })) : [],
   );
+  const paragraphs = bodyLines.map(({ text }) => text);
   const all = [...linesOf(document.headers), ...linesOf(document.body), ...linesOf(document.footers)];
   // The seller's details: the sender's line and the footer, as letterheads put them.
   const sellerLines = [
@@ -246,7 +282,7 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       serviceTo,
       currency: "EUR",
       seller,
-      buyer: party(emptyParty(), addressField(paragraphs)),
+      buyer: party(emptyParty(), addressField(bodyLines)),
       lines,
       taxMode: smallBusiness ? "small-business" : "regular",
     },

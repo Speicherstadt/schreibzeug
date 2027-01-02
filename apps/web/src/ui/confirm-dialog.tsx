@@ -1,6 +1,6 @@
 import { type ReactNode, useId } from "react";
 import { m } from "../paraglide/messages";
-import { Button, TOUCH_SIZE } from "./button";
+import { Button, TOUCH_SIZE, WRAPPING } from "./button";
 import { Dialog } from "./dialog";
 
 export type Confirmation = {
@@ -11,9 +11,6 @@ export type Confirmation = {
   /** Welche Antwort der Hauptknopf ist; ohne Angabe die, nach der die Person gefragt hat (DESIGN.md, „Bausteine“). */
   primary?: "confirm" | "cancel";
 };
-
-/** Umbricht in großer Schrift, statt aus dem Dialog zu ragen. */
-const WRAPPING = "h-auto! min-h-9 max-sm:min-h-11";
 
 /**
  * Fragt vor einer Aktion mit Folgen; `asked` leer: geschlossen. Der Fokus beginnt auf „Abbrechen“, und
@@ -51,6 +48,7 @@ export const ConfirmDialog = ({
       title={asked?.title ?? ""}
       describedBy={textId}
       wide={wide}
+      keepsCaret={isCancelPrimary}
       onClose={onCancel}
     >
       {asked && (

@@ -10,6 +10,8 @@ import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
+import type { Target } from "./bulk-actions";
+import { DROP_LOOK, DragMoveProvider, useDropTarget } from "./drag-move";
 import { FileBadge } from "./file-badge";
 import { knownFolderName } from "./known-name";
 import { NameDialog } from "./name-dialog";
@@ -25,6 +27,29 @@ import { useUpload } from "./use-upload";
 
 type Creating = "folder" | "template" | BlankFormat | null;
 
+/** Ein Ordner im Pfad; in den eigenen Dateien lassen sich gezogene Zeilen darauf ablegen (drag-move.tsx). */
+const PathLink = ({
+  folder: { id, name },
+  shared,
+  className,
+}: {
+  folder: Target;
+  shared: boolean;
+  className: string;
+}) => {
+  const drop = useDropTarget({ id, name }, () => !shared);
+  const props = { className: `-mx-1 rounded-sm px-1 py-1 ${className} ${DROP_LOOK}`, ...drop };
+  return id === null ? (
+    <Link to={shared ? "/shared" : "/"} {...props}>
+      {name}
+    </Link>
+  ) : (
+    <Link to="/folders/$folderId" params={{ folderId: id }} {...props}>
+      {name}
+    </Link>
+  );
+};
+
 /** The path from the top: the user's own files, or what was shared with them. */
 const Breadcrumb = ({
   path,
@@ -39,12 +64,11 @@ const Breadcrumb = ({
     aria-label={m.folder_page_path()}
     className="flex min-w-0 items-center gap-1 text-sm text-[var(--muted-foreground)]"
   >
-    <Link
-      to={shared ? "/shared" : "/"}
+    <PathLink
+      folder={{ id: null, name: shared ? m.folder_page_shared_with_me() : root }}
+      shared={shared}
       className="shrink-0 text-inherit no-underline hover:text-[var(--foreground)]"
-    >
-      {shared ? m.folder_page_shared_with_me() : root}
-    </Link>
+    />
     {path.map((folder, index) => (
       <span key={folder.id} className="flex min-w-0 items-center gap-1">
         <ChevronRight size={14} className="shrink-0" aria-hidden />
@@ -53,13 +77,11 @@ const Breadcrumb = ({
             {folder.name}
           </span>
         ) : (
-          <Link
-            to="/folders/$folderId"
-            params={{ folderId: folder.id }}
+          <PathLink
+            folder={folder}
+            shared={shared}
             className="truncate text-inherit no-underline hover:text-[var(--foreground)]"
-          >
-            {folder.name}
-          </Link>
+          />
         )}
       </span>
     ))}
@@ -140,10 +162,13 @@ const CreateDialogs = ({
 }) => {
   const navigate = useNavigate();
   const { createFolder, createFile, uploadFile } = useCreate(folderId);
+  /** Die Liste beim Absenden: Ist sie beim Scheitern verlassen, meldet es die nächste (missed-failures.ts). */
+  const sentFrom = useRef<TableContext>(null);
   const edit = (fileId: string) => navigate({ to: "/edit/$fileId", params: { fileId } });
   /** Gelingt es, gilt eine Meldung nicht mehr, die beim Absenden schon dastand. */
   const settling = async (making: Promise<FileNode>, isOpen: () => boolean): Promise<FileNode> => {
     const table = messages.current;
+    sentFrom.current = table;
     const made = await making;
     // Ist der Dialog zu, zeigt nur noch die neue Zeile, dass es geklappt hat.
     if (isOpen()) table?.succeeded();
@@ -151,7 +176,7 @@ const CreateDialogs = ({
     return made;
   };
   const reportLate = (failure: unknown, name: string) =>
-    messages.current?.announce({
+    sentFrom.current?.announce({
       look: "error",
       text: wasLost(failure)
         ? m.folder_page_create_unsure({ name: shortName(name) })
@@ -284,25 +309,29 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         )}
       </PageHeader>
 
-      {folderId && listing.data && (
-        <Breadcrumb path={listing.data.path} shared={role !== "owner"} root={rootLabel(info)} />
-      )}
+      <DragMoveProvider nodes={listing.data?.children ?? []} messages={messages}>
+        {folderId && listing.data && (
+          <Breadcrumb path={listing.data.path} shared={role !== "owner"} root={rootLabel(info)} />
+        )}
 
-      {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
-      {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
+        {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
+        {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
-      <ListFailure query={listing} loading={m.folder_page_loading()} />
-      {listing.data && (
-        <NodeTable
-          // A folder of its own: a failure from the last one does not follow into it.
-          key={folderId ?? ""}
-          nodes={listing.data.children}
-          actions={(node) => <NodeActions node={node} />}
-          empty={m.folder_page_empty()}
-          list="folder"
-          messages={messages}
-        />
-      )}
+        <ListFailure query={listing} loading={m.folder_page_loading()} />
+        {listing.data && (
+          <NodeTable
+            // Jeder Ordner hat seine eigenen Meldungen; nur was erst nach dem Verlassen scheitert, kommt mit
+            // (missed-failures.ts).
+            key={folderId ?? ""}
+            nodes={listing.data.children}
+            actions={(node) => <NodeActions node={node} />}
+            empty={m.folder_page_empty()}
+            list="folder"
+            messages={messages}
+            selectable
+          />
+        )}
+      </DragMoveProvider>
 
       {dragging && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl border-2 border-dashed border-[var(--docx)] bg-[var(--docx-muted)]/80 text-sm font-medium text-[var(--docx)]">

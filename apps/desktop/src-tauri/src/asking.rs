@@ -36,7 +36,7 @@ enum Answer {
     Stays,
 }
 
-/// Jede Seite ohne offene Datei lässt die Frage unbeantwortet: Sie darf zugehen.
+/// Eine Seite, die nichts zu verlieren hat, lässt die Frage unbeantwortet: Sie darf zugehen.
 fn answer_of(text: &str) -> Answer {
     match text.trim_matches('"') {
         "false" => Answer::Saving,
@@ -136,6 +136,10 @@ fn wait_for_page(
 
 /// Lässt den Editor in diesem Fenster speichern, `patience` lang.
 pub fn save_in(window: &WebviewWindow, haste: Haste, patience: Duration) -> Outcome {
+    // Erst einmal ohne Antwort: Geht die Seite gerade zu einem anderen Anmeldedienst, hält Chromium unter Linux jede
+    // Frage mit Antwort zurück (tauri-runtime-cef fragt mit `Runtime.evaluate`). So erfährt sie trotzdem davon und
+    // bricht den Weg ab (apps/web lib/text-drafts.ts `hold`).
+    let _ = window.eval(ASK);
     let ask = |answer: mpsc::Sender<String>| {
         let _ = window.eval_with_callback(ASK, move |text| {
             let _ = answer.send(text);

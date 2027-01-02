@@ -18,6 +18,8 @@ Your files live in folders on the server, or in a folder on your computer with t
 - **Create** a document, spreadsheet, presentation or note with *New*, or upload files.
 - **Sort** by clicking *Name*, *Modified* or *Size*. Folders stay on top, and each list remembers its order.
 - **More actions** are in the “…” menu of a row: download, make a copy, rename, move, versions, move to the trash.
+  A right click on the row opens it too, for that row alone.
+- **Several at once:** [select them](#selection), or drag them onto a folder.
 - **A copy** goes into your own files if you may not add to the folder.
 - **Offline,** actions fail at once and are not sent later.
 - **Uploads** are limited to 512 MB unless the server [sets another size](installation.md#settings-server).
@@ -25,7 +27,22 @@ Your files live in folders on the server, or in a folder on your computer with t
 
 Names are unique per folder, regardless of upper and lower case. They may not contain `/ \ : * ? " < > |`.
 
+If moving, deleting, copying, downloading, renaming or creating something fails after you have gone to another folder,
+the message shows there.
 If a request got no answer, the message says that it **may have worked**, and the list reloads.
+
+## Move, download or delete several at once { #selection }
+
+1. In a folder, tick the boxes in front of the rows. **Shift** and a click selects everything in between,
+   **Ctrl+A** the whole folder and **Escape** nothing, once you are in the list. On a phone, a long press on a row selects it too.
+2. Choose **Move**, **Download** or **Move to the trash** in the bar above the list.
+
+If some of them fail, for example because a name is taken, the message names them and why. The others are done.
+
+- **Move**, **trash** and dragging work for your own files and folders.
+- **Download** saves each file on its own; your browser may ask whether it may save several. Folders are left out.
+- **Dragging** a selected row takes the whole selection along. Drop it on a folder in the list or in the path
+  above it. A folder that does not take it shows a red dashed frame. On touch screens, use *Move* instead.
 
 ## Restore an older version { #versions }
 

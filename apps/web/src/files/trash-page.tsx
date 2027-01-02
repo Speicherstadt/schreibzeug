@@ -82,23 +82,25 @@ export const TrashPage = () => {
     setAsked(null);
     if (wanted === "all") {
       const table = messages.current;
-      clear.mutate([], {
-        onSuccess: () => {
-          table?.succeeded();
-          table?.announce({ look: "said", text: m.trash_page_cleared() });
-        },
-        onError: (error) =>
-          table?.announce({
-            look: "error",
-            back: section,
-            text: wasLost(error)
-              ? m.trash_page_clear_unsure()
-              : m.trash_page_clear_failed({ reason: messageOf(error) }),
-          }),
+      clear
+        .mutateAsync([])
+        .then(
+          () => {
+            table?.succeeded();
+            table?.announce({ look: "said", text: m.trash_page_cleared() });
+          },
+          (error) =>
+            table?.announce({
+              look: "error",
+              back: section,
+              text: wasLost(error)
+                ? m.trash_page_clear_unsure()
+                : m.trash_page_clear_failed({ reason: messageOf(error) }),
+            }),
+        )
         // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
         // Nichts, auch wenn es scheitert.
-        onSettled: () => section.current?.focus(),
-      });
+        .then(() => section.current?.focus());
       return;
     }
     const { node, table } = wanted;

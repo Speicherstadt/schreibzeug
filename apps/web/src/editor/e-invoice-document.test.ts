@@ -47,4 +47,131 @@ describe("an invoice read from a .docx", () => {
     const field = `${formula}${char("separate")}${result}${char("end")}`;
     expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(-50_000_000);
   });
+
+  it("reads the invoice number beside a text box", async () => {
+    const { docxContent, draftFromDocument } = await loadEinvoiceWriter();
+    const box = `<w:txbxContent><w:p><w:r><w:t>Vielen Dank!</w:t></w:r></w:p></w:txbxContent>`;
+    const xml = `<w:document ${W}><w:body><w:p><w:r>${box}</w:r><w:r><w:t>Rechnung Nr. 4711</w:t></w:r></w:p></w:body></w:document>`;
+    const { draft } = draftFromDocument(docxContent(zipSync({ "word/document.xml": strToU8(xml) })));
+    expect(draft.number).toBe("4711");
+  });
+});
+
+describe("an invoice read from a .docx with text boxes", () => {
+  const p = (...inner: string[]) => `<w:p>${inner.join("")}</w:p>`;
+  const r = (value: string) => `<w:r><w:t>${value}</w:t></w:r>`;
+  /** Wie Word ein Textfeld speichert: als Form und noch einmal im Fallback. */
+  const box = (...lines: string[]) => {
+    const content = `<w:txbxContent>${lines.map((line) => p(r(line))).join("")}</w:txbxContent>`;
+    return `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>${content}</w:drawing></mc:Choice><mc:Fallback><w:pict>${content}</w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+  };
+  const draftOf = async (...body: string[]) => {
+    const { docxContent, draftFromDocument } = await loadEinvoiceWriter();
+    const xml = `<w:document ${W}><w:body>${body.join("")}</w:body></w:document>`;
+    return draftFromDocument(docxContent(zipSync({ "word/document.xml": strToU8(xml) }))).draft;
+  };
+  const sender = "Muster GmbH · Hauptstraße 1 · 20095 Hamburg";
+  const buyer = ["Kunde AG", "Marktweg 5", "80331 München"].map((line) => p(r(line))).join("");
+  const details = box("Rechnungsdatum: 01.10.2026", "Rechnungsnummer: 4711", "Kundennr. 123");
+
+  it.each([
+    ["in the empty line above the address", p(r(sender)) + p(details)],
+    ["beside the sender's line", p(r(sender), details)],
+    ["beside a box with the sender's line", p(box(sender), details)],
+  ])("does not take the details %s for the buyer", async (_, top) => {
+    expect((await draftOf(top, buyer, p())).buyer).toMatchObject({ name: "Kunde AG", city: "München" });
+  });
+
+  it.each([
+    ["a space", '<w:r><w:t xml:space="preserve"> </w:t></w:r>'],
+    ["a page break", '<w:r><w:br w:type="page"/></w:r>'],
+  ])("does not take a box for the buyer when its paragraph has only %s", async (_, blank) => {
+    const project = p(blank, box("Projekthalle Nord"));
+    expect((await draftOf(p(r(sender)), project, buyer, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  it.each([
+    ["right after the sender's line", ""],
+    ["after a box with the details", p(details)],
+  ])("finds the buyer in a text box of their own %s", async (_, before) => {
+    const own = p(box("Kunde AG", "Marktweg 5", "80331 München"));
+    const site = ["Baustelle Nord", "Weg 3", "22222 Ort"].map((line) => p(r(line))).join("");
+    expect((await draftOf(p(r(sender)), before, own, site, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  const own = ["Muster GmbH", "Hauptstraße 1", "20095 Hamburg"];
+  it.each([
+    ["below the details", box("Rechnungsnummer: 4711", "", ...own)],
+    ["in a box of its own", details + box(...own, "Tel. 040 1234")],
+  ])("does not take the seller's address %s for the buyer", async (_, boxes) => {
+    expect((await draftOf(p(r(sender)), p(boxes), buyer, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  it.each([
+    ["with nothing below", ["Rechnung"]],
+    ["above another address", ["Leistungsort:", "Baustelle Nord", "Weg 3", "22222 Ort"]],
+  ])("finds a buyer at the seller's own address in a text box %s", async (_, below) => {
+    const field = p(box("Muster Holding GmbH", "Hauptstraße 1", "20095 Hamburg"));
+    const rest = below.map((line) => p(r(line))).join("");
+    expect((await draftOf(p(r(sender)), field, p(), rest, p())).buyer.name).toBe("Muster Holding GmbH");
+  });
+
+  it.each([
+    ["postcode", "Marktweg 5", "20095 Hamburg"],
+    ["street", "Hauptstraße 1", "80331 München"],
+  ])("finds a branch of the seller with the same %s in a text box", async (_, street, place) => {
+    const branch = p(box("Muster GmbH", street, place));
+    const { buyer: found } = await draftOf(p(r(sender)), branch, p(), p(r("Rechnung")), p());
+    expect(found).toMatchObject({ name: "Muster GmbH", street });
+  });
+
+  it("keeps two text boxes in one paragraph apart", async () => {
+    const both = p(details, box("Kunde AG", "Marktweg 5", "80331 München"));
+    expect((await draftOf(p(r(sender)), both, p(), p(r("Rechnung")))).buyer.name).toBe("Kunde AG");
+  });
+
+  it.each([0, 1])("reads the address around a text box at its line %i", async (at) => {
+    const lines = ["Kunde AG", "Marktweg 5", "80331 München"].map((line, index) =>
+      index === at ? p(r(line), details) : p(r(line)),
+    );
+    expect((await draftOf(p(r(sender)), p(), ...lines, p())).buyer.name).toBe("Kunde AG");
+  });
+
+  it("finds the buyer in a text box when no other text follows", async () => {
+    const field = p(box("Kunde AG", "Marktweg 5", "80331 München"));
+    expect((await draftOf(p(r(sender)), field)).buyer.name).toBe("Kunde AG");
+  });
+
+  it.each([
+    [7, "Kunde AG"],
+    [8, ""],
+  ])("looks at eight lines, %i before the place", async (count, name) => {
+    const more = Array.from({ length: count - 1 }, (_, index) => `Zusatz ${"abcdefgh"[index]}`);
+    const lines = ["Kunde AG", ...more, "80331 München"];
+    expect((await draftOf(p(r(sender)), ...lines.map((line) => p(r(line))), p())).buyer.name).toBe(name);
+    expect((await draftOf(p(r(sender)), p(box(...lines)), p(r("Betreff")), p())).buyer.name).toBe(name);
+  });
+
+  it("counts empty lines to the eight, but not the lines of text boxes", async () => {
+    const many = box(...Array.from({ length: 9 }, (_, index) => `Angabe ${index}`));
+    expect((await draftOf(p(r(sender), many), buyer, p())).buyer.name).toBe("Kunde AG");
+    expect((await draftOf(p(r(sender)), p().repeat(8), buyer, p())).buyer.name).toBe("");
+  });
+
+  it("does not look past the first block of text for the buyer", async () => {
+    const site = ["Leistungsort:", "Baustelle Nord", "Weg 3", "22222 Ort"].map((line) => p(r(line))).join("");
+    const { name } = (await draftOf(p(r(sender), details), p(r("Betreff")), p(), site)).buyer;
+    expect(name).toBe("");
+  });
+
+  it("does not take the seller for the buyer when there is no sender's line", async () => {
+    const seller = ["Muster GmbH", "Hauptstraße 1", "20095 Hamburg"].map((line) => p(r(line))).join("");
+    expect((await draftOf(p(details), seller, p(), buyer, p())).buyer.name).toBe("");
+  });
+
+  it("finds the seller in the third line of a letterhead", async () => {
+    const top = p(box("Muster GmbH", "Ihr Partner am Bau", sender));
+    const { seller } = await draftOf(top, p(), buyer, "<w:p/>".repeat(9));
+    expect(seller).toMatchObject({ name: "Muster GmbH", city: "Hamburg" });
+  });
 });

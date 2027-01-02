@@ -50,6 +50,29 @@ describe("createAccount", () => {
   });
 });
 
+describe("der Weg über den anderen Dienst", () => {
+  it("geht erst, wenn man ihn ruft: Die Seite kann vorher noch etwas fragen", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const bodies: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return Response.json({ url: "https://kontext.example/authorize", redirect: false });
+    });
+    const account = createAccount("https://example.org");
+    const back = { callbackURL: "/", errorCallbackURL: "/login" };
+    for (const attempt of [account.signInWithProvider, account.linkProvider]) {
+      const go = await attempt(back);
+      expect(bodies.pop()).toMatchObject({ ...back, disableRedirect: true });
+      expect(assign).not.toHaveBeenCalled();
+      go();
+      expect(assign).toHaveBeenCalledExactlyOnceWith("https://kontext.example/authorize");
+      assign.mockClear();
+    }
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("passwordFailure", () => {
   const failure = (error: Parameters<typeof passwordFailure>[0], online = true) =>
     passwordFailure(error, online, () => "Vielleicht gilt es schon.");

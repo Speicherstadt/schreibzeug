@@ -10,6 +10,17 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.
+- **Several files at once**: in a folder you can select several entries (boxes, Shift and a click, Ctrl+A, a long press
+  on a phone) and move them, download them one by one or put them into the trash together. If some fail, the message
+  names them and why; the others are done. You can also drag rows onto a folder, and a right click or Shift+F10 on a row
+  opens its menu ([files](https://schreibzeug.app/files.html#selection)).
+- **Text files, changed by someone else meanwhile**: the question now says that loading the new version loses your text,
+  and so does the button ("Discard and reload"). The highlighted button is "Save as copy", which loses nothing.
+- **Leaving a folder while something still runs**: if moving, deleting, copying, downloading, renaming or creating
+  fails after you have gone to another folder, the list you are in says so, or the next one you open. A single download
+  now arrives even if you have left the folder. Before, both were lost without a word.
+- **Desktop app on Windows**: dragging rows in the list and dropping files on a folder should now work in its window;
+  Tauri's own drop handler blocked both.
 - **Text typed just before the connection broke**: in a document, sheet, presentation or PDF, it is now saved once the
   connection is back, also if everything before it had already been saved. Before, the server refused that save if nobody
   else was in the file, and the text was only in the open tab. It can still refuse it if someone else saved the
@@ -34,10 +45,19 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   protects its sheets against renaming and deleting.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
-  last save was lost without a warning. If saving fails, the window asks whether you want to stay. If nothing answers,
-  the app still ends within about ten seconds.
+  last save was lost without a warning. If saving fails, or if text still waits for you to sign in again, the window asks
+  whether you want to stay. If nothing answers, the app still ends within about ten seconds.
   The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Signed out while a text file had unsaved text**: the sign-in page now says so, and that it comes back if you sign in
+  with the same account and keep the page open. In Kontext, the module stays marked as unsaved until the text is saved;
+  before, the mark went away. Signing out in Kontext drops the text, as signing out in Schreibzeug already did.
+- **Unsaved text in a text file after signing in again**: if you may only view the file by then, a message says that the
+  text could not be kept. Until the file is open again, the browser warns before you close the tab, not only on the
+  sign-in page.
+- **Unsaved or changed meanwhile, going on typing**: if the question came up while you were typing in a field, such as the
+  file's name, and you stay or close it, you can go on typing there. Before, if you clicked in or beside the question in
+  Chrome, Edge or the desktop app, the field looked active but took no keys until you clicked it again.
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
@@ -103,6 +123,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Signing in again after the session ended or you signed out**: if the server refuses a change you made before,
   such as a new folder on a slow connection, only after you have signed in again in the same tab, you stay signed
   in. Before, the sign-in page opened once more.
+- **Word files with text boxes**: Claude and the e-invoice dialog now read the text beside a text box, for example an
+  invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
+  text in the box could come twice.
 
 **Upgrading:**
 
