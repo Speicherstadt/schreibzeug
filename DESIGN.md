@@ -137,8 +137,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
   verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`), oder was die
   Eingaben behält: „Als Kopie speichern“ neben „Verwerfen und neu laden“ (`editor/conflict-dialog.tsx`). Der Text einer
-  Rückfrage mit `primary: "cancel"` lässt sich nicht markieren: Ein Mausklick nähme sonst dem Feld dahinter die
-  Schreibmarke (`keepsCaret` in `ui/dialog.tsx`).
+  solchen ungebetenen Rückfrage lässt sich nicht markieren: Ein Mausklick nähme sonst dem Feld dahinter die
+  Schreibmarke (`keepsCaret` in `ui/dialog.tsx`, bei `primary: "cancel"` von selbst).
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).

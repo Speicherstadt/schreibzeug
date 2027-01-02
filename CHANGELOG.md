@@ -52,9 +52,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Unsaved text in a text file after signing in again**: if you may only view the file by then, a message says that the
   text could not be kept. Until the file is open again, the browser warns before you close the tab, not only on the
   sign-in page.
-- **Unsaved changes, going on after "Stay"**: if the question came up while you were typing in a field, such as the file's
-  name, you can go on typing there. Before, if you answered with the mouse in Chrome, Edge or the desktop app, the field
-  looked active but took no keys until you clicked it again.
+- **Unsaved or changed meanwhile, going on typing**: if the question came up while you were typing in a field, such as the
+  file's name, and you stay or close it, you can go on typing there. Before, if you answered with the mouse in Chrome,
+  Edge or the desktop app, the field looked active but took no keys until you clicked it again.
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,
