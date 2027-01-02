@@ -104,6 +104,13 @@ describe("openWordDocument in a shared session", () => {
     expect(engine.api().calls.some(([name]) => name === "asc_openDocumentFromBytes")).toBe(false);
   });
 
+  it("richtet sich nur einmal ein, auch wenn sich die Datei im selben Rahmen neu öffnet (cell-reopen.ts)", async () => {
+    const { engine } = await openShared();
+    const before = engine.api().calls.length;
+    engine.api().emit("asc_onDocumentContentReady");
+    expect(engine.api().calls.slice(before)).toEqual([]);
+  });
+
   it("gives the engine a socket.io stand-in", async () => {
     const { engine } = await openShared();
     expect(typeof engine.window.io).toBe("function");

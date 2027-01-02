@@ -164,6 +164,15 @@ describe("followCuts", () => {
     expect(images.current).toEqual({ "media/a.png": "blob:a" });
   });
 
+  it("zeigt nach dem Neuöffnen die Ecken der Kommentare und füllt den Rahmen, wie cell.ts beim ersten Mal", () => {
+    const { api, cutTo } = start();
+    const comments = vi.spyOn(api, "asc_showComments");
+    const resize = vi.spyOn(api, "asc_Resize");
+    cutTo(2);
+    expect(comments.mock.calls).toEqual([[false]]);
+    expect(resize).toHaveBeenCalledOnce();
+  });
+
   it("bleibt auf dem Blatt, dessen neuer Name zurückgenommen ist", () => {
     const { shown, sheets, whenClosed, cutTo } = start();
     shown.sheet = 1;

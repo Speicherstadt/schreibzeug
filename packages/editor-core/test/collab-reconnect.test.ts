@@ -225,6 +225,16 @@ describe("rejoin", () => {
     expect(at.opened).toHaveLength(3);
   });
 
+  it("bringt der Engine nichts mehr aus der alten Verbindung", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    at.receive({ type: "license" });
+    channel.rejoin();
+    channel.listen(at.listener);
+    expect(at.events).toEqual([]);
+  });
+
   it("sagt es der Engine einmal, wenn die neue Verbindung nicht zustande kommt", async () => {
     const at = await rejoined();
     at.channel.listen(at.listener);
