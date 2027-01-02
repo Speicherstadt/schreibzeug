@@ -304,6 +304,33 @@ test("with the keyboard the row with the focus comes out from under a failure", 
   await expect.poll(() => overlap(alert, button)).toBe(false);
 });
 
+test("with large text on a phone a confirmation leaves the room to a failure, and the focus is free", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openList(page, testInfo, 14);
+  await page.addStyleTag({ content: "html { font-size: 32px !important }" });
+  await choose(page, ["Ordner 03"]);
+  await rowAction(page, "Ordner 02", "In den Papierkorb");
+  await expect(status(page)).toContainText("Ordner 02");
+  await page.route("**/api/nodes/*/trash", (route) =>
+    route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört. ".repeat(8) } } }),
+  );
+  await rowAction(page, "Ordner 04", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await row(page, "Ordner 12").getByRole("button").last().focus();
+  await page.keyboard.press("Shift+Tab");
+  // Die Bestätigung ist noch da, zu hören und nicht zu sehen.
+  await expect(status(page)).toContainText("Ordner 02");
+  const isFree = await page.evaluate(() => {
+    const focused = document.activeElement;
+    const box = focused?.getBoundingClientRect();
+    if (!focused?.matches("tr button") || !box) return false;
+    return focused.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+  expect(isFree).toBe(true);
+});
+
 test("a failure that made way for the search field stays at the top while the list scrolls", async ({
   page,
 }, testInfo) => {
