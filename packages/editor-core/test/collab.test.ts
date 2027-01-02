@@ -497,6 +497,55 @@ describe("createFrameSocketIO", () => {
     });
   });
 
+  describe("a lock that is freed while the connection is gone (#789)", () => {
+    const cell = (guid: string) => ({ user: "ben", time: 1, block: { guid, sheetId: "1" } });
+    const auth = (...locks: unknown[]) => ({ type: "auth", locks });
+    const freed = (...locks: unknown[]) => ["message", { type: "releaseLock", locks }];
+
+    const start = async () => {
+      const link = await connected({ JSON, reportError: () => {} });
+      const comeBack = (message: object) => {
+        link.sockets.drop();
+        link.timers.runAll();
+        link.sockets.receive(session(1));
+        link.sockets.receive(message);
+      };
+      const releases = () => link.events.filter(([, data]) => JSON.stringify(data)?.includes("releaseLock"));
+      return { ...link, comeBack, releases };
+    };
+
+    it("tells the engine after it is signed in again, and keeps what the relay still names", async () => {
+      const { sockets, events, comeBack, releases } = await start();
+      sockets.receive(auth(cell("a")));
+      sockets.receive({ type: "getLock", locks: { b: cell("b") } });
+      expect(releases()).toEqual([]);
+
+      comeBack(auth(cell("b")));
+      expect(events.slice(-2)).toEqual([["message", auth(cell("b"))], freed(cell("a"))]);
+      comeBack(auth());
+      expect(events.at(-1)).toEqual(freed(cell("b")));
+      comeBack(auth());
+      expect(releases()).toHaveLength(2);
+    });
+
+    it("says nothing about locks the engine has already heard are free", async () => {
+      const { sockets, comeBack, releases } = await start();
+      sockets.receive({ type: "getLock", locks: { a: cell("a"), b: cell("b") } });
+      sockets.receive({ type: "releaseLock", locks: [cell("a")] });
+      sockets.receive({ type: "saveChanges", changes: [], locks: [cell("b")] });
+      comeBack(auth());
+      expect(releases()).toHaveLength(1);
+    });
+
+    it("knows the locks of a text document, which are named by their paragraph", async () => {
+      const { sockets, events, comeBack } = await start();
+      const paragraph = (block: string) => ({ user: "ben", time: 1, block });
+      sockets.receive({ type: "getLock", locks: { p1: paragraph("p1"), p2: paragraph("p2") } });
+      comeBack({ type: "auth", locks: { p2: paragraph("p2") } });
+      expect(events.at(-1)).toEqual(freed(paragraph("p1")));
+    });
+  });
+
   it("closes the channel when the engine disconnects", async () => {
     const { sockets, socket, events } = await connected();
     socket.disconnect();

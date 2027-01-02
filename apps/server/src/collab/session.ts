@@ -36,7 +36,7 @@ import {
   takeSaveLock,
 } from "./save-lock";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
-import { holdersOf, holdsStruck, type Struck, strike } from "./struck";
+import { holdersOf, holdsStruck, nextTime, type Struck, strike } from "./struck";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
@@ -100,7 +100,7 @@ export type Session = {
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
-  /** Die früheste gestrichene Änderung und die früheste von jemand anderem (`restore`, `strike`). */
+  /** Die früheste gestrichene Änderung, die früheste von jemand anderem und die späteste (`restore`, `strike`). */
   struck?: ReadonlyArray<Struck>;
   /**
    * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
@@ -243,8 +243,8 @@ const MODIFIED = { type: "error", description: "Restore error. Document modified
  * session gave out that id: a session that started over (the server restarted, say) has none of
  * the changes the client's copy holds, and anyone joining it would open a different document.
  * And it works only if nobody else changed the document meanwhile: the last change by someone else must be the one the
- * client last saw (`lastOtherSaveTime`, exactly the time this relay sent: DocsCoServer compares whole seconds and
- * so lets in a copy that lacks a change of the same second), and the
+ * client last saw (`lastOtherSaveTime`, exactly the time this relay sent, and no two changes have the same, struck.ts
+ * `nextTime`: DocsCoServer compares whole seconds and so lets in a copy that lacks a change of the same second), and the
  * blocks it held may be taken again. Then it keeps its user id and its locks; otherwise it gets an
  * error and has to open the document again (DocsCoServer.js auth, "Restore error. …").
  */
@@ -517,16 +517,18 @@ const acknowledgeResent = (
   };
 };
 
-const storedChanges = (session: Session, participant: Participant, data: Incoming, now: number) =>
-  parseChanges(data.changes).map(
-    (change): StoredChange => ({
+const storedChanges = (session: Session, participant: Participant, data: Incoming, now: number) => {
+  const first = nextTime(session, now);
+  return parseChanges(data.changes).map(
+    (change, index): StoredChange => ({
       docid: session.fileId,
       change: JSON.stringify(change),
-      time: now,
+      time: first + index,
       user: participant.id,
       useridoriginal: participant.idOriginal,
     }),
   );
+};
 
 /** Ab wo ein Speichern das Protokoll kürzt; nur sein erster Teil tut es. */
 const cutsAt = (data: Incoming): number =>

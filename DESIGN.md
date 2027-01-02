@@ -97,9 +97,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   erzwungene Farben („Barrierefreiheit“). Solange eine Anfrage läuft, sperrt `busy` den Knopf und lässt ihm den Fokus,
   auch für den nächsten Versuch nach einem Fehler; `disabled` nimmt ihn weg und heißt nur „geht gerade nicht“ (nichts
   ausgewählt). Lange Beschriftungen in einem Dialog brechen mit großem Text um, statt herauszuragen, und der Knopf ist
-  am Handy mindestens 44 px hoch: in Rückfragen mit `WRAPPING`, in Listen und Formularen mit `PHONE_WRAPPING`, das auch
-  Wörter trennt. „Rückgängig“ und „Wiederholen“ (`toolbar/undo-redo.tsx`) werden erst `disabled`, wenn der Fokus sie
-  verlässt.
+  am Handy mindestens 44 px hoch: in Rückfragen und bei „E-Rechnung erstellen“ mit `WRAPPING`, sonst in Listen und
+  Formularen mit `PHONE_WRAPPING`, das auch Wörter trennt. „Rückgängig“ und „Wiederholen“ (`toolbar/undo-redo.tsx`)
+  werden erst `disabled`, wenn der Fokus sie verlässt.
   Innen steht der Ring (`ui/focus-ring.ts`) auf der gewählten Ansicht einer Notiz, in der Schriftfarbe der Fläche, weil
   der Rahmen der Gruppe ihn außen abschneidet, auf den Blattreitern, weil ihre Leiste scrollt, und auf jedem Farbfeld,
   hell und dunkel zugleich, weil der Umriss außen dort „gewählt“ heißt. Auch eine Notiz oder Textdatei, die man nur
@@ -228,8 +228,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
   Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
-- Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
-  `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
+- Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. In der Liste der Konten haften sie oben
+  und nehmen keinen Platz (`settings/done-notice.tsx`); Fehler stehen dort in der Zeile des Kontos. Kopier-Knöpfe sind
+  immer `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
   Fehler sagt die Live-Region des Knopfes an.
 
 ## Texte und Screenshots

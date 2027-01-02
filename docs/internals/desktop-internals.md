@@ -151,13 +151,34 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
 
   Hidden files, Office's `~$` lock files and `desktop.ini`/`Thumbs.db` are not listed, and a new file, folder or name
   that the list would hide is rejected (400) before anything happens on the disk.
+- **What the system refuses** comes back as an answer with a code (`src/disk-errors.ts`, `src/disk-steps.ts`): no rights or a read-only drive
+  (`EACCES`, `EPERM`, `EROFS`) as `folder_read_only`, `folder_unreadable` or `file_unreadable`, a full drive (`ENOSPC`,
+  `EDQUOT`) as `disk_full`.
+
+  If renaming or moving fails, the server tries whether the folders can be written to. If so, only the file is the reason
+  (`entry_locked`): Windows refuses to replace one that is read-only or open in another program. One that cannot even be
+  read is `file_in_use`. The errors of Windows are only simulated in the tests.
+
+  A copy goes straight to its name and is removed if it fails: on macOS the copy of a locked file is locked too and could
+  not be renamed.
+
+  Recent files and the search by ID skip a subfolder that cannot be read.
+
+  Deleting is up to the system's trash, which gives no reason: always `trash_failed`.
 - **IDs**: the API names nodes by UUID; here a node's ID is a UUID v5 of its path below the top level, so a link stays
   the same after a restart.
 
   Renaming or moving keeps the ID as long as the server is running (`src/ids.ts`), so an open editor stays with its
-  file.
+  file. Deleting ends it, also for everything in a deleted folder: a new file at the same path gets another ID, so a
+  window that still has the old one open cannot save over it. After a restart the new file has the usual ID of its path.
+  What comes back out of the trash is known by its inode and time of creation, a file also by its last change, and gets
+  its old ID back. A file gets a new one if it has further hard links or was changed before the app saw it again; so
+  does anything on a drive without times of creation or where the inode changes on the way, such as FAT.
 - **Deleting** moves to the system trash (`gio trash` on Linux, the Finder on macOS, the Recycle Bin on Windows;
-  `src/trash.ts`) and only counts as done once the file is gone.
+  `src/trash.ts`) and only counts as done once the file is gone. A save of the file still under way is waited for.
+  Windows that have the file open then say that it no longer exists and keep its text on the screen to download;
+  Markdown and text files, which have no editing session, only with the next save. If someone takes the file back out
+  of the trash in the file manager, they have to reload the page to go on.
 
   There is no trash page of its own, no sharing, no links, no versions to go back to, no search and no jobs for an
   open document; these routes answer “Das gibt es nur auf einem Schreibzeug-Server” (that only exists on a Schreibzeug

@@ -111,6 +111,6 @@ describe("the demo's folder in memory", () => {
     await folder.createFile(null, "b.md", bytes(""));
     await folder.createFolder(null, "Ordner");
     await folder.write(a.id, bytes("neu"));
-    expect((await folder.recent()).map((node) => node.name)).toEqual(["a.md", "b.md"]);
+    expect(value(await folder.recent()).map((node) => node.name)).toEqual(["a.md", "b.md"]);
   });
 });
