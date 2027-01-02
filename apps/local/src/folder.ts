@@ -305,7 +305,9 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
         const [from, to] = [absolute(path), absolute(next)];
         if (from && to && (await isFree(next))) {
           const copied = await copyWhole(from, to);
-          return copied.ok ? nodeAt(next) : copied;
+          if (copied.ok) return nodeAt(next);
+          // Someone took the name since `isFree`, such as a second copy made at the same time.
+          if (copied.error.kind !== "name_taken") return copied;
         }
       }
       return fail("name_taken", "name_taken");
