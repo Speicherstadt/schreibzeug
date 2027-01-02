@@ -26,7 +26,15 @@ export { newSvgKeeper } from "./svg-keeper";
 export { isPictureLost, withSvgStandIns } from "./svg-pictures";
 export { TEMPLATES, type Template, type TemplateFormat } from "./templates";
 export { boundedUnzip, isArchiveTooLarge, MAX_UNZIPPED_BYTES } from "./unzip";
-export { blankXlsx, type CellStyle, type CellValue, columnName, type Sheet, xlsx } from "./xlsx";
+export {
+  blankXlsx,
+  type CellStyle,
+  type CellValue,
+  columnName,
+  SHEET_LIMITS,
+  type Sheet,
+  xlsx,
+} from "./xlsx";
 export { type Appended, appendRows } from "./xlsx-append";
-export { type SheetRows, xlsxRows, xlsxSheets } from "./xlsx-read";
+export { type SheetCell, type SheetRow, type SheetRows, xlsxRows, xlsxSheets } from "./xlsx-read";
 export { escapeXml } from "./zip";

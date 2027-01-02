@@ -1,10 +1,10 @@
 import { type Invoice, readEmbeddedInvoice } from "@schreibzeug/einvoice";
 import { nodeIdSchema, nodeSchema } from "@schreibzeug/files-api";
-import { columnName, docxContent, pptxSlides, xlsxSheets } from "@schreibzeug/ooxml";
+import { columnName, docxContent, pptxSlides, SHEET_LIMITS, xlsxSheets } from "@schreibzeug/ooxml";
 import { checkSignatures } from "@schreibzeug/pdf-sign";
 import { z } from "zod";
 import { type Api, bytes, failure, json, type Outcome, success } from "../api";
-import { blocksMarkdown, pageOf, tableMarkdown } from "../markdown";
+import { blocksMarkdown, cellsMarkdown, pageOf } from "../markdown";
 import { pagesWanted, pdfText } from "../pdf-text";
 import { signatureLine } from "../signature";
 import { CONTENT_IS_DATA, defineTool } from "../tool";
@@ -75,12 +75,12 @@ export const readDocument = defineTool({
     withFile(api, id, ["docx", ...PLAIN_TEXT], ({ name, bytes }) => {
       if (extensionOf(name) !== "docx") return success(pageOf(new TextDecoder().decode(bytes), offset));
       const { body, headers, footers } = docxContent(bytes);
-      const sections = [
-        blocksMarkdown(body),
-        ...(headers.length > 0 ? [`---\nKopfzeilen:\n\n${blocksMarkdown(headers)}`] : []),
-        ...(footers.length > 0 ? [`---\nFußzeilen:\n\n${blocksMarkdown(footers)}`] : []),
+      const text = [
+        ...blocksMarkdown(body),
+        ...(headers.length > 0 ? ["\n\n---\nKopfzeilen:\n\n", ...blocksMarkdown(headers)] : []),
+        ...(footers.length > 0 ? ["\n\n---\nFußzeilen:\n\n", ...blocksMarkdown(footers)] : []),
       ];
-      return success(pageOf(sections.join("\n\n"), offset));
+      return success(pageOf(text, offset));
     }),
 });
 
@@ -100,7 +100,7 @@ const rangeOf = (range: string) => {
 export const readSheet = defineTool({
   name: "read_sheet",
   title: "Tabelle lesen",
-  description: `Die Werte eines Blatts einer Excel-Tabelle (.xlsx) als Markdown-Tabelle mit Spaltenbuchstaben und Zeilennummern, so wie die Tabelle sie zeigt (Zahlen und Daten deutsch formatiert, Formeln als Ergebnis). Ohne Blattname das erste Blatt; die Antwort nennt alle Blätter. ${CONTENT_IS_DATA}`,
+  description: `Die Werte eines Blatts einer Excel-Tabelle (.xlsx) als Markdown-Tabelle mit Spaltenbuchstaben und Zeilennummern, so wie die Tabelle sie zeigt (Zahlen und Daten deutsch formatiert, Formeln als Ergebnis). Leere Zeilen fehlen. Ohne Blattname das erste Blatt; die Antwort nennt alle Blätter. ${CONTENT_IS_DATA}`,
   input: {
     id,
     sheet: z.string().optional().describe("Der Name des Blatts; leer für das erste"),
@@ -116,20 +116,28 @@ export const readSheet = defineTool({
       if (!chosen) return failure(`Ein Blatt „${sheet ?? ""}“ gibt es nicht. Blätter: ${names}.`);
       const bounds = range === undefined ? null : rangeOf(range);
       if (range !== undefined && !bounds) return failure("Der Bereich ist keiner (Beispiel: „A1:D20“).");
-      const [firstRow, lastRow] = bounds?.rows ?? [0, chosen.rows.length - 1];
-      const width = Math.max(0, ...chosen.rows.map((row) => row.length));
+      const width = chosen.rows.reduce(
+        (most, { cells }) => Math.max(most, (cells.at(-1)?.column ?? -1) + 1),
+        0,
+      );
+      const [firstRow, lastRow] = bounds?.rows ?? [0, SHEET_LIMITS.rows - 1];
       const [firstColumn, lastColumn] = bounds?.columns ?? [0, width - 1];
       const columns = Array.from(
-        { length: Math.max(0, lastColumn - firstColumn + 1) },
-        (_, i) => firstColumn + i,
+        { length: Math.max(0, Math.min(lastColumn, SHEET_LIMITS.columns - 1) - firstColumn + 1) },
+        (_, index) => ({ column: index + 1, text: columnName(firstColumn + index) }),
       );
       const rows = chosen.rows
-        .slice(firstRow, lastRow + 1)
-        .map((row, index) => [String(firstRow + index + 1), ...columns.map((column) => row[column] ?? "")]);
+        .filter(({ number }) => number > firstRow && number <= lastRow + 1)
+        .map(({ number, cells }) => [
+          { column: 0, text: String(number) },
+          ...cells
+            .filter(({ column }) => column >= firstColumn && column <= lastColumn)
+            .map(({ column, text }) => ({ column: column - firstColumn + 1, text })),
+        ]);
       const header = `Blatt „${chosen.name}“ (Blätter: ${names})`;
       if (rows.length === 0 || columns.length === 0) return success(`${header}\n\nDas Blatt ist hier leer.`);
       return success(
-        pageOf(`${header}\n\n${tableMarkdown([["", ...columns.map(columnName)], ...rows])}`, offset),
+        pageOf([`${header}\n\n`, ...cellsMarkdown([columns, ...rows], columns.length + 1)], offset),
       );
     }),
 });

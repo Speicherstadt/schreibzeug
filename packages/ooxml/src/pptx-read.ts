@@ -1,4 +1,5 @@
 import { strFromU8 } from "fflate";
+import { closedMatches } from "./closed-matches";
 import { boundedUnzip } from "./unzip";
 
 /*
@@ -27,9 +28,9 @@ const attribute = (tag: string, name: string): string | undefined =>
 
 /** The paragraphs of a piece of DrawingML, each the text of its runs; <a:br/> is a line break. */
 const paragraphsOf = (xml: string): string[] =>
-  [...xml.matchAll(/<a:p>([\s\S]*?)<\/a:p>|<a:p\s[^>]*>([\s\S]*?)<\/a:p>/g)]
+  closedMatches(xml, /<a:p(?:\s[^<>]*)?>([\s\S]*?)(<\/a:p>|$)/g)
     .map((match) =>
-      [...(match[1] ?? match[2] ?? "").matchAll(/<a:t>([\s\S]*?)<\/a:t>|<a:br\b[^>]*\/>/g)]
+      closedMatches(match[1] ?? "", /<a:t>([\s\S]*?)(<\/a:t>|$)|<a:br\b[^<>]*\/>/g)
         .map((part) => (part[0].startsWith("<a:br") ? "\n" : unescapeXml(part[1] ?? "")))
         .join(""),
     )
@@ -37,8 +38,8 @@ const paragraphsOf = (xml: string): string[] =>
 
 /** The shapes of a slide with the placeholder type each one has (or undefined). */
 const shapesOf = (xml: string): { type: string | undefined; xml: string }[] =>
-  [...xml.matchAll(/<p:(sp|graphicFrame)\b[\s\S]*?<\/p:\1>/g)].map(([shape]) => ({
-    type: attribute(/<p:ph\b[^>]*>/.exec(shape)?.[0] ?? "", "type"),
+  closedMatches(xml, /<p:(sp|graphicFrame)\b[\s\S]*?(<\/p:\1>|$)/g).map(([shape]) => ({
+    type: attribute(/<p:ph\b[^<>]*>/.exec(shape)?.[0] ?? "", "type"),
     xml: shape,
   }));
 
@@ -62,7 +63,7 @@ const relationsOf = (
   const folder = part.split("/").slice(0, -1).join("/");
   const name = part.split("/").at(-1) ?? "";
   const rels = files[`${folder}/_rels/${name}.rels`];
-  return [...(rels ? strFromU8(rels) : "").matchAll(/<Relationship\b[^>]*>/g)].map(([tag]) => ({
+  return [...(rels ? strFromU8(rels) : "").matchAll(/<Relationship\b[^<>]*>/g)].map(([tag]) => ({
     id: attribute(tag, "Id") ?? "",
     type: attribute(tag, "Type") ?? "",
     target: resolvePart(part, attribute(tag, "Target") ?? ""),
@@ -74,25 +75,34 @@ export const pptxSlides = (pptx: Uint8Array): SlideText[] => {
   const files = boundedUnzip(pptx, (name) => name.startsWith("ppt/"));
   const presentation = files["ppt/presentation.xml"];
   if (!presentation) return [];
-  const relations = relationsOf(files, "ppt/presentation.xml");
-  const slideIds = [...strFromU8(presentation).matchAll(/<p:sldId\b[^>]*>/g)].map(([tag]) =>
-    attribute(tag, "r:id"),
+  // Zwei Beziehungen mit derselben Id: Es gilt die erste.
+  const targets = new Map<string | undefined, string>(
+    relationsOf(files, "ppt/presentation.xml")
+      .toReversed()
+      .map(({ id, target }) => [id, target]),
   );
-  return slideIds.flatMap((relationId) => {
-    const path = relations.find((relation) => relation.id === relationId)?.target;
-    const bytes = path ? files[path] : undefined;
-    if (!path || !bytes) return [];
-    const shapes = shapesOf(strFromU8(bytes));
+  const paths = [...strFromU8(presentation).matchAll(/<p:sldId\b[^<>]*>/g)].map(([tag]) =>
+    targets.get(attribute(tag, "r:id")),
+  );
+  const read = new Set<string>();
+  /** Ein Teil gehört zu einer einzigen Folie (13.3.5, 13.3.8); nennt ihn eine zweite, zählt er dort nicht. */
+  const partOnce = (path: string | undefined): string | undefined => {
+    const bytes = path === undefined || read.has(path) ? undefined : files[path];
+    if (path === undefined || !bytes) return undefined;
+    read.add(path);
+    return strFromU8(bytes);
+  };
+  return paths.flatMap((path) => {
+    const xml = partOnce(path);
+    if (path === undefined || xml === undefined) return [];
+    const shapes = shapesOf(xml);
     const title = shapes.find((shape) => shape.type && TITLES.has(shape.type));
     const notesPath = relationsOf(files, path).find((relation) =>
       relation.type.endsWith("/notesSlide"),
     )?.target;
-    const notesBytes = notesPath ? files[notesPath] : undefined;
-    const notes = notesBytes
-      ? shapesOf(strFromU8(notesBytes))
-          .filter((shape) => shape.type === "body")
-          .flatMap((shape) => paragraphsOf(shape.xml))
-      : [];
+    const notes = shapesOf(partOnce(notesPath) ?? "")
+      .filter((shape) => shape.type === "body")
+      .flatMap((shape) => paragraphsOf(shape.xml));
     return [
       {
         title: title ? paragraphsOf(title.xml).join(" ") || undefined : undefined,

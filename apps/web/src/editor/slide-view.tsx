@@ -94,7 +94,8 @@ export const SlideView = ({
         unsaved={engineLeaving(editor, saving)}
         ready={editor !== null}
         readOnly={file.readOnly}
-        file={fileActions}
+        // Mitten in der Vorführung öffnet keine neue Fassung: Sie bräche ab.
+        file={state.show.running ? { ...fileActions, onReplaced: undefined } : fileActions}
         onRename={onRename}
         onDownload={download}
         pdf={chrome.pdf}

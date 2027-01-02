@@ -140,7 +140,7 @@ guided by the annotations, is the safeguard (`packages/mcp/src/tool.ts` `confirm
 | `create_from_template` | A file from a template with filled-in placeholders (`[Nr.]`, `[Datum]` …); says which are still open | write |
 | `create_sheet` | An .xlsx from sheets with rows: numbers, texts, formulas, with the formats bold, currency, date, percent | write |
 | `create_presentation` | A .pptx from slides (title, content, title only, blank) | write |
-| `append_rows` | Rows below the last row of a sheet, as a new version | write |
+| `append_rows` | Rows below the last row of a sheet, as a new version; based on the version it read, like `write_text` | write |
 | `einvoice_xml` | Factur-X XML (EN 16931) from the data of an invoice, checked first (`draftProblems`) | write |
 | `upload_file` | A small file from the conversation (up to 1 MB), as text or base64; with `text` and a name ending in `.md`, a Markdown note | write |
 | `write_text` | The text of a Markdown note or text file, replaced or appended, in the file's encoding and with its line endings; based on the version it read, so a save in between is not overwritten ([Markdown and text files](https://schreibzeug.app/text.html)) | write |
@@ -162,9 +162,21 @@ An Office file is unzipped with a budget (`packages/ooxml` `boundedUnzip`): the 
 128 MiB, by the sizes the zip states, and each part stops unzipping as soon as it delivers more than stated, so a
 small zip bomb cannot block the server; the tool answers that the file is too large.
 
-The same applies to `list_templates`, `create_from_template` and `append_rows`. A scan without a text layer reads as
-empty; the text recognition in the app gives it one. ODT and the older formats need x2t, which runs in the browser:
-open them in Schreibzeug first.
+Reading takes time in proportion to the size of the file. XML with tags or elements that never end is searched once,
+not again from each of them (`packages/ooxml/src/closed-matches.ts`), and a sheet, slide or notes part is read once,
+however often the file names it. A zip counts as damaged if its entries are larger packed than the whole file, so
+several share the same bytes, or if it has more than 65,535 of them, the most without Zip64.
+
+`docxContent` tells up to 100 text boxes inside each other apart; what is deeper counts as part of the innermost of
+them.
+
+`xlsxSheets` keeps only the rows and cells that hold something, with their numbers, up to XFD1048576, the last cell of
+a sheet in Excel. `read_sheet` leaves out empty rows. A table is filled up to its width only in the part that is
+answered (`src/markdown.ts` `pageOf`), so one cell far to the right costs nothing.
+
+The budget for unzipping and the checks of the zip also apply to `list_templates`, `create_from_template` and
+`append_rows`. A scan without a text layer reads as empty; the text recognition in the app gives it one. ODT and the
+older formats need x2t, which runs in the browser: open them in Schreibzeug first.
 
 The creating tools write the file on the server, without an open editor, and save
 it as an upload from the interface would (`POST /api/files`; `append_rows` saves a new version with

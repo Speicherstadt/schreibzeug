@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EmbedProvider } from "../embed/bridge";
 import { createEmbed } from "../embed/embed";
 import { m } from "../paraglide/messages";
@@ -23,16 +23,17 @@ const RELOAD_ADVICE = m.use_document_save_ended({ reason: "Keine Rechte." });
 const host = document.createElement("div");
 let root: Root;
 
-type Access = Pick<FileActions, "noAccess" | "onOnlyViewing">;
+type Access = Pick<FileActions, "noAccess" | "onOnlyViewing" | "onReplaced">;
 
 /** `failed`: Die Engine fällt aus, während gefragt wird. */
-type Change = { access: Access; failed?: boolean };
+type Change = { access: Access; failed?: boolean; modified?: boolean; saving?: boolean; readOnly?: boolean };
 
 const opened: { change?: (change: Change) => void } = {};
 
 /** Ein Editor, der endgültig getrennt ist und dessen Rest sich nicht speichern lässt. */
 const Editor = () => {
-  const [{ access, failed = false }, setChange] = useState<Change>({ access: {} });
+  const [change, setChange] = useState<Change>({ access: {} });
+  const { access, failed = false, modified = true, saving = false, readOnly = false } = change;
   opened.change = setChange;
   return (
     <EditorHeader
@@ -40,14 +41,15 @@ const Editor = () => {
       format="docx"
       document={{
         status: "ready",
-        modified: true,
+        modified,
         connected: false,
         ended: true,
         failed,
         pasting: false,
       }}
       failure={null}
-      saving={{ save: async () => false, saving: false, failure: RELOAD_ADVICE }}
+      readOnly={readOnly}
+      saving={{ save: async () => false, saving, failure: RELOAD_ADVICE }}
       ready
       file={{ onNew: () => {}, onReopen: () => {}, onClose: () => {}, ...access }}
       onDownload={() => {}}
@@ -64,8 +66,7 @@ const Editor = () => {
   );
 };
 
-/** Jemand will gehen, und während der Rückfrage ändert sich der Zugriff. */
-const leaveUnsaved = async (access: Access, failed = false) => {
+const open = async () => {
   const rootRoute = createRootRoute({
     component: () => (
       <EmbedProvider embed={createEmbed(undefined)}>
@@ -82,6 +83,12 @@ const leaveUnsaved = async (access: Access, failed = false) => {
   });
   await act(async () => router.load());
   await act(async () => root.render(<RouterProvider router={router as never} />));
+  return history;
+};
+
+/** Jemand will gehen, und während der Rückfrage ändert sich der Zugriff. */
+const leaveUnsaved = async (access: Access, failed = false) => {
+  const history = await open();
   await act(async () => history.push("/shared"));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
   await act(async () => opened.change?.({ access, failed }));
@@ -120,4 +127,27 @@ it("rät nach einem Ausfall der Engine weiter zur Kopie: Dann bleibt das Dokumen
   const onOnlyViewing = vi.fn();
   await leaveUnsaved({ onOnlyViewing }, true);
   expect(reason()).toBe(RELOAD_ADVICE);
+});
+
+describe("wenn eine andere Version an die Stelle der offenen trat", () => {
+  const replace = async (change: Omit<Change, "access">) => {
+    const onReplaced = vi.fn();
+    await open();
+    await act(async () => opened.change?.({ access: { onReplaced }, ...change }));
+    return onReplaced;
+  };
+
+  it("öffnet er sie, sobald hier nichts mehr ungespeichert ist", async () => {
+    expect(await replace({ modified: false })).toHaveBeenCalledTimes(1);
+    expect(await replace({ modified: true, readOnly: true })).toHaveBeenCalledTimes(1);
+  });
+
+  it("bleibt das Dokument stehen, solange etwas nur hier steht oder die Engine ausgefallen ist", async () => {
+    expect(await replace({ modified: true })).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="save-notice"]')?.textContent).toBe(
+      m.edit_page_replaced_unsaved(),
+    );
+    expect(await replace({ modified: false, saving: true })).not.toHaveBeenCalled();
+    expect(await replace({ modified: false, failed: true })).not.toHaveBeenCalled();
+  });
 });

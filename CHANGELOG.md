@@ -7,6 +7,16 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signing, recognizing text and restoring while others have the file open**: the new version now stays the newest, and
+  everyone who is connected gets it with a note. Before, the next automatic save of someone else replaced it, for
+  example a digitally signed PDF by one without the signature. If someone else has changed the PDF meanwhile, signing and
+  text recognition now say so instead of saving without the change. A signed PDF that was changed can be signed again
+  without everyone closing it first. Over the API, saving without a session and restoring answer 409 `not_all_saved`
+  while someone's change is not saved yet: try again after a few seconds.
+  Rows an assistant adds (`append_rows`) no longer replace what someone saved meanwhile: the assistant is told and can try
+  again.
+- **Old tabs**: a copy from a tab that lost its connection no longer replaces a version that came from elsewhere since,
+  nor text that others had saved before the shared session ran out after an hour.
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.
@@ -95,6 +105,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   and the server go on working meanwhile. In the browser this needs HTTPS.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
   iterations to derive its key is now refused. Export it again with fewer, for example with the default of OpenSSL.
+- **Damaged and unusual files**: reading an Office file or the signatures of a PDF, over MCP, for mail merge or for an
+  e-invoice, now takes time in proportion to its size, also if many parts of it have no end or a line is very long. A
+  file whose zip archive names the same content many times, or more than 65,535 parts, counts as damaged. Over MCP,
+  lists are indented by at most eight levels, as in Word, and empty rows of a sheet are left out. A PDF that names far
+  more objects than it holds is not signed.
 - **Documentation in German**: the home page, the overview and "Hosted or with a partner" are now in German too,
   at [schreibzeug.app/de/](https://schreibzeug.app/de/).
 - **Opening a folder**: its name stands above the list at once when you open it from a list, the path or the

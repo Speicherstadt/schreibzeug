@@ -1,5 +1,4 @@
-import { createLocalApp, type LocalGate, type LocalUser, ownerAccess } from "@schreibzeug/local";
-import { createHub } from "@schreibzeug/server/collab/hub";
+import { createLocalApp, type LocalGate, type LocalUser, localHub } from "@schreibzeug/local";
 import type { Folder } from "./folder";
 import type { createMemoryMedia } from "./media";
 import { createPageSockets, type PageSocket } from "./page-socket";
@@ -32,7 +31,7 @@ export type DemoApiDeps = {
  */
 export const createDemoApi = ({ folder, media, rootName, user }: DemoApiDeps) => {
   const sockets = createPageSockets();
-  const hub = createHub({ access: ownerAccess(folder) });
+  const hub = localHub(folder);
   const app = createLocalApp({
     folder,
     rootName,

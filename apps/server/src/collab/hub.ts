@@ -4,6 +4,7 @@ import { createJoinWaits, type Leaving, waitingFirst } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { createLastSavers } from "./last-saver";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
+import { createLoading } from "./loading";
 import { accepts, endedOf, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
 import { savesOf } from "./saves";
@@ -48,6 +49,11 @@ export type HubDeps = {
   setTimer?: (run: () => void, ms: number) => () => void;
   /** Ob es eine Version der Datei noch gibt (files/thinning.ts `hasVersion`); ohne gibt es jede. */
   hasVersion?: (fileId: string, version: number) => boolean;
+  /**
+   * Ob Verdrängtes unter „Versionen“ bleibt. Ohne das nimmt der Hub auch vom letzten Speicherer keine Kopie mehr, deren
+   * Sitzung ganz gespeichert endete (last-saver.ts): Was sie überschriebe, wäre weg.
+   */
+  keepsVersions?: boolean;
   /** Wo das Protokoll mitgeschrieben wird (journal.ts); ohne lebt es nur im Speicher. */
   journal?: Journal;
 };
@@ -108,10 +114,12 @@ export const createHub = ({
   idleMs = IDLE_SESSION_MS,
   setTimer = unrefTimer,
   hasVersion = () => true,
+  keepsVersions = true,
   journal = NO_JOURNAL,
 }: HubDeps) => {
   const sessions = new Map<string, Session>();
   const connections = new Map<string, Connection>();
+  const loading = createLoading(now);
   /**
    * The newest version an open session knows holds its document: the one it started at, or one its
    * own clients stored (`stored`, told by the save). Another version is from outside.
@@ -126,7 +134,7 @@ export const createHub = ({
    * changed document or locks, DocsCoServer.js auth).
    */
   const ended = new Map<string, Ended>();
-  const savers = createLastSavers();
+  const savers = createLastSavers(keepsVersions);
   /** How many sessions each file has had in this process: which one a session is. */
   const generations = new Map<string, number>();
   /**
@@ -233,6 +241,7 @@ export const createHub = ({
     if (!connection) return;
     apply(connection.fileId, connectionId, (session) => disconnect(session, connectionId, now()));
     connections.delete(connectionId);
+    loading.stop(connectionId);
     leftSinceChange.get(connection.fileId)?.push(connectionId);
     journal.left(connection.fileId, connectionId, sessions.get(connection.fileId)?.changes.length ?? 0);
     settle(connection.fileId);
@@ -283,16 +292,16 @@ export const createHub = ({
     ): Promise<string | null> => {
       const allowed = await access(fileId, user.id);
       if (allowed === null) return null;
-      const { version } = allowed;
       idle.stop(fileId);
       // A version stored from outside while a kept session waited (a restored version, an upload)
       // is newer than the session's changes: it wins, as it would have without the session.
-      if (membersOf(fileId).length === 0 && storedAt.get(fileId) !== version) sessions.delete(fileId);
+      if (membersOf(fileId).length === 0 && storedAt.get(fileId) !== allowed.version) sessions.delete(fileId);
       // Another connection may have started the session while we looked the version up.
-      const session = sessions.get(fileId) ?? startSession(fileId, version);
+      const session = sessions.get(fileId) ?? startSession(fileId, allowed.version);
       sessions.set(fileId, session);
       const connectionId = crypto.randomUUID();
       connections.set(connectionId, { fileId, user, viewer: allowed.role === "view", send, close });
+      loading.start(connectionId);
       send(sessionMessage(session));
       send(licenseMessage());
       return connectionId;
@@ -301,6 +310,7 @@ export const createHub = ({
     message: (connectionId: string, data: Incoming) => {
       const connection = connections.get(connectionId);
       if (!connection) return;
+      if (data.type === "auth") loading.stop(connectionId);
       if (isFromViewer(data, connection, connectionId, sessions.get(connection.fileId))) return;
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
@@ -348,7 +358,19 @@ export const createHub = ({
     /** All of a user's sessions ended (Kontext's lockout, bearer.ts): their connections are sent away. */
     closeUser: (userId: string) => signOut(({ user }) => user.id === userId),
 
-    ...savesOf({ sessions, ended, awaiting, storedAt, saving, savers, membersOf, startSession, apply }),
+    ...savesOf({
+      sessions,
+      ended,
+      awaiting,
+      loading,
+      storedAt,
+      saving,
+      savers,
+      membersOf,
+      startSession,
+      end,
+      apply,
+    }),
 
     /**
      * The newest version the file's open session knows holds its document (`storedAt`, kept only
