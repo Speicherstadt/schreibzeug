@@ -37,6 +37,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Spreadsheets, two people in one cell**: if someone else has just finished a cell and you type in it before you see
   their value, both of you now see theirs, and so does the file. Before, you kept seeing different values, and the
   saved file could hold either.
+- **Spreadsheets, inserting or deleting rows and columns together**: a cell that someone else opened at the same moment
+  without changing it no longer stays locked for you. Before, what you typed there next was dropped without a word.
 - **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
   still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
   longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file

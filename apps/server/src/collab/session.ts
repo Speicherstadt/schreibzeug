@@ -575,6 +575,11 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
+  // Nach einer fremden Zeile sendet eine Tabelle auch ohne eigene Änderung, nur wohin die Zeilen rückten (cell/api.js
+  // `_onSaveChanges`). Mit `saveChanges` frei, gälte die Sperre bei den anderen, bis sie Änderungen übernehmen, und die
+  // kommen hier nie (`onLocksReleased`): Wer dort schreibt, verlöre es (#783).
+  const isEmpty = Boolean(data.startSaveChanges) && deleteIndex === -1 && added.length === 0;
+  const freed = { type: "releaseLock", locks: released };
   return {
     session: { ...next, locks: shiftLocks(locks, participant.id, data.excelAdditionalInfo) },
     out: [
@@ -585,13 +590,13 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
         changesIndex: changes.length,
         syncChangesIndex: changes.length,
         endSaveChanges: true,
-        locks: released,
+        locks: isEmpty ? [] : released,
         // Spreadsheets send how rows and columns moved, for the others to follow (DocsCoServer saveChanges).
         excelAdditionalInfo: data.excelAdditionalInfo,
       }),
       // DocsCoServer tells only the others. But a `getLock` answer sent before this save arrived names the
       // saver's lock again after its engine dropped it, and its next Enter there would be refused.
-      ...(released.length ? [self({ type: "releaseLock", locks: released })] : []),
+      ...(released.length ? [isEmpty ? { to: "all" as const, message: freed } : self(freed)] : []),
       self({ type: "unSaveLock", index: changesIndex, time: now, syncChangesIndex: changes.length }),
       ...cutMessages(session, next),
     ],
