@@ -9,8 +9,8 @@ export type Unopened = { lead: () => string; unreadable: () => string };
 
 const FILE: Unopened = { lead: m.open_failure_file, unreadable: m.convert_page_unreadable };
 
-/** So lange wartet die Nachfrage, ob der Server antwortet. */
-const ASK_MS = 3_000;
+/** So lange wartet die Nachfrage, ob der Server antwortet: Auf einer langsamen Leitung dauert es ein paar Sekunden. */
+const ASK_MS = 10_000;
 
 /**
  * So sagt es editor-core, wenn nicht alles da ist (frame.ts, document.ts), und so die Engine, wenn ihr ein Skript oder
