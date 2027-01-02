@@ -36,6 +36,25 @@ describe("mountEngineFrame", () => {
     await expect(mountEngineFrame(container, { kind: "word", timeoutMs: 5 })).rejects.toThrow("did not load");
     expect(container.querySelector("iframe")).toBeNull();
   });
+
+  it("fails at once when the browser shows its own error page, which belongs to no one", async () => {
+    const container = document.createElement("div");
+    const mounted = mountEngineFrame(container, { kind: "word" });
+    const frame = container.querySelector("iframe") as HTMLIFrameElement;
+    // Ohne Antwort zeigt der Browser im Frame seine Fehlerseite; jeder Zugriff darauf wirft (HTML, WindowProxy).
+    const errorPage = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new DOMException("Blocked a frame.", "SecurityError");
+        },
+      },
+    );
+    Object.defineProperty(frame, "contentWindow", { value: errorPage });
+    frame.dispatchEvent(new Event("load"));
+    await expect(Promise.race([mounted, Promise.resolve().then(() => "hängt")])).rejects.toThrow("missing");
+    expect(container.querySelector("iframe")).toBeNull();
+  });
 });
 
 describe("keepFocusOnClick", () => {

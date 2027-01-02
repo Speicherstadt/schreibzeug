@@ -103,7 +103,7 @@ type OwnFailure = Error & { own: true };
 export const ownFailure = (text: string, cause?: unknown): OwnFailure =>
   Object.assign(new Error(text, { cause }), { own: true as const });
 
-const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
+export const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
 /**
  * So beginnt es in Chromium, Firefox und Safari, wenn `fetch`, ein Modul oder das Skript eines Workers keine Antwort
@@ -135,7 +135,7 @@ const ANSWERED =
   /^(?:\w*Error: )?(?:x2t\.wasm could not be loaded from \S+ \(|Network error while fetching \S+ Response code: )(\d+)/;
 
 /** Darüber antwortete ein Proxy, der den Server nicht erreicht, wie in `isLost`. */
-const refusedStatus = (error: unknown): string | undefined => {
+export const refusedStatus = (error: unknown): string | undefined => {
   const status = ANSWERED.exec(reasonOf(error))?.[1];
   return Number(status) <= 500 ? status : undefined;
 };

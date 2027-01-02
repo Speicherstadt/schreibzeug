@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 
 /**
- * Ein verschlüsseltes PDF, das sich ohne Passwort öffnet (nur das Passwort zum Ändern ist gesetzt), nach dem
- * Standardverfahren mit RC4 und 128 Bit (ISO 32000-1, 7.6.3, /V 2 und /R 3). pdf-lib schreibt keine.
+ * Ein verschlüsseltes PDF, nach dem Standardverfahren mit RC4 und 128 Bit (ISO 32000-1, 7.6.3, /V 2 und /R 3). pdf-lib schreibt keine.
  */
 
 const bytes = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
@@ -32,7 +31,7 @@ const rc4 = (key: Uint8Array, data: Uint8Array): Uint8Array => {
   });
 };
 
-/** Das leere Passwort, aufgefüllt (Algorithmus 2, Schritt a). */
+/** Füllt ein Passwort auf 32 Zeichen auf; das leere ist genau das (Algorithmus 2, Schritt a). */
 const PADDING = Uint8Array.from(
   Buffer.from("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A", "hex"),
 );
@@ -42,10 +41,24 @@ const PERMISSIONS = -44;
 const literal = (data: Uint8Array) =>
   `(${Array.from(data, (byte) => `\\${byte.toString(8).padStart(3, "0")}`).join("")})`;
 
-/** Eine Seite mit einer Notiz; Titel, Verfasser und Text sind PDFDocEncoding, auch die Kennung steht in Klammern. */
-export const encryptedPdf = ({ title, author, text }: { title: string; author: string; text: string }) => {
+/**
+ * Eine Seite mit einer Notiz; Titel, Verfasser und Text sind PDFDocEncoding, auch die Kennung steht in Klammern.
+ * Ohne `password` öffnet es sich ohne (nur das Passwort zum Ändern ist gesetzt).
+ */
+export const encryptedPdf = ({
+  title,
+  author,
+  text,
+  password = "",
+}: {
+  title: string;
+  author: string;
+  text: string;
+  password?: string;
+}) => {
+  const padded = Uint8Array.of(...bytes(password), ...PADDING).subarray(0, 32);
   const id = bytes("\xe4\x01\x02abcdefgh\xf0\xf1\xf2\xf3\x7f");
-  const ownerKey = times(51, (value) => md5(value), PADDING);
+  const ownerKey = times(51, (value) => md5(value), padded);
   const owner = times(
     20,
     (value, round) =>
@@ -53,10 +66,10 @@ export const encryptedPdf = ({ title, author, text }: { title: string; author: s
         ownerKey.map((byte) => byte ^ round),
         value,
       ),
-    PADDING,
+    padded,
   );
   const permissions = new Uint8Array(Int32Array.of(PERMISSIONS).buffer);
-  const key = times(50, (value) => md5(value), md5(PADDING, owner, permissions, id));
+  const key = times(50, (value) => md5(value), md5(padded, owner, permissions, id));
   const user = times(
     20,
     (value, round) =>
