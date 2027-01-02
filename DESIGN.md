@@ -171,9 +171,12 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, nach „Abbrechen“ angelegt, in den Papierkorb gelegt, wiederhergestellt oder endgültig
   gelöscht ist;
-  Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
-  hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
-  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/internals/files-internals.md`,
+  Fehler darunter als `role="alert"`, höchstens `max-h-24` hoch. Beides nimmt keinen Platz, damit keine Zeile rutscht:
+  Es liegt oben auf der Seite über dem Suchfeld, unter den Menüs, und haftet ab `20rem` Fensterhöhe beim Scrollen
+  (`ui/floating-message.tsx`). Kopf und Zeilen halten mit `scroll-mt-*` Abstand, außer nach einem Mausklick: Dann
+  bleibt die Liste stehen, auch wenn die Zeile darunter liegt. Hat dort oben etwas den Fokus, weicht die Meldung zur
+  Liste aus. Ist die Seite schmaler als `21rem`, darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“;
+  eine Bestätigung ist daneben nur zu hören. Wann sie kommt und geht: `docs/internals/files-internals.md`,
   „The file list“. Liegt der Fokus darin, geht er mit zur nächsten Meldung oder in die Liste), Ordner oben. Je Zeile
   höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
@@ -187,8 +190,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **Auswahl (`files/selection-bar.tsx`):** in einem Ordner ein Kästchen je Zeile (mit dem Namen als
   `aria-label`, unter `sm` 44 px) und eines im Kopf; die Zahl der Auswahl sagt die `role="status"`-Zeile.
   Solange etwas gewählt ist, liegt eine Leiste (`role="group"`) mit Zahl und `ghost`-Knöpfen über den Spaltenköpfen,
-  die solange unsichtbar sind: Keine Zeile rutscht, und beim Scrollen haftet sie oben, außer eine Fehlermeldung haftet
-  dort. Papierkorb in `--danger`; unter `@3xl` nur Icons, das Wort steht dann im `title` und für Screenreader da.
+  die solange unsichtbar sind: Keine Zeile rutscht, und beim Scrollen haftet sie oben, unter einer Meldung, die dort
+  auch haftet (schmaler als `21rem` scrollt sie neben einem Fehler mit, außer der
+  Fokus liegt in ihr). Papierkorb in `--danger`; unter `@3xl` nur Icons, das Wort steht dann im `title` und für Screenreader da.
   Gewählte Zeilen haben `--muted`, Hover nur `--muted`/60. Während mit einer gewählten Zeile etwas läuft, auch nach dem
   Ziehen, ist sie gesperrt und zählt mit. Was dabei scheitert, steht gesammelt in einer Meldung mit Namen und
   Grund; die Zeilen bleiben gewählt. Ein Ziel beim Ziehen zeigt einen Rahmen in `--docx`,
@@ -227,9 +231,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
   Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. In der Liste der Konten haften sie oben
-  und nehmen keinen Platz (`settings/done-notice.tsx`); Fehler stehen dort in der Zeile des Kontos. Kopier-Knöpfe sind
-  immer `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
-  Fehler sagt die Live-Region des Knopfes an.
+  und nehmen keinen Platz, wie in den Dateilisten (`settings/done-notice.tsx`); Fehler stehen dort in der Zeile des
+  Kontos. Kopier-Knöpfe sind immer `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen
+  alle gleich), und Erfolg wie Fehler sagt die Live-Region des Knopfes an.
 
 ## Texte und Screenshots
 

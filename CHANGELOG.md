@@ -45,6 +45,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
   editor sends about its user.
+- **File lists, messages**: a message above a list no longer pushes the rows down, so a second click does not hit another
+  row. It lies at the top of the page instead and stays there while you scroll, confirmations too. An alert covers the
+  search field until you close it.
 - **Accounts, long lists**: what worked at an account far down the list (locked, unlocked, made admin, deleted) is now
   shown for a few seconds at the top of the window, and no row moves for it. Before, it stood above the list, out of
   sight.

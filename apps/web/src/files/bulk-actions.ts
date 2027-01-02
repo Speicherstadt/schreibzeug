@@ -88,8 +88,8 @@ export const useBulkActions = () => {
           {
             done: ([first, ...rest]) =>
               first && rest.length === 0
-                ? m.move_dialog_moved({ name: first.name, place })
-                : m.selection_moved({ count: String(rest.length + 1), place }),
+                ? m.move_dialog_moved({ name: shortName(first.name), place: shortName(place) })
+                : m.selection_moved({ count: String(rest.length + 1), place: shortName(place) }),
             failed: m.selection_move_failed,
             unsure: m.selection_move_unsure,
           },
@@ -105,7 +105,7 @@ export const useBulkActions = () => {
           {
             done: ([first, ...rest]) =>
               first && rest.length === 0
-                ? m.node_actions_trashed({ name: first.name })
+                ? m.node_actions_trashed({ name: shortName(first.name) })
                 : m.selection_trashed({ count: String(rest.length + 1) }),
             failed: m.selection_trash_failed,
             unsure: m.selection_trash_unsure,
