@@ -1,5 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { createFolder, downloadWithName, openOwnFolder, row, rowAction } from "./app";
+import { createFolder, credentialsFor, downloadWithName, openOwnFolder, row, rowAction, signUp } from "./app";
 
 /**
  * Wer den Ordner verlässt, während etwas läuft, erfährt trotzdem, was scheiterte, und bekommt seine Datei (#772).
@@ -124,6 +124,73 @@ for (const [request, action] of SEVERAL)
     await expect(alert(page)).toContainText("„Eins.txt“, „Zwei.txt“: Gestört.");
     await expect(focused).toBeFocused();
   });
+
+test("dragging several onto a folder that fails after leaving names them in the next list", async ({
+  page,
+}, testInfo) => {
+  await openFolderWithFiles(page, testInfo);
+  const release = await holdAnswers(page, ...REQUESTS.move, fail);
+  for (const name of ["Eins.txt", "Zwei.txt"]) await row(page, name).getByRole("checkbox").check();
+  await row(page, "Eins.txt").dragTo(row(page, "Ziel"));
+  const focused = await leave(page);
+  await release();
+  await expect(alert(page)).toContainText("Nicht verschoben: „Eins.txt“, „Zwei.txt“: Gestört.");
+  await expect(focused).toBeFocused();
+});
+
+test("a move that may have worked is taken back in the next list once the server refuses it", async ({
+  page,
+}, testInfo) => {
+  await openFolderWithFiles(page, testInfo);
+  const release = await holdAnswers(page, ...REQUESTS.move, (route) => route.abort());
+  await rowAction(page, "Eins.txt", "Verschieben");
+  await moveAway(page);
+  await page.getByRole("link", { name: "Zuletzt", exact: true }).click();
+  await expect(row(page, "Eins.txt")).toBeVisible();
+  await release();
+  const unsure = page.getByText("„Eins.txt“ ist vielleicht schon verschoben");
+  await expect(unsure).toBeVisible();
+
+  const refuse = await holdAnswers(page, ...REQUESTS.move, fail);
+  await rowAction(page, "Eins.txt", "Verschieben");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Ordner Ziel öffnen" }).click();
+  await dialog.getByRole("button", { name: "Hierher verschieben" }).click();
+  await refuse();
+  await expect(dialog.getByRole("alert")).toContainText("Gestört.");
+  await expect(unsure).toHaveCount(0);
+});
+
+test("who signs in afterwards in the same tab learns nothing of it", async ({ page }, testInfo) => {
+  const ben = {
+    ...credentialsFor(testInfo),
+    name: "Ben Krämer",
+    email: `ben-${testInfo.testId}@example.org`,
+  };
+  await signUp(page, ben);
+  await page.context().clearCookies();
+  await openFolderWithFiles(page, testInfo);
+  const releaseTrash = await holdAnswers(page, ...REQUESTS.trash, fail);
+  const releaseCopy = await holdAnswers(page, ...REQUESTS.copy, fail);
+  await rowAction(page, "Eins.txt", "In den Papierkorb");
+  await rowAction(page, "Zwei.txt", "Kopie erstellen");
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await expect(page.getByLabel("Passwort", { exact: true })).toBeVisible();
+  const failed = (path: string) => page.waitForResponse((response) => response.url().endsWith(path));
+  // Das eine scheitert vor Bens Anmeldung, das andere danach.
+  const trashed = failed("/trash");
+  await releaseTrash();
+  await trashed;
+  await page.getByLabel("E-Mail").fill(ben.email);
+  await page.getByLabel("Passwort", { exact: true }).fill(ben.password);
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(page.getByTestId("node-table-empty")).toBeVisible();
+  const copied = failed("/copy");
+  await releaseCopy();
+  await copied;
+  await page.waitForTimeout(500);
+  await expect(alert(page)).toHaveCount(0);
+});
 
 test("what fails while a file is open waits for the next list", async ({ page }, testInfo) => {
   const own = await openFolderWithFiles(page, testInfo);
