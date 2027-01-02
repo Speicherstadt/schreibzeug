@@ -145,7 +145,8 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
   };
   editing.onEndCheckLock = (callback) => {
     if (state.opening && callback) asked.set(callback, state.opening);
-    if (callback) wanted.set(callback, [...editing.m_arrCheckLocks]);
+    // Bei Zellen, die auf ein anderes Blatt kommen, steht hier `true` (cell/view/WorksheetView.js `moveRangeHandle`).
+    if (typeof callback === "function") wanted.set(callback, [...editing.m_arrCheckLocks]);
     ask.call(editing, callback);
   };
   // Der erste Schritt beim Schließen ist der Wert. Andere Schritte, etwa ein Entf, dessen Sperre erst jetzt
