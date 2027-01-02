@@ -194,6 +194,7 @@ export const createFakeEngine = (): FakeEngine => {
         modified: false,
         unsent: false,
         numbering: null,
+        isSaveFonts_Images: false,
         FontLoader: { isWorking: () => false },
         AddImageUrl: (urls) => {
           calls.push(["AddImageUrl", urls]);
@@ -323,6 +324,12 @@ export const createFakeEngine = (): FakeEngine => {
           m_oLogicDocument: {
             ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
+            // Der Umbruch ist fertig (word-layout.ts).
+            FullRecalc: { Id: null },
+            HdrFtrRecalc: { Id: null },
+            RecalcInfo: { Paused: false },
+            ContinueRecalculationLoop: () => {},
+            private_RecalculateHdrFtrPageCountUpdate: () => {},
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true, Elements: {}, CurId: -1 },
             SelectSearchElement: record(calls, "SelectSearchElement"),

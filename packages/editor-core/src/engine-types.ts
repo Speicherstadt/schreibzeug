@@ -38,6 +38,7 @@ import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
+import type { LayingOutApi, LayingOutDocument } from "./word-layout";
 import type { DraggedTableClass } from "./word-mobile-table";
 import type {
   ChangingDocument,
@@ -426,7 +427,8 @@ export interface WordEngineApi
     InsertApi,
     LinkApi,
     MarkingApi,
-    CommentApi {
+    CommentApi,
+    Pick<LayingOutApi, "isSaveFonts_Images"> {
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -445,6 +447,7 @@ export interface WordEngineApi
     m_oLogicDocument: MailMergeDocument &
       JoiningDocument &
       LaidOutDocument &
+      LayingOutDocument &
       ChangingDocument &
       CommentDocument &
       CommentedDocument &

@@ -202,6 +202,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   behind a proxy, the editor now says so and makes no PDF. Before, text was missing in it without a word, often all of
   it. This goes for downloading as PDF and PDF/A, printing, the archive, e-invoices and assistants (`export_pdf`). The
   next try loads the fonts again. Without a network a PDF now works if the browser still has the fonts of its text.
+- **PDF of a long text document**: right after opening it, or after a change near its start, the PDF held only the first
+  pages, without a message, also as PDF/A, when printing, in the archive and for assistants (`export_pdf`). It now has
+  all of them. **Check long documents you archived with an earlier version**, for instance by their number of pages.
+  Text was also missing while the fonts for a change of someone else were still loading; the PDF now waits for them.
 - **Desktop app, a new file with the name of a deleted one**: a window that still has the deleted file open no longer
   saves over the new one. It says at once that its file no longer exists (Markdown and text files: with the next save)
   and keeps the text to download. A file deleted while it was being saved stays deleted.

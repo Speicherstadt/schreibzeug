@@ -242,6 +242,14 @@ type OpenedAs = ReturnType<typeof openedAs> & {
   leavingSince: () => number | undefined;
 };
 
+/** What an editor needs to draw its document for a PDF. */
+type PdfDrawing<W, Api> = {
+  /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
+  printCommands?: (api: Api, win: W) => Uint8Array;
+  /** Waits until all pages are laid out, where the engine does that bit by bit (word-layout.ts). */
+  layOut?: (api: Api, win: W) => Promise<void>;
+};
+
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
   W extends EngineWindow,
@@ -289,8 +297,6 @@ export type EditorBinding<
     options: OpenOptions,
     leavingSince: () => number | undefined,
   ) => Promise<void>;
-  /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
-  printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
   sheetText?: (api: Api) => string[][];
   /**
@@ -312,7 +318,7 @@ export type EditorBinding<
   }) => EarlyCopy;
   /** The file as PDF/A with these fonts, where it is a PDF itself (pdf.ts). */
   pdfA?: (api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>;
-};
+} & PdfDrawing<W, Api>;
 
 export type KindContext<W, Api, S, E> = {
   win: W;
@@ -386,27 +392,30 @@ const createDocInfo = (win: EngineWindow, options: OpenOptions, format: Document
  * An manchen beschädigten Bildern der geöffneten Datei bricht x2t ab. Der zweite Versuch nennt ihm keins ihrer
  * Bilder: Sie bleiben schwarz, aber alles andere kommt.
  */
-const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
-  win: EngineWindow,
+const pdfExport = <W extends EngineWindow, Api extends { asc_nativeGetFile(): string }>(
+  win: W,
   api: Api,
-  printCommands: ((api: Api) => Uint8Array) | undefined,
+  { printCommands, layOut }: PdfDrawing<W, Api>,
   { renderPdf, expectReply }: Pick<OpenOptions, "renderPdf" | "expectReply">,
   withMedia: WithMedia,
 ): OpenedDocument<CoreState>["exportPdf"] => {
   if (!printCommands || !renderPdf) return null;
-  const draw = (urls: Pick<DocumentUrls, "getLocal">) => ({
-    binary: documentBinary(api),
-    commands: namePicturesInCommands(win.AscCommon.CMetafile, urls, () => printCommands(api)),
-  });
+  const draw = async (urls: Pick<DocumentUrls, "getLocal">) => {
+    await layOut?.(api, win);
+    return {
+      binary: documentBinary(api),
+      commands: namePicturesInCommands(win.AscCommon.CMetafile, urls, () => printCommands(api, win)),
+    };
+  };
   return async (pdfa = false) => {
-    const { binary, commands } = draw(win.AscCommon.g_oDocumentUrls);
+    const { binary, commands } = await draw(win.AscCommon.g_oDocumentUrls);
     const fonts = await engineFonts(win, expectReply, win.AscFonts.g_fonts_streams);
     return withMedia(
       (media) => renderPdf(binary, commands, fonts, media, pdfa),
       async (media) => {
         // Beim Schließen endet der Konverter und der Rahmen kommt weg; das ist kein Bild, an dem x2t abbricht.
         if (win.closed) throw new Error("The document was closed.");
-        const unnamed = draw({ getLocal: () => undefined });
+        const unnamed = await draw({ getLocal: () => undefined });
         return renderPdf(unnamed.binary, unnamed.commands, fonts, media, pdfa);
       },
     );
@@ -789,7 +798,7 @@ export const openDocument = <
         exportPdf:
           saveFile && file.format === "pdf"
             ? fileExport(api, options, win, withMedia, arrived, saveFile, binding.pdfA)
-            : pdfExport(win, api, binding.printCommands, options, withMedia),
+            : pdfExport(win, api, binding, options, withMedia),
         insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
