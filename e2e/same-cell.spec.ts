@@ -23,14 +23,14 @@ const lockGiven = (page: Page) => new Promise<void>((resolve) => onLockGiven.set
 
 /** Lässt jede Nachricht zwischen Engine und Relay so viele Millisekunden später ankommen. */
 const slowDown = async (page: Page, ms: number) => {
-  const line = { delay: ms, held: null as (() => void)[] | null };
+  const line = { delay: ms, held: null as (() => void)[] | null, gate: Promise.resolve() };
   const later = (deliver: () => void) =>
     line.held ? line.held.push(deliver) : setTimeout(deliver, line.delay);
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
     socket.onMessage((message) => {
       if ((JSON.parse(String(message)) as { type?: string }).type === "getLock") onLockAsked.get(page)?.();
-      later(() => server.send(message));
+      later(() => void line.gate.then(() => server.send(message)));
     });
     server.onMessage((message) => {
       if ((JSON.parse(String(message)) as { type?: string }).type === "getLock") onLockGiven.get(page)?.();
@@ -40,6 +40,10 @@ const slowDown = async (page: Page, ms: number) => {
   return {
     setDelay: (next: number) => {
       line.delay = next;
+    },
+    /** Was diese Seite schickt, erreicht das Relay erst nach `gate`, und frühestens nach der Verzögerung. */
+    sendAfter: (gate: Promise<void>) => {
+      line.gate = gate;
     },
     /** Ab jetzt kommt in keiner Richtung etwas an, bis `release`. */
     hold: () => {
@@ -191,7 +195,8 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
   baseURL,
 }, testInfo) => {
   test.setTimeout(180_000);
-  await withTwoPeople({ page, browser, baseURL }, { delay: 150, bensDelay: 250, testInfo }, async (ben) => {
+  const pace = { delay: 150, bensDelay: 250, testInfo };
+  await withTwoPeople({ page, browser, baseURL }, pace, async (ben, lines) => {
     const expectCells = async (cells: Record<string, string>) => {
       for (const who of [page, ben])
         for (const [cell, text] of Object.entries(cells))
@@ -202,11 +207,20 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
             })
             .toBe(text);
     };
+    /**
+     * Anna tippt eine 7, und Ben legt los, sobald sie nach der Zelle fragt. Seine Frage wartet, bis das Relay ihr die
+     * Zelle gegeben hat. Seine langsamere Leitung allein sichert das nicht: Danach geht jede Nachricht noch durch den
+     * Browser, und unter Last überholte seine Frage dort ihre. Dann gilt zu Recht sein Wert.
+     */
+    const annaFirst = async (meanwhile: () => Promise<void>) => {
+      const asked = lockAsked(page);
+      lines.ben.sendAfter(asked.then(() => lockGiven(page)));
+      await Promise.all([asked.then(meanwhile), typeDown(page, ["7"], 30)]);
+    };
     const inOneCell = async (cell: string, meanwhile: () => Promise<void>) => {
       for (const who of [page, ben]) await goTo(who, cell);
       await page.waitForTimeout(1_500);
-      // Ben fragt nach Anna, und seine Leitung ist langsamer: So kommt ihre Frage sicher zuerst an.
-      await Promise.all([lockAsked(page).then(meanwhile), typeDown(page, ["7"], 30)]);
+      await annaFirst(meanwhile);
       // Bis beide Antworten da sind; ein verlorenes Zeichen fiele sonst erst danach auf.
       await page.waitForTimeout(2_000);
     };
@@ -235,12 +249,9 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
     await goTo(page, "K2");
     await goTo(ben, "K1");
     await page.waitForTimeout(1_500);
-    await Promise.all([
-      lockAsked(page).then(async () => {
-        for (const key of ["Delete", "ArrowDown", "8"]) await ben.keyboard.press(key);
-      }),
-      typeDown(page, ["7"], 30),
-    ]);
+    await annaFirst(async () => {
+      for (const key of ["Delete", "ArrowDown", "8"]) await ben.keyboard.press(key);
+    });
     await expectCells({ K1: "", K2: "7" });
 
     // Zuletzt nach rechts: Nach einer Reihe mit Tab geht Enter in deren erste Spalte zurück.
