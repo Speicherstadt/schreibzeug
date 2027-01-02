@@ -19,7 +19,7 @@ const Page = () => {
   return (
     <ConflictDialog
       open={open}
-      onReload={() => {}}
+      onReload={async () => () => {}}
       onSaveCopy={() =>
         new Promise((_, reject) => {
           failCopy = (message) => reject(ownFailure(message));

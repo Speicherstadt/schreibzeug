@@ -76,7 +76,9 @@ Otherwise it answers 409 with the code `changed_since`, and the editor stops sav
   and in the question when it opens again, says that the copy lacks the latest changes.
 
   Whoever has left the file is not taken to the copy (`apps/web/src/editor/use-text-copy.ts`).
-- **Discard and reload** discards this text and opens the latest version.
+- **Discard and reload** opens the latest version and discards this text, but only once that version has loaded. If
+  loading fails, the question says why and the text stays. Whoever closes the question while it loads keeps the text,
+  too (`useNewerText` in `apps/web/src/editor/use-text-file.ts`).
 
 Whoever leaves the file right after typing loses nothing: the editor saves first, and asks only if that does
 not work ([Leaving the document](collaboration-saving.md#leaving-the-document)). If someone else has saved the file,
