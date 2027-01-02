@@ -348,7 +348,7 @@ describe("takeBackRefusedCells", () => {
       expect(sheet.cellEditor.isOpened).toBe(false);
     });
 
-    it("sagt auch anderen Änderungen ab, etwa Entf, und die Engine behält die Sperre bis zum Speichern", () => {
+    it("sagt auch anderen Änderungen ab, etwa Entf, und die Engine hält die Sperre nicht für ihre", () => {
       const sheet = start();
       const editing = sheet.workbook.collaborativeEditing;
       const answers: boolean[] = [];
@@ -359,7 +359,8 @@ describe("takeBackRefusedCells", () => {
       sheet.waiting.add("A1");
       sheet.asked.at(-1)?.(GRANTED);
       expect(answers).toEqual([false]);
-      expect(sheet.registered).toEqual([GRANTED]);
+      // Mit einer eigenen Sperre auf ein Diagramm ließe sie den nächsten Versuch zu, obwohl die fremde Änderung wartet.
+      expect(sheet.registered).toEqual([{ error: expect.any(String) }]);
     });
 
     it("lässt Werte in Zellen stehen, in denen nichts wartet", () => {
