@@ -7,6 +7,7 @@ import { sending, wasLost } from "../api/lost";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { isBehindDialog } from "../ui/return-focus";
+import { runAlone } from "./running";
 import { byReason, eachOf, type Failed } from "./selection";
 import { isGone, shortName, type TableContext } from "./table-notice";
 
@@ -25,9 +26,6 @@ const reasonsOf = (failed: readonly { name: string; reason: string }[]): string 
 
 const named = ({ node, error }: Failed<FileNode>) => ({ name: node.name, reason: messageOf(error) });
 
-/** Wie viele Einträge fertig sind, gelungen oder nicht. */
-type OnStep = (done: number) => void;
-
 type Texts = {
   done: (nodes: Nodes) => string;
   failed: (texts: { list: string }) => string;
@@ -37,6 +35,7 @@ type Texts = {
 /**
  * Was mit der Auswahl und beim Ziehen geschieht. Über der Liste (`table`) steht danach, was gelang, und als Fehler jeder
  * Eintrag, bei dem es scheiterte, mit dem Grund des Servers; ging nur die Antwort verloren, steht dort „vielleicht“.
+ * Läuft mit einem der Einträge schon etwas, geschieht nichts (running.ts).
  */
 export const useBulkActions = () => {
   const { commands } = useFiles();
@@ -55,7 +54,7 @@ export const useBulkActions = () => {
     nodes: Nodes,
     action: (node: FileNode) => Promise<unknown>,
     texts: Texts,
-    onStep?: OnStep,
+    onStep: (done: number) => void,
   ) => {
     announceStart(table, nodes);
     const { done, failed } = await eachOf(nodes, (node) => sending(() => action(node)), onStep);
@@ -80,54 +79,59 @@ export const useBulkActions = () => {
   };
 
   return {
-    move: (table: TableContext, nodes: Nodes, { id: parentId, name: place }: Target, onStep?: OnStep) =>
-      removing(
-        table,
-        nodes,
-        (node) => commands.update(node.id, { parentId }),
-        {
-          done: ([first, ...rest]) =>
-            first && rest.length === 0
-              ? m.move_dialog_moved({ name: first.name, place })
-              : m.selection_moved({ count: String(rest.length + 1), place }),
-          failed: m.selection_move_failed,
-          unsure: m.selection_move_unsure,
-        },
-        onStep,
+    move: (table: TableContext, nodes: Nodes, { id: parentId, name: place }: Target) =>
+      runAlone(nodes, (onStep) =>
+        removing(
+          table,
+          nodes,
+          (node) => commands.update(node.id, { parentId }),
+          {
+            done: ([first, ...rest]) =>
+              first && rest.length === 0
+                ? m.move_dialog_moved({ name: first.name, place })
+                : m.selection_moved({ count: String(rest.length + 1), place }),
+            failed: m.selection_move_failed,
+            unsure: m.selection_move_unsure,
+          },
+          onStep,
+        ),
       ),
-    trash: (table: TableContext, nodes: Nodes, onStep?: OnStep) =>
-      removing(
-        table,
-        nodes,
-        (node) => commands.trash(node.id),
-        {
-          done: ([first, ...rest]) =>
-            first && rest.length === 0
-              ? m.node_actions_trashed({ name: first.name })
-              : m.selection_trashed({ count: String(rest.length + 1) }),
-          failed: m.selection_trash_failed,
-          unsure: m.selection_trash_unsure,
-        },
-        onStep,
+    trash: (table: TableContext, nodes: Nodes) =>
+      runAlone(nodes, (onStep) =>
+        removing(
+          table,
+          nodes,
+          (node) => commands.trash(node.id),
+          {
+            done: ([first, ...rest]) =>
+              first && rest.length === 0
+                ? m.node_actions_trashed({ name: first.name })
+                : m.selection_trashed({ count: String(rest.length + 1) }),
+            failed: m.selection_trash_failed,
+            unsure: m.selection_trash_unsure,
+          },
+          onStep,
+        ),
       ),
     /** Jede Datei einzeln: Ein Archiv aus mehreren gibt es nicht, Ordner bleiben aus und stehen in der Meldung. */
-    download: async (table: TableContext, nodes: Nodes, onStep?: OnStep) => {
-      announceStart(table, nodes);
-      const { done, failed } = await eachOf(
-        nodes.filter(({ kind }) => kind === "file"),
-        async ({ id, name, mime }) =>
-          downloadBytes(await commands.content(id), name, mime ?? "application/octet-stream"),
-        onStep,
-      );
-      const folders = nodes
-        .filter(({ kind }) => kind === "folder")
-        .map(({ name }) => ({ name, reason: m.selection_folder_not_downloaded() }));
-      const left = [...failed.map(named), ...folders];
-      const count = done.length;
-      const downloaded = count === 1 ? m.selection_downloaded_one : m.selection_downloaded_other;
-      if (count > 0) table.announce({ look: "shown", text: downloaded({ count: String(count) }) });
-      if (left.length > 0)
-        table.announce({ look: "error", text: m.selection_download_failed({ list: reasonsOf(left) }) });
-    },
+    download: (table: TableContext, nodes: Nodes) =>
+      runAlone(nodes, async (onStep) => {
+        announceStart(table, nodes);
+        const { done, failed } = await eachOf(
+          nodes.filter(({ kind }) => kind === "file"),
+          async ({ id, name, mime }) =>
+            downloadBytes(await commands.content(id), name, mime ?? "application/octet-stream"),
+          onStep,
+        );
+        const folders = nodes
+          .filter(({ kind }) => kind === "folder")
+          .map(({ name }) => ({ name, reason: m.selection_folder_not_downloaded() }));
+        const left = [...failed.map(named), ...folders];
+        const count = done.length;
+        const downloaded = count === 1 ? m.selection_downloaded_one : m.selection_downloaded_other;
+        if (count > 0) table.announce({ look: "shown", text: downloaded({ count: String(count) }) });
+        if (left.length > 0)
+          table.announce({ look: "error", text: m.selection_download_failed({ list: reasonsOf(left) }) });
+      }),
   };
 };

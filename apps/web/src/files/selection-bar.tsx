@@ -5,6 +5,7 @@ import { m } from "../paraglide/messages";
 import { Button, ButtonLabel, TOUCH_SIZE } from "../ui/button";
 import { useBulkActions } from "./bulk-actions";
 import { MoveManyDialog } from "./move-dialog";
+import { useRunning } from "./running";
 import { useTableNotice } from "./table-notice";
 
 /** „3 Einträge ausgewählt“, für die Zeile, die ein Screenreader vorliest. */
@@ -38,8 +39,8 @@ const BarButton = ({
 /**
  * Über der Tabelle, solange Zeilen gewählt sind: wie viele, und was mit allen geschehen kann. Verschieben und
  * Papierkorb stehen da, sobald eine davon die eigene ist, Herunterladen, sobald eine Datei dabei ist; über jede
- * einzelne entscheidet der Server, und was er ablehnt, nennt die Meldung (bulk-actions.ts). Solange etwas läuft, auch
- * hinter einem schon geschlossenen Dialog, geht nichts Zweites mit denselben Einträgen.
+ * einzelne entscheidet der Server, und was er ablehnt, nennt die Meldung (bulk-actions.ts). Solange mit einem davon
+ * etwas läuft, auch hinter einem geschlossenen Dialog oder nach dem Ziehen, geht nichts Zweites (running.ts).
  */
 export const SelectionBar = ({
   selected,
@@ -51,18 +52,9 @@ export const SelectionBar = ({
   const table = useTableNotice();
   const bulk = useBulkActions();
   const [moving, setMoving] = useState(false);
-  /** Wie viele fertig sind; leer, wenn nichts läuft. */
-  const [done, setDone] = useState<number | null>(null);
-  const busy = done !== null;
-  const count = String(selected.length);
-  const [total, setTotal] = useState("");
+  const running = useRunning(selected);
+  const busy = running !== undefined;
   const owns = selected.some(({ role }) => role === "owner");
-  const run = async (action: (onStep: (done: number) => void) => Promise<void>) => {
-    setTotal(count);
-    setDone(0);
-    await action(setDone);
-    setDone(null);
-  };
   return (
     // biome-ignore lint/a11y/useSemanticElements: eine benannte Gruppe von Knöpfen, kein Formular
     <div
@@ -71,7 +63,9 @@ export const SelectionBar = ({
       className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 text-sm max-sm:gap-0 max-sm:px-1 @max-2xs:flex-wrap"
     >
       <span className="mr-auto min-w-0 px-1 font-medium max-sm:text-xs">
-        {busy ? m.selection_progress({ done: String(done), count: total }) : m.selection_short({ count })}
+        {running
+          ? m.selection_progress({ done: String(running.done), count: String(running.ids.size) })
+          : m.selection_short({ count: String(selected.length) })}
       </span>
       {owns && (
         <BarButton
@@ -86,7 +80,7 @@ export const SelectionBar = ({
           icon={<Download size={15} aria-hidden />}
           label={m.node_actions_download()}
           busy={busy}
-          onClick={() => void run((onStep) => bulk.download(table, selected, onStep))}
+          onClick={() => void bulk.download(table, selected)}
         />
       )}
       {owns && (
@@ -95,14 +89,14 @@ export const SelectionBar = ({
           label={m.node_actions_trash()}
           danger
           busy={busy}
-          onClick={() => void run((onStep) => bulk.trash(table, selected, onStep))}
+          onClick={() => void bulk.trash(table, selected)}
         />
       )}
       <BarButton icon={<X size={15} aria-hidden />} label={m.selection_clear()} onClick={onClear} />
       <MoveManyDialog
         nodes={selected}
         open={moving}
-        onMove={(target) => run((onStep) => bulk.move(table, selected, target, onStep))}
+        onMove={(target) => bulk.move(table, selected, target)}
         onClose={() => setMoving(false)}
       />
     </div>

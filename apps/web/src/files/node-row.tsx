@@ -8,6 +8,7 @@ import type { ContextMenuProps } from "../ui/context-menu";
 import { isBehindDialog, isTouchScreen } from "../ui/return-focus";
 import { DROP_LOOK, useDragMove, useDropTarget } from "./drag-move";
 import { FileBadge } from "./file-badge";
+import { isRunning } from "./running";
 import { SelectBox } from "./select-box";
 import { canDrop } from "./selection";
 import { useLongPress } from "./use-long-press";
@@ -99,6 +100,10 @@ const useDraggable = (node: FileNode, select: RowSelect | null) => {
         return;
       }
       const nodes = select.dragging();
+      if (isRunning(nodes)) {
+        event.preventDefault();
+        return;
+      }
       event.dataTransfer.effectAllowed = "move";
       // Statt der Adresse des Links; Firefox zieht ohne Daten gar nicht.
       event.dataTransfer.clearData();
