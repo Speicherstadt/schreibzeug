@@ -28,7 +28,7 @@ interleaved with other requests, and a transaction must not wait (`src/db/databa
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts-internals.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
 | `pending_shares` | Shares with an address that has no account yet, taken over at its first sign-in; see [Accounts](https://schreibzeug.app/accounts.html). |
-| `signature_requests`, `signature_signers`, `signature_fields`, `signature_events` | [Signatures from others](pdf-signatures.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, their fields as shares of the page, and [the log](pdf-signatures.md#audit-report) with IP addresses |
+| `signature_requests`, `signature_signers`, `signature_fields`, `signature_events`, `signature_mails` | [Signatures from others](pdf-signatures.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, their fields as shares of the page, and [the log](pdf-signatures.md#audit-report) with IP addresses, and [the emails](pdf-signatures.md#links-by-email) with the links |
 | `access_tokens` | Personal access tokens for MCP clients: only their SHA-256, name, scope, expiry, last use; see [the MCP server](mcp-internals.md#access-tokens). |
 
 The bytes live in the blob store (`src/blobs.ts`), under `data/blobs/ab/abcdef…` by their SHA-256: the same bytes are
