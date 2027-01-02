@@ -19,6 +19,7 @@ import { cuttableConnection } from "./connection";
 import { type Field, openField, textIn, typeIntoField } from "./pdf-page";
 import { scannedLetter, shownText } from "./scan";
 import { chooseMenu, formular, openPdf, rotate, rotationOf, signDigitally, signed } from "./signed-pdf";
+import { refuseFullScreen, shownSlide } from "./slide-show";
 import { test } from "./test";
 
 /**
@@ -263,6 +264,23 @@ test("eine laufende Vorführung geht weiter; erst danach öffnet die neue Fassun
   await page.waitForTimeout(1_500);
   expect(await isShowing()).toBe(true);
   await page.evaluate(() => document.exitFullscreen());
+  await expectReplaced(page);
+});
+
+test("ebenso ohne Vollbild, wenn der Browser keines gibt", async ({ page }, testInfo) => {
+  await refuseFullScreen(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Präsentation", "Vortrag");
+  await expectEditorReady(page, collectErrors(page));
+  await page.getByRole("button", { name: "Präsentieren" }).click();
+  await expect.poll(() => shownSlide(page)).toBe(0);
+  const url = `/api/files/${openFileId(page)}/content`;
+  const data = await (await page.request.get(url)).body();
+  expect((await page.request.put(url, { data })).ok()).toBe(true);
+  await expect(page.getByTestId("editor-status")).toHaveText("Seite neu laden");
+  await page.waitForTimeout(1_500);
+  expect(await shownSlide(page)).toBe(0);
+  await page.keyboard.press("Escape");
   await expectReplaced(page);
 });
 

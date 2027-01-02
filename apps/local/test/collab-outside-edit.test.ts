@@ -122,4 +122,43 @@ describe("a version made from the document in one of two windows, such as a sign
     const content = await app.request(`/api/files/${id}/content?version=2`, { headers });
     expect([...new Uint8Array(await content.arrayBuffer())]).toEqual([2]);
   });
+
+  it("is not replaced by another one made from an old copy, also once every window is closed", async () => {
+    const { app, hub, headers } = await start();
+    const created = await app.request("/api/files/blank", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ parentId: null, name: "Bericht", format: "docx" }),
+    });
+    const { id } = (await created.json()) as { id: string };
+    const open = async () => {
+      const messages: Array<Record<string, unknown>> = [];
+      const member = (await hub.open(id, { id: "local", name: "T" }, (m) => messages.push(m))) as string;
+      hub.message(member, { type: "auth", user: { id: "local" } });
+      const { key, baseVersion } = messages[0] as { key: string; baseVersion: number };
+      const sign = async (byte: number) => {
+        const save = { baseVersion, index: 0, key, cuts: 0, member, replaces: true };
+        const reply = await app.request(`/api/files/${id}/content`, {
+          method: "PUT",
+          headers: { ...headers, ...sessionSaveHeaders(save) },
+          body: new Uint8Array([byte]),
+        });
+        const { version, error } = (await reply.json()) as { version?: number; error?: { code: string } };
+        return version ?? error?.code;
+      };
+      const letOthersIn = () => hub.message(member, { type: "unLockDocument", isSave: false, unlock: true });
+      return { sign, letOthersIn, close: () => hub.close(member) };
+    };
+    const old = await open();
+    const other = await open();
+    old.letOthersIn();
+    expect(await other.sign(2)).toBe(2);
+    other.close();
+    old.close();
+    expect(hub.session(id)).toBeUndefined();
+    // Was im alten Fenster noch in einem Feld steht, zählt das Protokoll nicht: Die Kopie nennt 0 Änderungen.
+    expect(await old.sign(3)).toBe("changed_since");
+    const content = await app.request(`/api/files/${id}/content`, { headers });
+    expect([...new Uint8Array(await content.arrayBuffer())]).toEqual([2]);
+  });
 });
