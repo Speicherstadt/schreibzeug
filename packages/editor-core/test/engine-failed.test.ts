@@ -183,6 +183,14 @@ describe("a font that does not load", () => {
   });
 });
 
+describe("a PDF that needs a password", () => {
+  it("does not open, as nobody asks for it here", async () => {
+    const { engine, opening } = startOpening(() => {});
+    await vi.waitFor(() => engine.api().emit("asc_onAdvancedOptions", 1));
+    await expect(opening).rejects.toThrow("needs a password");
+  });
+});
+
 const { Disconnect: DISCONNECT } = createFakeEngine().window.Asc.c_oAscAsyncAction;
 
 // sdkjs pdf/src/document.js: Solange eine Sperranfrage offen ist, nimmt die Engine keine Eingabe an.

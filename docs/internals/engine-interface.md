@@ -76,11 +76,20 @@ something. The app keeps the two apart, so a message never blames the server for
   server cannot be reached.” A step here that loads something on the way (fonts, pictures, the converter, the text recognition)
   keeps that message too; `UNANSWERED` there knows the browsers' words for it. If the server answers with an error
   instead of the converter or a language of the text recognition, the person reads its status.
+- **Opening a file** has its own rule (`whyNotOpened` in `apps/web/src/editor/open-failure.ts`), for the editors,
+  older versions and the page to sign. The frame, the engine and the converter only tell that something is missing,
+  not why. So the app asks for the page of the frame once more, past the browser's cache. Without an answer, or with
+  an error, the person reads that and is asked to reload later. What the app knows already, such as a broken BMP
+  picture, is said without asking. If the server answers but a script, a font or the converter did not load, or the
+  relay ended the connection meanwhile (signed out, no access any more), they are asked to reload now. Only then is
+  it the file, which “may be damaged or protected with a password”. The engine asks for the password of a PDF with
+  `asc_onAdvancedOptions`; nobody answers here, so that counts as a failure too (`src/engine-errors.ts`).
 - **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
   they are. Every other error it throws is technical.
 
 `e2e/editor-failures.spec.ts` checks what it says without an answer, and for a broken spreadsheet, a file that is gone
-and a folder that does not load; `apps/web/src/editor/failures-here.test.tsx` lets the engine fail.
+and a folder that does not load; `e2e/open-failures.spec.ts` checks opening;
+`apps/web/src/editor/failures-here.test.tsx` lets the engine fail.
 
 ## Builder scripts
 
