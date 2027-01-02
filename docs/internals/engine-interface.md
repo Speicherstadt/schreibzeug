@@ -76,11 +76,16 @@ something. The app keeps the two apart, so a message never blames the server for
   server cannot be reached.” A step here that loads something on the way (fonts, pictures, the converter, the text recognition)
   keeps that message too; `UNANSWERED` there knows the browsers' words for it. If the server answers with an error
   instead of the converter or a language of the text recognition, the person reads its status.
+- **Opening a file** does both (`apps/web/src/editor/open-failure.ts`), for the editors, older versions and the page to
+  sign: a file the converter or the engine cannot read “may be damaged or protected with a password”. The frame cannot
+  tell why the engine did not load, so the app asks for its page once more, past the browser's cache, and says what
+  the server answered, or that it cannot be reached. If that page comes, the person is asked to reload.
 - **Texts of `editor-core` for the person** (`src/engine-texts.ts`) are thrown with `errorForPerson` and shown as
   they are. Every other error it throws is technical.
 
 `e2e/editor-failures.spec.ts` checks what it says without an answer, and for a broken spreadsheet, a file that is gone
-and a folder that does not load; `apps/web/src/editor/failures-here.test.tsx` lets the engine fail.
+and a folder that does not load; `e2e/open-failures.spec.ts` checks opening;
+`apps/web/src/editor/failures-here.test.tsx` lets the engine fail.
 
 ## Builder scripts
 

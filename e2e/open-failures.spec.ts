@@ -46,7 +46,7 @@ for (const name of ["kaputt.xlsx", "kaputt.pdf"])
     await expect(notice(page)).toHaveText(UNREADABLE);
   });
 
-/** Was beim Öffnen vom Server kommt, und wie er antwortet: gar nicht oder mit 503. */
+/** Was beim Öffnen vom Server kommt, und wie er antwortet: gar nicht oder mit einem Fehler. */
 const MISSING = [
   { what: "the page of the engine", path: "**/frame/editor/**", status: null, says: UNREACHABLE },
   {
@@ -65,8 +65,8 @@ const MISSING = [
   {
     what: "the converter's program",
     path: "**/x2t/x2t.wasm",
-    status: 503,
-    says: "Der Server antwortet nicht wie erwartet (HTTP 503).",
+    status: 500,
+    says: "Der Server antwortet nicht wie erwartet (HTTP 500).",
   },
 ];
 

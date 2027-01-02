@@ -3,7 +3,6 @@ import {
   convertForEngine,
   type EditorKind,
   type EngineWindow,
-  mountEngineFrame,
   type OpenedDocument,
   type OpenOptions,
   type Store,
@@ -15,9 +14,10 @@ import { expectOk } from "../api/client";
 import { kindOf } from "../lib/format";
 import { readScreenReader, writeScreenReader } from "../settings/screen-reader";
 import { readSpellCheck } from "../settings/spell-check";
-import { ENGINE_PATH, newConverter } from "./engine";
+import { newConverter } from "./engine";
 import { engineTexts } from "./engine-texts";
 import type { FileActions } from "./file-menu";
+import { mountEngine, openFailure } from "./open-failure";
 import type { OpenedFile } from "./opened-file";
 import { isPhone } from "./use-mobile-view";
 
@@ -25,6 +25,7 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   /** `hidesPictures`: ob Platzhalter für Bilder darin stehen, die sich nicht anzeigen lassen (@schreibzeug/ooxml kept-pictures.ts). */
   editor: (E & { hidesPictures: boolean }) | null;
   state: S;
+  /** Warum sich die Datei nicht öffnet, in Worten für die Person. */
   failure: string | null;
   /** Nur ansehen: so geöffnet, oder weil hier nichts mehr zu ändern ist (`locked`). */
   readOnly: boolean;
@@ -72,7 +73,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     // while the frame parses sdkjs. A failure shows when the document opens with it.
     const converted = convertForEngine(reading, kind);
     converted.catch(() => {});
-    mountEngineFrame(host, { kind, enginePath: ENGINE_PATH })
+    mountEngine(host, kind, () => cancelled)
       .then(async (frame) => {
         cleanup = () => {
           converter.terminate();
@@ -107,7 +108,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
         setEditor({ ...opened, hidesPictures: hasPlaceholder(media) });
       })
       .catch((error: unknown) => {
-        if (!cancelled) setFailure(error instanceof Error ? error.message : String(error));
+        if (!cancelled) setFailure(openFailure(error));
       });
 
     return () => {

@@ -40,7 +40,12 @@ const API_CONSTRUCTOR: Record<EditorKind, string> = {
 
 const isEngineLoaded = (win: Window | null, kind: EditorKind): win is EngineWindow => {
   const candidate = win as (Partial<EngineWindow> & { Asc?: Record<string, unknown> }) | null;
-  return Boolean(candidate?.Asc?.[API_CONSTRUCTOR[kind]] && candidate.AscCommon);
+  try {
+    return Boolean(candidate?.Asc?.[API_CONSTRUCTOR[kind]] && candidate.AscCommon);
+  } catch {
+    // Ohne Antwort zeigt der Browser im Frame seine Fehlerseite; als fremde Seite lässt sie sich nicht ansehen.
+    return false;
+  }
 };
 
 type FocusableWindow = Pick<Window, "addEventListener" | "focus"> & {

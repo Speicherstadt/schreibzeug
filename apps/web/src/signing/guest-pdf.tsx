@@ -43,11 +43,7 @@ const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName
         role={failure ? "alert" : "status"}
         className={status === "ready" ? "sr-only" : "m-0 px-4 py-2 text-sm text-[var(--muted-foreground)]"}
       >
-        {failure
-          ? m.guest_pdf_failed({ error: failure })
-          : status === "ready"
-            ? m.guest_pdf_ready()
-            : m.guest_pdf_loading()}
+        {failure ? failure : status === "ready" ? m.guest_pdf_ready() : m.guest_pdf_loading()}
       </p>
       <div ref={container} className="min-h-0 flex-1 bg-[var(--muted)]" />
     </div>
