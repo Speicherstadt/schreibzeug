@@ -28,6 +28,20 @@ describe("ids", () => {
     expect(ids.idOf("AB/y.docx")).not.toBe(file);
   });
 
+  it("are gone with a deleted folder, for it and everything in it: what comes after is another file", () => {
+    const ids = createIds();
+    const [folder, file, other] = [ids.idOf("A"), ids.idOf("A/x.docx"), ids.idOf("AB/x.docx")];
+    const goneWith = (path: string) =>
+      ids.gone(ids.within(path).map((inside) => ({ path: inside, self: null })));
+    goneWith("A");
+    expect([ids.pathOf(folder), ids.pathOf(file)]).toEqual([null, null]);
+    expect(ids.pathOf(other)).toBe("AB/x.docx");
+    const again = ids.idOf("A/x.docx");
+    expect(again).not.toBe(file);
+    goneWith("A");
+    expect([file, again]).not.toContain(ids.idOf("A/x.docx"));
+  });
+
   it("give a new file at a moved file's old path an id of its own", () => {
     const ids = createIds();
     const moved = ids.idOf("a.docx");

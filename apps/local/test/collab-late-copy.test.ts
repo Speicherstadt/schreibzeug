@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sessionSaveHeaders } from "@schreibzeug/files-api";
@@ -22,7 +22,8 @@ const start = async () => {
   base = await mkdtemp(join(tmpdir(), "schreibzeug-local-late-copy-"));
   const root = join(base, "Dokumente");
   await Promise.all([mkdir(root), mkdir(join(base, "media"))]);
-  const trash = (path: string) => rm(path).then(() => ok(null));
+  const trashed = join(base, "trashed.docx");
+  const trash = (path: string) => rename(path, trashed).then(() => ok(null));
   const folder = createFolder({ root, ids: createIds(), trash });
   const timers: Array<() => void> = [];
   const setTimer = (run: () => void) => {
@@ -80,7 +81,18 @@ const start = async () => {
   const hourPasses = () => {
     for (const run of timers.splice(0)) run();
   };
-  return { id, create, put, open, folder, hub, hourPasses, path, onDisk: () => readFile(path, "utf8") };
+  return {
+    id,
+    create,
+    put,
+    open,
+    folder,
+    hub,
+    hourPasses,
+    path,
+    trashed,
+    onDisk: () => readFile(path, "utf8"),
+  };
 };
 
 describe("a late copy of the window that stored the newest version", () => {
@@ -104,7 +116,7 @@ describe("a late copy of the window that stored the newest version", () => {
   it("does not overwrite a new file of the same name, saved or signed", async () => {
     const { id, create, late, folder, onDisk } = await stored();
     expect((await folder.trash(id)).ok).toBe(true);
-    expect(await create()).toBe(id);
+    expect(await create()).not.toBe(id);
     expect(await late.store("a und mehr")).toBe("session_gone");
     expect(await late.sign("a, signiert")).toBe("changed_since");
     expect(await onDisk()).toBe("neu");
@@ -112,12 +124,11 @@ describe("a late copy of the window that stored the newest version", () => {
 });
 
 it("a file put back from the trash keeps its unsaved changes for the next window", async () => {
-  const { id, open, folder, hub, path } = await start();
+  const { id, open, folder, hub, path, trashed } = await start();
   const window = await open();
   window.close();
-  const bytes = await readFile(path);
   expect((await folder.trash(id)).ok).toBe(true);
-  await writeFile(path, bytes);
+  await rename(trashed, path);
   await open();
   // Its own change and the one of the window before, which no version holds.
   expect(hub.session(id)?.changes).toHaveLength(2);

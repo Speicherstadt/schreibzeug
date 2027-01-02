@@ -72,6 +72,30 @@ const createTurns = () => {
   };
 };
 
+type Trashing = Pick<FolderDeps, "trash" | "ids"> & {
+  find: (id: string) => Promise<Result<FileNode & { path: string }>>;
+  absolute: (path: string) => string | null;
+  statOf: (path: string) => Promise<Stats | null>;
+};
+
+/** Takes its turn with the writes of the file: one still under way would put it back. */
+const trashIn = async (
+  { find, absolute, statOf, trash, ids }: Trashing,
+  id: string,
+): Promise<Result<FileNode>> => {
+  const found = await find(id);
+  if (!found.ok) return found;
+  const { path, ...node } = found.value;
+  const target = absolute(path);
+  const deleted = await Promise.all(
+    ids.within(path).map(async (inside) => ({ path: inside, self: await statOf(inside) })),
+  );
+  const moved = target ? await trash(target) : fail<null>("not_found", "not_found");
+  if (!moved.ok) return moved;
+  ids.gone(deleted);
+  return ok({ ...node, trashedAt: new Date().toISOString() });
+};
+
 export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map() }: FolderDeps) => {
   const root = resolve(rootFolder);
 
@@ -91,7 +115,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
   const inTurn = createTurns();
 
   const toNode = (path: string, stats: Stats): FileNode => {
-    const id = ids.idOf(path);
+    const id = ids.idOf(path, stats);
     const parent = parentOf(path);
     const file = stats.isFile();
     return {
@@ -126,15 +150,20 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
   const search = async (id: string, folder = "", depth = 0): Promise<string | null> => {
     if (depth > MAX_DEPTH) return null;
     for (const path of await visibleChildren(folder)) {
-      if (ids.idOf(path) === id) return path;
       const stats = await statOf(path);
+      if (ids.idOf(path, stats ?? undefined) === id) return path;
       const found = stats?.isDirectory() ? await search(id, path, depth + 1) : null;
       if (found !== null) return found;
     }
     return null;
   };
 
-  const pathOf = async (id: string): Promise<string | null> => ids.pathOf(id) ?? (await search(id));
+  const pathOf = async (id: string): Promise<string | null> => {
+    const gone = ids.goneFrom(id);
+    if (gone === null) return ids.pathOf(id) ?? (await search(id));
+    const stats = await statOf(gone);
+    return stats && ids.idOf(gone, stats) === id ? gone : null;
+  };
 
   const find = async (id: string): Promise<Result<FileNode & { path: string }>> => {
     const path = await pathOf(id);
@@ -244,14 +273,8 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       return nodeAt(next);
     },
 
-    trash: async (id: string): Promise<Result<FileNode>> => {
-      const found = await find(id);
-      if (!found.ok) return found;
-      const { path, ...node } = found.value;
-      const target = absolute(path);
-      const moved = target ? await trash(target) : fail<null>("not_found", "not_found");
-      return moved.ok ? ok({ ...node, trashedAt: new Date().toISOString() }) : moved;
-    },
+    trash: (id: string): Promise<Result<FileNode>> =>
+      inTurn(id, () => trashIn({ find, absolute, statOf, trash, ids }, id)),
 
     read: async (id: string): Promise<Result<{ node: FileNode; bytes: Uint8Array }>> => {
       const found = await findKind(id, "file");

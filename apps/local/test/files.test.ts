@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   apiError,
@@ -210,6 +210,41 @@ describe("the local files API", () => {
     const inner = await created(await local.json("/api/folders", "POST", { parentId: folder.id, name: "I" }));
     const response = await local.json(`/api/nodes/${folder.id}`, "PATCH", { parentId: inner.id });
     expect(response.status).toBe(400);
+  });
+
+  it("keeps a file deleted that was still being written", async () => {
+    for (const name of Array.from({ length: 20 }, (_, index) => `Weg ${index}.docx`)) {
+      await writeFile(join(local.root, name), "alt");
+      const file = (await listing()).children.find((child) => child.name === name);
+      if (!file) throw new Error("no file");
+      const saved = local.request(`/api/files/${file.id}/content`, { method: "PUT", body: "neu" });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect((await local.request(`/api/nodes/${file.id}/trash`, { method: "POST" })).ok).toBe(true);
+      await saved;
+      expect(existsSync(join(local.root, name))).toBe(false);
+    }
+  });
+
+  it("knows a deleted file and a deleted folder again when they come back, but not a new one in their place", async () => {
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "alt");
+    const [folder] = (await listing()).children;
+    const inside = async (id: string) => (await listing(id)).children[0];
+    if (!folder) throw new Error("no folder");
+    const letter = await inside(folder.id);
+    await local.request(`/api/nodes/${folder.id}/trash`, { method: "POST" });
+
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "neu");
+    const [next] = (await listing()).children;
+    if (!next) throw new Error("no folder");
+    expect(next.id).not.toBe(folder.id);
+    expect((await inside(next.id))?.id).not.toBe(letter?.id);
+
+    await rename(join(local.trashed, "Post"), join(local.root, "Zurück"));
+    const back = (await listing()).children.find(({ name }) => name === "Zurück");
+    expect(back?.id).toBe(folder.id);
+    expect((await inside(folder.id))?.id).toBe(letter?.id);
   });
 
   it("moves a deleted file into the trash", async () => {
