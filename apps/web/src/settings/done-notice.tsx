@@ -22,7 +22,7 @@ export const useDone = () => {
 /**
  * Die Zeile dafür steht immer da, damit ein Screenreader sie ansagt. Sie haftet beim Scrollen oben und nimmt keinen
  * Platz, damit keine Zeile rutscht (wie die Leiste der Auswahl in files/node-table.tsx). Solange sie zu sehen ist, hält
- * mit `--done` Abstand, was in `section` den Fokus bekommt (account-row.tsx).
+ * mit `--done` Abstand, was in der Liste den Fokus bekommt (account-row.tsx).
  */
 export const DoneNotice = ({
   done,
