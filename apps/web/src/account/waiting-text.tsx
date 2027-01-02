@@ -7,19 +7,31 @@ import { ConfirmDialog } from "../ui/confirm-dialog";
 /** So lange gilt „Bleiben“ für alle, die gerade fragen: das Fenster und das Ende der App (use-save-before-close.ts). */
 const STAYS_MS = 1_000;
 
-/** Ob der Dialog offen ist. Solange geht die Seite nicht zum anderen Dienst (lib/text-drafts.ts `hold`). */
+/**
+ * Ob der Dialog offen ist. Solange geht die Seite nicht zum anderen Dienst (lib/text-drafts.ts `hold`), und danach
+ * erst, wenn alle, die fragen, die Antwort haben: Von einer Seite, die geht, bekommt die App unter Linux keine mehr
+ * (apps/desktop src-tauri/src/asking.rs) und schlösse das Fenster auch nach „Bleiben“.
+ */
 const useQuestion = () => {
   const [isAsking, setIsAsking] = useState(false);
   const release = useRef<(() => void) | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const letGo = useCallback(() => {
+    clearTimeout(timer.current);
+    release.current?.();
+    release.current = null;
+  }, []);
   const ask = useCallback(() => {
+    clearTimeout(timer.current);
     release.current ??= textDrafts.hold();
     setIsAsking(true);
   }, []);
   const close = useCallback(() => {
-    release.current?.();
-    release.current = null;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(letGo, STAYS_MS);
     setIsAsking(false);
-  }, []);
+  }, [letGo]);
+  useEffect(() => letGo, [letGo]);
   return { isAsking, ask, close };
 };
 

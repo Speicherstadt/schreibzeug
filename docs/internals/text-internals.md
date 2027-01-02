@@ -101,13 +101,14 @@ only for the way through another sign-in service (Kontext), which reloads the pa
 it until the app is back, and deletes it then.
 
 Whoever closes the tab or reloads the page before the file is open again loses the text; the browser asks first. The
-desktop app shows a dialog instead, on every page where text still waits: the sign-in, a link that needs no session, or
-the file if it does not load (`apps/web/src/account/waiting-text.tsx`). It also asks while the server has not yet
-answered with the way to another sign-in service, and the page does not go there before the question is answered: once
-it is gone, the app gets no answer any more and closes the window. If the page is already on its way, the question stops
-it (`window.stop`), and after the answer the way starts anew, because the server may have used up the first one. Back from
-the other service with the browser's "Back", the page reloads: the browser may show it as it left, still on its way. On that
-service's page nobody asks: it is not Schreibzeug's.
+desktop app shows a dialog instead, on every page where text still waits: the sign-in, a link that needs no session,
+or the file if it does not load (`apps/web/src/account/waiting-text.tsx`). It also asks while the server has not yet
+answered with the way to another sign-in service, and the page does not go there before the question is answered and
+one more second has passed, so that the app has the answer: from a page on its way it gets none any more on Linux, and
+it closes the window. If the page is already on its way, the question stops it (`window.stop`), and after the answer
+the way starts anew, because the server may have used up the first one. Back from the other service with the browser's
+"Back", the page reloads: the browser may show it as it left, still on its way. On that service's page nobody asks: it
+is not Schreibzeug's.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
