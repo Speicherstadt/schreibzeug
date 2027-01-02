@@ -11,6 +11,7 @@ import {
   upload,
 } from "./app";
 import { canUndo } from "./comments-together";
+import { cuttableConnection } from "./connection";
 import { partXml } from "./docx";
 import { formulaBar, goTo } from "./sheet";
 import { test } from "./test";
@@ -168,4 +169,30 @@ test("undo of sorting waits for someone who is typing into one of the sorted cel
   await expectCell([anna], "D2", "300");
   await ben.bringToFront();
   await ben.keyboard.press("Escape");
+});
+
+/** Die Engine behält eine fremde Sperre, von deren Ende sie nichts hört (sdkjs common/docscoapi.js `_onGetLock`). */
+test("undo and typing work again in a cell that became free while the own connection was gone", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const connection = await cuttableConnection(anna);
+  const ben = await openForTwo(anna, browser, testInfo);
+  await write(anna, "F2", "1");
+  await write(anna, "F2", "7");
+  await expectCell([ben], "F2", "7");
+  await startTyping(ben, "F2", "8");
+  await undo(anna);
+  await expect(notice(anna)).toBeVisible();
+
+  await connection.cut();
+  await ben.bringToFront();
+  await ben.keyboard.press("Escape");
+  await canUndo(ben);
+  await connection.restore();
+
+  await undo(anna);
+  await expectCell([anna, ben], "F2", "1");
+  await write(anna, "F2", "5");
+  await expectCell([anna, ben], "F2", "5");
 });
