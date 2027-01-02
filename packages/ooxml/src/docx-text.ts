@@ -104,24 +104,21 @@ const withoutDeleted = (xml: string): string => {
 const CHARACTERS: Record<string, string> = { tab: "\t", br: "\n", cr: "\n", noBreakHyphen: "-" };
 
 /**
- * Merkt sich über <w:fldChar> (17.16.18), ob eine Stelle in einem Feldcode liegt, je offenem Feld ein Eintrag.
- * Ein Feld im Code eines anderen gehört ganz zum Code. Ein Absatzende vergisst alles, damit nach einem Feld
- * ohne Ende kein Vorzeichen fehlt.
+ * Die offenen Felder (<w:fldChar>, 17.16.18), je Feld ein Eintrag: ob die Stelle in seinem Code liegt. Ein Feld im Code
+ * eines anderen gehört ganz zum Code. Ein Absatzende vergisst alle, damit nach einem Feld ohne Ende kein Vorzeichen
+ * fehlt. Nur eine Liste, denn jedes Textfeld hat seine eigene, und eine Datei kann sehr viele Textfelder haben.
  */
-const fieldCodes = () => {
-  const open: boolean[] = [];
-  return {
-    inside: () => open.at(-1) === true,
-    /** Ob eine Stelle zu einem Feld im Code eines anderen gehört, etwa zum Betrag, mit dem eine Formel rechnet. */
-    nested: () => open.at(-1) === true && open.at(-2) === true,
-    forget: () => open.splice(0),
-    follow: (tag: string) => {
-      const type = /\sw:fldCharType="(\w+)"/.exec(tag)?.[1];
-      if (type === "begin") open.push(true);
-      else if (type === "separate" && open.length > 0) open.splice(-1, 1, open.at(-2) === true);
-      else if (type === "end") open.pop();
-    },
-  };
+type Fields = boolean[];
+
+const insideCode = (open: Fields): boolean => open.at(-1) === true;
+/** Ob eine Stelle zu einem Feld im Code eines anderen gehört, etwa zum Betrag, mit dem eine Formel rechnet. */
+const insideNestedCode = (open: Fields): boolean => insideCode(open) && open.at(-2) === true;
+
+const followField = (open: Fields, tag: string) => {
+  const type = /\sw:fldCharType="(\w+)"/.exec(tag)?.[1];
+  if (type === "begin") open.push(true);
+  else if (type === "separate" && open.length > 0) open.splice(-1, 1, open.at(-2) === true);
+  else if (type === "end") open.pop();
 };
 
 /**
@@ -175,19 +172,25 @@ const withoutAlternatives = (xml: string): string => {
 type Table = { rows: string[][]; cell: DocxBlock[] | null };
 type Paragraph = Extract<DocxBlock, { type: "paragraph" }>;
 
-type Part = { dropped: Set<DocxBlock>; boxes: number };
+type Part = { dropped: Set<DocxBlock>; boxes: number; deeper: number };
+
+/**
+ * So viele Textfelder dürfen ineinander offen sein, weit mehr als in einem echten Dokument. Was noch tiefer steht, zählt
+ * zum innersten davon: Jedes offene braucht Speicher, und eine Datei kann Millionen davon haben.
+ */
+const MAX_OPEN_BOXES = 100;
 
 /**
  * Was gerade offen ist: im Teil selbst und je Textfeld für sich, damit es den Absatz darum nicht stört.
  * `blocks` ist, wohin der Inhalt kommt; `part` gilt für den ganzen Teil: welche Absätze nicht zählen und wie
- * viele Textfelder es bisher sind.
+ * viele Textfelder es bisher sind, dazu, wie viele offene über MAX_OPEN_BOXES hinausgehen.
  */
 const newScope = (blocks: DocxBlock[], part: Part, box?: number) => ({
   box,
   blocks,
   part,
   tables: [] as Table[],
-  fields: fieldCodes(),
+  fields: [] as Fields,
   paragraph: null as Paragraph | null,
   style: undefined as string | undefined,
 });
@@ -244,10 +247,22 @@ const followTable = (scope: Scope, tag: string, closing: boolean) => {
   }
 };
 
+/** Ein Textfeld beginnt: Sein Inhalt kommt dahin, wo er im innersten offenen stünde. */
+const openBox = (scopes: Scope[], part: Part) => {
+  const around = scopes.at(-1);
+  if (!around) return;
+  // Der erste Eintrag ist der Teil selbst.
+  if (scopes.length > MAX_OPEN_BOXES) part.deeper += 1;
+  else {
+    part.boxes += 1;
+    scopes.push(newScope(targetOf(around), part, part.boxes));
+  }
+};
+
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
 export const blocksOf = (part: string, headings: Map<string, number> = new Map()): DocxBlock[] => {
   const xml = withoutAlternatives(withoutDeleted(part));
-  const state: Part = { dropped: new Set(), boxes: 0 };
+  const state: Part = { dropped: new Set(), boxes: 0, deeper: 0 };
   const body = newScope([], state);
   const scopes = [body];
   let textFrom = -1;
@@ -260,21 +275,20 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
     const { paragraph, fields } = scope;
     const character = tag === "sym" ? symbolText(whole) : CHARACTERS[tag];
     if (tag === "t") {
-      if (closing && textFrom >= 0 && paragraph && !fields.nested())
+      if (closing && textFrom >= 0 && paragraph && !insideNestedCode(fields))
         paragraph.text += unescapeXml(xml.slice(textFrom, at));
       textFrom = closing || selfClosing ? -1 : at + whole.length;
     } else if (tag === "p") {
-      fields.forget();
+      fields.splice(0);
       if (!closing) startParagraph(scope);
       if (closing || selfClosing) finishParagraph(scope, headings);
     } else if (tag === "txbxContent") {
-      if (closing && scopes.length > 1) scopes.pop();
-      else if (!closing && !selfClosing) {
-        state.boxes += 1;
-        scopes.push(newScope(targetOf(scope), state, state.boxes));
-      }
+      if (selfClosing) continue;
+      if (!closing) openBox(scopes, state);
+      else if (state.deeper > 0) state.deeper -= 1;
+      else if (scopes.length > 1) scopes.pop();
     } else if (tag === "tbl" || tag === "tr" || tag === "tc") followTable(scope, tag, closing);
-    else if (tag === "fldChar") fields.follow(whole);
+    else if (tag === "fldChar") followField(fields, whole);
     else if (!paragraph) continue;
     else if (tag === "pStyle") scope.style = valAttribute(whole);
     else if (tag === "ilvl") paragraph.list = Number(valAttribute(whole) ?? 0);
@@ -282,7 +296,7 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
     else if (tag === "numId") {
       if (valAttribute(whole) === "0") delete paragraph.list;
       else paragraph.list ??= 0;
-    } else if (character !== undefined && !closing && !fields.inside()) paragraph.text += character;
+    } else if (character !== undefined && !closing && !insideCode(fields)) paragraph.text += character;
   }
   // Ein Absatz ohne Ende zählt nicht: Ab dort ist die Datei kaputt.
   for (const { paragraph } of scopes) if (paragraph) state.dropped.add(paragraph);

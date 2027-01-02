@@ -167,6 +167,9 @@ not again from each of them (`packages/ooxml/src/closed-matches.ts`), and a shee
 however often the file names it. A zip counts as damaged if its entries are larger packed than the whole file, so
 several share the same bytes, or if it has more than 65,535 of them, the most without Zip64.
 
+`docxContent` tells up to 100 text boxes inside each other apart; what is deeper counts as part of the innermost of
+them.
+
 `xlsxSheets` keeps only the rows and cells that hold something, with their numbers, up to XFD1048576, the last cell of
 a sheet in Excel. `read_sheet` leaves out empty rows. A table is filled up to its width only in the part that is
 answered (`src/markdown.ts` `pageOf`), so one cell far to the right costs nothing.
