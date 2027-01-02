@@ -16,6 +16,7 @@ const {
   historyitem_Worksheet_AddRows: ADD,
   historyitem_Worksheet_RemoveRows: REMOVE,
   historyitem_Worksheet_AddCols: ADD_COLUMNS,
+  historyitem_Worksheet_RemoveCols: REMOVE_COLUMNS,
   historyitem_Worksheet_ShiftCellsBottom: SHIFT_DOWN,
   historyitem_Worksheet_MoveRange: MOVE,
 } = AscCH;
@@ -42,6 +43,8 @@ const start = () => {
       followed.push(later);
       return true;
     },
+    /** Gab auch einer Zelle in gelöschten Zeilen einen Platz, außer in der ersten. */
+    CommuteRelatedCell2: (row: number, _column: number, _change: object) => row > 0,
     /** Hier nur für Zeilen. */
     CommuteRelatedRange: (area: Area, { nActionType, oData }: { nActionType: number; oData: object }) => {
       const { from, to } = oData as { from: number; to: number };
@@ -96,7 +99,7 @@ const start = () => {
     history.OwnRanges.push({ Position: history.Changes.length, Length: changes.length });
     history.Changes.push(...changes);
   };
-  return { history, followed, change, own, undo: () => history.UndoOwnPoint() as Change[] };
+  return { history, followed, sheetChanges, change, own, undo: () => history.UndoOwnPoint() as Change[] };
 };
 
 it("leaves a step taken back and its counterpart out for the steps before it", () => {
@@ -138,9 +141,13 @@ describe("a step that cannot be taken back", () => {
     { what: "deleted the inserted row", step: [ADD, 3], other: [REMOVE, 2, 4] },
     { what: "inserted a row between the inserted ones", step: [ADD, 3, 5], other: [ADD, 4] },
     { what: "deleted the rows around the deleted one", step: [REMOVE, 3], other: [REMOVE, 1, 5] },
+    { what: "moved cells across the inserted row", step: [ADD, 3], other: [MOVE, 2, 4] },
+    { what: "moved cells from both sides of the deleted row", step: [REMOVE, 3], other: [MOVE, 2, 3] },
   ])("stays, and everything stays in its place, when someone $what", ({ step, other }) => {
     const { change, own, undo, history } = start();
-    const lines = ([type = 0, from = 0, to = from]: number[]) => change(type, { from, to });
+    const rows = (r1: number, r2: number): Area => ({ r1, c1: 0, r2, c2: 1 });
+    const lines = ([type = 0, from = 0, to = from]: number[]) =>
+      change(type, type === MOVE ? { from: rows(from, to), to: rows(10, 10 + to - from) } : { from, to });
     const mine = lines(step);
     own(mine);
     // Die erste rechnet die Engine schon um, an der zweiten scheitert es.
@@ -168,6 +175,17 @@ describe("cells someone has moved meanwhile", () => {
     expect(moved.oData).toEqual({ from: area(7), to: area(0) });
     expect(toOther.oData).toEqual({ from: area(7), to: area(8), sheetIdTo: "2" });
   });
+});
+
+it("does not look for a cell in rows or columns that are deleted", () => {
+  const { change, sheetChanges } = start();
+  const rows = change(REMOVE, { from: 4, to: 5 });
+  const columns = change(REMOVE_COLUMNS, { from: 4, to: 5 });
+  const isThere = (row: number, column: number, later: Change) =>
+    sheetChanges.CommuteRelatedCell2(row, column, later);
+  expect([3, 4, 5, 6].map((row) => isThere(row, 5, rows))).toEqual([true, false, false, true]);
+  expect([3, 4, 5, 6].map((column) => isThere(5, column, columns))).toEqual([true, false, false, true]);
+  expect(isThere(5, 5, change(ADD, { from: 4, to: 5 }))).toBe(true);
 });
 
 it("is not bothered by columns, other sheets or what moves no cells", () => {

@@ -8,8 +8,9 @@ import { openAlone } from "./sheets-together";
 import { test } from "./test";
 
 /**
- * Mehrmals „Rückgängig“ nacheinander, zu zweit: Die Engine überging einen zurückgenommenen Schritt, aber nicht sein
- * Gegenstück, und schrieb den nächsten alten Wert deshalb neben seine Zelle (undo-again.ts).
+ * „Rückgängig“ zu zweit, über eingefügte und gelöschte Zeilen und Spalten hinweg: Die Engine überging einen
+ * zurückgenommenen Schritt, aber nicht sein Gegenstück, und rechnete fremde Zeilen falsch um. Der alte Wert landete
+ * neben seiner Zelle (undo-again.ts).
  */
 
 type Sheet = { getRange2(cell: string): { getValueForEdit(): string } };
@@ -185,3 +186,19 @@ for (const { own, bens, expected } of [
         await expect.poll(async () => (await contents(page)).slice(0, ROWS - 1)).toEqual(wanted);
     }
   });
+
+test("undo changes nothing when the other person has deleted the cell along with the row above", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const ben = await openTogether(anna, browser, testInfo);
+  await perform(anna, { cell: "A6", text: "erst" });
+  await expect.poll(() => contents(ben)).toEqual(await contents(anna));
+  await ben.bringToFront();
+  await perform(ben, { cell: "A5:A6", entry: "Zeile löschen" });
+  const left = await contents(ben);
+  await expect.poll(() => contents(anna)).toEqual(left);
+  await anna.bringToFront();
+  await undo(anna);
+  for (const page of [anna, ben]) expect(await contents(page)).toEqual(left);
+});
