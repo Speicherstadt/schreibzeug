@@ -38,6 +38,8 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: Co
       open={open}
       title={m.conflict_dialog_title()}
       describedBy={note ? `${textId} ${noteId}` : textId}
+      // Er kommt von selbst, vielleicht mitten ins Tippen am Dateinamen.
+      keepsCaret
       onClose={close}
     >
       <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
