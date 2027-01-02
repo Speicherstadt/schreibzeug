@@ -1,5 +1,15 @@
 import { expect, type Page } from "@playwright/test";
-import { collectErrors, expectEditorReady, goOffline, openAs, openFileId, openOwnFolder, save } from "./app";
+import {
+  collectErrors,
+  expectEditorReady,
+  goOffline,
+  openAs,
+  openFileId,
+  openOwnFolder,
+  pauseTyping,
+  save,
+  typeOn,
+} from "./app";
 import { countSaves, expectFailed, failEngine } from "./engine-failure";
 import {
   browserBack,
@@ -60,14 +70,16 @@ for (const editor of [WORD, NOTE])
 
     // Der Fokus beginnt auf keiner Antwort: Wer weitertippt, gäbe sie sonst (#795). Escape heißt „Bleiben“.
     await expect(leaveDialog(page)).toBeFocused();
-    await page.keyboard.press("Space");
+    await typeOn(page);
     await expect(leaveDialog(page)).toBeVisible();
+    await pauseTyping(page);
     await page.keyboard.press("Tab");
     await expect(stay(page)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(leaveDialog(page)).toHaveCount(0);
     await browserBack(page);
     await expect(leaveDialog(page)).toBeFocused();
+    await pauseTyping(page);
     await page.keyboard.press("Escape");
     await expect(leaveDialog(page)).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/edit/${fileId}`));
@@ -82,6 +94,7 @@ for (const editor of [WORD, NOTE])
     await (editor === WORD ? typeWord(page, "Verworfen") : typeNote(page, "Verworfen"));
     await clickBack(page);
     await expect(leaveDialog(page)).toBeFocused();
+    await pauseTyping(page);
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(leaveAnyway(page)).toBeFocused();
@@ -171,6 +184,7 @@ test("Hat jemand anderes die Notiz gespeichert, fragt nur der Dialog dazu", asyn
   const conflict = page.getByRole("dialog", { name: "Inzwischen geändert" });
   await expect(conflict).toBeVisible();
   await expect(leaveDialog(page)).toHaveCount(0);
+  await pauseTyping(page);
   await page.keyboard.press("Escape");
   await expect(conflict).toHaveCount(0);
   // Der Konflikt bleibt: Noch einmal gehen heißt ohne Speichern gehen.

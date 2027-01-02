@@ -11,6 +11,7 @@ import {
   signIn,
   storedDocx,
   storedXml,
+  typeOn,
   upload,
 } from "./app";
 import { paragraphTexts } from "./docx";
@@ -65,8 +66,7 @@ test("typing on does not answer the question for consent, and goes on in the fie
   const dialog = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
   await expect(dialog).toBeFocused();
   await expect(dialog).toHaveAccessibleDescription(/möchte „hello\.docx“ ändern/);
-  await page.keyboard.type("und weiter");
-  await page.keyboard.press("Enter");
+  await typeOn(page);
   await expect(dialog).toBeVisible();
 
   await dialog.getByRole("paragraph").click();

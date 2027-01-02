@@ -1,0 +1,63 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dialog } from "./dialog";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root;
+const show = (uninvited: boolean) =>
+  act(async () =>
+    root.render(
+      <Dialog open title="Frage" uninvited={uninvited} onClose={() => {}}>
+        <button type="button">Antwort</button>
+      </Dialog>,
+    ),
+  );
+
+/** Drückt eine Taste im Dialog, `at` Millisekunden nach dem Öffnen; ob sie dort und am Fenster etwas bewirken darf. */
+const press = (at: number, init: KeyboardEventInit) => {
+  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+  Object.defineProperty(event, "timeStamp", { value: 1_000 + at });
+  const onWindow = vi.fn();
+  window.addEventListener("keydown", onWindow);
+  act(() => void document.querySelector("dialog")?.dispatchEvent(event));
+  window.removeEventListener("keydown", onWindow);
+  return !event.defaultPrevented && onWindow.mock.calls.length === 1;
+};
+
+describe("Dialog, der von selbst kommt", () => {
+  beforeEach(() => {
+    vi.spyOn(performance, "now").mockReturnValue(1_000);
+    root = createRoot(document.createElement("div"));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.restoreAllMocks();
+  });
+
+  it("nimmt keine Taste an, solange jemand weitertippt, und danach jede", async () => {
+    await show(true);
+    // Eine Ziffer käme am Fenster als Taste für Kontext an (embed/bridge.tsx).
+    expect(["2", "5", "Tab", "7", "Enter", "Escape"].map((key, n) => press(n * 400, { key }))).toEqual(
+      Array(6).fill(false),
+    );
+    expect(press(2_000 + 701, { key: "Tab" })).toBe(true);
+    expect(press(2_000 + 702, { key: "Enter" })).toBe(true);
+  });
+
+  it("lässt Tastenkürzel durch und nimmt nach einem Klick sofort Tasten an", async () => {
+    await show(true);
+    expect(press(100, { key: "r", ctrlKey: true })).toBe(true);
+    expect(press(200, { key: "Escape" })).toBe(false);
+    act(
+      () => void document.querySelector("button")?.dispatchEvent(new Event("pointerdown", { bubbles: true })),
+    );
+    expect(press(300, { key: "Escape" })).toBe(true);
+  });
+
+  it("gilt nicht für einen, den man selbst öffnet", async () => {
+    await show(false);
+    expect(press(0, { key: "Tab" })).toBe(true);
+  });
+});

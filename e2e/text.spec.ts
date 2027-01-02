@@ -1,5 +1,14 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
+import {
+  collectErrors,
+  createFile,
+  openFileId,
+  openOwnFolder,
+  pauseTyping,
+  row,
+  storedDocx,
+  typeOn,
+} from "./app";
 import { violations } from "./axe";
 
 /** The text editor's content, where typing goes. */
@@ -250,12 +259,12 @@ test.describe("text files", () => {
     const dialog = await askedAboutConflict(page, testInfo);
     const address = page.url();
     await expect(dialog).toBeFocused();
-    await page.keyboard.type("und noch ein Satz");
-    await page.keyboard.press("Enter");
+    await typeOn(page);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeEnabled();
     expect(page.url()).toBe(address);
 
+    await pauseTyping(page);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(text(page)).toBeFocused();
@@ -263,6 +272,7 @@ test.describe("text files", () => {
 
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
     await expect(dialog).toBeFocused();
+    await pauseTyping(page);
     await page.keyboard.press("Tab");
     await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -405,6 +415,7 @@ test.describe("text files", () => {
     const save = page.getByRole("button", { name: "Speichern", exact: true });
     await save.click();
     await expect(dialog).toHaveAccessibleDescription(/Deine letzten Änderungen fehlen darin/);
+    await pauseTyping(page);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
