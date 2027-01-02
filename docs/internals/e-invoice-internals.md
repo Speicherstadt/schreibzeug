@@ -20,10 +20,14 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
 
    Text boxes are not mixed with the address field. An address in a text box after the sender line, before any
    text outside the text boxes, is the buyer's, unless its name, street and postcode are the sender's.
-   If neither that nor the first block of text gives an address, one in a text box at that block counts, for example
-   at the paragraph with the invoice number. It must be the only one there that isn't the seller's and has no label
-   (“Leistungsort:”). If the document doesn't say who the seller is, the buyer stays empty when the text has another
-   address, or the box an email address, a tax number or an IBAN: the address may be the seller's.
+   If neither that nor the first block of text gives an address, one in a text box at the paragraph with the invoice
+   number counts, also in a text box before it or in an empty paragraph right below. This needs all of the following,
+   otherwise the buyer stays empty:
+    - The paragraph has one line and is the first text, after the sender line if the body has one.
+    - The text box holds nothing but the address (name, street, place) and perhaps the sender line: no label
+      (“Lieferanschrift”), no other details.
+    - The body, with its text boxes and tables, has no other address, except the seller's. An address is the seller's if
+      its street and postcode are in the page header, the footer or the sender line.
 
    A template's placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
    (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”, “10 %”), stays empty for the dialog, with these exceptions:

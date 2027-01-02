@@ -210,39 +210,79 @@ describe("an invoice read from a .docx with text boxes", () => {
       },
     );
 
-    it("leaves the buyer open when two addresses could be it", async () => {
-      const site = box("Baustelle Nord", "Weg 3", "22222 Ort");
-      expect((await draftOf(heading(box(...own), customer))).buyer.name).toBe("");
-      expect((await draftOf(p(r(sender)), heading(customer, site))).buyer.name).toBe("");
+    const site = ["Baustelle Nord", "Weg 3", "22222 Ort"];
+    const field = p(r("Kunde AG")) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
+    const table = (...cell: string[]) =>
+      `<w:tbl><w:tr><w:tc>${cell.map((l) => p(r(l))).join("")}</w:tc></w:tr></w:tbl>`;
+    const above = p(r(sender));
+
+    it.each([
+      ["in another box", heading(customer, box(...site))],
+      ["in the text", heading(box(...site)) + field],
+      [
+        "in the text, from abroad",
+        heading(box(...site)) + p(r("Wiener Kunde")) + p(r("Ring 1")) + p(r("1010 Wien")),
+      ],
+      ["in another box, from abroad", heading(box("Wiener Kunde", "Ring 1", "1010 Wien"), box(...site))],
+      ["in a table", heading(box(...site)) + table("Kunde AG", "Marktweg 5", "80331 München")],
+      ["in one line", heading(box(...site)) + p(r("Rechnung an: Kunde AG, Marktweg 5, 80331 München"))],
+    ])("leaves the buyer open when the letter has another address %s", async (_, body) => {
+      expect((await draftOf(above, body)).buyer.name).toBe("");
+      expect((await draftOf(body)).buyer.name).toBe("");
+      expect((await withHeader(body, above)).buyer.name).toBe("");
     });
 
-    it("leaves the buyer open when the box can be the seller's, whom nothing else names", async () => {
-      const field = p(r("Kunde AG")) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
-      expect((await draftOf(heading(box(...own)), field)).buyer.name).toBe("");
-      expect((await draftOf(heading(box(...own, "post@muster.example")))).buyer.name).toBe("");
-      expect((await draftOf(heading(box(...own, "USt-IdNr.: DE123456789")))).buyer.name).toBe("");
+    it.each([
+      ["a label", ["Leistungsort:", ...site]],
+      ["a label without a colon", ["Lieferanschrift", ...site]],
+      ["a label in the line of the name", ["Leistungsort: Baustelle Nord", "Weg 3", "22222 Ort"]],
+      ["a label above an empty line", ["Lieferanschrift:", "", ...site]],
+      ["an email address", [...own, "", "post@muster.example"]],
+      ["a VAT ID", [...own, "USt-IdNr. DE123456789"]],
+      [
+        "the sender's line with dashes",
+        ["Muster GmbH – Hauptstraße 1 – 20095 Hamburg", "Kunde AG", "Marktweg 5", "80331 München"],
+      ],
+    ])("does not take an address with %s for the buyer", async (_, lines) => {
+      expect((await draftOf(above, heading(box(...lines)))).buyer.name).toBe("");
+      expect((await draftOf(heading(box(...lines)))).buyer.name).toBe("");
     });
 
-    it("does not take an address further down in the text for the buyer", async () => {
-      const further = heading() + p(r("Kunde AG")) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
-      expect((await draftOf(further)).buyer.name).toBe("");
+    it("knows the seller's address in another spelling, and in several lines of the page header or footer", async () => {
+      const short = p(r("Muster GmbH · Hauptstr. 1 · 20095 Hamburg"));
+      expect((await draftOf(short, heading(box(...own)))).buyer.name).toBe("");
+      expect(
+        (await draftOf(above, heading(box("Muster GmbH &amp; Co. KG", ...own.slice(1))))).buyer.name,
+      ).toBe("");
+      const lines = own.map((line) => p(r(line))).join("");
+      expect((await withHeader(heading(box(...own)), lines)).buyer.name).toBe("");
+      expect((await withHeader(heading(box(...own)), table(...own))).buyer.name).toBe("");
+      expect((await withHeader(heading(box(...own), customer), lines)).buyer.name).toBe("Kunde AG");
     });
 
-    it("does not take an address with a label for the buyer", async () => {
-      const site = box("Leistungsort:", "Baustelle Nord", "Weg 3", "22222 Ort");
-      expect((await draftOf(p(r(sender)), heading(site))).buyer.name).toBe("");
-      expect((await draftOf(p(r(sender)), heading(site, customer))).buyer.name).toBe("Kunde AG");
+    it("leaves out the sender's line in the box of the buyer", async () => {
+      const window = box(sender, "Kunde AG", "Marktweg 5", "80331 München");
+      expect((await draftOf(above, heading(window))).buyer.name).toBe("Kunde AG");
+      expect((await draftOf(heading(window))).buyer.name).toBe("Kunde AG");
+    });
+
+    it("takes only a box at the paragraph with the invoice number, when the letter starts with it", async () => {
+      expect((await draftOf(above, p(r("Leistungsort:"), box(...site)) + letter)).buyer.name).toBe("");
+      expect(
+        (await draftOf(above, p(r("Hamburg, 1. Oktober 2026")), p(), heading(customer))).buyer.name,
+      ).toBe("");
+      const noGaps = p(r("Rechnung Nr. 4711")) + p(r("Mit freundlichen Grüßen"), box(...site));
+      expect((await draftOf(above, noGaps)).buyer.name).toBe("");
     });
 
     it("keeps the buyer of the address field when another address is in a box beside it", async () => {
-      const site = box("Baustelle Nord", "Weg 3", "22222 Ort");
-      const field = p(r("Kunde AG"), site) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
-      expect((await draftOf(p(r(sender)), field)).buyer.name).toBe("Kunde AG");
+      const beside = p(r("Kunde AG"), box(...site)) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
+      expect((await draftOf(above, beside)).buyer.name).toBe("Kunde AG");
     });
 
     it("does not take a box further down for the buyer", async () => {
       const further = p(r("Betreff")) + p() + p(r("Leistung"), customer) + p();
-      expect((await draftOf(p(r(sender)), further)).buyer.name).toBe("");
+      expect((await draftOf(above, further)).buyer.name).toBe("");
       expect((await draftOf(further)).buyer.name).toBe("");
     });
   });
