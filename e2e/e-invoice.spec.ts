@@ -10,10 +10,10 @@ import { openDialog, readEmbeddedInvoice } from "./einvoice";
 
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
 
-/** Die Warnung, dass die Positionen nicht die Summe im Dokument ergeben. */
-const differs = (dialog: Locator) => dialog.getByText(/^Im Dokument steht ein Rechnungsbetrag/);
+/** Die Zeile unter den Summen: leer, oder warum keine dastehen, oder dass sie nicht die im Dokument sind. */
+const notice = (dialog: Locator) => dialog.getByTestId("totals-notice");
 
-/** Warum noch keine Summen dastehen. */
+/** Was sie sagt, solange eine Zahl fehlt. */
 const NO_SUMS = "Summen erscheinen, sobald jede Position Menge, Preis und Steuersatz hat.";
 
 const xmpOf = async (pdf: Uint8Array) => {
@@ -44,7 +44,7 @@ test("makes a ZUGFeRD invoice from the filled-in invoice template", async ({ pag
   await expect(dialog.getByLabel("Beschreibung, Position 2")).toHaveValue("Einrichtung vor Ort");
   await expect(dialog.getByLabel("Summen")).toContainText("1.125,74 €");
   // The lines add up to the total the document states: no warning.
-  await expect(differs(dialog)).toHaveCount(0);
+  await expect(notice(dialog)).toHaveText("");
 
   // What the document does not say, or says loosely, completed by hand.
   await dialog.getByLabel("Einheit, Position 2").selectOption("HUR");
@@ -249,7 +249,7 @@ test("asks for a price, a quantity and a tax rate it cannot read, and shows no s
       await expect(field).toHaveAttribute("aria-invalid", "true");
       await expect(field).toHaveAccessibleDescription(message);
       // Ohne Summe gibt es auch nichts, was von der im Dokument abweicht.
-      await expect(differs(dialog)).toHaveCount(0);
+      await expect(notice(dialog)).toHaveText(NO_SUMS);
     }
     await field.fill(good);
     await expect(sums).toContainText("1.125,74 €");
@@ -265,7 +265,8 @@ test("asks for a price, a quantity and a tax rate it cannot read, and shows no s
 test("says why no sum is shown, before anything is clicked, and only then", async ({ page }, testInfo) => {
   const dialog = await openIncomplete(page, testInfo);
   // Die Zeile ist vorher schon da, sonst bliebe ihr Text für einen Screenreader oft stumm.
-  const reason = dialog.getByRole("group", { name: "Positionen" }).getByRole("status").last();
+  const reason = notice(dialog);
+  await expect(reason).toHaveRole("status");
   await expect(reason).toHaveText("");
   const sums = dialog.getByLabel("Summen");
   for (const [label, good] of [
@@ -293,6 +294,39 @@ test("says why no sum is shown, before anything is clicked, and only then", asyn
   await expect(reason).toHaveText(/^Im Dokument steht ein Rechnungsbetrag von 1\.125,74/);
 });
 
+test("says that the sums differ once the typing stops, not with every digit", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  const price = dialog.getByLabel("Einzelpreis, Position 1");
+  await price.fill("");
+  await expect(notice(dialog)).toHaveText(NO_SUMS);
+  const said = await notice(dialog).evaluateHandle((line) => {
+    const texts: string[] = [];
+    new MutationObserver(() => texts.push(line.textContent ?? "")).observe(line, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return texts;
+  });
+  await price.pressSequentially("1234", { delay: 100 });
+  await expect(notice(dialog)).toHaveText(/^Im Dokument steht ein Rechnungsbetrag von 1\.125,74/);
+  expect((await said.jsonValue()).filter((text) => text !== "")).toHaveLength(1);
+});
+
+test("keeps the button for a new line whole with large text on a phone", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  for (const name of ["Position hinzufügen", "E-Rechnung erstellen"]) {
+    const button = dialog.getByRole("button", { name });
+    const cut = await button.evaluate((element) => element.scrollHeight - element.clientHeight);
+    expect(cut, name).toBeLessThanOrEqual(0);
+    expect((await button.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test("fits the reason for missing sums on every width, light and dark", async ({ page }, testInfo) => {
   const dialog = await openIncomplete(page, testInfo);
   await dialog.getByLabel("Einzelpreis, Position 1").fill("");
@@ -313,7 +347,8 @@ test("fits the reason for missing sums on every width, light and dark", async ({
 
 test("says which line was removed and how many are left", async ({ page }, testInfo) => {
   const dialog = await openIncomplete(page, testInfo);
-  const said = dialog.getByRole("group", { name: "Positionen" }).getByRole("status").first();
+  const said = dialog.getByTestId("removed-line");
+  await expect(said).toHaveRole("status");
   const add = dialog.getByRole("button", { name: "Position hinzufügen" });
   await expect(said).toHaveText("");
   await add.click();
@@ -327,7 +362,7 @@ test("says which line was removed and how many are left", async ({ page }, testI
   await dialog.getByRole("button", { name: "Position 2 entfernen" }).press("Enter");
   await expect(said).toHaveText("Position 2 entfernt, noch 1 Position");
   await dialog.getByRole("button", { name: "Position 1 entfernen" }).press("Enter");
-  await expect(said).toHaveText("Position 1 entfernt, keine Position mehr da");
+  await expect(said).toHaveText("Position 1 entfernt, keine Positionen mehr");
 });
 
 test("keeps the focus at the lines when one is removed, and says once that none is left", async ({
@@ -345,7 +380,7 @@ test("keeps the focus at the lines when one is removed, and says once that none 
 
   await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
   await expect(dialog.getByText("Die Rechnung hat keine Positionen.")).toBeVisible();
-  await expect(differs(dialog)).toHaveCount(0);
+  await expect(notice(dialog)).toHaveText("");
 });
 
 test("tells a wrong field from a right one in forced colours", async ({ page }, testInfo) => {

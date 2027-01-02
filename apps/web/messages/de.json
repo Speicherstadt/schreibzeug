@@ -508,7 +508,7 @@
   "e_invoice_lines_remove": "Position {number} entfernen",
   "e_invoice_lines_removed_other": "Position {number} entfernt, noch {left} Positionen",
   "e_invoice_lines_removed_one": "Position {number} entfernt, noch 1 Position",
-  "e_invoice_lines_removed_last": "Position {number} entfernt, keine Position mehr da",
+  "e_invoice_lines_removed_last": "Position {number} entfernt, keine Positionen mehr",
   "e_invoice_lines_add": "Position hinzufügen",
   "invoice_card_label": "E-Rechnung",
   "invoice_card_less": "Weniger",

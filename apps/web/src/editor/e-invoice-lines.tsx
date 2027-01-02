@@ -1,10 +1,11 @@
 import { UNITS as UNIT_LABELS, type UnitCode } from "@schreibzeug/einvoice/draft";
 import { Plus, Trash2 } from "lucide-react";
-import { type FocusEvent, useRef, useState } from "react";
+import { type FocusEvent, useRef } from "react";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { useNotice } from "../ui/use-notice";
 import type { LineForm } from "./e-invoice";
 import { Amount } from "./e-invoice-parts";
 import { useFieldProblems } from "./e-invoice-problems";
@@ -38,23 +39,23 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
   const update = (index: number, patch: Partial<LineForm>) =>
     onChange(lines.map((line, at) => (at === index ? { ...line, ...patch } : line)));
   const addButton = useRef<HTMLButtonElement>(null);
-  const [removed, setRemoved] = useState("");
+  const [removed, notifyRemoved] = useNotice();
   const add = () => {
     // Sonst bliebe dieselbe Meldung nach dem nächsten Entfernen stumm.
-    setRemoved("");
+    notifyRemoved(null);
     onAdd();
   };
   const remove = (index: number) => {
     // Sonst rückt die nächste Position an diese Stelle und behält den Fokus; nach der letzten kommt keine.
     if (index === lines.length - 1) addButton.current?.focus();
     onChange(lines.filter((_, at) => at !== index));
-    setRemoved(removedText(index + 1, lines.length - 1));
+    notifyRemoved(removedText(index + 1, lines.length - 1));
   };
   const cell = "px-1 py-1 align-top";
 
   return (
     <div className="relative flex flex-col gap-2">
-      <p role="status" className="sr-only">
+      <p role="status" data-testid="removed-line" className="sr-only">
         {removed}
       </p>
       {/* Auf dem Handy breiter als der Dialog: Dann rollt nur die Tabelle, nicht das ganze Formular. */}
@@ -160,7 +161,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
         </table>
       </div>
       <div>
-        <Button ref={addButton} variant="ghost" onClick={add}>
+        <Button ref={addButton} variant="ghost" className={PHONE_WRAPPING} onClick={add}>
           <Plus size={14} />
           {m.e_invoice_lines_add()}
         </Button>

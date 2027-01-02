@@ -1,4 +1,5 @@
 import type { TaxMode, Totals } from "@schreibzeug/einvoice/draft";
+import { useEffect, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Select } from "../ui/select";
 import { type InvoiceForm, NO_AMOUNT, type PartyForm, type SellerForm } from "./e-invoice";
@@ -194,9 +195,22 @@ export const TotalsList = ({ totals }: { totals: Totals | null }) => (
   </dl>
 );
 
+/** So lange bleibt ein Text aus, der sich noch ändert: Beim Tippen käme er sonst mit jeder Ziffer neu. */
+const SETTLED_MS = 1_000;
+
+/** Der Text, sobald er sich eine Weile nicht geändert hat, bis dahin nichts. */
+const useSettled = (text: string): string => {
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return settled === text ? text : "";
+};
+
 /**
  * Unter den Summen: warum noch keine dastehen, oder dass sie nicht die im Dokument sind. Die Zeile ist immer da, damit
- * ein Screenreader ihren Text ansagt; solange sich der nicht ändert, sagt er ihn beim Tippen nicht noch einmal.
+ * ein Screenreader ihren Text ansagt.
  */
 export const TotalsNotice = ({
   totals,
@@ -207,21 +221,25 @@ export const TotalsNotice = ({
   statedTotal: number | undefined;
   taxMode: TaxMode;
 }) => {
-  const isOther = totals !== null && statedTotal !== undefined && statedTotal !== totals.gross;
+  const other = useSettled(
+    totals !== null && statedTotal !== undefined && statedTotal !== totals.gross
+      ? m.e_invoice_dialog_total_differs({
+          stated: money(statedTotal, "EUR"),
+          computed: money(totals.gross, "EUR"),
+        })
+      : "",
+  );
+  const needed =
+    taxMode === "small-business"
+      ? m.e_invoice_dialog_no_totals_without_vat()
+      : m.e_invoice_dialog_no_totals();
   return (
     <p
       role="status"
-      className={`m-0 self-end text-sm empty:sr-only ${isOther ? "text-[var(--warning)]" : "text-[var(--muted-foreground)]"}`}
+      data-testid="totals-notice"
+      className={`m-0 self-end text-sm text-pretty empty:sr-only ${totals ? "text-[var(--warning)]" : "text-[var(--muted-foreground)]"}`}
     >
-      {totals === null &&
-        (taxMode === "small-business"
-          ? m.e_invoice_dialog_no_totals_without_vat()
-          : m.e_invoice_dialog_no_totals())}
-      {isOther &&
-        m.e_invoice_dialog_total_differs({
-          stated: money(statedTotal, "EUR"),
-          computed: money(totals.gross, "EUR"),
-        })}
+      {totals ? other : needed}
     </p>
   );
 };

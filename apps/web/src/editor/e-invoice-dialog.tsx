@@ -1,7 +1,7 @@
 import { draftProblems, hasAllNumbers, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
 import { useEffect, useId, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import {
   draftFromForm,
@@ -149,7 +149,7 @@ const EInvoiceForm = ({
           <Button variant="ghost" onClick={onClose}>
             {m.common_cancel()}
           </Button>
-          <Button variant="primary" onClick={() => void create()} busy={busy}>
+          <Button variant="primary" className={PHONE_WRAPPING} onClick={() => void create()} busy={busy}>
             {busy ? m.e_invoice_dialog_creating() : m.e_invoice_dialog_create()}
           </Button>
         </div>
