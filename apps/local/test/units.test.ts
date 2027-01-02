@@ -44,7 +44,7 @@ describe("ids", () => {
 
   it("do not know a file again on a drive without times of creation: a new one may have its inode", () => {
     const ids = createIds();
-    const self = { dev: 1, ino: 2, birthtimeMs: 0, mtimeMs: 2_000 };
+    const self = { dev: 1, ino: 2, birthtimeMs: 0, mtimeMs: 2_000, isDirectory: () => false };
     const deleted = ids.idOf("a.docx", self);
     ids.gone([{ path: "a.docx", self }]);
     expect(ids.idOf("b.docx", self)).not.toBe(deleted);
@@ -52,10 +52,10 @@ describe("ids", () => {
 
   it("do not take a new file for a deleted one that only has its inode and time of creation", () => {
     // Windows gives a new file the time of creation of one of the same name that went up to 15 seconds before (MS-FSA
-    // 2.1.1.2), and on FAT its file ID is its place in the folder, which the new one can take
+    // 2.1.1.2, 2.1.5.1.1), and on FAT its file ID is its place in the folder, which the new one can take
     // (BY_HANDLE_FILE_INFORMATION). Only what was written last tells them apart.
     const ids = createIds();
-    const self = { dev: 1, ino: 2, birthtimeMs: 1_000, mtimeMs: 2_000 };
+    const self = { dev: 1, ino: 2, birthtimeMs: 1_000, mtimeMs: 2_000, isDirectory: () => false };
     const deleted = ids.idOf("a.docx", self);
     ids.gone([{ path: "a.docx", self }]);
     expect(ids.idOf("a.docx", { ...self, mtimeMs: 9_000 })).not.toBe(deleted);

@@ -157,8 +157,9 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
   Renaming or moving keeps the ID as long as the server is running (`src/ids.ts`), so an open editor stays with its
   file. Deleting ends it, also for everything in a deleted folder: a new file at the same path gets another ID, so a
   window that still has the old one open cannot save over it. After a restart the new file has the usual ID of its path.
-  A file that comes back out of the trash is known by its inode, time of creation and last change and gets its old ID
-  back; one with further hard links, or on a drive without times of creation, gets a new one.
+  What comes back out of the trash is known by its inode and time of creation, a file also by its last change, and gets
+  its old ID back. A file gets a new one if it has further hard links or was changed before the app saw it again; so
+  does anything on a drive without times of creation or where the inode changes on the way, such as FAT.
 - **Deleting** moves to the system trash (`gio trash` on Linux, the Finder on macOS, the Recycle Bin on Windows;
   `src/trash.ts`) and only counts as done once the file is gone. A save of the file still under way is waited for.
   Windows that have the file open then say that it no longer exists and keep its text on the screen to download;

@@ -26,11 +26,19 @@ export const uuidV5 = (name: string, namespace = NAMESPACE): string => {
 
 /**
  * What a file or folder keeps in the trash and when it comes back out (fs.Stats): a new one at its path has another.
- * On Windows it can have the same inode and time of creation (test/units.test.ts), so the last change counts too.
+ * On Windows a new file can have the same inode and time of creation (test/units.test.ts), so its last change counts
+ * too; not that of a folder, which every entry in it changes.
  */
-export type Identity = { dev: number; ino: number; birthtimeMs: number; mtimeMs: number };
+export type Identity = {
+  dev: number;
+  ino: number;
+  birthtimeMs: number;
+  mtimeMs: number;
+  isDirectory: () => boolean;
+};
 
-const keyOf = ({ dev, ino, birthtimeMs, mtimeMs }: Identity) => `${dev}:${ino}:${birthtimeMs}:${mtimeMs}`;
+const keyOf = (self: Identity) =>
+  [self.dev, self.ino, self.birthtimeMs, self.isDirectory() ? "" : self.mtimeMs].join(":");
 
 export type Ids = {
   /** With `self`, a deleted file that is back has the id it had, wherever it is now. */
