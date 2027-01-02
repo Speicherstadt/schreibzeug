@@ -9,6 +9,7 @@ import {
   createFile,
   credentialsFor,
   expectEditorReady,
+  goOffline,
   openDocument,
   openFileId,
   openOwnFolder,
@@ -298,6 +299,15 @@ test("a PDF that does not bring its font along makes no empty PDF/A, and the nex
   // Die breiten Abstände dieser Schrift liest pdf.js als Leerzeichen.
   const text = textOf(await downloaded(page, "Als PDF/A herunterladen"));
   expect(text.replaceAll(/\s/g, "")).toContain(HELLO.replaceAll(" ", ""));
+});
+
+test("without a network a PDF is complete if the browser still has the fonts of its text", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  await goOffline(page);
+  // Eine, die das Dokument nicht braucht, hat die Engine nie vom Server geholt; daran scheiterte es vorher.
+  expect(textOf(await downloaded(page, "Als PDF herunterladen"))).toContain(HELLO);
 });
 
 test("a PDF with text typed into it makes no PDF/A without the font of that text", async ({
