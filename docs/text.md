@@ -33,8 +33,8 @@ The editor saves two seconds after your last change, or when you press Save. It 
 
 If someone else saved in the meantime, it asks:
 
-- **Load new version** throws your text away and opens theirs.
 - **Save as copy** keeps your text in a copy next to the file (or in “My files”).
+- **Discard and reload** throws your text away for good and opens theirs.
 
 There is no editing together in text files: whoever saves second is asked (above).
 

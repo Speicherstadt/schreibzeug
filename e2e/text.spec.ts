@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
+import { violations } from "./axe";
 
 /** The text editor's content, where typing goes. */
 const text = (page: Page) => page.getByTestId("text-editor").locator(".cm-content");
@@ -24,8 +25,8 @@ const uploadAndOpen = async (page: Page, name: string, bytes: Uint8Array) => {
   await expect(text(page)).toBeVisible();
 };
 
-/** Ein Text, dessen Datei inzwischen jemand gespeichert hat, und seine Kopie, auf deren Antwort er wartet. */
-const copyOnTheWay = async (page: Page, testInfo: TestInfo, name = "Geteilt.md") => {
+/** Die Rückfrage zu einem Text, dessen Datei inzwischen jemand gespeichert hat. */
+const askedAboutConflict = async (page: Page, testInfo: TestInfo, name = "Geteilt.md") => {
   await openOwnFolder(page, testInfo);
   await uploadAndOpen(page, name, new TextEncoder().encode("Anfang\n"));
   await expect(text(page)).toContainText("Anfang");
@@ -36,7 +37,12 @@ const copyOnTheWay = async (page: Page, testInfo: TestInfo, name = "Geteilt.md")
   await page.keyboard.type("Von hier");
   const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
   await expect(dialog).toBeVisible();
+  return dialog;
+};
 
+/** Dazu die Kopie des Textes, auf deren Antwort er wartet. */
+const copyOnTheWay = async (page: Page, testInfo: TestInfo, name?: string) => {
+  const dialog = await askedAboutConflict(page, testInfo, name);
   const gate = Promise.withResolvers<void>();
   await page.route("**/api/files*", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
@@ -238,6 +244,34 @@ test.describe("text files", () => {
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 
+  test("the answers to the question are a finger's size on a phone, and large text stays inside them", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      expect(await violations(page, "dialog[open]")).toEqual([]);
+    }
+    const answers = ["Als Kopie speichern", "Verwerfen und neu laden"].map((name) =>
+      dialog.getByRole("button", { name }),
+    );
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const answer of answers) expect((await answer.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+
+    await page.addStyleTag({ content: "html { font-size: 200% }" });
+    for (const answer of answers) {
+      // Die Beschriftung selbst: Sie kann über den Kasten des Knopfes hinausragen.
+      const room = await answer.evaluate((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const [label, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
+        return Math.min(label.top - box.top, box.bottom - label.bottom, label.left - box.left);
+      });
+      expect(room).toBeGreaterThanOrEqual(4);
+    }
+    expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+
   test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {
     const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
     await page.keyboard.press("Escape");
@@ -420,10 +454,10 @@ test.describe("text files", () => {
     const question = other.getByRole("dialog", { name: "Inzwischen geändert" });
     // Beim Öffnen vorgelesen (#354), und der Fokus steht auf dem Weg, der den Text behält.
     await expect(question).toHaveAccessibleDescription(
-      "Diese Datei wurde gespeichert, nachdem du sie geöffnet hast. Speichern würde diese Änderung überschreiben. Lade die neue Fassung, oder behalte deinen Text als Kopie.",
+      "Diese Datei wurde gespeichert, nachdem du sie geöffnet hast. Speichern würde diese Änderung überschreiben. Lädst du die neue Fassung, geht dein Text verloren. Behalten kannst du ihn als Kopie.",
     );
     await expect(question.getByRole("button", { name: "Als Kopie speichern" })).toBeFocused();
-    await other.getByRole("button", { name: "Neue Fassung laden" }).click();
+    await other.getByRole("button", { name: "Verwerfen und neu laden" }).click();
     await expect(text(other)).toHaveText("AnfangVon nebenan und mehr");
   });
 });
