@@ -73,6 +73,8 @@ const useLeavingRows = (
 const joinMissed = (current: Failure | null, missed: readonly Notice[], id: number): Failure | null => {
   const first = current ?? missed[0];
   if (!first) return null;
+  // Allein bleibt sie, wie sie ist: Ein „vielleicht“ (`about`) nimmt eine spätere Absage des Servers zurück.
+  if (!current && missed.length === 1) return { ...first, id, unheard: false };
   const row = first.stays ?? first.about;
   return {
     look: "error",
