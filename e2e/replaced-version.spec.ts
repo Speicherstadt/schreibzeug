@@ -194,6 +194,23 @@ test("eine wiederhergestellte Version bleibt, wenn Ben das Dokument offen hat un
   await expectEditorReady(page, collectErrors(page));
 });
 
+test("eine laufende Vorführung geht weiter; erst danach öffnet die neue Fassung", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Präsentation", "Vortrag");
+  await expectEditorReady(page, collectErrors(page));
+  await page.getByRole("button", { name: "Präsentieren" }).click();
+  const isShowing = () => page.evaluate(() => document.fullscreenElement !== null);
+  await expect.poll(isShowing).toBe(true);
+  const url = `/api/files/${openFileId(page)}/content`;
+  const data = await (await page.request.get(url)).body();
+  expect((await page.request.put(url, { data })).ok()).toBe(true);
+  await expect(page.getByTestId("editor-status")).toHaveText("Seite neu laden");
+  await page.waitForTimeout(1_500);
+  expect(await isShowing()).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expectReplaced(page);
+});
+
 /** Annas Verbindung ist weg, ihr Tab bleibt offen; Carla ändert, macht `outside` und schließt. */
 for (const { what, open, outside, kept } of [
   {

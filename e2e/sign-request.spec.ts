@@ -5,12 +5,14 @@ import {
   collectErrors,
   credentialsFor,
   expectEditorReady,
+  openAs,
   openDocument,
   openFileId,
   openOwnFolder,
   upload,
 } from "./app";
 import { violations } from "./axe";
+import { cuttableConnection } from "./connection";
 import { drawAndFinish, openRequests } from "./signing";
 import { test } from "./test";
 
@@ -444,6 +446,32 @@ test("does not freeze a version saved elsewhere, whose pages the owner does not 
   await dialog.getByRole("button", { name: "Schließen" }).click();
   await expect(page.getByTestId("pdf-position")).toHaveText(/von 1$/, { timeout: 60_000 });
 });
+
+for (const { when, isBack, why } of [
+  { when: "while the connection is lost", isBack: false, why: "Verbindung unterbrochen" },
+  { when: "after the connection came back", isBack: true, why: "Seite neu laden" },
+])
+  test(`does not freeze a version saved elsewhere ${when}, whose pages the owner does not see`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const connection = await cuttableConnection(page);
+    const { fileId } = await openPdf(page, testInfo, formular, "formular.pdf");
+    await openAs(browser, page.url(), testInfo);
+    await connection.cut();
+    const other = await PDFDocument.create();
+    other.addPage([600, 400]);
+    const data = Buffer.from(await other.save());
+    expect((await page.request.put(`/api/files/${fileId}/content`, { data })).ok()).toBe(true);
+    await page.bringToFront();
+    if (isBack) {
+      connection.allow();
+      await expect(page.getByTestId("editor-status")).toHaveText("Seite neu laden", { timeout: 40_000 });
+    }
+    const dialog = await openRequests(page);
+    await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(why);
+  });
 
 test("a request filled in before someone saved elsewhere is refused, and what was filled in stays", async ({
   page,

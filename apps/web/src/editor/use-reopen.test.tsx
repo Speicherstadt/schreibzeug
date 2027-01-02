@@ -74,6 +74,22 @@ describe("Neu öffnen, wenn neben dem Dokument nichts Angefangenes steht", () =>
     expect(reopen).toHaveBeenCalledTimes(1);
   });
 
+  it("wartet, solange jemand in ein Feld tippt, etwa den Dateinamen, aber nicht auf ein Kästchen", async () => {
+    const name = document.createElement("input");
+    document.body.append(name);
+    name.focus();
+    const reopen = await openPage(document.createElement("p"));
+    expect(reopen).not.toHaveBeenCalled();
+    name.blur();
+    vi.advanceTimersByTime(1_000);
+    expect(reopen).toHaveBeenCalledTimes(1);
+
+    const box = Object.assign(document.createElement("input"), { type: "checkbox" });
+    document.body.append(box);
+    box.focus();
+    expect(await openPage(document.createElement("p"))).toHaveBeenCalledTimes(1);
+  });
+
   it("wartet auf einen angefangenen Kommentar", async () => {
     const comment = document.createElement("textarea");
     comment.value = "Stimmt das";

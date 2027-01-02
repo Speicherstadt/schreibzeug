@@ -177,6 +177,18 @@ describe("eine Kopie aus einer Sitzung, die mit Ungespeichertem verfiel (#624)",
     expect(s.hub.begin(file, saveOf(ben, BEN.id, 0), 6)).toBe(false);
   });
 
+  it("bleibt draußen, auch wenn nach dem Speichern etwas zurückgenommen wurde und die Sitzung noch wartet", async () => {
+    const { file, anna, ben } = await together();
+    s.hub.close(ben.id);
+    s.hub.message(anna.id, change(["a1", "a2"]));
+    store(file, 6, saveOf(anna, ANNA.id, 2));
+    s.hub.message(anna.id, { ...change(["a3"]), deleteIndex: 1 });
+    s.hub.close(anna.id);
+    expect(s.hub.session(file)).toMatchObject({ savedIndex: -1, cuts: 1 });
+    // Version 6 hält a1, Bens Kopie nicht.
+    expect(s.hub.begin(file, saveOf(ben, BEN.id, 0), 6)).toBe(false);
+  });
+
   it("zählt, wenn sie als einzige hält, was verfallen ist; danach nur noch die derselben Person", async () => {
     const { file, anna } = await annaLeft();
     const carla = await s.join(file, CARLA);
