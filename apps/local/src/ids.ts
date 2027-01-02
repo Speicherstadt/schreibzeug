@@ -24,10 +24,13 @@ export const uuidV5 = (name: string, namespace = NAMESPACE): string => {
   return format(hash.subarray(0, 16).toString("hex"));
 };
 
-/** What a file or folder keeps in the trash and when it comes back out (fs.Stats): a new one at its path has another. */
-export type Identity = { dev: number; ino: number; birthtimeMs: number };
+/**
+ * What a file or folder keeps in the trash and when it comes back out (fs.Stats): a new one at its path has another.
+ * On Windows it can have the same inode and time of creation (test/units.test.ts), so the last change counts too.
+ */
+export type Identity = { dev: number; ino: number; birthtimeMs: number; mtimeMs: number };
 
-const keyOf = ({ dev, ino, birthtimeMs }: Identity) => `${dev}:${ino}:${birthtimeMs}`;
+const keyOf = ({ dev, ino, birthtimeMs, mtimeMs }: Identity) => `${dev}:${ino}:${birthtimeMs}:${mtimeMs}`;
 
 export type Ids = {
   /** With `self`, a deleted file that is back has the id it had, wherever it is now. */
