@@ -95,7 +95,7 @@ describe("Text, der auf die Anmeldung wartet", () => {
 
   it("fragt auch, solange der Weg zum anderen Dienst noch nicht offen ist (#762)", async () => {
     await act(async () => keep());
-    await act(() => textDrafts.across(async () => () => {}));
+    await act(async () => void textDrafts.across(async () => () => {}));
     expect(warns()).toBe(false);
     expect(await ask()).toBe("asking");
     expect(dialog()?.textContent).toContain("„Notiz.txt“");

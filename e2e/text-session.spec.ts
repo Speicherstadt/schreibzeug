@@ -354,8 +354,11 @@ test("the desktop app's question also stops a page that is already on its way to
   });
   // Die Seite fragt sich selbst: Auf dem Weg hinaus nimmt Chromium von Playwright keinen Aufruf an.
   await page.evaluate(() =>
-    window.addEventListener("click", () =>
-      setTimeout(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.(), 1_500),
+    window.addEventListener(
+      "click",
+      () =>
+        setTimeout(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.(), 1_500),
+      { once: true },
     ),
   );
   await withKontext.click({ noWaitAfter: true });
@@ -365,7 +368,11 @@ test("the desktop app's question also stops a page that is already on its way to
   await page.waitForTimeout(1_000);
   await expect(page).toHaveURL(/\/login/);
   await expect(question(page)).toBeVisible();
+  // Danach beginnt der Weg von vorn. Scheitert er, sagt es die Seite, und man kann es noch einmal versuchen.
+  await page.route("**/api/auth/sign-in/**", (route) => route.abort(), { times: 1 });
   await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await withKontext.click();
   await expect(page).toHaveURL(/\/edit\//);
   await expect(text(page)).toHaveText("nur hier");
 });

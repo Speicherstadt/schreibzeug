@@ -24,6 +24,12 @@ const tabStorage = ({ full = false } = {}) => {
   return { values, storage: () => storage };
 };
 
+/** Geht den Weg und kommt zurück, sobald die Seite geht: Sein Versprechen endet nur, wenn er scheitert. */
+const leaves = (across: (go: () => void) => Promise<never>) =>
+  new Promise<void>((resolve, reject) => {
+    across(resolve).catch(reject);
+  });
+
 describe("createTextDrafts", () => {
   it("gibt den Text demselben Konto zurück, bis der Editor ihn hat, und legt dafür nichts im Browser ab", () => {
     const { values, storage } = tabStorage();
@@ -55,7 +61,7 @@ describe("createTextDrafts", () => {
       const { values, storage } = tabStorage();
       const before = createTextDrafts(storage);
       before.keep(draft);
-      await before.across(async () => () => {});
+      await leaves((go) => before.across(async () => go));
       expect(before.isWaiting()).toBe(false);
       expect(values.size).toBe(1);
       const after = createTextDrafts(storage);
@@ -79,7 +85,8 @@ describe("createTextDrafts", () => {
     const isHere = () => [drafts.isInWindow(), drafts.isWaiting(), drafts.fileName()];
     drafts.keep(draft);
     expect(isHere()).toEqual([true, true, "Notiz.txt"]);
-    await drafts.across(async () => () => expect(isHere()).toEqual([true, false, "Notiz.txt"]));
+    await leaves((go) => drafts.across(async () => go));
+    expect(isHere()).toEqual([true, false, "Notiz.txt"]);
     drafts.forget();
     expect(isHere()).toEqual([false, false, null]);
   });
@@ -87,7 +94,7 @@ describe("createTextDrafts", () => {
   it("wartet weiter, damit die Seite vor dem Verlassen warnt, wenn der Browser nichts annimmt", async () => {
     const drafts = createTextDrafts(tabStorage({ full: true }).storage);
     drafts.keep(draft);
-    await drafts.across(async () => () => {});
+    await leaves((go) => drafts.across(async () => go));
     expect(drafts.isWaiting()).toBe(true);
   });
 
@@ -96,12 +103,11 @@ describe("createTextDrafts", () => {
     drafts.keep(draft);
     const go = vi.fn();
     const release = drafts.hold();
-    const left = drafts.across(async () => go);
+    void drafts.across(async () => go);
     await new Promise((resolve) => setTimeout(resolve));
     expect(go).not.toHaveBeenCalled();
     release();
-    await left;
-    expect(go).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(go).toHaveBeenCalledTimes(1));
   });
 
   it("hält auch eine Seite auf, die schon geht; nach der Antwort beginnt der Weg von vorn", async () => {
@@ -116,7 +122,8 @@ describe("createTextDrafts", () => {
       .mockResolvedValueOnce(() => void went.push("erster"))
       .mockResolvedValueOnce(() => void went.push("zweiter"))
       .mockRejectedValueOnce(new Error("weg"));
-    await drafts.across(prepare);
+    const failed = drafts.across(prepare).catch((error: Error) => error.message);
+    await vi.waitFor(() => expect(went).toEqual(["erster"]));
     const release = drafts.hold();
     expect(stop).toHaveBeenCalledTimes(1);
     await new Promise((resolve) => setTimeout(resolve));
@@ -124,9 +131,10 @@ describe("createTextDrafts", () => {
     release();
     await vi.waitFor(() => expect(went).toEqual(["erster", "zweiter"]));
     expect(drafts.isWaiting()).toBe(false);
-    // Kommt beim nächsten Mal kein Weg mehr zurück, wartet der Text wieder hier.
+    // Kommt beim nächsten Mal kein Weg mehr zurück, erfährt es, wer ihn gehen wollte, und der Text wartet wieder hier.
     drafts.hold()();
-    await vi.waitFor(() => expect(drafts.isWaiting()).toBe(true));
+    expect(await failed).toBe("weg");
+    expect(drafts.isWaiting()).toBe(true);
     drafts.hold()();
     expect(prepare).toHaveBeenCalledTimes(3);
   });
