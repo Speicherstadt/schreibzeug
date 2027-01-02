@@ -3,7 +3,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, type PDFHexString, PDFName, type PDFRef, PDFString } from "pdf-lib";
 import { collectErrors, openDocument, openOwnFolder, storedDocx, upload } from "./app";
 import { card } from "./comments-together";
-import { pagePoint } from "./pdf-page";
+import { clickMark } from "./pdf-page";
 import { chooseMenu } from "./signed-pdf";
 
 /** PDFs mit Anmerkungen aus anderen Programmen, für pdf-comment-author.spec.ts und pdf-new-file-comments.spec.ts. */
@@ -49,9 +49,8 @@ export const openForeignPdf = async (page: Page, testInfo: TestInfo, pdf: Uint8A
 
 export const comment = async (page: Page, text: string) => {
   await page.bringToFront();
-  const point = await pagePoint(page, 200, 620);
-  await page.mouse.move(point.x, point.y + 30);
-  await page.mouse.click(point.x, point.y);
+  // Ginge der Klick daneben, entstünde still eine zweite Notiz statt eines Kommentars an dieser.
+  await expect(() => clickMark(page, [200, 620])).toPass({ timeout: 60_000 });
   await page
     .getByRole("toolbar", { name: "PDF-Werkzeuge" })
     .getByRole("button", { name: "Notiz", exact: true })

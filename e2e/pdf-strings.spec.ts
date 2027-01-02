@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFString } from "pdf-lib";
 import { openFileId, save, storedDocx } from "./app";
 import { encryptedPdf } from "./encrypted-pdf";
-import { decoded, openForeignPdf, saveAsNewPdf } from "./foreign-notes";
+import { decoded, openForeignPdf, pdfWithNotes, saveAsNewPdf } from "./foreign-notes";
 import { type Field, openField, typeIntoField } from "./pdf-page";
 import { test } from "./test";
 
@@ -157,6 +157,32 @@ test("a page saved as a new PDF keeps every string nobody changed", async ({ pag
   await typeIntoField(page, FIELD.name, "Käse");
   await rotatePage(page);
   expect(pageTextsOf(await load(await saveAsNewPdf(page)))).toEqual(before);
+});
+
+/** Die Engine hängt an den Namen der Felder aus einem angehängten PDF etwas an, je nach Schreibweise anders. */
+test("a page of an appended PDF keeps the umlauts in its fields' names in a new PDF", async ({
+  page,
+}, testInfo) => {
+  const other = await PDFDocument.create();
+  const sheet = other.addPage([595, 842]);
+  for (const [index, name] of [CARL, UTF16].entries()) {
+    const field = other.getForm().createTextField(`feld${index}`);
+    field.addToPage(sheet, { x: 60, y: 700 - index * 60, width: 420, height: 26 });
+    field.acroField.dict.set(PDFName.of("T"), name);
+  }
+  await openForeignPdf(page, testInfo, await pdfWithNotes([]));
+  await page.getByTestId("append-pdf-input").setInputFiles({
+    name: "anhang.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(await other.save({ useObjectStreams: false })),
+  });
+  await expect(page.getByTestId("pdf-position")).toHaveText("Seite 2 von 2");
+
+  const fields = (await load(await saveAsNewPdf(page))).getForm().getFields();
+  expect(fields.map((field) => field.getName())).toEqual([
+    expect.stringMatching(/^Cärl_\w+$/),
+    expect.stringMatching(/^Cärl_\w+$/),
+  ]);
 });
 
 test("an encrypted PDF opens again after saving, with the same names", async ({ page }, testInfo) => {
