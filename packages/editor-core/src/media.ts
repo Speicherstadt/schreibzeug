@@ -95,8 +95,8 @@ export type WithMedia = <T>(
   again?: (media: MediaFiles) => Promise<T>,
 ) => Promise<T>;
 
-/** Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
-const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
+/** Reads an image or a font from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
+export const readFile = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
   const asked = win.fetch(url).catch((cause: unknown) => {
     // A blob is in this browser, so the server has no part in it.
     throw url.startsWith("blob:") ? new Error("The image is no longer in the browser.", { cause }) : cause;
@@ -138,7 +138,7 @@ export const withMediaOf =
     const refusals: unknown[] = [];
     const files = await Promise.all(
       images.map(async ([name, url]) => {
-        const bytes = await readImage(win, url, expectReply).catch((error: unknown) => {
+        const bytes = await readFile(win, url, expectReply).catch((error: unknown) => {
           if (!SERVER_IMAGE.test(name)) throw error;
           refusals.push(error);
           return new Uint8Array(0);

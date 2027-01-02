@@ -153,7 +153,7 @@ test("a link to reset the password works once", async ({ page, browser }, testIn
   await visitor.getByLabel("Neues Passwort", { exact: true }).fill("ein-ganz-neues-passwort");
   await visitor.getByLabel("Neues Passwort wiederholen").fill("ein-ganz-neues-passwort");
   await visitor.getByRole("button", { name: "Passwort festlegen" }).click();
-  const done = visitor.getByRole("status");
+  const done = visitor.getByRole("main").getByRole("status");
   await expect(done).toHaveText("Passwort festgelegt. Melde dich jetzt mit dem neuen an.");
   // Der Fokus fällt nicht an die Seite, und der Hinweis von vorher ist weg.
   await expect(done).toBeFocused();

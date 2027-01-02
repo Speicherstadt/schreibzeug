@@ -15,6 +15,7 @@ import { UserProvider } from "./account/context";
 import { InvitePage } from "./account/invite-page";
 import { LoginPage } from "./account/login-page";
 import { ResetPage } from "./account/reset-page";
+import { WaitingText, WaitingTextStatus } from "./account/waiting-text";
 import type { Account } from "./api/account";
 import { EditPage } from "./editor/edit-page";
 import { EmbedBridge } from "./embed/bridge";
@@ -65,9 +66,8 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
       }),
     );
   } catch {
-    return;
+    // Dann zeigt die Seite die Anmeldung.
   }
-  await new Promise<never>(() => {});
 };
 
 /** Eine Adresse, zu der es keine Seite gibt. */
@@ -85,7 +85,9 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: () => (
     <>
       <EmbedBridge />
+      <WaitingTextStatus />
       <Outlet />
+      <WaitingText />
     </>
   ),
   notFoundComponent: NotFound,

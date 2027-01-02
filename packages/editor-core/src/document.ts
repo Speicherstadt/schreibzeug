@@ -18,7 +18,7 @@ import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } fr
 import { colorOf } from "./cursor-labels";
 import { takeOverInput } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
-import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
+import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow, FontStream } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
@@ -28,6 +28,7 @@ import {
   createMediaUrls,
   type ExpectReply,
   type ImageStore,
+  readFile,
   themePictures,
   type WithMedia,
   withMediaOf,
@@ -37,7 +38,7 @@ import { participantEvents } from "./participants";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
 import type { ResizeOptions } from "./pdf-zoom";
-import { fontsForPdf, namePicturesInCommands } from "./print";
+import { builtInFonts, fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
 import { heldIndex, type LogPosition, type SessionProgress } from "./session-progress";
@@ -389,7 +390,7 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   win: EngineWindow,
   api: Api,
   printCommands: ((api: Api) => Uint8Array) | undefined,
-  renderPdf: RenderPdf | undefined,
+  { renderPdf, expectReply }: Pick<OpenOptions, "renderPdf" | "expectReply">,
   withMedia: WithMedia,
 ): OpenedDocument<CoreState>["exportPdf"] => {
   if (!printCommands || !renderPdf) return null;
@@ -399,7 +400,7 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   });
   return async (pdfa = false) => {
     const { binary, commands } = draw(win.AscCommon.g_oDocumentUrls);
-    const fonts = await engineFonts(win);
+    const fonts = await engineFonts(win, expectReply, win.AscFonts.g_fonts_streams);
     return withMedia(
       (media) => renderPdf(binary, commands, fonts, media, pdfa),
       async (media) => {
@@ -412,10 +413,14 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   };
 };
 
-/** The fonts the engine has drawn with, as x2t embeds them (print.ts), read with the frame's own fetch. */
-const engineFonts = (win: EngineWindow) =>
-  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, async (url) =>
-    (await win.fetch(url)).arrayBuffer(),
+/** The fonts the engine has loaded, as x2t embeds them (print.ts), read with the frame's own fetch. */
+const engineFonts = (win: EngineWindow, expectReply: ExpectReply | undefined, streams?: FontStream[]) =>
+  fontsForPdf(
+    win.AscCommon.g_font_loader,
+    streams,
+    win.location.href,
+    (url) => readFile(win, url, expectReply),
+    builtInFonts(win.AscCommon.g_font_loader, win.AscFonts.getFontStream),
   );
 
 /**
@@ -438,7 +443,9 @@ const fileExport =
     await arrived?.();
     if (!pdfa) return saveFile(api, options, withMedia);
     if (!pdfA) throw new Error("This editor makes no PDF/A of a PDF.");
-    const fonts = await engineFonts(win);
+    // Jede zählt: Die Seiten zeichnet ein eigenes Modul, das nicht vermerkt, welche es öffnet (sdkjs
+    // pdf/src/engine/drawingfile.js fontToMemory), und die noch niemand angesehen hat, noch gar nicht.
+    const fonts = await engineFonts(win, options.expectReply);
     return withMedia((media) => pdfA(api, options, fonts, media));
   };
 
@@ -782,7 +789,7 @@ export const openDocument = <
         exportPdf:
           saveFile && file.format === "pdf"
             ? fileExport(api, options, win, withMedia, arrived, saveFile, binding.pdfA)
-            : pdfExport(win, api, binding.printCommands, options.renderPdf, withMedia),
+            : pdfExport(win, api, binding.printCommands, options, withMedia),
         insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,

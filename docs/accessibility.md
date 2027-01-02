@@ -28,7 +28,8 @@ It is **off until you switch it on**: *Help → Screen reader support*, or **Ctr
 | Keys | What happens |
 |---|---|
 | **F6**, **Shift+F6** | switch between document, menu bar, toolbar and sheet tabs |
-| **Shift+F10** or menu key | open the context menu; Escape returns to the document |
+| **Shift+F10** or menu key | open the context menu, also of a row in the file list; Escape returns to where you were |
+| **Space**, **Ctrl+A**, **Escape** | in the list of a folder: select a row, all rows, none; the number is read out |
 | Arrow keys, Home, End | move along the menu bar, a toolbar or the sheet tabs |
 | **Enter**, **Space** | open a menu, or switch to the sheet |
 

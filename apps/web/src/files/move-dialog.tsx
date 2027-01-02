@@ -10,6 +10,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useShown } from "../ui/use-shown";
+import type { Target } from "./bulk-actions";
 import { useFolderWalk } from "./folder-walk";
 import { isGone, reportFailure, shortName, useTableNotice } from "./table-notice";
 
@@ -18,9 +19,34 @@ export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => vo
 /** Picks a target folder by walking the tree from where the node is, then moves it there. */
 export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
   <Dialog open={open} title={m.move_dialog_title({ name: node.name })} onClose={onClose}>
-    {open && <FolderPicker node={node} onClose={onClose} />}
+    {open && <MoveOne node={node} onClose={onClose} />}
   </Dialog>
 );
+
+/** Dasselbe für die Auswahl (selection-bar.tsx). */
+export const MoveManyDialog = ({ open, ...props }: MoveManyProps & { open: boolean }) => (
+  <Dialog
+    open={open}
+    title={
+      props.nodes.length === 1 && props.nodes[0]
+        ? m.move_dialog_title({ name: props.nodes[0].name })
+        : m.move_dialog_title_many({ count: String(props.nodes.length) })
+    }
+    onClose={props.onClose}
+  >
+    {open && <MoveMany {...props} />}
+  </Dialog>
+);
+
+/** Was der Dialog vom Verschieben weiß, gleich ob ein Eintrag geht oder mehrere. */
+type Moving = {
+  isIdle: boolean;
+  isPending: boolean;
+  /** Woran es scheiterte, solange der Dialog es zeigt. */
+  failure: string | null;
+  reset: () => void;
+  moveTo: (parentId: string | null, place: string) => void;
+};
 
 const FolderRow = ({ name, disabled, onOpen }: { name: string; disabled: boolean; onOpen: () => void }) => (
   <li>
@@ -76,7 +102,7 @@ const TargetRow = ({
  * Verschiebt den Eintrag und sagt, was daraus wurde: über der Liste, oder im Dialog (`move.isError`), solange er
  * offen ist. `isUnsure`: Dieser Versuch oder einer davor hat vielleicht gewirkt.
  */
-const useMove = (node: FileNode, onClose: () => void) => {
+const useMove = (node: FileNode, onClose: () => void): Moving => {
   const { commands } = useFiles();
   const table = useTableNotice();
   const move = useFileMutation(
@@ -118,12 +144,54 @@ const useMove = (node: FileNode, onClose: () => void) => {
     );
   };
   const isUnsure = wasLost(move.error) || (unsure.length > 0 && !isApiFailure(move.error));
-  return { move, moveTo, isUnsure };
+  const failureText = (error: Error) =>
+    isUnsure
+      ? m.node_actions_move_unsure({ name: shortName(node.name) })
+      : m.move_dialog_failed({ reason: messageOf(error) });
+  return {
+    isIdle: move.isIdle,
+    isPending: move.isPending,
+    failure: move.error && failureText(move.error),
+    reset: move.reset,
+    moveTo,
+  };
 };
 
-const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
-  const { move, moveTo, isUnsure } = useMove(node, onClose);
-  const { folderId, listing, here, list, unloaded, up, into } = useFolderWalk(node.parentId);
+const MoveOne = ({ node, onClose }: { node: FileNode; onClose: () => void }) => (
+  <FolderPicker nodes={[node]} move={useMove(node, onClose)} onClose={onClose} />
+);
+
+type MoveManyProps = {
+  nodes: readonly FileNode[];
+  /** Verschiebt alle; was scheitert, meldet es selbst (bulk-actions.ts). */
+  onMove: (target: Target) => Promise<void>;
+  onClose: () => void;
+};
+
+const MoveMany = ({ nodes, onMove, onClose }: MoveManyProps) => {
+  const shown = useShown();
+  const [isPending, setPending] = useState(false);
+  const moveTo = async (id: string | null, name: string) => {
+    setPending(true);
+    await onMove({ id, name });
+    if (shown.current) onClose();
+  };
+  const moving = { isIdle: !isPending, isPending, failure: null, reset: () => {}, moveTo };
+  return <FolderPicker nodes={nodes} move={moving} onClose={onClose} />;
+};
+
+const FolderPicker = ({
+  nodes,
+  move,
+  onClose,
+}: {
+  /** Alle aus einem Ordner. */
+  nodes: readonly FileNode[];
+  move: Moving;
+  onClose: () => void;
+}) => {
+  const from = nodes[0]?.parentId ?? null;
+  const { folderId, listing, here, list, unloaded, up, into } = useFolderWalk(from);
   // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
   // Nach einem Fehler laden die Listen auch neu; das sperrt den Knopf nicht, sonst verlöre er den Fokus.
   const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
@@ -132,10 +200,10 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
     move.reset();
     step();
   };
-  const moveHere = () => moveTo(folderId, here ?? "");
-  // A folder cannot go into itself; it is left out of the choices.
+  const moveHere = () => move.moveTo(folderId, here ?? "");
+  // A folder cannot go into itself; what moves is left out of the choices.
   const folders = (listing.data?.children ?? []).filter(
-    (child) => child.kind === "folder" && child.id !== node.id,
+    (child) => child.kind === "folder" && !nodes.some(({ id }) => id === child.id),
   );
 
   return (
@@ -164,11 +232,9 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
           />
         ))}
       </ul>
-      {move.isError && (
+      {move.failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {isUnsure
-            ? m.node_actions_move_unsure({ name: shortName(node.name) })
-            : m.move_dialog_failed({ reason: messageOf(move.error) })}
+          {move.failure}
         </p>
       )}
       <div className="flex justify-end gap-2">
@@ -179,7 +245,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
           variant="primary"
           className={TOUCH_SIZE}
           // Ohne geladenen Ordner stünde sein Name noch nicht fest, der hier und in der Bestätigung steht.
-          disabled={!listing.data || folderId === node.parentId}
+          disabled={!listing.data || folderId === from}
           busy={move.isPending || refreshing}
           onClick={moveHere}
         >

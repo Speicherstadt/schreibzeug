@@ -153,7 +153,7 @@ guided by the annotations, is the safeguard (`packages/mcp/src/tool.ts` `confirm
 The reading tools read the file itself, without the engine: `packages/ooxml` (`docxContent` with heading levels from
 the outline level of the styles and list levels from `w:numPr`, `xlsxSheets`, `pptxSlides`), pdf.js (`pdfjs-dist`, its
 legacy build, which runs on Bun) for the text and form fields of a PDF, `packages/pdf-sign` for signatures and
-`packages/einvoice` for the e-invoice.
+`packages/einvoice` for the e-invoice. The text of a text box in a .docx follows the paragraph it is anchored in.
 
 A text longer than 20,000 characters comes in parts: the response ends with the `offset` to ask for next, so a
 document does not fill the conversation.

@@ -50,7 +50,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Geist** (`@fontsource-variable/geist`) für die Oberfläche, **Geist Mono** (`@fontsource-variable/geist-mono`) für
   technische Werte und Code; beide selbst gehostet (OFL).
 - **Icons** ausschließlich aus `lucide-react` (nie Grafiken oder Icons aus ONLYOFFICE/Euro-Office, siehe `AGENTS.md`).
-  Icon-Knöpfe tragen immer `aria-label` (und bei Platzmangel auf dem Handy `sr-only sm:not-sr-only` über `ButtonLabel`).
+  Icon-Knöpfe tragen immer `aria-label` (und bei Platzmangel auf dem Handy `sr-only sm:not-sr-only` über `ButtonLabel`
+  aus `ui/button.tsx`).
 
 ## Aufbau und Bildschirmgrößen
 
@@ -126,14 +127,24 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   angelegte Datei öffnet sich nicht. „Als Kopie speichern“ in Textdateien öffnet die Kopie auch nach dem Schließen
   des Dialogs, aber nur, solange die Datei offen und ihr Text seit dem Klick gleich ist (`editor/use-text-copy.ts`).
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
-  und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
-  kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
-  Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht löschen); einen
-  langen Inhalt läse er am Stück.
+  (außer `uninvited`, unten) und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader
+  sie beim Öffnen vorlesen kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die
+  Folgen nennt (eine Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht
+  löschen); einen langen Inhalt läse er am Stück.
   Heißt Abbrechen etwas Bestimmtes, sagt der Knopf es (`cancel`): „Bleiben“ neben „Ohne Speichern schließen“
-  (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt.
+  (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt, und in der
+  Desktop-App, solange ungespeicherter Text auf die Anmeldung wartet (`account/waiting-text.tsx`).
   Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
-  verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`).
+  verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`), oder was die
+  Eingaben behält: „Als Kopie speichern“ neben „Verwerfen und neu laden“ (`editor/conflict-dialog.tsx`).
+  Jede Frage, die von selbst kommt, auch die, ob ein Assistent das Dokument ändern darf (`editor/use-agent.tsx`),
+  bekommt `uninvited` (`ui/dialog.tsx`, bei `primary: "cancel"` von selbst), denn sie kann mitten ins Tippen kommen.
+  Der Fokus beginnt dann auf dem Dialog statt auf einem Knopf: Die nächste Leertaste gäbe sonst die Antwort. Tasten
+  nimmt sie erst an, wenn 0,7 s niemand getippt hat (`ui/use-typing-pause.ts`), denn in Tabellen gehört auch Tab zum
+  Tippen; mit jedem Zeichen und jedem Einfügen beginnt die Zeit neu, und der Fokus geht vom Knopf zurück auf den
+  Dialog, denn manche tippen langsamer; nach einem Klick in den Dialog gelten sie sofort. Ihr Text ist die
+  Beschreibung des Dialogs und lässt sich nicht markieren: Ein Mausklick nähme dem Feld dahinter sonst die
+  Schreibmarke.
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
@@ -169,7 +180,18 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   für den Namen bleibt: Unter `@2xl` fehlt „Größe“, unter `@xl` auch „Geändert“, und das Menü zum Sortieren steht da;
   unter `@2xs` (große Schrift am Handy) stehen die Knöpfe der Zeile untereinander. Unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
-  Touch-Geräten immer sichtbar.
+  Touch-Geräten immer sichtbar. Rechtsklick und Umschalt+F10 öffnen dasselbe Menü am Zeiger
+  (`ContextMenu`), nicht im Papierkorb.
+- **Auswahl (`files/selection-bar.tsx`):** in einem Ordner ein Kästchen je Zeile (mit dem Namen als
+  `aria-label`, unter `sm` 44 px) und eines im Kopf; die Zahl der Auswahl sagt die `role="status"`-Zeile.
+  Solange etwas gewählt ist, liegt eine Leiste (`role="group"`) mit Zahl und `ghost`-Knöpfen über den Spaltenköpfen,
+  die solange unsichtbar sind: Keine Zeile rutscht, und beim Scrollen haftet sie oben, außer eine Fehlermeldung haftet
+  dort. Papierkorb in `--danger`; unter `@3xl` nur Icons, das Wort steht dann im `title` und für Screenreader da.
+  Gewählte Zeilen haben `--muted`, Hover nur `--muted`/60. Während mit einer gewählten Zeile etwas läuft, auch nach dem
+  Ziehen, ist sie gesperrt und zählt mit. Was dabei scheitert, steht gesammelt in einer Meldung mit Namen und
+  Grund; die Zeilen bleiben gewählt. Ein Ziel beim Ziehen zeigt einen Rahmen in `--docx`,
+  eines, das nicht annimmt, einen gestrichelten in `--danger`; auf Touch-Geräten wird nicht gezogen, langes
+  Tippen wählt aus.
 
 ## Barrierefreiheit
 
@@ -194,6 +216,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - Was sich ohne Zutun ändert, steht in einer `role="status"`-Zeile, die vorher schon da ist; eine, die erst mit dem Text
   kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“, Hochladen und „Liste nicht aktualisiert“ über
   die Zeile des Rahmens (`files/page-status.tsx`), andere Fehler als `role="alert"`.
+  Was die Anmeldeseite zu wartendem Text zeigt, sagt eine Zeile über allen Seiten an (`account/waiting-text.tsx`).
 - Gilt in einem Menü höchstens einer von mehreren Einträgen (Ausrichtung, Zoom, Sortierung), bekommt die Gruppe mit
   `choiceOf` (`ui/menu-choice.ts`) einen Namen und `menuitemradio`; Schalter wie Fett bleiben `menuitemcheckbox`, auch
   Hoch- und Tiefgestellt, die bei ihnen stehen.

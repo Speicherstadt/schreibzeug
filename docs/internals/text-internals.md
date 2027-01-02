@@ -69,14 +69,14 @@ disk, so a write by another program counts too).
 
 Otherwise it answers 409 with the code `changed_since`, and the editor stops saving on its own and asks:
 
-- **Load new version** discards this text and opens the latest version;
 - **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to the file (in “My files” if the
-  file belongs to someone else) and opens that.
+  file belongs to someone else) and opens that;
 
   Whoever closes the question and types on before the copy is saved stays with their text, and a note in the header,
   and in the question when it opens again, says that the copy lacks the latest changes.
 
   Whoever has left the file is not taken to the copy (`apps/web/src/editor/use-text-copy.ts`).
+- **Discard and reload** discards this text and opens the latest version.
 
 Whoever leaves the file right after typing loses nothing: the editor saves first, and asks only if that does
 not work ([Leaving the document](collaboration-saving.md#leaving-the-document)). If someone else has saved the file,
@@ -91,13 +91,27 @@ of that tab (`apps/web/src/lib/text-drafts.ts`).
 
 Once the same person has signed in again there and the file opens, the text is back and saves on its own, over the
 version it came from: if someone saved the file in the meantime, the question above comes. If the person may only read
-the file by then, it opens without the text.
+the file by then, it opens without the text, which is dropped, and a message says so. Saving it as a copy is deliberately
+not offered: the case is rare, and the copy would need a dialog of its own. Until the editor has the text, it keeps
+waiting: closing the window while the file loads does not lose it. Text that the person chose to leave unsaved does not
+wait (`apps/web/src/editor/use-unsaved-text.ts`).
 
-The text is dropped when someone else signs in or the person signs out in that tab. It reaches the browser's storage
-only for the way through another sign-in service (Kontext), which reloads the page: `sessionStorage` of the tab holds
-it until the app is back, and deletes it then.
+The sign-in page says that text waits, but not in which file: whoever is not signed in can read it there, too. Kontext
+keeps its mark for unsaved changes meanwhile (`apps/web/src/embed/bridge.tsx`).
 
-Whoever closes the tab or reloads the sign-in page before signing in loses the text; the browser asks first.
+The text is dropped when someone else signs in or the person signs out in that tab, also through Kontext. It reaches
+the browser's storage only for the way through another sign-in service (Kontext), which reloads the page:
+`sessionStorage` of the tab holds it until the app is back, and deletes it then.
+
+Whoever closes the tab or reloads the page before the file is open again loses the text; the browser asks first. The
+desktop app shows a dialog instead, on every page where text still waits: the sign-in, a link that needs no session,
+or the file if it does not load (`apps/web/src/account/waiting-text.tsx`). It also asks while the server has not yet
+answered with the way to another sign-in service, and the page does not go there before the question is answered and
+one more second has passed, so that the app has the answer: from a page on its way it gets none any more on Linux, and
+it closes the window. If the page is already on its way, the question stops it (`window.stop`), and after the answer
+the way starts anew, because the server may have used up the first one. Back from the other service with the browser's
+"Back", the page reloads: the browser may show it as it left, still on its way. On that service's page nobody asks: it
+is not Schreibzeug's.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a

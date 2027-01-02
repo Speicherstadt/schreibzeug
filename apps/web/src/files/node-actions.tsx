@@ -7,9 +7,11 @@ import { useFileMutation } from "../api/files";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { ContextMenu } from "../ui/context-menu";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
+import { useRowMenu } from "./row-menu";
 import { ShareDialog } from "./share-dialog";
 import { isGone, reportFailure, rowFailure, useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
@@ -51,7 +53,8 @@ const RenameDialog = ({ node, open, onClose }: { node: FileNode; open: boolean; 
  * Anyone who may look downloads and copies a file: the copy goes next to it, or into the user's
  * own files where they may not add (repository.ts copyFile).
  *
- * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone.
+ * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone. The same
+ * entries open at the pointer with a right click on the row, or Shift+F10 (row-menu.ts).
  */
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
@@ -62,7 +65,10 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
   const trash = useFileMutation(() => commands.trash(node.id));
   const copy = useFileMutation(() => commands.copy(node.id));
   // Through fetch, not a link: the demo answers in the page (demo/install.ts), only to fetch.
-  const download = useMutation({ mutationFn: () => commands.content(node.id) });
+  const download = useMutation({
+    mutationFn: async () =>
+      downloadBytes(await commands.content(node.id), node.name, node.mime ?? "application/octet-stream"),
+  });
   const owner = node.role === "owner";
   const editor = node.role !== "view";
   const file = node.kind === "file";
@@ -76,20 +82,17 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         label: m.node_actions_download(),
         disabled: download.isPending,
         onSelect: () =>
-          download.mutate(undefined, {
-            onSuccess: (bytes) => {
-              succeeded();
-              downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream");
-            },
-            onError: (error) => announce(rowFailure(error, node, m.node_actions_download_failed)),
-          }),
+          // Nicht mit Rückrufen an `mutate`: TanStack Query lässt sie aus, wenn die Zeile inzwischen weg ist.
+          download
+            .mutateAsync()
+            .then(succeeded, (error) => announce(rowFailure(error, node, m.node_actions_download_failed))),
       }),
       ...item(file, {
         label: m.node_actions_copy(),
         disabled: copy.isPending,
         onSelect: () =>
-          copy.mutate([], {
-            onSuccess: (created) =>
+          copy.mutateAsync([]).then(
+            (created) =>
               announce({
                 look: "shown",
                 // Where one may not add, the copy goes into the user's own files (repository.ts copyFile);
@@ -99,8 +102,8 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
                     ? m.node_actions_copied({ name: created.name })
                     : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
               }),
-            onError: reportFailure(table, node, m.node_actions_copy_failed, m.node_actions_copy_unsure),
-          }),
+            reportFailure(table, node, m.node_actions_copy_failed, m.node_actions_copy_unsure),
+          ),
       }),
     ],
     [
@@ -124,6 +127,8 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
     }),
   ];
   const more = m.node_actions_more({ name: node.name });
+  const menuAt = useRowMenu(node.id);
+  const hasMenu = groups.some((group) => group.length > 0);
   return (
     <>
       {owner && server && (
@@ -136,10 +141,13 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
           <Share2 size={15} />
         </Button>
       )}
-      {groups.some((group) => group.length > 0) && (
+      {hasMenu && (
         <MenuButton label={more} variant="ghost" touch align="right" groups={groups}>
           <Ellipsis size={15} />
         </MenuButton>
+      )}
+      {hasMenu && menuAt && (
+        <ContextMenu at={menuAt.at} label={more} groups={groups} onClose={menuAt.close} />
       )}
       <RenameDialog node={node} open={dialog === "rename"} onClose={close} />
       {owner && <MoveDialog node={node} open={dialog === "move"} onClose={close} />}

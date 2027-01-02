@@ -34,7 +34,7 @@
     "@schreibzeug/mcp": "workspace:*",
     "@schreibzeug/ooxml": "workspace:*",
     "@schreibzeug/pdf-sign": "workspace:*",
-    "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz",
+    "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.71/auth-baseline.tgz",
     "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
@@ -43,7 +43,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "drizzle-kit": "0.31.11",
     "fflate": "0.8.3"
   }

@@ -1,11 +1,21 @@
 import type { PivotCommands } from "@schreibzeug/editor-core";
 import { useState } from "react";
+import { fieldProps } from "../api/input-error";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { AttemptButtons, AttemptError } from "./attempt-parts";
+import { type SheetErrors, useSheetAttempt } from "./use-sheet-attempt";
 
 type PivotDialogProps = { pivots: PivotCommands; onClose: () => void };
+
+const PIVOT_ERRORS: SheetErrors = {
+  invalid: m.pivot_dialog_invalid,
+  locked: m.pivot_dialog_locked,
+  // Ein neues Blatt lässt die Engine auch in einer geschützten Datei zu, und weg sein kann es noch nicht.
+  protected: m.pivot_dialog_locked,
+  gone: m.pivot_dialog_locked,
+};
 
 /**
  * The source of a new pivot table, filled in with the table around the active cell; the table
@@ -13,7 +23,7 @@ type PivotDialogProps = { pivots: PivotCommands; onClose: () => void };
  */
 export const PivotDialog = ({ pivots, onClose }: PivotDialogProps) => {
   const [source, setSource] = useState(() => pivots.sourceRange());
-  const [invalid, setInvalid] = useState(false);
+  const { error, isWaiting, attempt, reset } = useSheetAttempt(PIVOT_ERRORS, onClose);
 
   return (
     <Dialog open title={m.pivot_dialog_title()} onClose={onClose}>
@@ -21,8 +31,7 @@ export const PivotDialog = ({ pivots, onClose }: PivotDialogProps) => {
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (pivots.insert(source.trim())) setInvalid(true);
-          else onClose();
+          void attempt((signal) => pivots.insert(source.trim(), signal));
         }}
       >
         <label className="flex flex-col gap-1.5 text-sm">
@@ -32,25 +41,22 @@ export const PivotDialog = ({ pivots, onClose }: PivotDialogProps) => {
             value={source}
             onChange={(event) => {
               setSource(event.target.value);
-              setInvalid(false);
+              reset();
             }}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? "pivot-source-error" : undefined}
+            {...fieldProps(error, "pivot-source-error")}
+            spellCheck={false}
+            autoCapitalize="off"
             className="font-mono"
           />
         </label>
-        {invalid && (
-          <p id="pivot-source-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
-            {m.pivot_dialog_invalid()}
-          </p>
-        )}
+        <AttemptError error={error} id="pivot-source-error" />
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.pivot_dialog_new_sheet()}</p>
-        <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{m.common_cancel()}</Button>
-          <Button type="submit" variant="primary" disabled={!source.trim()}>
-            {m.pivot_dialog_create()}
-          </Button>
-        </div>
+        <AttemptButtons
+          isWaiting={isWaiting}
+          confirm={m.pivot_dialog_create()}
+          disabled={!source.trim()}
+          onCancel={onClose}
+        />
       </form>
     </Dialog>
   );

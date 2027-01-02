@@ -1,6 +1,6 @@
 import { type ReactNode, useId } from "react";
 import { m } from "../paraglide/messages";
-import { Button, TOUCH_SIZE } from "./button";
+import { Button, TOUCH_SIZE, WRAPPING } from "./button";
 import { Dialog } from "./dialog";
 
 export type Confirmation = {
@@ -12,13 +12,10 @@ export type Confirmation = {
   primary?: "confirm" | "cancel";
 };
 
-/** Umbricht in großer Schrift, statt aus dem Dialog zu ragen. */
-const WRAPPING = "h-auto! min-h-9 max-sm:min-h-11";
-
 /**
- * Fragt vor einer Aktion mit Folgen; `asked` leer: geschlossen. Der Fokus beginnt auf „Abbrechen“, und
- * der Text ist die Beschreibung des Dialogs, damit ein Screenreader beides beim Öffnen vorlesen kann
- * (WAI-ARIA APG, Dialog (Modal)).
+ * Fragt vor einer Aktion mit Folgen; `asked` leer: geschlossen. Der Fokus beginnt auf „Abbrechen“, bei
+ * `primary: "cancel"` auf dem Dialog, weil die Frage dann von selbst kommt (`uninvited`). Der Text ist die
+ * Beschreibung des Dialogs, damit ein Screenreader ihn beim Öffnen vorlesen kann (WAI-ARIA APG, Dialog (Modal)).
  * `children`: was die Person vorher noch wählt; `ready` sagt dann, ob sie bestätigen kann, `failure`,
  * warum es nicht ging, wenn der Dialog auf den Server wartet; `pending`, was dann läuft (sonst leer):
  * Aufhalten lässt es sich nicht mehr, deshalb heißt „Abbrechen“ solange „Schließen“. Der Knopf wird dabei
@@ -51,6 +48,7 @@ export const ConfirmDialog = ({
       title={asked?.title ?? ""}
       describedBy={textId}
       wide={wide}
+      uninvited={isCancelPrimary}
       onClose={onCancel}
     >
       {asked && (

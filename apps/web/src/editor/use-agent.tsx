@@ -11,7 +11,7 @@ import {
 } from "@schreibzeug/editor-core";
 import type { AgentCommand as AgentJobCommand } from "@schreibzeug/files-api";
 import { Bot } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useUser } from "../account/context";
 import { useFiles } from "../api/context";
 import { reasonOf } from "../lib/reason";
@@ -89,6 +89,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   // Wer das Dokument geöffnet hat: Nur für diese Person gilt, was sie dem Assistenten hier erlaubt.
   const { current: person } = useRef(useUser().id);
   const { consent, consentRef, decisions, question, decide, answer, answered } = useAgentConsent();
+  const textId = useId();
   const { working, setWorking, inTurn } = useJobTurns();
   const ready =
     editor !== null &&
@@ -181,9 +182,13 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       key={question}
       open={consent === "asking" && !readOnly}
       title={m.use_agent_consent_title()}
+      describedBy={textId}
+      uninvited
       onClose={() => answer("declined")}
     >
-      <p className="m-0 text-sm">{m.use_agent_consent_text({ name })}</p>
+      <p id={textId} className="m-0 text-sm">
+        {m.use_agent_consent_text({ name })}
+      </p>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={() => answer("declined")}>
           {m.use_agent_decline()}

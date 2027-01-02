@@ -33,15 +33,15 @@ The editor saves two seconds after your last change, or when you press Save. It 
 
 If someone else saved in the meantime, it asks:
 
-- **Load new version** throws your text away and opens theirs.
 - **Save as copy** keeps your text in a copy next to the file (or in “My files”).
+- **Discard and reload** throws your text away for good and opens theirs.
 
 There is no editing together in text files: whoever saves second is asked (above).
 
 !!! warning "Signed out while you had unsaved text?"
-    Sign in again in the same tab: the text is back. Closing or reloading the tab before that loses it;
-    the browser asks first. It is also dropped if someone else signs in there, you sign out, or you may now only
-    read the file.
+    The sign-in page says so. Sign in again in the same tab with the same account: the text is back. Closing or
+    reloading the tab before that loses it; the browser or the desktop app asks first. It is also dropped if someone
+    else signs in there, you sign out, or you may now only read the file; then a message says so.
 
 ## Encoding and line endings { #keeping-the-file-as-it-is }
 

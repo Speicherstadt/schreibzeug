@@ -42,7 +42,9 @@ For developers and auditors. The short version is under [Accessibility](https://
   [ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) with manual activation has it: left and right,
   Home and End go along the tabs, Enter or Space switches to the sheet (`src/sheets/sheet-tabs.tsx`).
 
-  If someone else deletes the sheet whose tab has the focus, it goes to the tab of the sheet in view.
+  If someone else deletes the sheet whose tab has the focus, it goes to the tab of the sheet in view. If its rename
+  dialog is open, the message that replaces the form has the focus, not the button: the next space typed would close it
+  unread.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet tabs, the
   comments or the mail merge bar** the focus is back in the document, so typing goes on there, also once the comments
   are closed.
@@ -69,14 +71,25 @@ For developers and auditors. The short version is under [Accessibility](https://
   [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests.
 
   Four more dialogs have their short text as the description: signing through a link, where the focus starts on
-  “Cancel”; declining to sign, where it starts in the field for the reason; the one for a text file that was changed
-  meanwhile, where it starts on “Save as copy”, which keeps the text; and the note why a sheet cannot be deleted
-  (it is the last one, or the file protects its sheets), where it starts on “OK”.
+  “Cancel”; declining to sign, where it starts in the field for the reason; the question whether an assistant may
+  change the document; and the note why a sheet cannot be deleted (it is the last one, or the file protects its
+  sheets), where it starts on “OK”. The questions in the next point have it, too.
+- **Questions that come up by themselves** start with the focus on the dialog, not on a button (`uninvited` in
+  `src/ui/dialog.tsx`): a text file changed meanwhile, unsaved changes that could not be saved, text that waits for
+  the sign-in, and an assistant that wants to change the document. The person may be typing, and the next space
+  would be an answer. Keys count only after 0.7 seconds without one, or after a click in the dialog
+  (`src/ui/use-typing-pause.ts`), because in a sheet Tab and Enter are part of typing. A letter, a digit,
+  Backspace, Delete or pasting starts the wait again at any time and takes the focus from a button back to the dialog,
+  for people who type more slowly than that. Pressing Escape again does not prolong the wait. Shortcuts with Ctrl, Alt
+  or ⌘ and the function keys still work. A screen reader gets the title and the text; then Tab leads to the answers, and
+  Escape closes.
 - **Toolbars** are one Tab stop each, as the [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)
   intends: Tab reaches the last button used, the arrow keys, Home and End go along the buttons; lists like the font
   keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
 - **The file list** is a table whose column heads are buttons that sort it, with `aria-sort` on
-  the sorted one and the new order read out; a row's actions besides *Share* are in a menu button
+  the sorted one and the new order read out; a row's actions besides *Share* are in a menu button;
+  Shift+F10 or the menu key in the row opens the same entries there. In a folder each row has a checkbox named after it, and the head one for
+  all; how many are selected is read out
   ([files.md](files-internals.md#the-file-list)).
 - **Menu buttons** follow the [ARIA menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/):
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus goes back to the

@@ -1,10 +1,13 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { X } from "lucide-react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useUser } from "../account/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { isBehindDialog } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
+import { useShown } from "../ui/use-shown";
+import { keepMissed, takeMissed, useHasMissed } from "./missed-failures";
 import type { SortList } from "./sort";
 import type { Notice, TableContext } from "./table-notice";
 
@@ -32,23 +35,13 @@ const useOnceUncovered = (waiting: boolean, act: () => void) =>
     return () => document.removeEventListener("close", check, true);
   });
 
-/**
- * The messages of one table and where the focus goes when a row leaves it. A failure stays until
- * it is closed or the next action succeeds, and each message is a new one (`id`), so the same text
- * twice is heard twice.
- */
-export const useTableMessages = (
+/** Die Zeilen, die gleich gehen: Nimmt eine den Fokus mit, geht er zur nächsten. */
+const useLeavingRows = (
   shown: readonly FileNode[],
-  list: SortList,
   body: RefObject<HTMLElement | null>,
   emptyNote: RefObject<HTMLElement | null>,
 ) => {
-  const [notice, confirm] = useNotice<Confirmed>();
-  const confirmed = useRef(0);
-  const failed = useRef(0);
-  const [failure, setFailure] = useState<Failure | null>(null);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
-
   useEffect(() => {
     const here = new Set(shown.map((node) => node.id));
     const gone = leaving.filter(({ id }) => !here.has(id));
@@ -66,6 +59,52 @@ export const useTableMessages = (
     }
     focusRow(body.current, next);
   }, [leaving, shown, body, emptyNote]);
+  return {
+    leave: (id: string) => {
+      const index = shown.findIndex((node) => node.id === id);
+      const next = [...shown.slice(index + 1), ...shown.slice(0, index).reverse()].map((node) => node.id);
+      setLeaving((last) => [...last.filter((entry) => entry.id !== id), { id, next }]);
+    },
+    stay: (id: string) => setLeaving((last) => last.filter((entry) => entry.id !== id)),
+  };
+};
+
+/** Was nach dem Verlassen einer anderen Liste scheiterte, in einer Meldung mit der, die hier schon steht. */
+const joinMissed = (current: Failure | null, missed: readonly Notice[], id: number): Failure | null => {
+  const first = current ?? missed[0];
+  if (!first) return null;
+  // Allein bleibt sie, wie sie ist: Ein „vielleicht“ (`about`) nimmt eine spätere Absage des Servers zurück.
+  if (!current && missed.length === 1) return { ...first, id, unheard: false };
+  const row = first.stays ?? first.about;
+  return {
+    look: "error",
+    text: [...(current ? [current] : []), ...missed].map(({ text }) => text).join(" "),
+    id,
+    unheard: false,
+    ...(row ? { stays: row } : {}),
+    ...(first.back ? { back: first.back } : {}),
+  };
+};
+
+/**
+ * The messages of one table and where the focus goes when a row leaves it. A failure stays until
+ * it is closed or the next action succeeds, and each message is a new one (`id`), so the same text
+ * twice is heard twice. Kommt ein Fehler erst, wenn diese Liste verlassen ist, meldet ihn die nächste
+ * (missed-failures.ts).
+ */
+export const useTableMessages = (
+  shown: readonly FileNode[],
+  list: SortList,
+  body: RefObject<HTMLElement | null>,
+  emptyNote: RefObject<HTMLElement | null>,
+) => {
+  const { id: userId } = useUser();
+  const isOpen = useShown();
+  const [notice, confirm] = useNotice<Confirmed>();
+  const confirmed = useRef(0);
+  const failed = useRef(0);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const { leave, stay } = useLeavingRows(shown, body, emptyNote);
 
   // Die Meldung steht schon da und kommt noch einmal als neue.
   useOnceUncovered(failure?.unheard === true, () =>
@@ -90,8 +129,12 @@ export const useTableMessages = (
   const context: TableContext = {
     list,
     announce: (next) => {
+      if (!isOpen.current) {
+        if (next.look === "error") keepMissed(userId, next);
+        return;
+      }
       if (next.look === "error") {
-        if (next.stays) setLeaving((last) => last.filter(({ id }) => id !== next.stays));
+        if (next.stays) stay(next.stays);
         failed.current += 1;
         setFailure({ ...next, id: failed.current, unheard: isBehindDialog() });
         return;
@@ -102,19 +145,24 @@ export const useTableMessages = (
     },
     succeeded: settle,
     refused: (id) => {
-      setLeaving((last) => last.filter((entry) => entry.id !== id));
+      stay(id);
       setFailure((current) => (current?.about === id ? null : current));
     },
-    leaving: (id) => {
-      const index = shown.findIndex((node) => node.id === id);
-      const next = [...shown.slice(index + 1), ...shown.slice(0, index).reverse()].map((node) => node.id);
-      setLeaving((last) => [...last.filter((entry) => entry.id !== id), { id, next }]);
-    },
+    leaving: leave,
   };
+  // Erst ohne Dialog davor: Sonst nähme ein Erfolg darin sie weg, bevor sie jemand sah.
+  useOnceUncovered(useHasMissed(), () => {
+    const missed = takeMissed(userId);
+    if (missed.length === 0) return;
+    failed.current += 1;
+    const id = failed.current;
+    setFailure((current) => joinMissed(current, missed, id));
+  });
   /** Der Knopf geht mit der Meldung: Der Fokus geht vorher zu `back` oder ihrer Zeile, sonst an den Anfang der Liste. */
   const dismiss = (options?: FocusOptions) => {
     const row = shown.find(({ id }) => id === (failure?.stays ?? failure?.about)) ?? shown[0];
-    if (failure?.back) failure.back.current?.focus(options);
+    // In einer anderen Liste gibt es `back` nicht mehr.
+    if (failure?.back?.current) failure.back.current.focus(options);
     else if (row) focusRow(body.current, row.id, options);
     else emptyNote.current?.focus(options);
     setFailure(null);

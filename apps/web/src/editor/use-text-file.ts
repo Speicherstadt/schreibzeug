@@ -10,11 +10,14 @@ export type TextFile = DecodedText & {
   sha256: string;
   /** Text von vor einer neuen Anmeldung: was stattdessen in der Datei steht, und verlorene eigene Kopien. */
   unsaved?: { stored: string; lostSha256: string[] };
+  /** Es gab solchen Text, aber die Person darf die Datei nur noch lesen und kann ihn nicht mehr speichern. */
+  hasLostText?: boolean;
 };
 
 /** Der ungespeicherte Text über der Version, von der er ausging: Hat sie jemand ersetzt, fragt das Speichern nach. */
-const withUnsaved = (file: TextFile, unsaved: UnsavedText | null): TextFile => {
+const withUnsaved = (file: TextFile, unsaved: UnsavedText | null, readOnly: boolean): TextFile => {
   if (!unsaved) return file;
+  if (readOnly) return { ...file, hasLostText: true };
   const { text, form, bases } = unsaved;
   const [sha256 = file.sha256, ...lostSha256] = bases;
   return { text, form, sha256, unsaved: { stored: file.text, lostSha256 } };
@@ -28,14 +31,15 @@ export type TextFileState =
 /**
  * Loads the newest version of a text file (mit `version` diese ältere, zum Ansehen), without an editing
  * session: the text editor saves the whole file, made over the version it opened. `generation`
- * loads it anew, e.g. after a conflict or a restored version. `takeUnsaved` gives, once, the text that
- * a sign-in interrupted.
+ * loads it anew, e.g. after a conflict or a restored version. `unsavedText` gives the text that a
+ * sign-in interrupted.
  */
 export const useTextFile = (
   fileId: string,
   generation: number,
   version: number | undefined,
-  takeUnsaved: () => UnsavedText | null,
+  unsavedText: () => UnsavedText | null,
+  readOnly: boolean,
 ): TextFileState => {
   const { commands } = useFiles();
   const [state, setState] = useState<TextFileState>({ status: "loading" });
@@ -47,7 +51,7 @@ export const useTextFile = (
     const load = async () => {
       const bytes = await commands.content(fileId, version);
       const file = { ...decodeText(bytes), sha256: await sha256Hex(bytes) };
-      if (!cancelled) setState({ status: "ready", file: withUnsaved(file, takeUnsaved()) });
+      if (!cancelled) setState({ status: "ready", file: withUnsaved(file, unsavedText(), readOnly) });
     };
     load().catch((error: unknown) => {
       if (!cancelled) setState({ status: "error", message: messageOf(error) });
