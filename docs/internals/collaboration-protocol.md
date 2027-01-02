@@ -145,7 +145,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | to the sender `saveLock: false` if it may send now, `true` if someone else is saving: the engine asks again on its own. See [One saves at a time](#one-saves-at-a-time). |
 | `unSaveLock` | gives the save lock back; `unSaveLock` (-1) to the sender. |
-| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `releaseLock` with the locks the save gave back, then `unSaveLock` (or only `savePartChanges` for part of a longer save). DocsCoServer leaves out that `releaseLock`: a `getLock` answer crossing the save can name the sender's lock again, and the engine then refuses the sender's next Enter in that paragraph. A save too late gets error 4004 instead, and the others get nothing ([One saves at a time](#one-saves-at-a-time)); one sent again after a minute without an answer (`reSave` 1) is ignored, because the first one has arrived. `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](collaboration-saving.md#undo-after-a-save). |
+| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `releaseLock` with the locks the save gave back, then `unSaveLock` (or only `savePartChanges` for part of a longer save). DocsCoServer leaves out that `releaseLock`: a `getLock` answer crossing the save can name the sender's lock again, and the engine then refuses the sender's next Enter in that paragraph. A save without changes frees its locks with `releaseLock` for the others too: a spreadsheet sends one after someone else's rows or columns moved (`cell/api.js` `_onSaveChanges`), and with `saveChanges` the others' engines would keep the lock until changes arrive that never come (`onLocksReleased`). A save too late gets error 4004 instead, and the others get nothing ([One saves at a time](#one-saves-at-a-time)); one sent again after a minute without an answer (`reSave` 1) is ignored, because the first one has arrived. `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](collaboration-saving.md#undo-after-a-save). |
 | `getLock` | to everyone the locks on the blocks asked for, with their holders. DocsCoServer sends all locks each time; the engine only adds what it hears (`common/docscoapi.js` `_onGetLock`), and whoever joins gets them all with `auth`. The editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text refuses nothing, but a block keeps its holder, and the engine of anyone else reads that as a refusal (`common/docscoapi.js` `_onGetLock`); spreadsheets refuse ranges that overlap someone else's on the same sheet, presentations the same slide or the same object. A refused engine hears so at once, see [Two people in one cell](#two-people-in-one-cell). A question that would need more than a million comparisons, or that would make the locks of a session larger than 16 MiB, is refused (`MAX_COMPARISONS`, `MAX_LOCK_BYTES`). |
 | `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins), but never someone else's changes ([One saves at a time](#one-saves-at-a-time)); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
@@ -244,6 +244,21 @@ history holds its value. A refusal closes only that cell and takes only its valu
 (`word/Editor/CollaborativeEditing.js` `OnCallback_AskLock`); later values, the open cell and the selection stay.
 
 If no answer comes within ten seconds, nobody has refused, and the value stays.
+
+A yes can also come too late: the other person has already saved and left the cell, so the relay rightly gives it away,
+and their value reaches the engine between its question and the yes. The engine would put that value into the sheet only
+with its next save (`cell/api.js` `_onSaveCallbackInner`), over the person's own, and send the own one afterwards: both
+would keep seeing different values. Before it asks, the engine checks for such waiting changes
+(`cell/model/CollaborativeEditing.js` `getLockIntersection`), but not when the yes arrives. `refused-cell.ts` checks again
+then and treats the yes as a refusal, for every change that needs a lock, such as Delete or pasting. The engine does not
+count the lock as its own; the relay gets it back as soon as the engine has put the waiting change into the sheet.
+
+The check is the engine's own, so it also refuses what does not contradict: a value in a sheet someone has just renamed,
+or a row inserted while someone else's new row is on its way. The relay refuses both as well while the other person still
+holds the lock.
+
+Text documents and presentations have no such check. Tried with the same order of messages (typing, bold, alignment,
+font size; moving, typing in and deleting a shape), both copies ended up the same.
 
 One gap is left: while an engine is saving, it asks for locks only afterwards (`common/docscoapi.js` `askLock`). A
 value that is finished before the relay's yes to the save arrives goes out without a lock, and if someone else types
