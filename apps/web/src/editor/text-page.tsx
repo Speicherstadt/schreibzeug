@@ -1,7 +1,7 @@
 import { copyName, type FileNode } from "@schreibzeug/files-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useUser } from "../account/context";
 import { isApiFailure, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
@@ -14,6 +14,7 @@ import { Failure, Loading } from "./page-states";
 import { TextView } from "./text-view";
 import { useEditorPage } from "./use-editor-page";
 import { useTextFile } from "./use-text-file";
+import type { SaveOutcome } from "./use-text-save";
 import { VersionBar } from "./version-bar";
 
 const MAX_COPY_ATTEMPTS = 20;
@@ -45,11 +46,19 @@ export const TextPage = ({
     readOnly ? null : textDrafts.take(fileId),
   );
   const toCurrent = () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true });
+  const saveText = useRef<() => Promise<SaveOutcome>>(null);
+  /** Was noch offen ist, steht danach unter „Versionen“; nach einem Konflikt fragt der Editor (conflict-dialog.tsx). */
+  const beforeRestore = async () => {
+    const outcome = (await saveText.current?.()) ?? "stored";
+    if (outcome === "failed") throw ownFailure(m.text_page_not_restored());
+    return outcome === "stored";
+  };
   const page = useEditorPage({
     name: node.name,
     node,
     parentId: node.parentId,
     owned: node.role === "owner",
+    beforeRestore,
     onRestored: version === undefined ? reload : toCurrent,
   });
   const store = useCallback(
@@ -86,6 +95,7 @@ export const TextPage = ({
         name={node.name}
         markdown={kindOf(node) === "md"}
         readOnly={readOnly}
+        saveText={saveText}
         onStore={store}
         fileActions={version === undefined ? page.actions : withoutCopy(page.actions)}
         onRename={page.onRename}

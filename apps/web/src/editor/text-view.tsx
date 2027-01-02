@@ -9,7 +9,7 @@ import {
   type TextEditorState,
   type TextForm,
 } from "@schreibzeug/text-editor";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { type Ref, useDeferredValue, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
 import type { UnsavedText } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
@@ -28,7 +28,7 @@ import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
 import { useTextCopy } from "./use-text-copy";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";
-import { textBytes, useTextSave } from "./use-text-save";
+import { type SaveOutcome, textBytes, useTextSave } from "./use-text-save";
 import { useUnsavedText } from "./use-unsaved-text";
 import { useViewMode } from "./use-view-mode";
 import "./text-view.css";
@@ -38,6 +38,8 @@ export type TextViewProps = {
   name: string;
   markdown: boolean;
   readOnly: boolean;
+  /** Speichert, was offen ist, für etwas außerhalb, das den Text gleich ersetzt. */
+  saveText: Ref<() => Promise<SaveOutcome>>;
   /** Stores the bytes as the newest version, made over the one with that SHA-256. */
   onStore: (bytes: Uint8Array, over: string) => Promise<unknown>;
   fileActions: FileActions;
@@ -140,6 +142,7 @@ export const TextView = ({
   name,
   markdown,
   readOnly,
+  saveText,
   onStore,
   fileActions,
   onRename,
@@ -169,6 +172,7 @@ export const TextView = ({
     store: onStore,
   });
   saveRef.current = () => void saving.save();
+  useImperativeHandle(saveText, () => saving.save);
   useUnsavedText(editor, file.form, saving, onSignedOut);
   const [notice, notify] = useNotice(NOTICE_MS);
   const [linkText, setLinkText] = useState<string | null>(null);

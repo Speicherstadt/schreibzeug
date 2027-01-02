@@ -1115,6 +1115,7 @@
   "slide_view_present": "Präsentieren",
   "slide_view_position": "Folie {current} von {total}",
   "slide_view_context_menu": "Kontextmenü",
+  "text_page_not_restored": "Nicht wiederhergestellt: Dein Text ließ sich vorher nicht speichern.",
   "text_page_no_copy_name": "Für die Kopie ist kein Name frei.",
   "text_view_position": "Zeile {line}, Spalte {column}",
   "text_view_encoding": "Zeichenkodierung",
