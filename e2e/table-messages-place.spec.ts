@@ -331,6 +331,31 @@ test("with large text on a phone a failure leaves room for the focus, also with 
   expect(isFree).toBe(true);
 });
 
+for (const { how, font, width } of [
+  { how: "mouse", font: 16, width: 320 },
+  { how: "keyboard", font: 32, width: 360 },
+])
+  test(`on a narrow page the bar of the selection stays in view when its own action fails (${how}, ${font} px text)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 740 });
+    await openList(page, testInfo, 30);
+    await page.addStyleTag({ content: `html { font-size: ${font}px !important }` });
+    await fails(page, "**/api/nodes/*/trash");
+    await choose(page, ["Ordner 20"]);
+    await putAt(page, "Ordner 20", 300);
+    const trash = page
+      .getByRole("group", { name: "Auswahl" })
+      .getByRole("button", { name: "In den Papierkorb" });
+    if (how === "mouse") await clickThere(page, trash);
+    else await trash.press("Enter");
+    const alert = page.getByRole("alert");
+    await expect(alert).toBeVisible();
+    await expect(trash).toBeFocused();
+    await expect(trash).toBeInViewport({ ratio: 1 });
+    expect(await overlap(alert, trash)).toBe(false);
+  });
+
 test("a failure stays where it is when the confirmation above it goes and its button has the focus", async ({
   page,
 }, testInfo) => {
