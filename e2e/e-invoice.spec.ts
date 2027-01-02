@@ -383,6 +383,15 @@ test("keeps the buttons whole with large text on a phone", async ({ page }, test
   }
 });
 
+test("gives both buttons at the bottom a finger's size on a phone", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  await page.setViewportSize({ width: 320, height: 740 });
+  for (const name of ["Abbrechen", "E-Rechnung erstellen"])
+    expect((await dialog.getByRole("button", { name }).boundingBox())?.height, name).toBeGreaterThanOrEqual(
+      44,
+    );
+});
+
 test("fits the reason for missing sums on every width, light and dark", async ({ page }, testInfo) => {
   const dialog = await openIncomplete(page, testInfo);
   await dialog.getByLabel("Einzelpreis, Position 1").fill("");
