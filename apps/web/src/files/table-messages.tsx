@@ -4,9 +4,7 @@ import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState 
 import { useUser } from "../account/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
-
 import { FLOATING_NOTE, FloatingNote, useFloatingMessage } from "../ui/floating-message";
-
 import { isBehindDialog, useOnceUncovered } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { useShown } from "../ui/use-shown";

@@ -89,7 +89,7 @@ export const useBulkActions = () => {
             done: ([first, ...rest]) =>
               first && rest.length === 0
                 ? m.move_dialog_moved({ name: shortName(first.name), place: shortName(place) })
-                : m.selection_moved({ count: String(rest.length + 1), place }),
+                : m.selection_moved({ count: String(rest.length + 1), place: shortName(place) }),
             failed: m.selection_move_failed,
             unsure: m.selection_move_unsure,
           },

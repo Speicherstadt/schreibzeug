@@ -146,8 +146,9 @@ export const NodeTable = <N extends FileNode>({
                   </div>
                 </div>
               )}
+              {/* Ohne Abstand, was nach einem Mausklick den Fokus bekommt: Die Liste rückte sonst unter dem Zeiger weg. */}
               <table
-                className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button,input)]:scroll-mt-[max(7rem,calc(var(--done,0px)+3.5rem))]"
+                className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button,input):not(:focus:not(:focus-visible))]:scroll-mt-[max(7rem,calc(var(--done,0px)+3.5rem))]"
                 data-testid="node-table"
               >
                 <NodeTableHead sort={sort} onSort={onSort} select={selectable ? selection.head : null} />
