@@ -44,4 +44,20 @@ describe("many text boxes", () => {
     // Ab dem hundertsten zählt alles zu diesem.
     expect(["1", "99", "100", "101", "150", "danach"].map(boxOf)).toEqual([1, 99, 100, 100, 100, undefined]);
   });
+
+  it("keep the text that goes on after them in the same paragraph, however deep", () => {
+    const depth = 102;
+    const run = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+    const levels = Array.from({ length: depth }, (_, at) => at + 1);
+    const before = levels.map((level) => `<w:p>${run(`vor ${level}`)}${OPEN}`);
+    const after = levels.toReversed().map((level) => `${CLOSE}${run(`nach ${level}`)}</w:p>`);
+    const text = blocksOf([...before, paragraph("innen"), ...after].join(""))
+      .map((block) => (block.type === "paragraph" ? block.text : ""))
+      .join("|");
+    const missing = levels.flatMap((level) =>
+      [`vor ${level}`, `nach ${level}`].filter((words) => !new RegExp(`${words}(?!\\d)`).test(text)),
+    );
+    expect(missing).toEqual([]);
+    expect(text).toContain("innen");
+  });
 });
