@@ -142,7 +142,7 @@ describe("the log while a signature is being made", () => {
     const visitor = { ip: null, userId: null };
     const deps = { db: server.db, blobs: slow, serverSignature: real };
     const signed = await signWithLink(deps, token, { strokes: STROKES }, visitor, () => new Date());
-    expect(signed).toEqual({ ok: true, value: { completed: true } });
+    expect(signed).toEqual({ ok: true, value: { completed: true, mails: [] } });
     // Die Unterschrift trägt die Zeit, zu der sie begann; geöffnet wurde danach.
     expect((await logOf(request)).map(({ kind }) => kind)).toEqual(["created", "signed", "opened"]);
     const report = await reportIn(request);

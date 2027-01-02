@@ -3,8 +3,10 @@ import type { SignatureRequest } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { useFiles } from "../api/context";
+import { useEmbed } from "../embed/bridge";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { NotLoaded } from "../ui/not-loaded";
 import { shownPageImage } from "./signature-page-image";
@@ -37,6 +39,10 @@ export type RequestDialogProps = {
   cancelling: string | null;
   onDownload: (request: SignatureRequest) => void;
   downloading: string | null;
+  /** Die Person an der Stelle `at` bekommt ihren Link noch einmal. */
+  onMailAgain: (request: SignatureRequest, at: number) => void;
+  /** Wohin gerade noch einmal verschickt wird. */
+  mailingAgain: { id: string; at: number } | null;
   /** Eine Ansage für die Live-Region, etwa eine verschobene Person; null leert sie. */
   onNotice: (text: string | null) => void;
   onClose: () => void;
@@ -81,6 +87,13 @@ export const RequestDialog = (props: RequestDialogProps) => {
   );
 };
 
+/** Ob Schreibzeug die Links verschicken kann. Eingebettet nicht: Dort verschickt sie Kontext (docs/kontext.md). */
+const useCanMail = (): boolean => {
+  const { info } = useFiles();
+  const { embedded } = useEmbed();
+  return info.mode === "server" && info.signatureMail === true && !embedded;
+};
+
 const NewRequest = ({
   prepared,
   editor,
@@ -90,6 +103,7 @@ const NewRequest = ({
   onBack,
   onNotice,
 }: RequestDialogProps & { prepared: Prepared }) => {
+  const canMail = useCanMail();
   // Je Seite einmal gemalt, solange der Dialog das Formular zeigt.
   const images = useRef(new Map<number, string | null>());
   const imageOf = (page: number) => {
@@ -102,6 +116,7 @@ const NewRequest = ({
     <RequestForm
       pages={prepared.pages}
       imageOf={imageOf}
+      canMail={canMail}
       pending={creating}
       failure={failure}
       onSubmit={onCreate}
@@ -117,13 +132,18 @@ const Requests = ({
   failure,
   cancelling,
   downloading,
+  mailingAgain,
   onStart,
   onCancelRequest,
   onDownload,
+  onMailAgain,
   onClose,
   focusNew,
 }: RequestDialogProps & { focusNew: boolean }) => {
   const requests = query.data;
+  const canMail = useCanMail();
+  // In Kontexts Frame kann ein Vorgang stehen, der außerhalb davon per E-Mail verschickt wurde.
+  const mails = canMail || requests?.some(({ signers }) => signers.some(({ mail }) => mail !== null));
   const start = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Zurückkommen aus dem Formular.
   useEffect(() => {
@@ -132,7 +152,9 @@ const Requests = ({
   return (
     // Der Abstand hält, was den Fokus bekommt, über der festgehaltenen Zeile, auch mit einer langen Meldung.
     <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-64">
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
+      <p className="m-0 text-sm text-[var(--muted-foreground)]">
+        {mails ? m.signature_request_dialog_intro_mail() : m.signature_request_dialog_intro()}
+      </p>
       {requests === undefined ? (
         <NotLoaded query={query} about={m.signature_request_dialog_not_loaded}>
           <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
@@ -144,6 +166,9 @@ const Requests = ({
           requests={requests}
           cancelling={cancelling}
           downloading={downloading}
+          canMail={canMail}
+          mailingAgain={mailingAgain}
+          onMailAgain={onMailAgain}
           onCancel={onCancelRequest}
           onDownload={onDownload}
         />
@@ -151,17 +176,17 @@ const Requests = ({
       {/* Festgehalten wie im Formular: Unter einer langen Liste sähe man die Meldung am Handy nicht. */}
       <div
         data-testid="signature-requests-footer"
-        className="bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap justify-end gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 pt-3 pb-5 [@media(min-height:23rem)]:sticky"
+        className="bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 pt-3 pb-5 [@media(min-height:23rem)]:sticky"
       >
         {failure && (
           <p role="alert" className="m-0 w-full text-sm text-[var(--danger)]">
             {failure}
           </p>
         )}
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" className={PHONE_WRAPPING} onClick={onClose}>
           {m.common_close()}
         </Button>
-        <Button ref={start} variant="primary" busy={preparing} onClick={onStart}>
+        <Button ref={start} variant="primary" className={PHONE_WRAPPING} busy={preparing} onClick={onStart}>
           {preparing ? m.signature_request_dialog_preparing() : m.signature_request_dialog_new()}
         </Button>
       </div>

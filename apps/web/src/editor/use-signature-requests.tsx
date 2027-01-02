@@ -1,5 +1,5 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
-import type { SignatureRequest, SignerStatus } from "@schreibzeug/files-api";
+import type { SignatureRequest } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { isLost, messageOf, ownFailure } from "../api/client";
@@ -9,11 +9,13 @@ import { sentOnline } from "../api/lost";
 import { useEmbed } from "../embed/bridge";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
+import { shownFor } from "../ui/use-notice";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
 import { requestsKey } from "./signature-request-log";
 import { pagesOf } from "./signed-pages";
+import { useSettledNotice } from "./use-settled-notice";
 
 export type SignatureRequestsHandle = {
   /** „Unterschriften anfordern …“; null, wo es das nicht gibt (lokal, ohne Eigentum, ohne Ansicht). */
@@ -23,6 +25,9 @@ export type SignatureRequestsHandle = {
 
 /** Ein Vorgang, der angelegt wird: die Eingaben und das vorbereitete Formular, aus dem sie kommen. */
 type Creation = { input: RequestInput; prepared: Prepared };
+
+/** Solange der Mailserver noch nicht geantwortet hat, fragt der Dialog so oft nach. */
+const MAIL_POLL_MS = 2_000;
 
 const CREATE_KEY = ["files", "signature-requests", "create"];
 
@@ -65,24 +70,25 @@ export const useSignatureRequests = ({
     fileId,
     prepared,
     onStart: () => setNotice(null),
-    onCreated: async (inForm) => {
+    onCreated: async (inForm, created) => {
       // Neben einem neuen Formular hieße „angelegt“, dieses sei es; die Liste zeigt den Vorgang danach.
       if (inForm) {
         setPrepared(null);
-        setNotice(m.signature_request_dialog_created());
+        setNotice(createdNotice(created));
       }
       await refresh();
     },
     onFailed: refreshAfterFailure,
   });
   const cancel = useCancel({ requests: requests.data, announce: setNotice, refresh });
+  const mailAgain = useMailAgain({ announce: setNotice, refresh });
   const download = useMutation({
     mutationFn: async (request: SignatureRequest) =>
       downloadBytes(await api.content(request.id), name, MIME.pdf),
   });
   // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen. Was noch läuft, etwa ein
   // Abbruch, behält seine Anzeige und meldet sich, wenn es scheitert.
-  const steps = [prepare, create, cancel, download];
+  const steps = [prepare, create, cancel, mailAgain, download];
   const resetFailures = () => {
     for (const step of steps) if (step.isError) step.reset();
   };
@@ -102,11 +108,7 @@ export const useSignatureRequests = ({
   // Im Formular steht nur, was es selbst betrifft; der Rest steht in der Liste, sobald man zurück ist.
   const failure = prepared
     ? create.failure
-    : (firstFailure([
-        [prepare.error],
-        [cancel.error, m.signature_request_dialog_cancel_failed],
-        [download.error, m.signature_request_dialog_download_failed],
-      ]) ??
+    : (stepFailure({ prepare, cancel, mailAgain, download }) ??
       create.failure ??
       (listError && messageOf(listError)));
   return {
@@ -144,6 +146,11 @@ export const useSignatureRequests = ({
           download.mutate(request);
         }}
         downloading={download.isPending ? (download.variables?.id ?? null) : null}
+        onMailAgain={(request, at) => {
+          clearStand();
+          mailAgain.mutate({ request, at });
+        }}
+        mailingAgain={mailAgain.to}
         onNotice={setNotice}
         onClose={() => {
           setOpened(false);
@@ -155,6 +162,14 @@ export const useSignatureRequests = ({
   };
 };
 
+/** „Angelegt“, und was jetzt mit den Links geschieht. */
+const createdNotice = ({ signers }: SignatureRequest): string => {
+  if (signers.every(({ mail }) => mail === null)) return m.signature_request_dialog_created();
+  return signers.every(({ mail }) => mail !== null)
+    ? m.signature_request_dialog_created_mail()
+    : m.signature_request_dialog_created_both();
+};
+
 /**
  * Die erste Meldung, mit dem Schritt davor, wo daneben schon ein anderer gelungen sein kann: „nicht
  * erreichbar“ allein bezöge man sonst auf den.
@@ -164,6 +179,17 @@ const firstFailure = (steps: [Error | null, ((input: { reason: string }) => stri
   if (!error) return null;
   return say ? say({ reason: messageOf(error) }) : messageOf(error);
 };
+
+/** Was in der Liste zuletzt scheiterte. */
+const stepFailure = (
+  steps: Record<"prepare" | "cancel" | "mailAgain" | "download", { error: Error | null }>,
+) =>
+  firstFailure([
+    [steps.prepare.error],
+    [steps.cancel.error, m.signature_request_dialog_cancel_failed],
+    [steps.mailAgain.error, m.signature_request_dialog_mail_failed],
+    [steps.download.error, m.signature_request_dialog_download_failed],
+  ]);
 
 /** Die Vorgänge der Datei, solange der Dialog offen ist. */
 const useRequestList = (openFile: string | undefined, opened: boolean) => {
@@ -177,6 +203,10 @@ const useRequestList = (openFile: string | undefined, opened: boolean) => {
     // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/internals/pdf-signatures.md, „Signing on
     // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
     refetchOnWindowFocus: "always",
+    refetchInterval: ({ state }) =>
+      state.data?.some(({ signers }) => signers.some(({ mail }) => mail === "sending"))
+        ? MAIL_POLL_MS
+        : false,
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId) });
   // Scheiterte auch die Liste, soll ihre Meldung nicht wiederkommen, wenn der Server längst wieder da ist.
@@ -251,6 +281,27 @@ const useCancel = ({
   return { ...cancel, error: done ? null : cancel.error };
 };
 
+/** Verschickt den Link einer Person noch einmal; `to` ist sie, solange die Anfrage läuft. */
+const useMailAgain = ({
+  announce,
+  refresh,
+}: {
+  announce: (text: string) => void;
+  refresh: () => Promise<void>;
+}) => {
+  const { signatureRequests: api } = useFiles();
+  const again = useMutation({
+    mutationFn: ({ request, at }: { request: SignatureRequest; at: number }) => api.mailAgain(request.id, at),
+    onSuccess: async (_, { request, at }) => {
+      announce(m.signature_request_dialog_mail_again({ name: request.signers[at]?.name ?? "" }));
+      await refresh();
+    },
+    onError: () => void refresh(),
+  });
+  const { isPending, variables } = again;
+  return { ...again, to: isPending ? { id: variables.request.id, at: variables.at } : null };
+};
+
 /**
  * Legt einen Vorgang an, aus einem Formular nur einen, wie oft man auch klickt. Ist beim Senden schon ein
  * anderes Formular offen (`prepared`), sperrt und schließt die Antwort es nicht.
@@ -266,7 +317,7 @@ const useCreate = ({
   prepared: Prepared | null;
   onStart: () => void;
   /** `inForm`: Das Formular dieses Vorgangs ist noch offen, oder keines. */
-  onCreated: (inForm: boolean) => Promise<void>;
+  onCreated: (inForm: boolean, created: SignatureRequest) => Promise<void>;
   onFailed: () => void;
 }) => {
   const { signatureRequests: api } = useFiles();
@@ -287,7 +338,7 @@ const useCreate = ({
     onSuccess: (created, creation) => {
       // Eingebettet verschickt Kontext die Links; hinaus geht nur die Id, die Links liest sein Server.
       embed.post({ source: "schreibzeug", type: "signature-request", id: created.id });
-      return onCreated(shown.current === null || shown.current === creation.prepared);
+      return onCreated(shown.current === null || shown.current === creation.prepared, created);
     },
     onError: (error, creation, online) => {
       if (online && isLost(error)) setUnsure(creation.prepared);
@@ -318,38 +369,7 @@ const useCreate = ({
 };
 
 /**
- * Sagt an, wer seit dem letzten Laden unterschrieben oder abgelehnt hat, etwa zurück aus dem Tab, in
- * dem jemand an diesem Gerät unterschrieb (docs/internals/pdf-signatures.md, „Signing on this device“). Beim ersten Laden
- * nichts: Da ist der Stand nichts Neues.
- */
-const useSettledNotice = (
-  requests: SignatureRequest[] | undefined,
-  announce: (text: string | null) => void,
-) => {
-  const seen = useRef<Map<string, SignerStatus> | null>(null);
-  useEffect(() => {
-    if (!requests) return;
-    const signers = requests.flatMap((request) => request.signers);
-    const before = seen.current;
-    seen.current = new Map(signers.map((signer) => [signer.token, signer.status]));
-    const settled = signers.filter(
-      (signer) => before?.get(signer.token) === "pending" && signer.status !== "pending",
-    );
-    if (settled.length === 0) return;
-    announce(
-      settled
-        .map(({ name, status }) =>
-          status === "signed"
-            ? m.signature_request_dialog_signed({ name })
-            : m.signature_request_dialog_declined({ name }),
-        )
-        .join(" "),
-    );
-  }, [requests, announce]);
-};
-
-/**
- * Eine Ansage für die Live-Region: Sie läuft nach ein paar Sekunden ab (sonst stünde ein alter Stand
+ * Eine Ansage für die Live-Region: Sie läuft ab, sobald man sie lesen konnte (sonst stünde ein alter Stand
  * über dem Formular), lässt sich leeren, und jede neue hat einen eigenen Schlüssel, damit derselbe
  * Text ein zweites Mal angesagt wird.
  */
@@ -358,7 +378,7 @@ const useAnnouncement = (durationMs = 6000) => {
   const count = useRef(0);
   useEffect(() => {
     if (notice === null) return;
-    const timer = setTimeout(() => setNotice(null), durationMs);
+    const timer = setTimeout(() => setNotice(null), shownFor(notice.text, durationMs));
     return () => clearTimeout(timer);
   }, [notice, durationMs]);
   const announce = useCallback((text: string | null) => {

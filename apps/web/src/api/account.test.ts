@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { accountMessage, createAccount, isUnsurePassword, isWrongPassword, passwordFailure } from "./account";
 
@@ -35,6 +36,16 @@ describe("accountMessage", () => {
 });
 
 describe("createAccount", () => {
+  it("does not take the sign-in page of a wireless network for an answer about the session", async () => {
+    const html = new Response("<html>WLAN</html>", { headers: { "content-type": "text/html" } });
+    vi.stubGlobal("fetch", () => Promise.resolve(html));
+    const { session } = createAccount("https://example.org");
+    await expect(new QueryClient().fetchQuery(session)).rejects.toThrow(
+      "Der Server antwortet nicht wie erwartet (HTTP 200).",
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("says in the words of the app that no answer came, whatever way someone signs in", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
     const account = createAccount("https://example.org");

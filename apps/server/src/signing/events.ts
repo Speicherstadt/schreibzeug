@@ -2,6 +2,7 @@ import type { SignatureEvent, SignatureRequestStatus } from "@schreibzeug/files-
 import { and, asc, count, eq, isNotNull } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { type SignatureEventRow, signatureEvents, signatureSigners } from "../db/schema";
+import { mailedEvents } from "./mails";
 
 /**
  * Das Protokoll eines Vorgangs: wer wann was tat, von welcher Adresse und mit welchem Stand des PDFs. Der
@@ -40,9 +41,12 @@ export const recordEvent = (
     .onConflictDoNothing()
     .run();
 
-export type LoggedEvent = Pick<SignatureEventRow, "kind" | "at" | "ip" | "sha256" | "byRequester"> & {
+export type LoggedEvent = Pick<SignatureEventRow, "at" | "ip" | "sha256" | "byRequester"> & {
+  kind: SignatureEventRow["kind"] | "mailed";
   signerName: string | null;
 };
+
+const byTime = (a: { at: Date }, b: { at: Date }) => a.at.getTime() - b.at.getTime();
 
 export const eventsOf = (db: Queryable, requestId: string): LoggedEvent[] =>
   db
@@ -70,11 +74,16 @@ export const logOf = (
   request: { id: string; expiresAt: Date; shownStatus: SignatureRequestStatus },
   showIp: boolean,
 ): SignatureEvent[] => {
-  const logged = eventsOf(db, request.id).map((event) => ({
-    ...event,
-    at: event.at.toISOString(),
-    ip: showIp ? event.ip : null,
-  }));
+  const logged = [...eventsOf(db, request.id), ...mailedEvents(db, request.id)]
+    .sort(byTime)
+    .map(({ kind, at, ip, sha256, byRequester, signerName }) => ({
+      kind,
+      at: at.toISOString(),
+      ip: showIp ? ip : null,
+      sha256,
+      byRequester,
+      signerName,
+    }));
   if (request.shownStatus !== "expired") return logged;
   const at = request.expiresAt.toISOString();
   return [...logged, { kind: "expired", at, ip: null, sha256: null, byRequester: false, signerName: null }];

@@ -6,6 +6,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { E2E_EMBEDDED_PORT, E2E_EMBEDDED_URL, E2E_KONTEXT_URL, E2E_OIDC_CLIENT } from "./kontext";
+import { E2E_SMTP_PORT } from "./mail";
 
 const dataDir = join(import.meta.dir, ".kontext");
 await rm(dataDir, { recursive: true, force: true });
@@ -23,6 +24,9 @@ const server = Bun.spawn(["bun", join(import.meta.dir, "../apps/server/src/main.
     OIDC_CLIENT_SECRET: E2E_OIDC_CLIENT.secret,
     // Accounts with a password beside Kontext's (the test that connects one).
     SCHREIBZEUG_OPEN_SIGNUP: "true",
+    // Links to sign by email, outside Kontext's frame (sign-mail.spec.ts); inside it Kontext sends them.
+    SCHREIBZEUG_SMTP_URL: `smtp://127.0.0.1:${E2E_SMTP_PORT}?tls=no`,
+    SCHREIBZEUG_SMTP_FROM: "Schreibzeug <noreply@example.org>",
   },
   stdio: ["inherit", "inherit", "inherit"],
 });

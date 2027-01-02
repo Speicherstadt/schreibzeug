@@ -143,11 +143,11 @@ it("migrates requests in every state, keeps foreign keys whole, and lets the ope
     const deps = { db, blobs, serverSignature: await makeServerSignature() };
     expect(await signWithLink(deps, "t-b", { strokes: STROKES }, VISITOR, () => new Date())).toEqual({
       ok: true,
-      value: { completed: true },
+      value: { completed: true, mails: [] },
     });
     expect(await signWithLink(deps, "t-c", { strokes: STROKES }, VISITOR, () => new Date())).toEqual({
       ok: true,
-      value: { completed: true },
+      value: { completed: true, mails: [] },
     });
     expect(declineWithLink(deps, "t-d", {}, VISITOR, new Date())).toMatchObject({ ok: true });
     expect(cancelRequest(db, "o", "offen4", null, new Date())).toMatchObject({ ok: true });

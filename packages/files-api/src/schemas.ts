@@ -124,6 +124,8 @@ export const serverInfoSchema = z.discriminatedUnion("mode", [
      * calls it (SCHREIBZEUG_ARCHIVE_NAME), absent: the interface says "Archiv".
      */
     archive: z.object({ name: z.string().optional() }).optional(),
+    /** The server can send the links to sign by email itself (POST /files/:id/signature-requests, `mail`). */
+    signatureMail: z.literal(true).optional(),
   }),
   z.object({ mode: z.literal("local"), rootName: z.string() }),
 ]);

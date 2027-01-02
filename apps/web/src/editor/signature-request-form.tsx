@@ -12,7 +12,7 @@ import {
 } from "react";
 import { daysLabel } from "../files/invite-links";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, PHONE_WRAPPING } from "../ui/button";
 import { Select } from "../ui/select";
 import { useFocusLater } from "../ui/use-focus-later";
 import { FieldPage } from "./signature-field-page";
@@ -26,17 +26,19 @@ import {
   problemOf,
   type SignerDraft,
 } from "./signature-fields";
-import { nameOf, OrderChoice, SignerRows } from "./signature-request-signers";
+import { MailChoice, nameOf, OrderChoice, SignerRows } from "./signature-request-signers";
 
 type Days = (typeof INVITE_DAYS)[number];
 
-export type RequestInput = { signers: SignerDraft[]; days: Days; ordered: boolean };
+export type RequestInput = { signers: SignerDraft[]; days: Days; ordered: boolean; mail: boolean };
 
 export type RequestFormProps = {
   /** Die Seiten, wie ein Leser sie zeigt (pdf-sign `shownPages`). */
   pages: ShownPage[];
   /** Das Bild einer Seite; null, wenn die Engine sie nicht malt (dann eine weiße Fläche). */
   imageOf: (page: number) => string | null;
+  /** Ob Schreibzeug die Links verschicken kann; dann ist es vorausgewählt. */
+  canMail: boolean;
   pending: boolean;
   failure: string | null;
   onSubmit: (input: RequestInput) => void;
@@ -56,6 +58,7 @@ const ABOVE_FOOTER = "flex flex-col gap-4 [&_:is(button,input)]:scroll-mb-64";
 export const RequestForm = ({
   pages,
   imageOf,
+  canMail,
   pending,
   failure,
   onSubmit,
@@ -66,6 +69,7 @@ export const RequestForm = ({
   const [active, setActive] = useState(0);
   const [days, setDays] = useState<Days>(7);
   const [ordered, setOrdered] = useState(false);
+  const [mail, setMail] = useState(canMail);
   // Mit einer Person gibt es keine Reihenfolge; kommt wieder eine dazu, ist der Schalter aus.
   if (ordered && signers.length < 2) setOrdered(false);
   const [tried, setTried] = useState(false);
@@ -81,7 +85,7 @@ export const RequestForm = ({
     event.preventDefault();
     setTried(true);
     const first = problems.findIndex(Boolean);
-    if (first < 0) return onSubmit({ signers, days, ordered: ordered && signers.length > 1 });
+    if (first < 0) return onSubmit({ signers, days, ordered: ordered && signers.length > 1, mail });
     const problem = problems[first];
     if (problem === "fields") setActive(first);
     document.getElementById(`${id}-${problem === "email" ? "email" : "name"}-${first}`)?.focus();
@@ -89,7 +93,9 @@ export const RequestForm = ({
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_form_intro()}</p>
+      <p className="m-0 text-sm text-[var(--muted-foreground)]">
+        {canMail ? m.signature_request_form_intro_mail() : m.signature_request_form_intro()}
+      </p>
       <div className={ABOVE_FOOTER}>
         <SignerRows
           id={id}
@@ -101,10 +107,12 @@ export const RequestForm = ({
           onChange={setSigners}
           onNotice={onNotice}
         />
+        {canMail && <MailChoice id={id} mail={mail} onMail={setMail} />}
         {signers.length > 1 && (
           <OrderChoice
             id={id}
             ordered={ordered}
+            mail={mail}
             onOrdered={(next) => {
               setOrdered(next);
               onNotice(null);
@@ -227,7 +235,7 @@ const PageNavigation = ({ id, page, pages, onPage, onAddField }: PageNavigationP
       <ChevronRight size={15} />
     </Button>
     <span className="flex-1" />
-    <Button id={`${id}-add-field`} variant="outline" onClick={onAddField}>
+    <Button id={`${id}-add-field`} variant="outline" className={PHONE_WRAPPING} onClick={onAddField}>
       {m.signature_request_form_add_field()}
     </Button>
   </div>
@@ -271,7 +279,7 @@ const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooter
     <Button variant="ghost" onClick={onCancel}>
       {m.common_cancel()}
     </Button>
-    <Button type="submit" variant="primary" busy={pending}>
+    <Button type="submit" variant="primary" className={PHONE_WRAPPING} busy={pending}>
       {m.signature_request_form_submit()}
     </Button>
   </div>
