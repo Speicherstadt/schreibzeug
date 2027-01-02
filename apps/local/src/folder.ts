@@ -57,6 +57,21 @@ export type FolderDeps = {
 const withoutTarget = <T extends { ok: false; error: { kind: string } }>(folder: T) =>
   folder.error.kind === "not_found" ? fail("not_found", "target_not_found") : folder;
 
+/** One write of a file at a time, in the order they came. */
+const createTurns = () => {
+  const writing = new Map<string, Promise<unknown>>();
+  return <T>(id: string, write: () => Promise<T>): Promise<T> => {
+    const next = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(write);
+    writing.set(id, next);
+    void next
+      .finally(() => {
+        if (writing.get(id) === next) writing.delete(id);
+      })
+      .catch(() => {});
+    return next;
+  };
+};
+
 export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map() }: FolderDeps) => {
   const root = resolve(rootFolder);
 
@@ -73,18 +88,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const versionOf = (id: string) => versions.get(id) ?? 1;
 
-  /** One write of a file at a time, in the order they came. */
-  const writing = new Map<string, Promise<unknown>>();
-  const inTurn = <T>(id: string, write: () => Promise<T>): Promise<T> => {
-    const next = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(write);
-    writing.set(id, next);
-    void next
-      .finally(() => {
-        if (writing.get(id) === next) writing.delete(id);
-      })
-      .catch(() => {});
-    return next;
-  };
+  const inTurn = createTurns();
 
   const toNode = (path: string, stats: Stats): FileNode => {
     const id = ids.idOf(path);

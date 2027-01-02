@@ -3,11 +3,13 @@ import {
   apiError,
   createBlankFileSchema,
   createFolderSchema,
+  type FileNode,
   ifMatchOf,
   nodeIdSchema,
   nodeNameSchema,
   readSessionSave,
   type ServerInfo,
+  type SessionSave,
   type Storage,
   updateNodeSchema,
 } from "@schreibzeug/files-api";
@@ -64,6 +66,24 @@ export const ownerAccess =
     const file = await folder.findFile(fileId);
     return file.ok && file.value.version !== null ? { version: file.value.version, role: "owner" } : null;
   };
+
+type Saving = { folder: Folder; hub: Hub | undefined; id: string; save: SessionSave | null };
+
+/** Writes the file if the relay takes the version, and tells it what came of it (server files/session-save.ts). */
+const writeThroughRelay = async (
+  { folder, hub, id, save }: Saving,
+  bytes: Uint8Array,
+  over: string | null,
+): Promise<Result<FileNode>> => {
+  const admitted = admit(hub, id, save, folder.versionOf(id));
+  if (!admitted.ok) return admitted;
+  const written = await folder.write(id, bytes, over).catch((error: unknown) => {
+    admitted.value(null);
+    throw error;
+  });
+  admitted.value(written.ok ? written.value.version : null);
+  return written;
+};
 
 const validate = <T extends "json" | "query" | "param" | "form", S extends z.ZodType>(target: T, schema: S) =>
   zValidator(target, schema, (result, c) => {
@@ -213,19 +233,8 @@ export const createLocalApp = ({
         const { id } = c.req.valid("param");
         const over = ifMatchOf(c.req.header("if-match"));
         if (over === undefined) return respond(c, fail("invalid", "bad_if_match"));
-        const admitted = admit(
-          collab?.hub,
-          id,
-          readSessionSave((name) => c.req.header(name)),
-          folder.versionOf(id),
-        );
-        if (!admitted.ok) return respond(c, admitted);
-        const written = await folder.write(id, bytes, over).catch((error: unknown) => {
-          admitted.value(null);
-          throw error;
-        });
-        admitted.value(written.ok ? written.value.version : null);
-        return respond(c, written);
+        const save = readSessionSave((name) => c.req.header(name));
+        return respond(c, await writeThroughRelay({ folder, hub: collab?.hub, id, save }, bytes, over));
       })
       .post("/files/:id/copy", validate("param", idParam), async (c) =>
         respond(c, await folder.copy(c.req.valid("param").id, copyMarkFor(c)), 201),

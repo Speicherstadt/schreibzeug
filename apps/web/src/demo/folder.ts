@@ -44,6 +44,16 @@ export type MemoryFolderDeps = { now?: () => Date; newId?: () => string };
 const withoutTarget = <T extends { ok: false; error: { kind: string } }>(folder: T) =>
   folder.error.kind === "not_found" ? fail("not_found", "target_not_found") : folder;
 
+/** One write of a file at a time, so two saves over the same bytes cannot both pass `over`. */
+const createTurns = () => {
+  const writing = new Map<string, Promise<unknown>>();
+  return (id: string, write: () => Promise<Result<FileNode>>): Promise<Result<FileNode>> => {
+    const next = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(write);
+    writing.set(id, next);
+    return next;
+  };
+};
+
 export const createMemoryFolder = ({
   now = () => new Date(),
   newId = () => crypto.randomUUID(),
@@ -121,13 +131,7 @@ export const createMemoryFolder = ({
     entries.delete(entry.id);
   };
 
-  /** One write of a file at a time, so two saves over the same bytes cannot both pass `over`. */
-  const writing = new Map<string, Promise<unknown>>();
-  const inTurn = (id: string, write: () => Promise<Result<FileNode>>): Promise<Result<FileNode>> => {
-    const next = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(write);
-    writing.set(id, next);
-    return next;
-  };
+  const inTurn = createTurns();
 
   return {
     root: "",
