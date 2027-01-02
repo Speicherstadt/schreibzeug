@@ -69,9 +69,13 @@ For developers and auditors. The short version is under [Accessibility](https://
   [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests.
 
   Four more dialogs have their short text as the description: signing through a link, where the focus starts on
-  “Cancel”; declining to sign, where it starts in the field for the reason; the one for a text file that was changed
-  meanwhile, where it starts on “Save as copy”, which keeps the text; and the note why a sheet cannot be deleted
-  (it is the last one, or the file protects its sheets), where it starts on “OK”.
+  “Cancel”; declining to sign, where it starts in the field for the reason; the question whether an assistant may
+  change the document; and the note why a sheet cannot be deleted (it is the last one, or the file protects its
+  sheets), where it starts on “OK”. The questions in the next point have it, too.
+- **Questions that come up by themselves** start with the focus on the dialog, not on a button (`uninvited` in
+  `src/ui/dialog.tsx`): a text file changed meanwhile, unsaved changes that could not be saved, text that waits for
+  the sign-in, and an assistant that wants to change the document. The person may be typing, and the next space
+  would be an answer. A screen reader still gets the title and the text; Tab leads to the answers, Escape closes.
 - **Toolbars** are one Tab stop each, as the [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)
   intends: Tab reaches the last button used, the arrow keys, Home and End go along the buttons; lists like the font
   keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
