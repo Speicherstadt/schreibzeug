@@ -140,6 +140,16 @@ describe("openWordDocument in a shared session", () => {
     expect((await editor.save()).session).toEqual({ baseVersion: 1, index: 2, key: "key-1", cuts: 1 });
   });
 
+  it("stays unsaved when others save in another session at the same version", async () => {
+    const { relay, editor } = await openShared();
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 2 });
+    // Die eigene Sitzung verfiel ungespeichert: Nach dem Abriss nennt das Relay eine andere und schickt die Engine weg.
+    relay.relay({ type: "schreibzeug:session", baseVersion: 1, key: "key-2" });
+    relay.relay({ type: "error", description: "Restore error. Session ended.", code: 4004 });
+    relay.relay({ type: "schreibzeug:saved", index: 5 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+  });
+
   it("saves once after the relay sent it away, also when the log was cut since", async () => {
     // Der Relay nennt dann -1 (session.ts markSaved); die Kopie weicht ab, noch einmal hilft nicht.
     const { relay, editor } = await openShared();
