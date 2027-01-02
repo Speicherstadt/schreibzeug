@@ -99,6 +99,11 @@ export const isInvalidResetLink = (error: unknown): boolean =>
 /** Ob offen ist, welches Passwort gilt: Es ging hinaus, aber keine Antwort kam. */
 export const isUnsurePassword = (error: unknown): boolean => error instanceof Error && error.cause === UNSURE;
 
+/** Führt zum anderen Dienst, wie sonst Better Auth selbst (client/fetch-plugins.mjs): nur zu einer Web-Adresse. */
+const wayTo = (url: string | undefined) => () => {
+  if (url && /^https?:/i.test(url)) window.location.assign(url);
+};
+
 /**
  * Accounts on the Schreibzeug server: Better Auth's client against its routes under /api/auth
  * (apps/server src/auth). The session lives in a cookie; TanStack Query keeps who is signed in.
@@ -146,40 +151,44 @@ export const createAccount = (baseUrl: string) => {
     /**
      * Signs in through the other service (Kontext): the browser goes there and comes back to
      * `callbackURL`. `silent` asks without showing anything (OIDC `prompt=none`); without a session
-     * there it comes back to `errorCallbackURL` with `error=login_required`.
+     * there it comes back to `errorCallbackURL` with `error=login_required`. Ergibt, was den Weg geht.
      */
     signInWithProvider: async (input: {
       callbackURL: string;
       errorCallbackURL: string;
       silent?: boolean;
     }) => {
-      const { error } = await client.signIn
+      const { data, error } = await client.signIn
         .social({
           // apps/server src/auth/auth.ts OIDC_PROVIDER
           provider: "oidc",
           callbackURL: input.callbackURL,
           errorCallbackURL: input.errorCallbackURL,
+          disableRedirect: true,
           ...(input.silent ? { additionalParams: { prompt: "none" } } : {}),
         })
         .catch(unreachable);
       if (error) fail(error);
+      return wayTo(data?.url);
     },
     /**
      * Connects the signed-in account with the other service (Kontext): the browser signs in there
      * and comes back to `callbackURL`. Better Auth links it only for the same address
      * (api/routes/account.mjs linkSocial). For an account with a password, whose address no one
-     * confirmed: the password proves the account, the provider the address.
+     * confirmed: the password proves the account, the provider the address. Ergibt, was den Weg geht.
      */
     linkProvider: async (input: { callbackURL: string; errorCallbackURL: string }) => {
-      const { error } = await client
+      const { data, error } = await client
         .linkSocial({
           // apps/server src/auth/auth.ts OIDC_PROVIDER
           provider: "oidc",
           callbackURL: input.callbackURL,
           errorCallbackURL: input.errorCallbackURL,
+          disableRedirect: true,
         })
         .catch(unreachable);
       if (error) fail(error);
+      return wayTo(data?.url);
     },
     /**
      * Ändert das Passwort der angemeldeten Person; der Server meldet ihre anderen Geräte ab
