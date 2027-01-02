@@ -8,9 +8,11 @@ import {
   expectEditorReady,
   openFileId,
   openOwnFolder,
+  pauseTyping,
   signIn,
   storedDocx,
   storedXml,
+  typeOn,
   upload,
 } from "./app";
 import { paragraphTexts } from "./docx";
@@ -54,6 +56,33 @@ const openForAgent = async (
 };
 
 const allow = (page: Page) => page.getByRole("button", { name: "Erlauben" }).click();
+
+test("typing on does not answer the question for consent, and goes on in the field after it", async ({
+  page,
+}, testInfo) => {
+  const { call } = await openForAgent(page, testInfo, "hello.docx");
+  const name = page.getByLabel("Dateiname");
+  await name.click();
+  const answer = call("replace_text", { search: "Hallo", replace: "Moin" });
+  const dialog = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+  await expect(dialog).toBeFocused();
+  await expect(dialog).toHaveAccessibleDescription(/möchte „hello\.docx“ ändern/);
+  await typeOn(page);
+  // Nach einem Blick aufs Blatt geht es weiter.
+  await pauseTyping(page);
+  await typeOn(page);
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("paragraph").click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect((await answer).isError).toBe(true);
+  await expect(name).toBeFocused();
+  // Playwright tippt am Eingabeweg des Systems vorbei: Echte Tasten brauchen die Schreibmarke im Feld.
+  expect(await name.evaluate((field) => Boolean(document.getSelection()?.anchorNode?.contains(field)))).toBe(
+    true,
+  );
+});
 
 test("jobs that wait for the same consent are all done", async ({ page }, testInfo) => {
   const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");

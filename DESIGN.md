@@ -127,18 +127,24 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   angelegte Datei öffnet sich nicht. „Als Kopie speichern“ in Textdateien öffnet die Kopie auch nach dem Schließen
   des Dialogs, aber nur, solange die Datei offen und ihr Text seit dem Klick gleich ist (`editor/use-text-copy.ts`).
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
-  und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
-  kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
-  Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht löschen); einen
-  langen Inhalt läse er am Stück.
+  (außer `uninvited`, unten) und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader
+  sie beim Öffnen vorlesen kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die
+  Folgen nennt (eine Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht
+  löschen); einen langen Inhalt läse er am Stück.
   Heißt Abbrechen etwas Bestimmtes, sagt der Knopf es (`cancel`): „Bleiben“ neben „Ohne Speichern schließen“
   (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt, und in der
   Desktop-App, solange ungespeicherter Text auf die Anmeldung wartet (`account/waiting-text.tsx`).
   Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
   verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`), oder was die
-  Eingaben behält: „Als Kopie speichern“ neben „Verwerfen und neu laden“ (`editor/conflict-dialog.tsx`). Der Text einer
-  solchen ungebetenen Rückfrage lässt sich nicht markieren: Ein Mausklick nähme sonst dem Feld dahinter die
-  Schreibmarke (`keepsCaret` in `ui/dialog.tsx`, bei `primary: "cancel"` von selbst).
+  Eingaben behält: „Als Kopie speichern“ neben „Verwerfen und neu laden“ (`editor/conflict-dialog.tsx`).
+  Jede Frage, die von selbst kommt, auch die, ob ein Assistent das Dokument ändern darf (`editor/use-agent.tsx`),
+  bekommt `uninvited` (`ui/dialog.tsx`, bei `primary: "cancel"` von selbst), denn sie kann mitten ins Tippen kommen.
+  Der Fokus beginnt dann auf dem Dialog statt auf einem Knopf: Die nächste Leertaste gäbe sonst die Antwort. Tasten
+  nimmt sie erst an, wenn 0,7 s niemand getippt hat (`ui/use-typing-pause.ts`), denn in Tabellen gehört auch Tab zum
+  Tippen; mit jedem Zeichen und jedem Einfügen beginnt die Zeit neu, und der Fokus geht vom Knopf zurück auf den
+  Dialog, denn manche tippen langsamer; nach einem Klick in den Dialog gelten sie sofort. Ihr Text ist die
+  Beschreibung des Dialogs und lässt sich nicht markieren: Ein Mausklick nähme dem Feld dahinter sonst die
+  Schreibmarke.
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
