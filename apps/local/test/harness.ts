@@ -13,13 +13,13 @@ export const TOKEN = "a-token-for-the-tests-only";
 
 /**
  * The local server over a temporary folder; "deleted" files go to a folder beside it instead of
- * the system's trash, so the tests can see them there.
+ * the system's trash, so the tests can see them there. With `root`, over that folder, like a restart.
  */
-export const startLocal = async () => {
+export const startLocal = async (given: { root?: string } = {}) => {
   const base = await mkdtemp(join(tmpdir(), "schreibzeug-local-test-"));
-  const root = join(base, "Dokumente");
+  const root = given.root ?? join(base, "Dokumente");
   const trashed = join(base, "trash");
-  await Promise.all([mkdir(root), mkdir(trashed), mkdir(join(base, "media"))]);
+  await Promise.all([mkdir(root, { recursive: true }), mkdir(trashed), mkdir(join(base, "media"))]);
   const folder = createFolder({
     root,
     ids: createIds(),
