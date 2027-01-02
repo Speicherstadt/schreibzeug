@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { apiErrorSchema, folderListingSchema, ifMatchHeader } from "@schreibzeug/files-api";
+import { apiErrorSchema, folderListingSchema, ifMatchHeader, nodeSchema } from "@schreibzeug/files-api";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Local, startLocal } from "./harness";
 
@@ -73,6 +73,19 @@ it("keeps a file that took the name of the copy meanwhile", async () => {
   });
   expect(await refusal(copy())).toEqual([409, "name_taken"]);
   expect(await readFile(join(local.root, "a (Kopie).md"), "utf8")).toBe("von jemand anderem");
+});
+
+// Etwa zwei Kopien derselben Datei zugleich: Beide fanden den Namen noch frei.
+it("gives the copy the next name when its own is taken meanwhile", async () => {
+  vi.mocked(fs.copyFile).mockImplementationOnce(async (_from, to) => {
+    await Bun.write(String(to), "von jemand anderem");
+    throw systemError("EEXIST");
+  });
+  const reply = await copy();
+  expect(reply.status).toBe(201);
+  expect(nodeSchema.parse(await reply.json()).name).toBe("a (Kopie 2).md");
+  expect(await readFile(join(local.root, "a (Kopie).md"), "utf8")).toBe("von jemand anderem");
+  expect(await readFile(join(local.root, "a (Kopie 2).md"), "utf8")).toBe("alt");
 });
 
 it("says that the drive is full when a new folder finds no room", async () => {
