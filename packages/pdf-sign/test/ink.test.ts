@@ -242,7 +242,7 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     const signedByAnna = await signPdf(formular, identity.value, { reason: "Angebot", date: DATE });
     if (!signedByAnna.ok) throw new Error(signedByAnna.error);
     const withInk = await ink(signedByAnna.value, [{ page: 1, x: 0.1, y: 0.8, width: 0.3, height: 0.1 }]);
-    expect(checkSignatures(withInk)).toMatchObject([
+    expect(await checkSignatures(withInk)).toMatchObject([
       { signer: "Anna Berger", intact: true, coversWholeFile: false, problem: null },
     ]);
     if (hasPoppler("pdfsig")) {

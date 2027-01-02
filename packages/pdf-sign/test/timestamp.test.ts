@@ -146,7 +146,7 @@ describe("a timestamp (RFC 3161)", () => {
     if (!signed.ok) throw new Error(signed.error);
     // Der Wert der RSA-Signatur, ohne Tag und Länge (ETSI EN 319 122-1, 5.3).
     expect(asked.map((value) => value.length)).toEqual([256]);
-    expect(checkSignatures(signed.value)).toMatchObject([{ intact: true, coversWholeFile: true }]);
+    expect(await checkSignatures(signed.value)).toMatchObject([{ intact: true, coversWholeFile: true }]);
     const text = new TextDecoder("latin1").decode(signed.value);
     const [, start = 0, end = 0] = (/\/ByteRange \[0 (\d+) (\d+) \d+\]/.exec(text) ?? []).map(Number);
     writeFileSync(join(rsa.dir, "cms.der"), Buffer.from(text.slice(start + 1, end - 1), "hex"));
@@ -168,7 +168,7 @@ describe("a timestamp (RFC 3161)", () => {
       timestamp: stamp,
     });
     if (!signed.ok) throw new Error(signed.error);
-    expect(checkSignatures(signed.value)).toMatchObject([
+    expect(await checkSignatures(signed.value)).toMatchObject([
       { reason: "Vertrag", intact: true, coversWholeFile: true },
     ]);
     // id-aa-timeStampToken (1.2.840.113549.1.9.16.2.14), einmal.

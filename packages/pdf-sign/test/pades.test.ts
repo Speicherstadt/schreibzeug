@@ -99,7 +99,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     );
     expect(certificates).toHaveLength(3);
     expect(certificates).toEqual([...certificates].sort(Buffer.compare));
-    expect(checkSignatures(pdf)[0]).toMatchObject({ signer: "Anna Berger", intact: true });
+    expect((await checkSignatures(pdf))[0]).toMatchObject({ signer: "Anna Berger", intact: true });
   });
 
   it("holds without WebCrypto too, as in a browser without HTTPS", async () => {
@@ -110,7 +110,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
   });
 
   it("is read back with its claimed time from /M", async () => {
-    expect(checkSignatures(await sign(anna))).toMatchObject([
+    expect(await checkSignatures(await sign(anna))).toMatchObject([
       { signer: "Anna Berger", signedAt: date, intact: true, coversWholeFile: true, problem: null },
     ]);
   });
@@ -118,7 +118,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
   it("gives no time when /M names a day that does not exist (ISO 32000-1, 7.9.4: months 01 to 12)", async () => {
     // Gleich lang; ein ungültiges Date ließe Ansicht und MCP beim Formatieren werfen.
     const text = latin1(await sign(anna)).replace("(D:20261224101500Z)", "(D:20261324101500Z)");
-    const [check] = checkSignatures(Uint8Array.from(text, (char) => char.charCodeAt(0)));
+    const [check] = await checkSignatures(Uint8Array.from(text, (char) => char.charCodeAt(0)));
     expect(check).toMatchObject({ signer: "Anna Berger", signedAt: null });
   });
 
@@ -139,7 +139,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     );
     const hex = readFileSync(join(dir, "sig.der")).toString("hex");
     pdf.set(new TextEncoder().encode(hex.padEnd(end - start - 2, "0")), start + 1);
-    const [check] = checkSignatures(pdf);
+    const [check] = await checkSignatures(pdf);
     expect(check).toMatchObject({ signer: "Anna Berger", intact: true, coversWholeFile: true });
     // Die Zeit kommt aus dem signierten Attribut, nicht aus /M (24.12.2026, 10:15).
     expect(check?.signedAt?.getTime()).toBeGreaterThanOrEqual(before);
@@ -167,7 +167,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     const hex = forge.util.bytesToHex(asn1.toDer(message).getBytes());
     const changed = pdf.slice();
     changed.set(new TextEncoder().encode(hex.padEnd(end - start - 2, "0")), start + 1);
-    expect(checkSignatures(changed)[0]).toMatchObject({
+    expect((await checkSignatures(changed))[0]).toMatchObject({
       intact: false,
       problem: "Die Signatur passt nicht zum Zertifikat.",
     });
