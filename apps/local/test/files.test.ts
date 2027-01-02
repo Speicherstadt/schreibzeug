@@ -258,6 +258,18 @@ describe("the local files API", () => {
     expect(file).toMatchObject({ id: letter, parentId: folder });
   });
 
+  it("knows a folder that is back again although something in it has changed since", async () => {
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "x");
+    const folder = (await listing()).children[0]?.id ?? "";
+    const letter = (await listing(folder)).children[0]?.id;
+    for (const id of [letter, folder]) await local.request(`/api/nodes/${id}/trash`, { method: "POST" });
+    await rename(join(local.trashed, "Post"), join(local.root, "Post"));
+    await rename(join(local.trashed, "Brief.docx"), join(local.root, "Post", "Brief.docx"));
+    expect((await listing()).children[0]?.id).toBe(folder);
+    expect((await listing(folder)).children[0]?.id).toBe(letter);
+  });
+
   it("knows a file that is back again also when a link to another one is looked for first", async () => {
     await writeFile(join(local.root, "Brief.docx"), "x");
     const id = (await listing()).children[0]?.id;
