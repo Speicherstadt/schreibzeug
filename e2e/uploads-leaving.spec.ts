@@ -1,3 +1,4 @@
+import { rmSync, writeFileSync } from "node:fs";
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { createFolder, credentialsFor, openOwnFolder, row } from "./app";
 
@@ -131,5 +132,19 @@ test("an upload whose answer got lost may have arrived", async ({ page }, testIn
   });
   await choose(page, "eins.txt");
   await expect(alert(page)).toContainText("„eins.txt“ ist vielleicht schon angelegt.");
+  await expect(row(page, "eins.txt")).toBeVisible();
+});
+
+test("a file that can no longer be read was not uploaded, not perhaps", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  const [first, gone] = ["eins.txt", "weg.txt"].map((name) => testInfo.outputPath(name)) as [string, string];
+  for (const path of [first, gone]) writeFileSync(path, "Inhalt");
+  const uploads = await holdUploads(page);
+  await page.getByTestId("upload-input").setInputFiles([first, gone]);
+  await uploads.asked;
+  rmSync(gone);
+  uploads.release();
+  await expect(alert(page)).toContainText("Nicht hochgeladen: weg.txt: Die Datei ließ sich nicht lesen.");
+  await expect(alert(page)).not.toContainText("vielleicht schon");
   await expect(row(page, "eins.txt")).toBeVisible();
 });
