@@ -28,7 +28,7 @@ export const useEditorPage = ({
   owned: boolean;
   onRestored: () => void;
 }) => {
-  const { queries, commands } = useFiles();
+  const { queries, commands, info } = useFiles();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -47,7 +47,8 @@ export const useEditorPage = ({
     ]);
     // Die Sitzung ist vorbei, und die Anmeldung kommt von selbst (main.tsx).
     if (isApiFailure(refusal) && refusal.status === 401) return;
-    return refusal
+    // Auf diesem Computer teilt niemand etwas: Der Ordner sagt selbst, warum er nicht aufgeht.
+    return refusal && info.mode !== "local"
       ? navigate({ to: "/shared" })
       : navigate({ to: "/folders/$folderId", params: { folderId: parentId } });
   };
