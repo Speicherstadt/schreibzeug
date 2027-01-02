@@ -332,6 +332,63 @@ describe("collaboration session", () => {
     expect(log[4]?.out[1]?.message).toMatchObject({ locks: [{ block: "p1", user: "anna1" }] });
   });
 
+  it("frees a lock nothing was changed under as one without changes, also for the others", () => {
+    // Nach einer fremden Zeile speichert eine Tabelle auch ohne eigene Änderung, nur wohin die Zeilen rückten
+    // (cell/api.js _onSaveChanges). Mit `saveChanges` frei, wartete Annas Engine auf Änderungen, die nie kommen,
+    // und ließe sie dort nicht schreiben (cell/api.js onLocksReleased, #783).
+    const { session, log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben")],
+      ["b", { type: "getLock", block: [{ guid: "B2" }] }],
+      [
+        "b",
+        {
+          type: "saveChanges",
+          changes: "[]",
+          startSaveChanges: true,
+          endSaveChanges: true,
+          deleteIndex: null,
+          releaseLocks: true,
+          excelAdditionalInfo: '{"indexCols":null,"indexRows":{}}',
+        },
+      ],
+    ]);
+    expect(session.locks).toEqual({});
+    const [saved, released] = log[3]?.out ?? [];
+    expect(saved).toMatchObject({ to: "others", message: { type: "saveChanges", changes: [], locks: [] } });
+    expect(released).toMatchObject({
+      to: "all",
+      message: { type: "releaseLock", locks: [{ block: { guid: "B2" }, user: "ben2" }] },
+    });
+  });
+
+  it("keeps the lock with the changes made under it, for the others to take both together", () => {
+    // Wie die Engine sendet, in einem Teil (common/docscoapi.js saveChanges). Mit `releaseLock` wäre die Zelle bei
+    // Anna frei, bevor ihre Engine Bens Wert übernimmt, und sie schriebe darüber (cell/api.js onLocksReleased, #783).
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben")],
+      ["b", { type: "getLock", block: [{ guid: "B2" }] }],
+      [
+        "b",
+        {
+          type: "saveChanges",
+          changes: JSON.stringify(["7"]),
+          startSaveChanges: true,
+          endSaveChanges: true,
+          deleteIndex: null,
+          releaseLocks: true,
+        },
+      ],
+    ]);
+    const locks = [{ block: { guid: "B2" }, user: "ben2" }];
+    expect(log[3]?.out).toMatchObject([
+      { to: "others", message: { type: "saveChanges", changes: [{ change: '"7"' }], locks } },
+      { to: "self", message: { type: "releaseLock", locks } },
+      { to: "self", message: { type: "unSaveLock" } },
+    ]);
+  });
+
   it("passes cursors on to the others", () => {
     const { log } = run([
       ["a", auth("anna")],

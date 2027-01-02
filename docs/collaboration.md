@@ -39,7 +39,8 @@ In a text document, each person's name stays above their cursor, in their color.
 no name labels.
 
 In a spreadsheet, a cell belongs to whoever starts typing in it first. If someone else was faster,
-your cell closes and your text is dropped.
+your cell closes and your text is dropped. The same goes if they have already finished, but their value has not reached
+you yet.
 
 A cell you are still typing in is not saved on its own: leave it, or press **Save** (Ctrl+S).
 
