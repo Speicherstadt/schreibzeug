@@ -1,6 +1,6 @@
 /**
  * Rechenzeit dieses Threads in Millisekunden. Die des ganzen Prozesses zählte mit, was Bun nebenher in eigenen Threads
- * übersetzt und aufräumt. Das ist oft mehr als der Lauf selbst und schwankt mit der Last.
+ * übersetzt und aufräumt. Das ist mal ein Zehntel, mal mehr als der Lauf selbst und schwankt mit der Last.
  */
 const spentByThread = (): number => {
   const { user, system } = process.threadCpuUsage();
