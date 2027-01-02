@@ -157,7 +157,8 @@ test("a failure right after a success takes its message away, and the next succe
   await expect(done).toHaveText("Konto 49 ist jetzt Admin.");
   await act(page, "x48@example.org", "Zum Admin machen");
   await expect(failed).toBeInViewport({ ratio: 1 });
-  await expect(done).toHaveCount(0);
+  // Gleich, nicht erst nach den sechs Sekunden, nach denen sie von selbst geht.
+  await expect(done).toHaveCount(0, { timeout: 2_000 });
   await expect(accountMenu(page, "x48@example.org")).toBeFocused();
   await act(page, LAST, "Admin-Rolle entziehen");
   await expect(done).toHaveText("Konto 49 ist kein Admin mehr.");
@@ -204,7 +205,10 @@ test("a new reset link far down the list is in view and nothing covers it", asyn
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });
   await field.click({ trial: true, timeout: 3_000 });
-  await expect(page.getByRole("status").filter({ hasText: "Link für Konto 49 erstellt." })).toHaveCount(1);
+  const said = page.getByRole("status").filter({ hasText: "Link für Konto 49 erstellt." });
+  await expect(said).toHaveCount(1);
+  // Nur zu hören (`sr-only`): Zu sehen ist der Link selbst.
+  expect((await said.boundingBox())?.height).toBe(1);
 });
 
 for (const size of [
