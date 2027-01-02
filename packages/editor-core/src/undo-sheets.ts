@@ -20,8 +20,12 @@ type SheetChange = {
     /** Der Platz einer Zelle. */
     nRow?: number;
     nCol?: number;
-    /** Verschobene Zellen (UndoRedoData_FromTo); `nSheetId` nennt nur das Blatt, von dem sie kommen. */
+    /** Der Platz sortierter Zellen. */
+    bbox?: Range;
+    /** Verschobene oder verbundene Zellen. */
     from?: Range | null;
+    to?: Range | null;
+    /** Nur bei verschobenen (UndoRedoData_FromTo); `nSheetId` nennt das Blatt, von dem sie kommen. */
     sheetIdTo?: string | null;
   } | null;
   /** Ein Diagramm, ein Bild oder eine Form (common/Drawings/DrawingsChanges.js). */
@@ -51,9 +55,14 @@ const mayShareSheet = (change: SheetChange, later: SheetChange): boolean => {
 const takenAway = ({ nSheetId, oData }: SheetChange): Range | null =>
   oData?.from && oData.sheetIdTo && oData.sheetIdTo !== nSheetId ? oData.from : null;
 
-const isIn = ({ r1, c1, r2, c2 }: Range, { oData }: SheetChange): boolean => {
-  const { nRow, nCol } = oData ?? {};
-  return nRow !== undefined && nCol !== undefined && r1 <= nRow && nRow <= r2 && c1 <= nCol && nCol <= c2;
+/** Ein Kommentar zur ganzen Mappe nennt kein Blatt und steht doch in der ersten Zelle. */
+const isIn = ({ r1, c1, r2, c2 }: Range, { nSheetId, oData }: SheetChange): boolean => {
+  if (!nSheetId || !oData) return false;
+  const { nRow, nCol, bbox, from, to } = oData;
+  const cell = nRow !== undefined && nCol !== undefined && { r1: nRow, c1: nCol, r2: nRow, c2: nCol };
+  return [cell, bbox, from, to].some(
+    (place) => place && r1 <= place.r1 && place.r2 <= r2 && c1 <= place.c1 && place.c2 <= c2,
+  );
 };
 
 export const undoOnOwnSheet = ({ AscCommonExcel, AscDFH }: UndoSheetsWindow): void => {
@@ -68,7 +77,7 @@ export const undoOnOwnSheet = ({ AscCommonExcel, AscDFH }: UndoSheetsWindow): vo
     const { CommuteRelated: follow } = prototype;
     prototype.CommuteRelated = function (undone, later) {
       if (!mayShareSheet(undone, later)) return true;
-      // Die Engine rückte auf dem alten Blatt nach. Die Zelle ist dort weg wie nach dem Löschen ihrer Zeile.
+      // Die Engine rückte auf dem alten Blatt nach. Die Zellen sind dort weg wie nach dem Löschen ihrer Zeile.
       const taken = takenAway(later);
       return taken ? !isIn(taken, undone) : follow.call(this, undone, later);
     };
