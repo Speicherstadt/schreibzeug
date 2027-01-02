@@ -193,7 +193,10 @@ take the role from the last one (`last_admin`), and an admin cannot lock their o
 
 Admins see “Accounts” in the settings: every account with name, address, role, whether it is
 locked, its last sign-in and the room its files take (all versions and the trash, as in
-“Storage”). In the menu of each row:
+“Storage”). What failed stands in the account's row. What worked sticks to the top of the window for a few seconds and
+takes no room, so no row moves; it covers no row that has the focus (`src/settings/done-notice.tsx` in `apps/web`).
+
+In the menu of each row:
 
 - **Lock** and **Unlock**.
 

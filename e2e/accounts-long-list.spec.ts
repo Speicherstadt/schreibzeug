@@ -8,7 +8,11 @@ import { test } from "./test";
 const LAST = "x49@example.org";
 
 /** Fünfzig Konten; was der Server ändern soll, merkt sich die nachgestellte Liste. `refuses`: er lehnt ab. */
-const openFiftyAccounts = async (page: Page, email: string, refuses = false) => {
+const openFiftyAccounts = async (
+  page: Page,
+  email: string,
+  { refuses = false, name = "Konto" }: { refuses?: boolean; name?: string } = {},
+) => {
   await signUp(page, { name: "Ada Admin", email, password: "geheim-genug" });
   makeAdmin(email);
   const own = (await (await page.request.get("/api/admin/accounts")).json()) as { email: string }[];
@@ -16,7 +20,7 @@ const openFiftyAccounts = async (page: Page, email: string, refuses = false) => 
     ...own.find((entry) => entry.email === email),
     id: `x${at}`,
     email: `x${at}@example.org`,
-    name: `Konto ${at}`,
+    name: `${name} ${at}`,
     role: at === 0 ? "admin" : "user",
     locked: false,
   }));
@@ -41,6 +45,8 @@ const isCovered = async (page: Page, email: string, message: ReturnType<Page["ge
   return row.y < over.y + over.height && over.y < row.y + row.height;
 };
 
+const boxEnd = (box: { y: number; height: number } | null) => (box ? box.y + box.height : Number.NaN);
+
 /** Die Aktion im Menü der Zeile, bei „Sperren“ mit der Rückfrage. */
 const act = async (page: Page, email: string, action: string) => {
   await choose(page, email, action);
@@ -53,6 +59,41 @@ const DONE = [
   ["Zum Admin machen", "ist jetzt Admin."],
   ["Admin-Rolle entziehen", "ist kein Admin mehr."],
 ] as const;
+
+test("with text at 200 % what worked at an account with a long name leaves its button free", async ({
+  page,
+}, testInfo) => {
+  const name = "Maximiliane-Alexandra von Hohenstein-Wittelsbach (Buchhaltung und Einkauf)";
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openFiftyAccounts(page, credentialsFor(testInfo).email, { name });
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  const email = "x30@example.org";
+  await accountRow(page, email).evaluate((row) => row.scrollIntoView({ block: "start" }));
+  await act(page, email, "Sperren");
+  const message = page.getByRole("status").filter({ hasText: "ist gesperrt" });
+  await expect(message).toBeInViewport({ ratio: 1, timeout: 3_000 });
+  const button = accountRow(page, email).getByRole("button");
+  await expect(button).toBeFocused();
+  // Ein Klick auf die Mitte des Knopfs träfe ihn, nicht die Meldung.
+  await button.click({ trial: true, timeout: 3_000 });
+  expect((await button.boundingBox())?.y).toBeGreaterThan(boxEnd(await message.boundingBox()));
+});
+
+test("a new reset link far down the list is in view and nothing covers it", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  await page.route("**/api/admin/accounts/*/reset-link", (route) =>
+    route.fulfill({
+      json: { token: "a".repeat(32), expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+    }),
+  );
+  await act(page, LAST, "Link zum Zurücksetzen");
+  const field = page.getByRole("textbox", { name: "Link zum Zurücksetzen" });
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await field.click({ trial: true, timeout: 3_000 });
+  await expect(page.getByRole("status").filter({ hasText: "Link für Konto 49 erstellt." })).toHaveCount(1);
+});
 
 for (const size of [
   { width: 375, height: 667 },
@@ -97,7 +138,7 @@ for (const size of [
     page,
   }, testInfo) => {
     await page.setViewportSize(size);
-    await openFiftyAccounts(page, credentialsFor(testInfo).email, true);
+    await openFiftyAccounts(page, credentialsFor(testInfo).email, { refuses: true });
     for (const action of ["Sperren", "Zum Admin machen"]) {
       await act(page, LAST, action);
       const message = accountRow(page, LAST).getByRole("alert");
