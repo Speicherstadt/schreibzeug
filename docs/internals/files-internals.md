@@ -223,7 +223,8 @@ as described. After the session ended, it stands there once the same person has 
 way through another sign-in service reloads the page and drops it. As long as anything is being uploaded, the browser
 asks on every page before the tab closes or reloads. The desktop app shows a dialog (`uploads-hold.tsx`): if everything
 arrives while it asks, the window closes; if something fails, the dialog says so. It also asks for failures of any kind
-that no list has shown yet. Whoever closes anyway stops the upload.
+that no list has shown yet. Whoever closes anyway stops the upload. Before a file is sent, its beginning is read
+(`use-upload.ts`): a dropped folder, or a file moved or changed since, fails there and is never called perhaps uploaded.
 
 If the browser was online when a request to create, upload, copy, move, rename, trash, restore from the trash or
 delete was sent, but no answer came back, the message says that it may have worked (`wasLost` in
