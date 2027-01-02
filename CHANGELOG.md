@@ -41,6 +41,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
   editor sends about its user.
+- **Accounts, long lists**: what worked at an account far down the list (locked, unlocked, made admin, deleted) is now
+  shown for a few seconds at the top of the window, and no row moves for it. Before, it stood above the list, out of
+  sight.
 - **Without the server or a network**: after more than five minutes in a document, "Back" now leads to the folder.
   Before, the document stayed open without a word, or an English error page took the place of the app. If a page
   cannot open, it now says why, with a button to try again, and tries by itself once the network is back. If a part of
@@ -186,6 +189,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   behind a proxy, the editor now says so and makes no PDF. Before, text was missing in it without a word, often all of
   it. This goes for downloading as PDF and PDF/A, printing, the archive, e-invoices and assistants (`export_pdf`). The
   next try loads the fonts again. Without a network a PDF now works if the browser still has the fonts of its text.
+- **Desktop app, a new file with the name of a deleted one**: a window that still has the deleted file open no longer
+  saves over the new one. It says at once that its file no longer exists (Markdown and text files: with the next save)
+  and keeps the text to download. A file deleted while it was being saved stays deleted.
 
 ## 0.1.41 – 2026-12-26
 

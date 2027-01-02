@@ -4,16 +4,31 @@
  *
  * E2E_LOCAL_PORT: set by playwright.config.ts.
  */
-import { mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { delimiter, join } from "node:path";
 import { E2E_LOCAL_ROOT, E2E_LOCAL_TOKEN } from "./local";
 
 await rm(join(E2E_LOCAL_ROOT, ".."), { recursive: true, force: true });
 await mkdir(E2E_LOCAL_ROOT, { recursive: true });
 
+// The Playwright image of the CI has no gio (Ubuntu's libglib2.0-bin), and on Linux deleting needs it
+// (apps/local/src/trash.ts). This one moves the file away as the real one does, and leaves the trash of whoever runs
+// the tests alone.
+const bin = join(E2E_LOCAL_ROOT, "..", "bin");
+await mkdir(bin);
+await writeFile(
+  join(bin, "gio"),
+  `#!/bin/sh
+# gio trash -- <path>
+mv -- "$3" "$(mktemp -d "$(dirname "$0")/../trash-XXXXXX")"
+`,
+  { mode: 0o755 },
+);
+
 const server = Bun.spawn(["bun", join(import.meta.dir, "../apps/local/src/main.ts")], {
   env: {
     ...process.env,
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
     SCHREIBZEUG_LOCAL_ROOT: E2E_LOCAL_ROOT,
     SCHREIBZEUG_LOCAL_TOKEN: E2E_LOCAL_TOKEN,
     SCHREIBZEUG_LOCAL_CACHE: join(E2E_LOCAL_ROOT, "..", "media"),
