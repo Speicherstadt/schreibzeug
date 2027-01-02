@@ -29,14 +29,14 @@ import { ConflictDialog } from "./conflict-dialog";
 import { EditorHeader } from "./editor-header";
 import { tableColumnHeading } from "./engine-texts";
 import type { FileActions } from "./file-menu";
-import { textLeaving } from "./leave-source";
+import { type LeaveSource, textLeaving } from "./leave-source";
 import { LinkDialog } from "./link-dialog";
 import type { DocumentStatus } from "./save-status";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
 import { useTextCopy } from "./use-text-copy";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";
-import { type SaveOutcome, textBytes, useTextSave } from "./use-text-save";
+import { textBytes, useTextSave } from "./use-text-save";
 import { useUnsavedText } from "./use-unsaved-text";
 import { useViewMode } from "./use-view-mode";
 import "./text-view.css";
@@ -46,8 +46,8 @@ export type TextViewProps = {
   name: string;
   markdown: boolean;
   readOnly: boolean;
-  /** Speichert, was offen ist: von hier, und für das, was den Text gleich ersetzt (use-restore.ts). */
-  saveText: RefObject<(() => Promise<SaveOutcome>) | null>;
+  /** Was offen ist und wie es gespeichert wird, auch für das, was den Text gleich ersetzt (use-restore.ts). */
+  openText: RefObject<LeaveSource | null>;
   /** Stores the bytes as the newest version, made over the one with that SHA-256. */
   onStore: (bytes: Uint8Array, over: string) => Promise<unknown>;
   fileActions: FileActions;
@@ -161,7 +161,7 @@ export const TextView = ({
   name,
   markdown,
   readOnly,
-  saveText,
+  openText,
   onStore,
   fileActions,
   onRename,
@@ -179,7 +179,7 @@ export const TextView = ({
     markdown,
     readOnly,
     mode,
-    onSave: () => void saveText.current?.(),
+    onSave: () => void openText.current?.save(),
   });
   const saving = useTextSave({
     editor,
@@ -190,8 +190,9 @@ export const TextView = ({
     readOnly,
     store: onStore,
   });
-  useImperativeHandle(saveText, () => saving.save);
   const discard = useUnsavedText(editor, file.form, saving, { onOpened, onSignedOut });
+  const unsaved = textLeaving(editor, saving, discard);
+  useImperativeHandle<LeaveSource | null, LeaveSource | null>(openText, () => unsaved);
   const [notice, notify] = useTextNotice(file);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
@@ -229,7 +230,7 @@ export const TextView = ({
         document={textStatus(editor !== null, state.modified || saving.unsure)}
         failure={null}
         saving={saving}
-        unsaved={textLeaving(editor, saving, discard)}
+        unsaved={unsaved}
         ready={editor !== null}
         readOnly={readOnly}
         file={fileActions}

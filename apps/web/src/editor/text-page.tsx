@@ -63,7 +63,7 @@ export const TextPage = ({
   const unsavedText = () => (version === undefined ? textDrafts.read(fileId) : null);
   const { opened, loadNewer } = useTextFile(fileId, generation, version, unsavedText, readOnly);
   const toCurrent = () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true });
-  const { saveText, ...restoring } = useRestore(version === undefined ? reload : toCurrent);
+  const { openText, ...restoring } = useRestore(version === undefined ? reload : toCurrent);
   const page = useEditorPage({
     name: node.name,
     node,
@@ -90,7 +90,7 @@ export const TextPage = ({
         name={node.name}
         markdown={kindOf(node) === "md"}
         readOnly={readOnly}
-        saveText={saveText}
+        openText={openText}
         onStore={store}
         fileActions={version === undefined ? page.actions : withoutCopy(page.actions)}
         onRename={page.onRename}
