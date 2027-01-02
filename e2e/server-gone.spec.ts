@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   createFile,
   credentialsFor,
@@ -175,11 +175,13 @@ test("the page to sign, which never asks who is signed in, comes with a reload, 
   await loaded;
 });
 
-test("back shows the person who signed in in another tab meanwhile", async ({
-  page,
-  browser,
-  baseURL,
-}, testInfo) => {
+/** Anna ist sechs Minuten im Editor, und in einem anderen Tab desselben Browsers meldet sich Ben an. */
+const benSignsInMeanwhile = async (
+  page: Page,
+  browser: Browser,
+  baseURL: string | undefined,
+  testInfo: TestInfo,
+) => {
   const anna = credentialsFor(testInfo);
   const ben = { ...anna, name: "Ben Kurz", email: `ben-${anna.email}` };
   await page.clock.install();
@@ -195,8 +197,32 @@ test("back shows the person who signed in in another tab meanwhile", async ({
   });
   expect(signedIn.ok(), await signedIn.text()).toBe(true);
   await page.clock.fastForward("06:00");
+};
+
+test("back shows the person who signed in in another tab meanwhile", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await benSignsInMeanwhile(page, browser, baseURL, testInfo);
   await back(page);
   // Gleich auf der ersten Seite: Auch ungespeicherter Text gehört der Person, die sie nennt (lib/text-drafts.ts).
+  await expect(page.getByTestId("user-name")).toHaveText("Ben Kurz");
+});
+
+test("back without a network names the person who is signed in once the server answers again", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await benSignsInMeanwhile(page, browser, baseURL, testInfo);
+  await goOffline(page);
+  await back(page);
+  await expect(page.getByTestId("user-name")).toHaveText("Anna Berger");
+  // „Zuletzt“ beantwortet der Server auch Ben, Annas Ordner nicht.
+  await page.getByRole("link", { name: "Zuletzt" }).click();
+  await expect(page.getByRole("main")).toContainText(UNREACHABLE);
+  await goOnline(page);
   await expect(page.getByTestId("user-name")).toHaveText("Ben Kurz");
 });
 
