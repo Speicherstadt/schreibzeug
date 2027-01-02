@@ -1,4 +1,4 @@
-import { UNITS as UNIT_LABELS, type UnitCode } from "@schreibzeug/einvoice/draft";
+import type { UnitCode } from "@schreibzeug/einvoice/draft";
 import { Plus, Trash2 } from "lucide-react";
 import { type FocusEvent, useRef } from "react";
 import { m } from "../paraglide/messages";
@@ -9,6 +9,7 @@ import { useNotice } from "../ui/use-notice";
 import type { LineForm } from "./e-invoice";
 import { Amount } from "./e-invoice-parts";
 import { useFieldProblems } from "./e-invoice-problems";
+import { UNIT_NAMES } from "./e-invoice-words";
 
 /** Eine Auswahlliste rollt Chromium bei Tastaturfokus nicht von selbst ins Bild. */
 const showFocused = ({ currentTarget }: FocusEvent<HTMLSelectElement>) => {
@@ -111,9 +112,9 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       value={line.unit}
                       onChange={(event) => update(index, { unit: event.target.value as UnitCode })}
                     >
-                      {Object.entries(UNIT_LABELS).map(([code, label]) => (
+                      {Object.entries(UNIT_NAMES).map(([code, name]) => (
                         <option key={code} value={code}>
-                          {label}
+                          {name()}
                         </option>
                       ))}
                     </Select>

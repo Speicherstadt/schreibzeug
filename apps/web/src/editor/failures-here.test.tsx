@@ -1,9 +1,11 @@
 import type { MailMergeCommands, PageCommands, PdfEditor } from "@schreibzeug/editor-core";
+import type { InvoiceDraft } from "@schreibzeug/einvoice/draft";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
 import { PDFDocument } from "pdf-lib";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { overwriteGetLocale } from "../paraglide/runtime";
 import { DigitalSignatureDialog } from "./digital-signature";
 import { SignatureDialog } from "./signature-dialog";
 import { useDigitalSigning } from "./use-digital-signing";
@@ -59,6 +61,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   localStorage.clear();
+  overwriteGetLocale(() => "de");
 });
 
 it("a PDF", async () => {
@@ -106,6 +109,34 @@ it("an e-invoice, when it is read and when it is made", async () => {
   expect(await ask(invoice.now.dialog, "onCreate", {}, {}, false)).toBe(
     `Die E-Rechnung konnte nicht erstellt werden: ${SAYS}`,
   );
+});
+
+it("an e-invoice whose PDF is no PDF/A, in the interface's language", async () => {
+  const plain = await PDFDocument.create();
+  plain.addPage();
+  const bytes = await plain.save();
+  const invoice = await render(() =>
+    useEInvoice({ save: failing, exportPdf: async () => bytes }, "Rechnung.docx", notify),
+  );
+  const party = { name: "Anna", street: "Weg 1", postcode: "12345", city: "Ort", country: "DE" };
+  const line = { description: "x", quantity: 1e6, unit: "H87" as const, unitPrice: 1e6, taxRate: 1900 };
+  const draft: InvoiceDraft = {
+    number: "1",
+    issueDate: "2026-10-01",
+    dueDate: "2026-10-15",
+    currency: "EUR",
+    seller: { ...party, vatId: "DE123456789" },
+    buyer: party,
+    lines: [line],
+    taxMode: "regular",
+  };
+  for (const [locale, says] of [
+    ["de", "Die E-Rechnung konnte nicht erstellt werden: Das erzeugte PDF ist kein PDF/A-2 oder PDF/A-3."],
+    ["en", "The e-invoice could not be created: the exported PDF is not PDF/A-2 or PDF/A-3."],
+  ] as const) {
+    overwriteGetLocale(() => locale);
+    expect(await ask(invoice.now.dialog, "onCreate", draft, {}, false)).toBe(says);
+  }
 });
 
 it("text recognition and a digital signature", async () => {

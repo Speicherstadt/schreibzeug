@@ -181,6 +181,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **E-invoices, clearer dialog**: when no totals are shown yet, it says what they need. The message about a VAT rate
   that can't be read gives an example, and the button under the items says “Add item”. Screen readers say which item
   was removed and how many are left.
+- **E-invoices in English**: the dialog says what is missing, and the units, in the interface's language. Before, they
+  were always in German.
 
 **Upgrading:**
 

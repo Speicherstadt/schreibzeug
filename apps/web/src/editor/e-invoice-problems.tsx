@@ -1,5 +1,6 @@
 import type { DraftField, DraftProblem } from "@schreibzeug/einvoice/draft";
 import { createContext, useContext } from "react";
+import { sayProblem } from "./e-invoice-words";
 
 /** Die Meldungen zum Entwurf und der Anfang ihrer Ids; leer, solange noch niemand erstellen wollte. */
 type Shown = { id: string; problems: DraftProblem[] };
@@ -35,9 +36,9 @@ export const ProblemList = ({ of }: { of: Group | null }) => {
   if (listed.length === 0) return null;
   return (
     <ul className="m-0 flex flex-col gap-0.5 p-0 text-sm text-[var(--danger)]">
-      {listed.map(({ text, at }) => (
-        <li key={text} id={`${id}-${at}`}>
-          {text}
+      {listed.map(({ at, ...problem }) => (
+        <li key={at} id={`${id}-${at}`}>
+          {sayProblem(problem)}
         </li>
       ))}
     </ul>
