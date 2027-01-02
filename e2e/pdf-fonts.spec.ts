@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { PDFDocument, PDFName } from "pdf-lib";
 import {
   collectErrors,
   createFile,
@@ -249,15 +250,54 @@ test("one missing font counts only if text would be missing", async ({ page }, t
   await expect(page.getByText(NO_PDF)).toBeVisible();
 });
 
-test("a PDF that brings its fonts along needs none of the server's as PDF/A", async ({ page }, testInfo) => {
-  await open(page, testInfo, "hello.docx");
-  const path = testInfo.outputPath("brief.pdf");
-  await writeFile(path, await downloaded(page, "Als PDF herunterladen"));
-  await page.goBack();
-  await upload(page, path, "brief.pdf");
-  await openDocument(page, "brief.pdf", collectErrors(page));
+/** Ein PDF mit einer Seite, das seine Schrift nur nennt: Wer es anzeigt, nimmt eine eigene. */
+const withoutItsFont = async (path: string, text: string) => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595, 842]);
+  const { context } = pdf;
+  const FontDescriptor = context.register(
+    context.obj({
+      Type: "FontDescriptor",
+      FontName: "Calibri",
+      Flags: 32,
+      FontBBox: [-500, -300, 1200, 1000],
+      ItalicAngle: 0,
+      Ascent: 900,
+      Descent: -250,
+      CapHeight: 700,
+      StemV: 80,
+    }),
+  );
+  const font = context.obj({
+    Type: "Font",
+    Subtype: "TrueType",
+    BaseFont: "Calibri",
+    Encoding: "WinAnsiEncoding",
+    FirstChar: 32,
+    LastChar: 126,
+    Widths: Array.from({ length: 95 }, () => 550),
+    FontDescriptor,
+  });
+  page.node.setFontDictionary(PDFName.of("F1"), context.register(font));
+  const content = context.stream(`BT /F1 24 Tf 60 740 Td (${text}) Tj ET`);
+  page.node.set(PDFName.of("Contents"), context.register(content));
+  await writeFile(path, await pdf.save());
+};
+
+test("a PDF that does not bring its font along makes no empty PDF/A, and the next try works", async ({
+  page,
+}, testInfo) => {
+  const path = testInfo.outputPath("fremd.pdf");
+  await withoutItsFont(path, HELLO);
+  await open(page, testInfo, "fremd.pdf", path);
   await refuseFonts(page);
-  expect(textOf(await downloaded(page, "Als PDF/A herunterladen"))).toContain(HELLO);
+  await pickFromFile(page, "Als PDF/A herunterladen");
+  await expect(page.getByText(NO_PDF)).toBeVisible();
+
+  await allowFonts(page);
+  // Die breiten Abstände dieser Schrift liest pdf.js als Leerzeichen.
+  const text = textOf(await downloaded(page, "Als PDF/A herunterladen"));
+  expect(text.replaceAll(/\s/g, "")).toContain(HELLO.replaceAll(" ", ""));
 });
 
 test("a PDF with text typed into it makes no PDF/A without the font of that text", async ({
