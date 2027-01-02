@@ -1,12 +1,11 @@
 import type { Stats } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
-import { sha256Of } from "@schreibzeug/server/blobs";
 import { mimeOf } from "@schreibzeug/server/files/mime";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
 import { attempt, isGone } from "./disk-errors";
-import { move, readable, writeWhole } from "./disk-steps";
+import { copyWhole, move, overwrite, writeWhole } from "./disk-steps";
 import type { Ids } from "./ids";
 
 /**
@@ -38,6 +37,26 @@ const inListOrder = (a: FileNode, b: FileNode): number =>
   Number(b.kind === "folder") - Number(a.kind === "folder") ||
   a.name.localeCompare(b.name, "de", { sensitivity: "base" }) ||
   a.name.localeCompare(b.name);
+
+/** The names in a folder on the disk that the list shows. */
+const visibleNames = (folder: string): Promise<Result<string[]>> =>
+  attempt(
+    readdir(folder).then((names) => names.filter(isVisible)),
+    "folder_unreadable",
+  ).catch((error: unknown) => {
+    if (isGone(error)) return fail("not_found", "not_found");
+    throw error;
+  });
+
+/** What can be shown of a folder; the refusal if its names can be read, but nothing about any of them. */
+const shown = (nodes: Result<FileNode>[]): Result<FileNode[]> => {
+  const listed = nodes.flatMap((node) => (node.ok ? [node.value] : []));
+  const refused = nodes.find((node) => !node.ok && node.error.kind === "forbidden");
+  return listed.length === 0 && refused && !refused.ok ? refused : ok(listed.sort(inListOrder));
+};
+
+const newest = (files: FileNode[], limit: number): FileNode[] =>
+  files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
 
 export type FolderDeps = {
   root: string;
@@ -117,12 +136,8 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const visibleChildren = async (folder: string): Promise<Result<string[]>> => {
     const target = absolute(folder);
-    if (!target) return fail("not_found", "not_found");
-    const names = await attempt(readdir(target), "folder_unreadable").catch((error: unknown) => {
-      if (isGone(error)) return fail("not_found", "not_found");
-      throw error;
-    });
-    return names.ok ? ok(names.value.filter(isVisible).map((name) => childPath(folder, name))) : names;
+    const names = target ? await visibleNames(target) : fail<string[]>("not_found", "not_found");
+    return names.ok ? ok(names.value.map((name) => childPath(folder, name))) : names;
   };
 
   /** Looks for an id this process has not handed out yet, e.g. a link opened after a restart. */
@@ -170,13 +185,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const list = async (folder: string): Promise<Result<FileNode[]>> => {
     const children = await visibleChildren(folder);
-    if (!children.ok) return children;
-    const nodes = await Promise.all(children.value.map(nodeAt));
-    const listed = nodes.flatMap((node) => (node.ok ? [node.value] : []));
-    // The names can be read, but nothing about any of them.
-    const refused = nodes.find((node) => !node.ok && node.error.kind === "forbidden");
-    if (listed.length === 0 && refused && !refused.ok) return refused;
-    return ok(listed.sort(inListOrder));
+    return children.ok ? shown(await Promise.all(children.value.map(nodeAt))) : children;
   };
 
   /** The folders from below the root down to the folder itself, as the breadcrumb shows them. */
@@ -285,12 +294,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
         const found = await findKind(id, "file");
         const target = found.ok ? absolute(found.value.path) : null;
         if (!found.ok || !target) return found.ok ? fail("not_found", "not_found") : found;
-        if (over !== null) {
-          const stored = await attempt(readFile(target), "file_unreadable");
-          if (!stored.ok) return stored;
-          if (sha256Of(stored.value) !== over) return fail("conflict", "changed_since");
-        }
-        const replaced = await writeWhole(target, (temporary) => writeFile(temporary, bytes));
+        const replaced = await overwrite(target, bytes, over);
         if (!replaced.ok) return replaced;
         const written = await nodeAt(found.value.path);
         // Last, so that the relay hears of the new number before anyone can ask for it (`versionOf`).
@@ -308,9 +312,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
         const next = childPath(parentOf(path), copyName(name, attempt, mark));
         const [from, to] = [absolute(path), absolute(next)];
         if (from && to && (await isFree(next))) {
-          const source = await readable(from);
-          if (!source.ok) return source;
-          const copied = await writeWhole(to, (temporary) => copyFile(from, temporary));
+          const copied = await copyWhole(from, to);
           return copied.ok ? nodeAt(next) : copied;
         }
       }
@@ -335,7 +337,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       const top = await list("");
       if (!top.ok) return top;
       await walk(top.value, 0);
-      return ok(files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit));
+      return ok(newest(files, limit));
     },
   };
 };

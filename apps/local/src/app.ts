@@ -103,6 +103,9 @@ const respond = <T>(c: Context, result: Result<T>, status: 200 | 201 = 200) =>
     ? c.json(result.value as object, status)
     : c.json({ error: result.error }, statusOf(result.error.kind));
 
+/** A full drive can stop whatever was to be written: a file, a folder, an image added while editing. */
+const unexpected = (error: unknown) => fail("internal", isFull(error) ? "disk_full" : "internal");
+
 const idParam = z.object({ id: nodeIdSchema });
 const parentQuery = z.object({ parent: z.union([z.literal("root"), nodeIdSchema]).default("root") });
 const uploadForm = z.object({
@@ -265,10 +268,8 @@ export const createLocalApp = ({
       .route("/", collab ? collabRoutes(collab) : new Hono<AuthEnv>())
       .all("*", (c) => respond(c, fail("not_found", "server_only")))
       .onError((error, c) => {
-        // Whatever was to be written: a file, a folder, an image added while editing.
-        if (isFull(error)) return respond(c, fail("internal", "disk_full"));
-        log("[local]", error);
-        return c.json({ error: apiError("internal", "internal") }, 500);
+        if (!isFull(error)) log("[local]", error);
+        return respond(c, unexpected(error));
       })
   );
 };

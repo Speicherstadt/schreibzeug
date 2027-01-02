@@ -1,5 +1,6 @@
-import { open, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { sha256Of } from "@schreibzeug/server/blobs";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
 import { attempt, isBusy, isDenied } from "./disk-errors";
 
@@ -45,8 +46,25 @@ export const writeWhole = async (
 };
 
 /** Whether the file may be read, as a failed copy does not say which of the two files it is about. */
-export const readable = (path: string): Promise<Result<void>> =>
+const readable = (path: string): Promise<Result<void>> =>
   attempt(
     open(path, "r").then((file) => file.close()),
     "file_unreadable",
   );
+
+export const copyWhole = async (from: string, to: string): Promise<Result<null>> => {
+  const source = await readable(from);
+  return source.ok ? writeWhole(to, (temporary) => copyFile(from, temporary)) : source;
+};
+
+/** With `over`, only while the file is still those bytes (their SHA-256). */
+export const overwrite = async (
+  target: string,
+  bytes: Uint8Array,
+  over: string | null,
+): Promise<Result<null>> => {
+  const stored = over === null ? null : await attempt(readFile(target), "file_unreadable");
+  if (stored && !stored.ok) return stored;
+  if (stored && sha256Of(stored.value) !== over) return fail("conflict", "changed_since");
+  return writeWhole(target, (temporary) => writeFile(temporary, bytes));
+};

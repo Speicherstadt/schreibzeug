@@ -54,6 +54,9 @@ const createTurns = () => {
   };
 };
 
+const newest = (files: FileNode[], limit: number): FileNode[] =>
+  files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
+
 export const createMemoryFolder = ({
   now = () => new Date(),
   newId = () => crypto.randomUUID(),
@@ -214,12 +217,6 @@ export const createMemoryFolder = ({
     },
 
     recent: async (limit = 50) =>
-      ok(
-        [...entries.values()]
-          .filter((entry) => entry.kind === "file")
-          .map(toNode)
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-          .slice(0, limit),
-      ),
+      ok(newest([...entries.values()].filter((entry) => entry.kind === "file").map(toNode), limit)),
   };
 };
