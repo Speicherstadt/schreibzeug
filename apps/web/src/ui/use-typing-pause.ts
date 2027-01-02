@@ -6,15 +6,17 @@ const PAUSE_MS = 700;
 /** Tasten, die weder tippen noch antworten. */
 const isNeutral = (key: string) => /^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(key);
 
-/** Ein Zeichen ist nie eine Antwort; die Leertaste drückt dagegen Knöpfe. */
-const isCharacter = (key: string) => key.length === 1 && key !== " ";
+/** Ein Zeichen und das Löschen sind nie eine Antwort; die Leertaste drückt dagegen Knöpfe. */
+const isWriting = (key: string) =>
+  (key.length === 1 && key !== " ") || key === "Backspace" || key === "Delete";
 
 /**
  * Für einen Dialog, der von selbst kommt, vielleicht mitten ins Tippen (dialog.tsx `uninvited`). Er nimmt Tasten erst
  * an, wenn kurz niemand getippt hat: Sonst beantwortete ihn, wer in einer Tabelle „25, Tab, 7, Enter“ weitertippt, und
  * eine Ziffer wechselte in Kontext das Modul (embed/bridge.tsx). Auf ein Tab zu warten, reichte nicht: In der Tabelle
  * gehört es zum Tippen, und nur die Pause unterscheidet es von einem bewussten. Mit jedem Zeichen beginnt sie neu, denn
- * beim Abtippen sieht man zwischendurch aufs Blatt. Ein Klick in den Dialog sagt, dass die Person ihn gesehen hat.
+ * beim Abtippen sieht man zwischendurch aufs Blatt. Und es nimmt den Fokus vom Knopf: Wer langsamer tippt, als die Pause
+ * lang ist, drückte ihn sonst mit dem nächsten Enter. Ein Klick in den Dialog sagt, dass die Person ihn gesehen hat.
  */
 export const useTypingPause = () => {
   const quietUntil = useRef(0);
@@ -24,15 +26,16 @@ export const useTypingPause = () => {
   const settle = useCallback(() => {
     quietUntil.current = 0;
   }, []);
-  const swallow = useCallback((event: KeyboardEvent) => {
+  const swallow = useCallback((event: KeyboardEvent<HTMLElement>) => {
     if (isNeutral(event.key)) return;
     const isShortcut = event.ctrlKey || event.metaKey || event.altKey;
-    const isTyping = event.timeStamp < quietUntil.current || (!isShortcut && isCharacter(event.key));
-    if (!isTyping) return;
+    const isText = !isShortcut && isWriting(event.key);
+    if (!isText && event.timeStamp >= quietUntil.current) return;
     // Escape gehört selten zum Tippen: Wer es ungeduldig wiederholt, kommt so nach spätestens 0,7 s hinaus.
     if (event.key !== "Escape") quietUntil.current = event.timeStamp + PAUSE_MS;
     // Strg+V gehört zum Tippen, und das Kürzel selbst gilt trotzdem.
     if (isShortcut) return;
+    if (isText) event.currentTarget.focus();
     event.preventDefault();
     event.stopPropagation();
   }, []);

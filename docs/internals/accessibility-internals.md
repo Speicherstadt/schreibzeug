@@ -76,9 +76,11 @@ For developers and auditors. The short version is under [Accessibility](https://
   `src/ui/dialog.tsx`): a text file changed meanwhile, unsaved changes that could not be saved, text that waits for
   the sign-in, and an assistant that wants to change the document. The person may be typing, and the next space
   would be an answer. Keys count only after 0.7 seconds without one, or after a click in the dialog
-  (`src/ui/use-typing-pause.ts`), because in a sheet Tab and Enter are part of typing; a letter or digit starts the
-  wait again at any time. Pressing Escape again does not prolong it. Shortcuts with Ctrl, Alt or ⌘ and the function
-  keys still work. A screen reader gets the title and the text; then Tab leads to the answers, and Escape closes.
+  (`src/ui/use-typing-pause.ts`), because in a sheet Tab and Enter are part of typing. A letter, a digit,
+  Backspace or Delete starts the wait again at any time and takes the focus from a button back to the dialog, for
+  people who type more slowly than that. Pressing Escape again does not prolong the wait. Shortcuts with Ctrl, Alt or ⌘
+  and the function keys still work. A screen reader gets the title and the text; then Tab leads to the answers, and
+  Escape closes.
 - **Toolbars** are one Tab stop each, as the [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)
   intends: Tab reaches the last button used, the arrow keys, Home and End go along the buttons; lists like the font
   keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
