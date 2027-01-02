@@ -2,7 +2,7 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { Download, FolderInput, Trash2, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { m } from "../paraglide/messages";
-import { Button, ButtonLabel, TOUCH_SIZE } from "../ui/button";
+import { Button, TOUCH_SIZE } from "../ui/button";
 import { useBulkActions } from "./bulk-actions";
 import { MoveManyDialog } from "./move-dialog";
 import { useRunning } from "./running";
@@ -27,12 +27,14 @@ const BarButton = ({
 }) => (
   <Button
     variant="ghost"
-    className={`${TOUCH_SIZE} ${danger ? "text-[var(--danger)]!" : ""}`}
+    className={`${TOUCH_SIZE} [&>svg]:shrink-0 ${danger ? "text-[var(--danger)]!" : ""}`}
+    title={label}
     busy={busy}
     onClick={onClick}
   >
     {icon}
-    <ButtonLabel>{label}</ButtonLabel>
+    {/* Nach dem Platz der Liste, nicht des Fensters: Neben der Seitenleiste verdeckten die Wörter die Zahl. */}
+    <span className="sr-only whitespace-nowrap @3xl:not-sr-only">{label}</span>
   </Button>
 );
 
@@ -60,9 +62,9 @@ export const SelectionBar = ({
     <div
       role="group"
       aria-label={m.selection_label()}
-      className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 text-sm max-sm:gap-0 max-sm:px-1 @max-2xs:flex-wrap"
+      className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 text-sm max-sm:gap-0 max-sm:px-1 @max-[21rem]:px-px! @max-2xs:flex-wrap @max-2xs:px-1!"
     >
-      <span className="mr-auto min-w-0 px-1 font-medium max-sm:text-xs">
+      <span className="mr-auto min-w-0 px-1 font-medium max-sm:px-0 max-sm:text-xs @max-[21rem]:text-[0.7rem]!">
         {running
           ? m.selection_progress({ done: String(running.done), count: String(running.ids.size) })
           : m.selection_short({ count: String(selected.length) })}
