@@ -1,15 +1,16 @@
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
+import { collectErrors, hold, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
 import { E2E_ARCHIVE_NAME } from "./archive";
 import { engineFrame } from "./engine-failure";
 import { callTool, writeToken } from "./mcp";
 import { measurePrint, pickFromFile, printed } from "./printed";
 import { test } from "./test";
+import { holdMessages, openAs } from "./typing-together";
 
 /**
  * Das PDF eines langen Dokuments ist auch direkt nach dem Öffnen vollständig (#791). Die Engine meldet es nach den
@@ -86,10 +87,10 @@ const downloaded = async (page: Page, item: string) => {
 
 const pagesOf = async (pdf: Uint8Array) => (await PDFDocument.load(pdf)).getPageCount();
 
-/** Was unten auf den Seiten steht, mit pdf.js in Bun gelesen: Playwright lädt Specs unter Node (einvoice.ts). */
-const footersOf = (pdf: Uint8Array): string[] => {
+/** Der Text der Seiten, mit pdf.js in Bun gelesen: Playwright lädt Specs unter Node (einvoice.ts). */
+const textOf = (pdf: Uint8Array): string => {
   const reader = join(import.meta.dirname, "../packages/mcp/src/pdf-text.ts");
-  const text = execFileSync(
+  return execFileSync(
     "bun",
     [
       "-e",
@@ -99,8 +100,8 @@ process.stdout.write(pages.map(({ text }) => text).join("\\n"));`,
     ],
     { input: pdf, encoding: "utf8" },
   );
-  return text.match(/Seite \d+ von \d+/g) ?? [];
 };
+const footersOf = (pdf: Uint8Array): string[] => textOf(pdf).match(/Seite \d+ von \d+/g) ?? [];
 const FOOTERS = Array.from({ length: PAGES }, (_, index) => `Seite ${index + 1} von ${PAGES}`);
 
 for (const [name, item] of [
@@ -142,6 +143,58 @@ test("every page is there although the engine pauses the layout, as for a pictur
   expect(await pagesOf(await downloaded(page, "Als PDF herunterladen"))).toBe(PAGES);
 });
 
+/** Wie viele Absätze die Engine dieser Seite hat (word/Editor/Document.js). */
+const paragraphCount = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    const { editor } = window as unknown as {
+      editor: { WordControl: { m_oLogicDocument: { Content: unknown[] } } };
+    };
+    return editor.WordControl.m_oLogicDocument.Content.length;
+  });
+
+/**
+ * Ben schreibt am Anfang einen Absatz in einer Schrift, die Annas Engine noch nicht hat. Sie hat ihn dann schon im
+ * Dokument, bricht aber erst um, wenn die Schrift da ist (word/api.js pre_Save); das Ergebnis lässt sie kommen.
+ */
+const withForeignFont = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+  const relay = await holdMessages(page);
+  await open(page, testInfo);
+  await expect.poll(() => isLayingOut(page), { timeout: 60_000 }).toBe(false);
+  const ben = await openAs(browser, page.url(), testInfo);
+  relay.hold("saveChanges");
+  await ben.bringToFront();
+  await ben.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await ben.keyboard.press("Control+Home");
+  await (await engineFrame(ben)).evaluate(() => {
+    type Api = { put_TextPrFontName(name: string): void; isLongAction(): boolean };
+    (window as unknown as { editor: Api }).editor.put_TextPrFontName("Caladea");
+  });
+  await ben.waitForTimeout(1_000);
+  await ben.keyboard.type("Von Ben");
+  await ben.keyboard.press("Enter");
+  await expect.poll(() => paragraphCount(ben)).toBe(2 * PAGES + 1);
+  await expect(ben.getByTestId("editor-status")).toHaveText("Gespeichert");
+  const fontArrives = await hold(page, "**/fonts/**");
+  await page.bringToFront();
+  relay.release("saveChanges");
+  await expect.poll(() => paragraphCount(page)).toBe(2 * PAGES + 1);
+  return fontArrives;
+};
+
+const headingsOf = (pdf: Uint8Array) => textOf(pdf).match(/Von Ben|Kapitel \d+/g);
+const WITH_BEN = ["Von Ben", ...Array.from({ length: PAGES }, (_, index) => `Kapitel ${index + 1}`)];
+
+test("the text is there although a font for the change of someone else is still loading", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const fontArrives = await withForeignFont(page, browser, testInfo);
+  const pdf = downloaded(page, "Als PDF herunterladen");
+  await page.waitForTimeout(2_000);
+  await fontArrives();
+  expect(headingsOf(await pdf)).toEqual(WITH_BEN);
+});
+
 test("right after opening every page is printed", async ({ page }, testInfo) => {
   await measurePrint(page);
   await open(page, testInfo);
@@ -179,5 +232,14 @@ test.describe("on a phone, in the mobile view", () => {
     const pdf = await downloaded(page, "Als PDF herunterladen");
     expect(await pagesOf(pdf)).toBe(PAGES);
     expect(footersOf(pdf)).toEqual(FOOTERS);
+  });
+
+  test("the PDF waits for a font for the change of someone else", async ({ page, browser }, testInfo) => {
+    const fontArrives = await withForeignFont(page, browser, testInfo);
+    await page.getByRole("button", { name: "Werkzeuge" }).click();
+    const pdf = downloaded(page, "Als PDF herunterladen");
+    await page.waitForTimeout(2_000);
+    await fontArrives();
+    expect(headingsOf(await pdf)).toEqual(WITH_BEN);
   });
 });
