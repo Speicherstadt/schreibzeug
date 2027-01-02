@@ -128,7 +128,10 @@ else does not hold the old value. It closes the file and opens it again in the s
   new connection: it checks the rights again and sends the whole log.
 - **What stays:** sheet, position, selection, zoom and images (`src/cell-reopen.ts`); of several selected ranges only the
   last one, and nothing on the other sheets. Comments that were undone leave the list. The old picture stands until the new
-  one is drawn, measured at 0.1 seconds, and up to 0.5 seconds with 350,000 cells.
+  one is drawn, measured at about 0.2 seconds, and up to 0.5 seconds with 350,000 cells.
+- **Without network just then:** the old picture stands until the connection is back. The channel tells the engine of the
+  first failed attempt, so the editor says that it is reconnecting. The engine would end that state only at its second
+  `auth` (`common/docscoapi.js` `_onAuth`), so `cell-reopen.ts` ends it at the first.
 - **Several undos in a row:** after reopening, the next one waits a second and then catches up with all of them, also
   with what was cut while the file was opening.
 - **Cleaning up:** the engine was not made to do this often. Without `cell-reopen.ts`, each time would leave an interval,
