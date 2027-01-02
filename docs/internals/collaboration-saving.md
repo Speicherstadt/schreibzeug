@@ -56,6 +56,10 @@ a `getLock`: a text lock that someone else has taken in the meantime stays their
 that the editor's rule refuses ends the restore (“Restore error. Locks not checked.”, DocsCoServer.js `auth` with
 `getLock(…, true)`).
 
+The `auth` that lets the engine back in names all locks, but the engine only adds what it reads there
+(`common/docscoapi.js` `_onGetLock`). A lock freed during the break would stay until the page is reloaded, so the
+stand-in for the socket sends the engine a `releaseLock` for it right after (`packages/editor-core/src/freed-locks.ts`).
+
 Otherwise it answers with error 4004, and the document has to be reopened.
 
 The same goes for a copy that may still hold someone else's change that has been taken back since (`struck.ts`), also

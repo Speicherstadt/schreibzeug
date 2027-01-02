@@ -46,6 +46,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   without changing it no longer stays locked for you. Before, what you typed there next was dropped without a word.
 - **Spreadsheets, undo with several people**: if someone else is typing in a cell you undo, nothing is undone and the
   editor says so; once they are done, undo works. Before, you kept seeing different values.
+- **Spreadsheets, cell still locked after a break in the connection**: if someone else left a cell while your
+  connection was gone for a moment, you can type in it again. Before, it stayed locked for you until you reloaded.
 - **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
   still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
   longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
