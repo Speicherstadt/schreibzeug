@@ -194,10 +194,10 @@ describe("useTextSave: während ein Speichern läuft", () => {
     await accept(1);
     expect(store).toHaveBeenCalledTimes(2);
     // Das erste ist fertig, das zweite läuft noch: Auch das dritte wartet.
+    expect(saving.saving).toBe(true);
     await type("abc");
     await saveByHand();
     expect(store).toHaveBeenCalledTimes(2);
-    expect(saving.saving).toBe(true);
     await accept(2);
     expect(store).toHaveBeenCalledTimes(3);
     await accept(3);
@@ -205,15 +205,16 @@ describe("useTextSave: während ein Speichern läuft", () => {
     expect(texts.stored).toBe("abc");
   });
 
-  it("bestellt der Editor von selbst keins: Er wartet danach wieder auf eine Pause beim Tippen", async () => {
+  it("bestellt der Editor von selbst keins: Er wartet danach wieder zwei Sekunden", async () => {
     await type("a");
     await wait(2_000);
     expect(store).toHaveBeenCalledTimes(1);
     await type("ab");
     await wait(5_000);
     await accept(1);
+    await wait(1_000);
     expect(store).toHaveBeenCalledTimes(1);
-    await wait(2_000);
+    await wait(1_000);
     expect(store).toHaveBeenCalledTimes(2);
     await accept(2);
     expect(texts.stored).toBe("ab");
