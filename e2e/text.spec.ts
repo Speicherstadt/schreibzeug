@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
@@ -518,10 +519,16 @@ test.describe("text files", () => {
     await restoreFirst(page);
     const versions = page.getByRole("dialog");
     await expect(versions.getByRole("alert")).toHaveText(
-      "Nicht wiederhergestellt: Dein Text ließ sich vorher nicht speichern.",
+      "Nicht wiederhergestellt: Dein Text ließ sich vorher nicht speichern. Unter „Datei“ kannst du ihn herunterladen.",
     );
     await expect(text(page)).toHaveText("EinsZwei und drei");
     expect(await stored(page, openFileId(page))).toBe("Eins\nZwei");
+
+    await page.keyboard.press("Escape");
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: "Herunterladen", exact: true }).click();
+    expect(await readFile(await (await download).path(), "utf8")).toBe("Eins\nZwei und drei");
   });
 
   test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {
