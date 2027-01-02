@@ -17,7 +17,7 @@ export const isBusy = among("EBUSY");
 /** The drive is full, or the person's share of it. */
 export const isFull = among("ENOSPC", "EDQUOT");
 /** It is gone, or no longer a folder. */
-const isGone = among("ENOENT", "ENOTDIR");
+export const isGone = among("ENOENT", "ENOTDIR");
 
 /** One step on the disk, with `denied` as the failure when the rights are missing. What has no words still throws. */
 export const attempt = <T>(step: Promise<T>, denied: ApiErrorCode): Promise<Result<T>> =>

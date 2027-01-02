@@ -1,8 +1,9 @@
-import { constants, copyFile, lstat, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { constants, copyFile, lstat, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { sha256Of } from "@schreibzeug/server/blobs";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
-import { attempt, isBusy, isDenied } from "./disk-errors";
+import { attempt, isBusy, isDenied, isGone } from "./disk-errors";
+import { PRIVATE, takeRightsOf } from "./file-rights";
 
 /** A hidden name in `folder` for content that is not complete yet. */
 const temporaryIn = (folder: string) => join(folder, `.~schreibzeug-${crypto.randomUUID()}`);
@@ -37,11 +38,22 @@ export const move = async (from: string, to: string): Promise<Result<null>> => {
   return fail("forbidden", writable ? "entry_locked" : "folder_read_only");
 };
 
+/** Writes `bytes` to a new file, with the rights of the one it will replace, if any. */
+const writeInPlaceOf = async (old: string, path: string, bytes: Uint8Array): Promise<void> => {
+  const replaced = await stat(old).catch((error: unknown) => {
+    if (isGone(error)) return null;
+    throw error;
+  });
+  if (!replaced) return writeFile(path, bytes);
+  await writeFile(path, bytes, { mode: PRIVATE });
+  await takeRightsOf(path, replaced).catch((error: unknown) => console.error("[local]", error));
+};
+
 /** Writes under a hidden name first, which takes the real one once the file is whole. */
 export const writeWhole = async (target: string, bytes: Uint8Array): Promise<Result<null>> => {
   const temporary = temporaryIn(dirname(target));
   try {
-    const written = await attempt(writeFile(temporary, bytes), "folder_read_only");
+    const written = await attempt(writeInPlaceOf(target, temporary, bytes), "folder_read_only");
     if (written.ok && (await renamed(temporary, target))) return ok(null);
     // A network drive may refuse only once the file is there.
     await discard(temporary);
