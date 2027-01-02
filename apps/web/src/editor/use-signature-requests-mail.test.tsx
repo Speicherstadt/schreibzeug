@@ -56,6 +56,7 @@ const Host = () => {
     name: "a.pdf",
     editor: {} as PdfEditor,
     unsaved: false,
+    unseen: null,
     save: async () => true,
   });
   return (
