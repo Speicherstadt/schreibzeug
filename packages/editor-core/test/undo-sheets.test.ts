@@ -113,11 +113,24 @@ describe("undoing after someone cut cells and pasted them on another sheet", () 
       what: "cells moved there before",
       oData: { from: A5B5, to: { r1: 0, c1: 0, r2: 0, c2: 1 }, sheetIdTo: "1" },
     },
-    { what: "a split merge", oData: { from: null, to: A5B5 } },
     { what: "a sort", oData: { bbox: A5B5 } },
   ])("drops $what when all its cells are gone", ({ oData }) => {
     const undone = { nSheetId: "1", oData, row: 4 };
     expect(openSheetEditor()("UndoRedoWoorksheet", undone, cutBoth)).toBe(false);
+  });
+
+  const C3 = { r1: 2, c1: 2, r2: 2, c2: 2 };
+  const A1 = { r1: 0, c1: 0, r2: 0, c2: 0 };
+  const cutA1 = { nSheetId: "1", oData: { from: A1, to: B6, sheetIdTo: "2" } };
+
+  /** Nur der Platz verschobener Zellen zählt. „Kein Bereich“ heißt in der Engine `UndoRedoData_BBox(null)`. */
+  it.each([
+    { what: "a merge or a link", oData: { from: C3, to: { r1: null, c1: null, r2: null, c2: null } } },
+    { what: "frozen panes", oData: { from: C3, to: A1 } },
+    { what: "cells moved away from there before", oData: { from: C3, to: A1, sheetIdTo: "1" } },
+  ])("still takes back $what elsewhere", ({ oData }) => {
+    const undone = { nSheetId: "1", oData, row: 2 };
+    expect(openSheetEditor()("UndoRedoWoorksheet", undone, cutA1)).toBe(true);
   });
 
   it("keeps a sort that reaches beyond them", () => {
