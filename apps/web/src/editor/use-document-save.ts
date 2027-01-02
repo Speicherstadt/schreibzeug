@@ -84,6 +84,8 @@ export type DocumentSave = {
   save: () => Promise<unknown>;
   saving: boolean;
   failure: string | null;
+  /** Die letzte Kopie ist gespeichert, aber die anderen arbeiten vielleicht ohne sie weiter; `failure` sagt es. */
+  isAside?: boolean;
 };
 
 /**
@@ -152,7 +154,6 @@ export const useDocumentSave = <S extends CoreState>(
 } => {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  /** Die letzte Kopie ist gespeichert, aber die anderen arbeiten vielleicht ohne sie weiter (`storeLast`). */
   const [isAside, setIsAside] = useState(false);
   const running = useRef<Promise<boolean> | null>(null);
 
@@ -260,5 +261,5 @@ export const useDocumentSave = <S extends CoreState>(
   }, [save]);
 
   const shown = failure ?? (isAside ? m.use_document_save_aside() : null);
-  return { save: saveByHand, saving, failure: shown, finished, restarting };
+  return { save: saveByHand, saving, failure: shown, isAside, finished, restarting };
 };
