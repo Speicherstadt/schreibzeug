@@ -19,11 +19,14 @@ export const useDone = () => {
 };
 
 /** Holt die Zeile mit dem Fokus unter der Meldung hervor, zuletzt den Knopf: Die Zeile kann höher sein als der Platz. */
-const uncoverFocus = (section: HTMLElement) => {
+const uncoverFocus = (section: HTMLElement, line: HTMLElement) => {
   const focused = document.activeElement;
   const row = focused?.closest("li");
   // Ein offenes Menü liegt über der Meldung und soll nicht unter dem Zeiger wegrücken.
   if (!row || !section.contains(row) || row.querySelector('[aria-expanded="true"]')) return;
+  const [over, under] = [line.getBoundingClientRect(), row.getBoundingClientRect()];
+  // Wer inzwischen weitergescrollt hat, bleibt dort.
+  if (under.top >= over.bottom || under.bottom <= over.top) return;
   // In Klammern: Neuere Browser geben ein Promise zurück.
   for (const element of [row, focused]) void element?.scrollIntoView?.({ block: "nearest" });
 };
@@ -43,13 +46,13 @@ export const DoneNotice = ({
   const line = useRef<HTMLParagraphElement>(null);
   const shown = done?.look === "shown" ? done.text : null;
   useLayoutEffect(() => {
-    const around = section.current;
-    if (shown === null || !around || !line.current) return;
-    around.style.setProperty("--done", `calc(${line.current.offsetHeight}px + 0.75rem)`);
-    uncoverFocus(around);
+    const [around, message] = [section.current, line.current];
+    if (shown === null || !around || !message) return;
+    around.style.setProperty("--done", `calc(${message.offsetHeight}px + 0.75rem)`);
+    uncoverFocus(around, message);
     // Ging mit Escape das Menü zu, das die Zeile eben noch hielt. Andere Tasten nicht: Wer damit scrollt, käme nicht weg.
     const onKey = ({ key }: KeyboardEvent) => {
-      if (key === "Escape") uncoverFocus(around);
+      if (key === "Escape") uncoverFocus(around, message);
     };
     around.addEventListener("keyup", onKey);
     return () => {
