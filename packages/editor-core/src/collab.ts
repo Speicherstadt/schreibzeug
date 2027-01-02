@@ -121,13 +121,22 @@ export const joinSession = (
     const observers = new Set<(json: string) => void>();
     const pending: string[] = [];
     let socket: SocketLike;
-    let baseVersion: number | null = null;
+    let joined: SessionStart | null = null;
     /** Warum hier nichts mehr verbindet: Die Seite ist verlassen, oder das Dokument muss neu geöffnet werden. */
     let closed: false | "left" | "ended" = false;
     let attempt = 0;
     let open = false;
 
+    /**
+     * Ob an derselben Version inzwischen eine andere Sitzung läuft, weil die eigene ungespeichert verfiel. Die Engine
+     * nimmt das Relay dort nicht auf, und was dort gespeichert ist, hat nichts von ihren Änderungen: Zählte der Editor
+     * es mit, hielte er sie für gespeichert. Verbunden bleibt er, denn in einer Sitzung, in der noch niemand etwas
+     * geändert hat, nimmt das Relay seine Kopie an (apps/server collab/saves.ts `standingOf`).
+     */
+    const session = { isOther: false };
+
     const deliver = (json: string) => {
+      if (session.isOther && collabMessage(parseMessage(json))?.type === "schreibzeug:saved") return;
       for (const observer of observers) observer(json);
       if (!isOwnMessage(json)) listener?.message(json);
     };
@@ -182,14 +191,15 @@ export const joinSession = (
           const wasOpen = open;
           attempt = 0;
           open = true;
-          if (baseVersion === null) {
-            baseVersion = start.baseVersion;
+          if (joined === null) {
+            joined = start;
             resolve(channel(start));
-          } else if (start.baseVersion !== baseVersion) {
+          } else if (start.baseVersion !== joined.baseVersion || (start.key !== joined.key && !listener)) {
             end();
             if (!listener) onOutdated?.();
             else if (wasOpen) onReplaced?.(start.baseVersion);
           } else {
+            session.isOther = start.key !== joined.key;
             listener?.open();
           }
           return;
@@ -201,12 +211,12 @@ export const joinSession = (
         const wasOpen = open;
         open = false;
         if (closed) return;
-        if (baseVersion === null && attempt >= maxAttempts) {
+        if (joined === null && attempt >= maxAttempts) {
           reject(new Error("The collaboration server is not reachable."));
           return;
         }
         if (wasOpen) listener?.lost();
-        if (baseVersion !== null && (attempt >= RECONNECT_ATTEMPTS || FINAL_CODES.has(event?.code))) {
+        if (joined !== null && (attempt >= RECONNECT_ATTEMPTS || FINAL_CODES.has(event?.code))) {
           end();
           return;
         }

@@ -21,7 +21,10 @@ const setup = (maxAttempts = 3) => {
     opened.push(socket);
     return socket;
   };
+  const told: string[] = [];
   const joining = joinSession("ws://x", {
+    onOutdated: () => void told.push("outdated"),
+    onReplaced: (version) => void told.push(`replaced ${version}`),
     createSocket,
     maxAttempts,
     setTimer: (run, ms) => {
@@ -42,10 +45,10 @@ const setup = (maxAttempts = 3) => {
     lost: () => events.push("lost"),
     restarted: () => events.push("restarted"),
   };
-  return { joining, opened, due, waits, last, receive, drop, retry, events, listener };
+  return { joining, told, opened, due, waits, last, receive, drop, retry, events, listener };
 };
 
-const session = (baseVersion: number) => ({ type: "schreibzeug:session", baseVersion, key: "k" });
+const session = (baseVersion: number, key = "k") => ({ type: "schreibzeug:session", baseVersion, key });
 const sum = (values: number[]) => values.reduce((total, ms) => total + ms, 0);
 
 describe("joinSession, Versuche und Verlassen", () => {
@@ -122,6 +125,42 @@ describe("joinSession, Versuche und Verlassen", () => {
   );
 });
 
+it("zählt nicht mit, was in einer anderen Sitzung an derselben Version gespeichert ist", async () => {
+  const at = setup();
+  at.receive(session(1));
+  const channel = await at.joining;
+  channel.listen(at.listener);
+  const heard: string[] = [];
+  channel.observe((json) => heard.push(JSON.parse(json).type));
+  const saved = { type: "schreibzeug:saved", index: 9 };
+  at.receive(saved);
+  // Ihre Sitzung verfiel ungespeichert, und jemand anderes begann eine neue.
+  at.drop();
+  at.retry();
+  at.receive(session(1, "andere"));
+  at.receive({ type: "error", code: 4004 });
+  at.receive(saved);
+  expect(heard).toEqual(["schreibzeug:saved", "error"]);
+  // Verbunden bleibt sie: Solange dort noch niemand etwas geändert hat, nimmt das Relay ihre Kopie an.
+  expect(at.last().closed).toBe(false);
+  expect(at.events).toEqual(["open", "lost", "open", "message"]);
+  expect(at.told).toEqual([]);
+});
+
+it("zählt wieder mit, wenn es nach einem Abriss dieselbe Sitzung ist", async () => {
+  const at = setup();
+  at.receive(session(1));
+  const channel = await at.joining;
+  channel.listen(at.listener);
+  const heard: string[] = [];
+  channel.observe((json) => heard.push(JSON.parse(json).type));
+  at.drop();
+  at.retry();
+  at.receive(session(1));
+  at.receive({ type: "schreibzeug:saved", index: 9 });
+  expect(heard).toEqual(["schreibzeug:saved"]);
+});
+
 describe("joinSession, solange die Engine noch lädt", () => {
   it("sagt es auch einer Engine, die erst danach zuhört, wenn das Relay für immer schloss", async () => {
     const at = setup();
@@ -134,6 +173,18 @@ describe("joinSession, solange die Engine noch lädt", () => {
     channel.listen(at.listener);
     expect(at.due).toEqual([]);
     expect(at.events).toContain("restarted");
+  });
+
+  it("öffnet die Datei neu, wenn an derselben Version inzwischen eine andere Sitzung läuft", async () => {
+    const at = setup();
+    at.receive(session(1));
+    const channel = await at.joining;
+    at.drop(1006);
+    at.retry();
+    at.receive(session(1, "andere"));
+    expect(at.told).toEqual(["outdated"]);
+    channel.listen(at.listener);
+    expect(at.events).toEqual(["restarted"]);
   });
 
   it("meldet ihr keine Sitzung an einer anderen Version als ihre eigene", async () => {

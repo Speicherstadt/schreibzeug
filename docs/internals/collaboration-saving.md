@@ -66,6 +66,11 @@ If the relay has started a new session at a different version, or the channel ha
 tells the engine that the reconnection failed. If the engine is still loading, the app opens the new version by itself
 (`use-session-file.ts`), as nothing is lost yet; after giving up, the engine is told once it listens.
 
+At the same version the session can be another one too, told by its key, if the old one ran out unsaved. The relay sends
+the engine away then, but the channel stays: while nobody has changed anything there, the relay takes the editor's copy.
+What is saved in that session holds none of its changes, so the editor does not count it (`collab.ts` `isOther`);
+otherwise it would no longer warn that they are only in this tab.
+
 Otherwise, and whenever the relay sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`).
 
