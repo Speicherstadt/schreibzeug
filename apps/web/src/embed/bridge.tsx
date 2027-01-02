@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useSyncExternalStore } from "react";
 import { useAccount } from "../account/context";
 import { isTypingTarget } from "../lib/keys";
+import { textDrafts } from "../lib/text-drafts";
 import type { Embed } from "./embed";
 import { isAppPath, isKontextShortcut, readMessage } from "./messages";
 
@@ -35,6 +36,7 @@ export const EmbedBridge = () => {
   const account = useAccount();
   const queryClient = useQueryClient();
   const href = useRouterState({ select: (state) => state.location.href });
+  useReportUnsaved(useSyncExternalStore(textDrafts.subscribe, textDrafts.isInWindow));
 
   useEffect(() => {
     if (embed.embedded) embed.post({ source: "schreibzeug", type: "ready" });
@@ -61,7 +63,9 @@ export const EmbedBridge = () => {
             embed.post({ source: "schreibzeug", type: "signed-out" });
             queryClient.clear();
             return router.navigate({ to: "/login" });
-          });
+          })
+          // Erst jetzt: Ein offener Editor gab seinen Text eben noch ab (editor/use-unsaved-text.ts).
+          .then(textDrafts.forget);
       }
     };
     const forward = (event: KeyboardEvent) => {
@@ -90,12 +94,25 @@ export const useReportTitle = (title: string) => {
   }, [embed, title]);
 };
 
-/** Tells Kontext whether there are changes the server does not have yet. */
+/** Wer etwas hat, das der Server noch nicht hat: der offene Editor, und Text, der auf die Anmeldung wartet. */
+const unsavedIn = new Set<symbol>();
+
+/**
+ * Tells Kontext whether there are changes the server does not have yet. Gibt der Editor seinen Text an die
+ * Anmeldung weiter, meldet sich der eine ab und der andere an: Erst danach erfährt Kontext, was gilt.
+ */
 export const useReportUnsaved = (unsaved: boolean) => {
   const embed = useEmbed();
   useEffect(() => {
     if (!embed.embedded) return;
-    embed.post({ source: "schreibzeug", type: "unsaved", unsaved });
-    return () => embed.post({ source: "schreibzeug", type: "unsaved", unsaved: false });
+    const report = () =>
+      setTimeout(() => embed.post({ source: "schreibzeug", type: "unsaved", unsaved: unsavedIn.size > 0 }));
+    const self = Symbol("unsaved");
+    if (unsaved) unsavedIn.add(self);
+    report();
+    return () => {
+      unsavedIn.delete(self);
+      report();
+    };
   }, [embed, unsaved]);
 };
