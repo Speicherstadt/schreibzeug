@@ -35,6 +35,8 @@ const warns = () => !window.dispatchEvent(new Event("beforeunload", { cancelable
 describe("Text, der auf die Anmeldung wartet", () => {
   beforeEach(async () => {
     desktop.schreibzeugDesktop = true;
+    // happy-dom kennt `window.stop` nicht.
+    vi.stubGlobal("stop", vi.fn());
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () => root.render(<WaitingText />));
   });
@@ -44,6 +46,7 @@ describe("Text, der auf die Anmeldung wartet", () => {
     document.body.replaceChildren();
     delete desktop.schreibzeugDesktop;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("hält nichts auf, solange keiner wartet", () => {

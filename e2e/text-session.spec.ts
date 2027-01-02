@@ -340,6 +340,36 @@ test("the desktop app still asks while the way to the other service is being ask
   await expect(text(page)).toHaveText("nur hier");
 });
 
+test("the desktop app's question also stops a page that is already on its way to the other service (#762)", async ({
+  page,
+}) => {
+  await asDesktopApp(page);
+  const withKontext = await typeWithoutKontextSession(page);
+  const answer = Promise.withResolvers<void>();
+  const isOnItsWay = page.waitForRequest(`${E2E_KONTEXT_URL}/authorize**`);
+  await page.route(`${E2E_KONTEXT_URL}/authorize**`, async (route) => {
+    await answer.promise;
+    // Hat die Seite den Weg abgebrochen, wartet darauf niemand mehr.
+    await route.continue().catch(() => {});
+  });
+  // Die Seite fragt sich selbst: Auf dem Weg hinaus nimmt Chromium von Playwright keinen Aufruf an.
+  await page.evaluate(() =>
+    window.addEventListener("click", () =>
+      setTimeout(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.(), 1_500),
+    ),
+  );
+  await withKontext.click({ noWaitAfter: true });
+  await isOnItsWay;
+  await page.waitForTimeout(2_500);
+  answer.resolve();
+  await page.waitForTimeout(1_000);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(question(page)).toBeVisible();
+  await question(page).getByRole("button", { name: "Bleiben" }).click();
+  await expect(page).toHaveURL(/\/edit\//);
+  await expect(text(page)).toHaveText("nur hier");
+});
+
 test("staying while the file's name is being typed does not rename it once more (#762)", async ({
   page,
 }, testInfo) => {

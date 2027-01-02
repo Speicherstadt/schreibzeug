@@ -104,6 +104,33 @@ describe("createTextDrafts", () => {
     expect(go).toHaveBeenCalledTimes(1);
   });
 
+  it("hält auch eine Seite auf, die schon geht; nach der Antwort beginnt der Weg von vorn", async () => {
+    const stop = vi.fn();
+    const drafts = createTextDrafts(tabStorage().storage, stop);
+    drafts.keep(draft);
+    drafts.hold()();
+    expect(stop).not.toHaveBeenCalled();
+    const went: string[] = [];
+    const prepare = vi
+      .fn<() => Promise<() => void>>()
+      .mockResolvedValueOnce(() => void went.push("erster"))
+      .mockResolvedValueOnce(() => void went.push("zweiter"))
+      .mockRejectedValueOnce(new Error("weg"));
+    await drafts.across(prepare);
+    const release = drafts.hold();
+    expect(stop).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(went).toEqual(["erster"]);
+    release();
+    await vi.waitFor(() => expect(went).toEqual(["erster", "zweiter"]));
+    expect(drafts.isWaiting()).toBe(false);
+    // Kommt beim nächsten Mal kein Weg mehr zurück, wartet der Text wieder hier.
+    drafts.hold()();
+    await vi.waitFor(() => expect(drafts.isWaiting()).toBe(true));
+    drafts.hold()();
+    expect(prepare).toHaveBeenCalledTimes(3);
+  });
+
   it("nennt die Datei, solange es nur eine ist, und meldet jede Änderung", () => {
     const drafts = createTextDrafts(tabStorage().storage);
     const seen: (string | null)[] = [];
