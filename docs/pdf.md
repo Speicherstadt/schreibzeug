@@ -82,7 +82,7 @@ There is no image upload: you draw it. It is a signature to look at, not a digit
 
 1. Choose **Annotate → Sign digitally…**.
 2. Pick your certificate file (.p12 or .pfx, with an RSA key) and enter its password.
-3. The signed PDF is saved as a new version.
+3. The signed PDF is saved as a new version, and everyone who is connected gets it.
 
 The certificate never leaves your browser. This is **not** a qualified eIDAS signature. Once you change a signed
 PDF and save it, its signatures no longer cover the whole file; after applying redactions they are invalid.
@@ -92,8 +92,7 @@ the file.
 
 ??? note "Which PDFs cannot be signed"
     Encrypted PDFs, PDFs certified so that no change is allowed, and some damaged or unusually built
-    files. A signed PDF that you or someone else changed is not signed again until the change is saved, everyone has
-    closed it and you open it anew.
+    files. If someone else changes the PDF while you sign it, nothing is saved: look at the change, then sign again.
 
 When you open a signed PDF, Schreibzeug shows above the pages who signed and when. Each signature is shown as
 valid, invalid, or not covering what was added later (at most 32 are checked).

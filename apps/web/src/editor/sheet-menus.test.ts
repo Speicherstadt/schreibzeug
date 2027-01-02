@@ -120,7 +120,7 @@ describe("pivot tables in the menus", () => {
       calls,
       commands: {
         sourceRange: () => "",
-        insert: () => null,
+        insert: async () => "done" as const,
         toggleField: () => {},
         move: () => {},
         setSummary: () => {},

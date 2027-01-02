@@ -9,6 +9,7 @@ import {
   TEMPLATES,
   xlsx,
 } from "@schreibzeug/ooxml";
+import { sha256Hex } from "@schreibzeug/text-editor/codec";
 import { z } from "zod";
 import { type Api, bytes, failure, json, mapOutcome, success, withBytes, withFile } from "../api";
 import { asText, presentNode } from "../present";
@@ -250,8 +251,14 @@ export const appendRows = defineTool({
     const appended = unpacked.value;
     if (!appended.ok) return failure(appended.error);
     const { sheet: sheetName, firstRow, lastRow } = appended.value;
+    // Nur über die gelesene Version, wie write_text: Was seither jemand gespeichert hat, fehlte in dieser.
+    const save = withBytes(appended.value.bytes);
+    const headers = {
+      ...(save.headers as Record<string, string>),
+      "if-match": `"${await sha256Hex(content.value)}"`,
+    };
     return mapOutcome(
-      await json(api(`/api/files/${id}/content`, withBytes(appended.value.bytes)), nodeSchema),
+      await json(api(`/api/files/${id}/content`, { ...save, headers }), nodeSchema),
       (saved) => asText({ ...presentNode(origin, saved), sheet: sheetName, rows: `${firstRow}–${lastRow}` }),
     );
   },

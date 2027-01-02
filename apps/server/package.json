@@ -10,6 +10,7 @@
     "./blobs": "./src/blobs.ts",
     "./disk": "./src/disk.ts",
     "./result": "./src/result.ts",
+    "./collab/admission": "./src/collab/admission.ts",
     "./collab/hub": "./src/collab/hub.ts",
     "./collab/routes": "./src/collab/routes.ts",
     "./web": "./src/web.ts",

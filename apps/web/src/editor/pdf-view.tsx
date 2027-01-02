@@ -17,6 +17,7 @@ import { clipboardHint } from "./common-menus";
 import { loadPdfSign, SignatureNotice } from "./digital-signature";
 import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
+import type { FileActions } from "./file-menu";
 import { PDF_SHORTCUTS } from "./help-dialogs";
 import { InvoiceCard, useEmbeddedInvoice } from "./invoice-card";
 import { engineLeaving } from "./leave-source";
@@ -91,7 +92,6 @@ const useStoredSignatures = (
   const changed = seen > 0 || (stored ? stored !== opened : saved < 0);
   return {
     store,
-    changed,
     checks: changed ? checks.map((check) => ({ ...check, coversWholeFile: false })) : checks,
   };
 };
@@ -142,6 +142,16 @@ const addTextBox = (editor: PdfEditor | null) => {
   editor?.focus();
 };
 
+/**
+ * Warum die neueste Version eine sein kann, die hier niemand sieht (use-signature-requests.tsx): Sie trat an die Stelle
+ * der offenen, oder der Editor erfährt ohne Verbindung nicht, was andere speichern.
+ */
+const unseenOf = ({ document }: PdfState, { onReplaced }: FileActions): string | null => {
+  if (onReplaced) return m.errors_signing_changed_outside();
+  if (document.ended) return `${m.save_status_ended()}${m.save_status_ended_editing()}`;
+  return document.connected ? null : m.save_status_reconnecting();
+};
+
 /** "Seite 1 von 2", under the pages. */
 const PdfPosition = ({ state }: { state: PdfState }) => {
   const pages = Math.max(state.document.pages, 1);
@@ -174,7 +184,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const { store, changed, checks } = useStoredSignatures(file.bytes, onSave, state.session);
+  const { store, checks } = useStoredSignatures(file.bytes, onSave, state.session);
   const saving = useDocumentSave(editor, state, store, { readOnly, busy: editor?.typing, file });
   const archive = useArchive({
     fileId,
@@ -188,22 +198,10 @@ export const PdfView = ({
   useLinkOpening(editor);
   const notes = useNotes(editor, state, file.readOnly, locked);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
-  const replace = replaceUnlessFailed(editor, onReplace);
-  const digitalSigning = useDigitalSigning({
-    editor,
-    bytes: file.bytes,
-    modified: state.document.modified || changed,
-    readOnly,
-    onReplace: replace,
-  });
+  const source = { editor, bytes: file.bytes, readOnly, onReplace: replaceUnlessFailed(editor, onReplace) };
+  const digitalSigning = useDigitalSigning(source);
   const invoice = useEmbeddedInvoice(file.bytes);
-  const ocr = useOcr({
-    editor,
-    bytes: file.bytes,
-    readOnly,
-    onReplace: replace,
-    signed: checks.length > 0,
-  });
+  const ocr = useOcr({ ...source, signed: checks.length > 0 });
 
   const pageFiles = usePageFiles({ pages: editor?.pages ?? null, name, onCreateFile, notify: chrome.notify });
   const requests = useSignatureRequests({
@@ -211,6 +209,7 @@ export const PdfView = ({
     name,
     editor,
     unsaved: hasUnsavedChanges(state),
+    unseen: unseenOf(state, fileActions),
     save: saving.save,
   });
 
