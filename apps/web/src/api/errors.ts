@@ -47,6 +47,7 @@ const MESSAGES: Record<ApiErrorCode | RefusalCode, (said: Said) => string> = {
   folder_read_only: () => m.errors_folder_read_only(),
   folder_unreadable: () => m.errors_folder_unreadable(),
   file_unreadable: () => m.errors_file_unreadable(),
+  file_in_use: () => m.errors_file_in_use(),
   entry_locked: () => m.errors_entry_locked(),
   disk_full: () => m.errors_disk_full(),
   already_yours: () => m.errors_already_yours(),

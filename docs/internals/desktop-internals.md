@@ -155,9 +155,12 @@ folder (“Documents”) for `local`, and leaves out what only makes sense with 
   (`EACCES`, `EPERM`, `EROFS`) as `folder_read_only`, `folder_unreadable` or `file_unreadable`, a full drive (`ENOSPC`,
   `EDQUOT`) as `disk_full`.
 
-  If renaming fails, the server tries whether the folder can be written to. If so, only the file is the reason
-  (`entry_locked`): Windows refuses to replace one that is read-only or open in another program. The errors of Windows
-  are only simulated in the tests.
+  If renaming or moving fails, the server tries whether the folders can be written to. If so, only the file is the reason
+  (`entry_locked`): Windows refuses to replace one that is read-only or open in another program. One that cannot even be
+  read is `file_in_use`. The errors of Windows are only simulated in the tests.
+
+  A copy goes straight to its name and is removed if it fails: on macOS the copy of a locked file is locked too and could
+  not be renamed.
 
   Recent files and the search by ID skip a subfolder that cannot be read.
 - **IDs**: the API names nodes by UUID; here a node's ID is a UUID v5 of its path below the top level, so a link stays

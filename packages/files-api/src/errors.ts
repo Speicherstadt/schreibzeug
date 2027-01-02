@@ -40,6 +40,7 @@ export const API_MESSAGES = {
   folder_read_only: "Der Ordner ist schreibgeschützt. Du darfst darin nichts ändern.",
   folder_unreadable: "Dir fehlt das Recht, den Ordner zu lesen.",
   file_unreadable: "Dir fehlt das Recht, die Datei zu lesen.",
+  file_in_use: "Die Datei ist gerade in einem anderen Programm geöffnet.",
   /** The folder can be written to, the file or folder in it cannot be replaced or renamed. */
   entry_locked:
     "Das lässt sich gerade nicht ändern. Es ist schreibgeschützt oder in einem anderen Programm geöffnet.",

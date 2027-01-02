@@ -1450,6 +1450,7 @@
   "errors_folder_read_only": "The folder is read-only. You cannot change anything in it.",
   "errors_folder_unreadable": "You do not have permission to read the folder.",
   "errors_file_unreadable": "You do not have permission to read the file.",
+  "errors_file_in_use": "The file is open in another program right now.",
   "errors_entry_locked": "This cannot be changed right now. It is read-only or open in another program.",
   "errors_disk_full": "There is no space left on the drive.",
   "errors_already_yours": "This already belongs to you.",

@@ -53,12 +53,13 @@ in these cases:
 - **A window no longer answers:** the app goes on without it, after about ten seconds if it ends, otherwise after 20.
 - **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
 
-If your computer refuses something, the app says why, and nothing on the disk changes:
+If your computer refuses something, the app says why, and your files stay as they are:
 
 - **The folder is read-only**, or you may not write to it: nothing in it can be saved, created, renamed or copied. To keep
   what you typed, download a copy.
 - **You may not read a folder or a file:** it says so when you open it. Recent files leave out what is in such a folder.
-- **A file cannot be replaced or renamed:** it is read-only, or another program has it open. Close it there and save again.
+- **A file is locked:** on Windows it is read-only or another program has it open, on macOS it is locked in the Finder.
+  Close or unlock it there and save again. On Linux, a read-only file in a folder you may write to is replaced.
 - **The drive is full:** free some space and save again.
 
 Downloads go to your Downloads folder and overwrite nothing. The app speaks German or English after your system

@@ -1450,6 +1450,7 @@
   "errors_folder_read_only": "Der Ordner ist schreibgeschützt. Du darfst darin nichts ändern.",
   "errors_folder_unreadable": "Dir fehlt das Recht, den Ordner zu lesen.",
   "errors_file_unreadable": "Dir fehlt das Recht, die Datei zu lesen.",
+  "errors_file_in_use": "Die Datei ist gerade in einem anderen Programm geöffnet.",
   "errors_entry_locked": "Das lässt sich gerade nicht ändern. Es ist schreibgeschützt oder in einem anderen Programm geöffnet.",
   "errors_disk_full": "Auf dem Laufwerk ist kein Platz mehr.",
   "errors_already_yours": "Das gehört dir schon.",

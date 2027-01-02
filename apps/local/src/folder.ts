@@ -1,11 +1,11 @@
 import type { Stats } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { resolve, sep } from "node:path";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import { copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
 import { mimeOf } from "@schreibzeug/server/files/mime";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
-import { attempt, isGone } from "./disk-errors";
-import { copyWhole, move, overwrite, writeWhole } from "./disk-steps";
+import { attempt } from "./disk-errors";
+import { allClosed, copyWhole, move, overwrite, writeWhole } from "./disk-steps";
 import type { Ids } from "./ids";
 
 /**
@@ -38,22 +38,15 @@ const inListOrder = (a: FileNode, b: FileNode): number =>
   a.name.localeCompare(b.name, "de", { sensitivity: "base" }) ||
   a.name.localeCompare(b.name);
 
-/** The names in a folder on the disk that the list shows. */
+/** What the list shows of a folder on the disk, as names. */
 const visibleNames = (folder: string): Promise<Result<string[]>> =>
   attempt(
     readdir(folder).then((names) => names.filter(isVisible)),
     "folder_unreadable",
-  ).catch((error: unknown) => {
-    if (isGone(error)) return fail("not_found", "not_found");
-    throw error;
-  });
+  );
 
-/** What can be shown of a folder; the refusal if its names can be read, but nothing about any of them. */
-const shown = (nodes: Result<FileNode>[]): Result<FileNode[]> => {
-  const listed = nodes.flatMap((node) => (node.ok ? [node.value] : []));
-  const refused = nodes.find((node) => !node.ok && node.error.kind === "forbidden");
-  return listed.length === 0 && refused && !refused.ok ? refused : ok(listed.sort(inListOrder));
-};
+const thereOf = (nodes: Result<FileNode>[]): FileNode[] =>
+  nodes.flatMap((node) => (node.ok ? [node.value] : []));
 
 const listingOf = (
   folder: FileNode | null,
@@ -112,11 +105,10 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const toNode = (path: string, stats: Stats): FileNode => {
     const id = ids.idOf(path);
-    const parent = parentOf(path);
     const file = stats.isFile();
     return {
       id,
-      parentId: path.includes("/") ? ids.idOf(parent) : null,
+      parentId: path.includes("/") ? ids.idOf(parentOf(path)) : null,
       kind: file ? "file" : "folder",
       name: nameOf(path),
       mime: file ? mimeOf(path) : null,
@@ -191,15 +183,17 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const list = async (folder: string): Promise<Result<FileNode[]>> => {
     const children = await visibleChildren(folder);
-    return children.ok ? shown(await Promise.all(children.value.map(nodeAt))) : children;
+    if (!children.ok) return children;
+    const listed = thereOf(await Promise.all(children.value.map(nodeAt)));
+    const isClosed = listed.length === 0 && (await allClosed(children.value.map((path) => join(root, path))));
+    return isClosed ? fail("forbidden", "folder_unreadable") : ok(listed.sort(inListOrder));
   };
 
   /** The folders from below the root down to the folder itself, as the breadcrumb shows them. */
   const pathTo = async (path: string): Promise<FileNode[]> => {
     const parts = path.split("/");
     const paths = parts.map((_, index) => parts.slice(0, index + 1).join("/"));
-    const nodes = await Promise.all(paths.map(nodeAt));
-    return nodes.flatMap((node) => (node.ok ? [node.value] : []));
+    return thereOf(await Promise.all(paths.map(nodeAt)));
   };
 
   /** Something new in a folder; `make` puts it at its place on the disk. */
@@ -236,7 +230,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       create(parentId, name, (target) => attempt(mkdir(target), "folder_read_only")),
 
     createFile: (parentId: string | null, name: string, bytes: Uint8Array) =>
-      create(parentId, name, (target) => writeWhole(target, (temporary) => writeFile(temporary, bytes))),
+      create(parentId, name, (target) => writeWhole(target, bytes)),
 
     update: async (
       id: string,
