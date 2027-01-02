@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   apiError,
@@ -245,6 +245,26 @@ describe("the local files API", () => {
     const back = (await listing()).children.find(({ name }) => name === "Zurück");
     expect(back?.id).toBe(folder.id);
     expect((await inside(folder.id))?.id).toBe(letter?.id);
+  });
+
+  it("knows a folder that is back again also when a file in it is asked for first", async () => {
+    await mkdir(join(local.root, "Post"));
+    await writeFile(join(local.root, "Post", "Brief.docx"), "x");
+    const folder = (await listing()).children[0]?.id ?? "";
+    const letter = (await listing(folder)).children[0]?.id;
+    await local.request(`/api/nodes/${folder}/trash`, { method: "POST" });
+    await rename(join(local.trashed, "Post"), join(local.root, "Post"));
+    const file = nodeSchema.parse(await (await local.request(`/api/nodes/${letter}`)).json());
+    expect(file).toMatchObject({ id: letter, parentId: folder });
+  });
+
+  it("does not take another hard link of a deleted file for it", async () => {
+    await mkdir(join(local.root, "Sicherung"));
+    await writeFile(join(local.root, "Brief.docx"), "x");
+    await link(join(local.root, "Brief.docx"), join(local.root, "Sicherung", "Brief.docx"));
+    const [backup, letter] = (await listing()).children;
+    await local.request(`/api/nodes/${letter?.id}/trash`, { method: "POST" });
+    expect((await listing(backup?.id)).children[0]?.id).not.toBe(letter?.id);
   });
 
   it("moves a deleted file into the trash", async () => {

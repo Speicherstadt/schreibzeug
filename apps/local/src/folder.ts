@@ -78,6 +78,10 @@ type Trashing = Pick<FolderDeps, "trash" | "ids"> & {
   statOf: (path: string) => Promise<Stats | null>;
 };
 
+/** None for a file with further hard links: they are the same file to the system, and it is not the one deleted. */
+const identityOf = (stats: Stats | null | undefined): Stats | null =>
+  stats && (stats.isDirectory() || stats.nlink === 1) ? stats : null;
+
 /** Takes its turn with the writes of the file: one still under way would put it back. */
 const trashIn = async (
   { find, absolute, statOf, trash, ids }: Trashing,
@@ -87,12 +91,13 @@ const trashIn = async (
   if (!found.ok) return found;
   const { path, ...node } = found.value;
   const target = absolute(path);
-  const deleted = await Promise.all(
-    ids.within(path).map(async (inside) => ({ path: inside, self: await statOf(inside) })),
+  const before = new Map(
+    await Promise.all(ids.within(path).map(async (inside) => [inside, await statOf(inside)] as const)),
   );
   const moved = target ? await trash(target) : fail<null>("not_found", "not_found");
   if (!moved.ok) return moved;
-  ids.gone(deleted);
+  // Asked again: a list of the folder in the meantime gives ids to more of what is in it.
+  ids.gone(ids.within(path).map((inside) => ({ path: inside, self: identityOf(before.get(inside)) })));
   return ok({ ...node, trashedAt: new Date().toISOString() });
 };
 
@@ -114,13 +119,12 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const inTurn = createTurns();
 
-  const toNode = (path: string, stats: Stats): FileNode => {
+  const toNode = (path: string, stats: Stats, parent: Stats | null): FileNode => {
     const id = ids.idOf(path, stats);
-    const parent = parentOf(path);
     const file = stats.isFile();
     return {
       id,
-      parentId: path.includes("/") ? ids.idOf(parent) : null,
+      parentId: path.includes("/") ? ids.idOf(parentOf(path), parent ?? undefined) : null,
       kind: file ? "file" : "folder",
       name: nameOf(path),
       mime: file ? mimeOf(path) : null,
@@ -136,7 +140,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
   const nodeAt = async (path: string): Promise<Result<FileNode>> => {
     const stats = path && isVisible(nameOf(path)) ? await statOf(path) : null;
     return stats && (stats.isFile() || stats.isDirectory())
-      ? ok(toNode(path, stats))
+      ? ok(toNode(path, stats, path.includes("/") ? await statOf(parentOf(path)) : null))
       : fail("not_found", "not_found");
   };
 

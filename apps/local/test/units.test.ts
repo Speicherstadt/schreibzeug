@@ -42,6 +42,14 @@ describe("ids", () => {
     expect([file, again]).not.toContain(ids.idOf("A/x.docx"));
   });
 
+  it("do not know a file again on a drive without times of creation: a new one may have its inode", () => {
+    const ids = createIds();
+    const self = { dev: 1, ino: 2, birthtimeMs: 0 };
+    const deleted = ids.idOf("a.docx", self);
+    ids.gone([{ path: "a.docx", self }]);
+    expect(ids.idOf("b.docx", self)).not.toBe(deleted);
+  });
+
   it("give a new file at a moved file's old path an id of its own", () => {
     const ids = createIds();
     const moved = ids.idOf("a.docx");
