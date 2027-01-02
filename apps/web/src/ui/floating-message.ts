@@ -11,7 +11,7 @@ const overlap = (one: Element, other: Element): boolean => {
 
 /**
  * Holt die Zeile mit dem Fokus unter der Meldung hervor, zuletzt den Knopf: Die Zeile kann höher sein als der Platz.
- * Liegt nichts darunter, bewegt sich nichts.
+ * Liegt nichts darunter, bewegt sich nichts, auch nicht, wenn jemand inzwischen weitergescrollt hat.
  */
 const uncoverFocus = (around: HTMLElement, message: HTMLElement) => {
   const focused = document.activeElement;
@@ -60,9 +60,15 @@ export const useFloatingMessage = (
     const onFocus = () => makeWay(area, box);
     onFocus();
     uncoverFocus(area, box);
+    // Ging damit das Menü zu, das die Zeile eben noch hielt. Andere Tasten nicht: Wer scrollt, käme nicht weg.
+    const onKey = ({ key }: KeyboardEvent) => {
+      if (["Escape", "Enter", " "].includes(key)) uncoverFocus(area, box);
+    };
     document.addEventListener("focusin", onFocus);
+    area.addEventListener("keyup", onKey);
     return () => {
       document.removeEventListener("focusin", onFocus);
+      area.removeEventListener("keyup", onKey);
       delete area.dataset.below;
       area.style.removeProperty("--done");
       area.style.removeProperty("--above");

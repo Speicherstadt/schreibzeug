@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { credentialsFor, signUp } from "./app";
-import { accountRow, choose, makeAdmin } from "./managed-accounts";
+import { accountMenu, accountRow, choose, makeAdmin } from "./managed-accounts";
 import { test } from "./test";
 
 /** Meldungen unter „Konten“ sind auch bei langer Liste zu sehen, und keine Zeile rutscht dafür weg (#353). */
@@ -102,6 +102,89 @@ test("a row that the message does not cover stays where it is", async ({ page },
   expect(await top(page, email)).toBeCloseTo(before, 0);
 });
 
+/** Macht Konto 40 zum Admin; die Antwort kommt erst mit `answer`, dann steht die Meldung da. */
+const actSlowly = async (page: Page) => {
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/x40/role", async (route) => {
+    await answer.promise;
+    await route.fulfill({ status: 204 });
+  });
+  await act(page, "x40@example.org", "Zum Admin machen");
+  const message = page.getByRole("status").filter({ hasText: "Konto 40 ist jetzt Admin." });
+  return { message, answer: answer.resolve };
+};
+
+for (const [where, email] of [
+  ["up", "x10@example.org"],
+  ["down", "x44@example.org"],
+] as const)
+  test(`who has scrolled ${where} before the message comes stays there`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await openFiftyAccounts(page, credentialsFor(testInfo).email);
+    const { message, answer } = await actSlowly(page);
+    await putAt(page, email, 100);
+    const before = await top(page, email);
+    answer();
+    await expect(message).toBeInViewport({ ratio: 1 });
+    expect(await top(page, email)).toBeCloseTo(before, 0);
+  });
+
+for (const key of ["Escape", "Enter", "Space"])
+  test(`an open menu stays where it is when the message comes, and its button is free after ${key}`, async ({
+    page,
+  }, testInfo) => {
+    await openFiftyAccounts(page, credentialsFor(testInfo).email);
+    const email = "x30@example.org";
+    const { message, answer } = await actSlowly(page);
+    await putAt(page, email, 0);
+    await accountMenu(page, email).click();
+    const before = await top(page, email);
+    answer();
+    await expect(message).toBeVisible();
+    await expect(page.getByRole("menu")).toBeVisible();
+    expect(await top(page, email)).toBeCloseTo(before, 0);
+    await page.keyboard.press(key);
+    const button = accountMenu(page, email);
+    await expect(button).toBeFocused();
+    await expect
+      .poll(async () => ((await button.boundingBox())?.y ?? 0) - boxEnd(await message.boundingBox()))
+      .toBeGreaterThanOrEqual(0);
+  });
+
+test("who scrolls with the keys gets away from the row with the focus", async ({ page }, testInfo) => {
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  const email = "x30@example.org";
+  await putAt(page, email, 100);
+  await act(page, email, "Zum Admin machen");
+  const message = page.getByRole("status").filter({ hasText: "ist jetzt Admin." });
+  await expect(message).toBeVisible();
+  await putAt(page, email, -60);
+  // 40 px weiter; die Zeile liegt dann zum Teil unter der Meldung und bleibt dort.
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(() => top(page, email)).toBeCloseTo(-20, 0);
+  await expect(message).toBeVisible();
+  expect(await isCovered(page, email, message)).toBe(true);
+});
+
+test("a failure right after a success takes its message away, and the next success the failure", async ({
+  page,
+}, testInfo) => {
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  await page.route("**/api/admin/accounts/x48/role", (route) => route.fulfill({ status: 500, json: {} }));
+  const done = page.getByRole("status").filter({ hasText: "Konto 49 ist" });
+  const failed = accountRow(page, "x48@example.org").getByRole("alert");
+  await act(page, LAST, "Zum Admin machen");
+  await expect(done).toHaveText("Konto 49 ist jetzt Admin.");
+  await act(page, "x48@example.org", "Zum Admin machen");
+  await expect(failed).toBeInViewport({ ratio: 1 });
+  // Gleich, nicht erst nach den sechs Sekunden, nach denen sie von selbst geht.
+  await expect(done).toHaveCount(0, { timeout: 2_000 });
+  await expect(accountMenu(page, "x48@example.org")).toBeFocused();
+  await act(page, LAST, "Admin-Rolle entziehen");
+  await expect(done).toHaveText("Konto 49 ist kein Admin mehr.");
+  await expect(failed).toHaveCount(0);
+});
+
 test("that an account is deleted comes only once the dialog is closed, and is in view", async ({
   page,
 }, testInfo) => {
@@ -142,7 +225,10 @@ test("a new reset link far down the list is in view and nothing covers it", asyn
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });
   await field.click({ trial: true, timeout: 3_000 });
-  await expect(page.getByRole("status").filter({ hasText: "Link für Konto 49 erstellt." })).toHaveCount(1);
+  const said = page.getByRole("status").filter({ hasText: "Link für Konto 49 erstellt." });
+  await expect(said).toHaveCount(1);
+  // Nur zu hören (`sr-only`): Zu sehen ist der Link selbst.
+  expect((await said.boundingBox())?.height).toBe(1);
 });
 
 for (const size of [
