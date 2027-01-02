@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { credentialsFor, signUp } from "./app";
-import { accountRow, choose, makeAdmin } from "./managed-accounts";
+import { accountMenu, accountRow, choose, makeAdmin } from "./managed-accounts";
 import { test } from "./test";
 
 /** Meldungen unter „Konten“ sind auch bei langer Liste zu sehen, und keine Zeile rutscht dafür weg (#353). */
@@ -100,6 +100,57 @@ test("a row that the message does not cover stays where it is", async ({ page },
   await expect(message).toBeVisible();
   expect(await isCovered(page, email, message)).toBe(false);
   expect(await top(page, email)).toBeCloseTo(before, 0);
+});
+
+/** Ein Menü, das schon offen ist, wenn die Bestätigung zu einem anderen Konto kommt: in der Zeile ganz oben. */
+const openMenuBeforeDone = async (page: Page, email: string) => {
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/x40/role", async (route) => {
+    await answer.promise;
+    await route.fulfill({ status: 204 });
+  });
+  await act(page, "x40@example.org", "Zum Admin machen");
+  await putAt(page, email, 0);
+  await accountMenu(page, email).click();
+  const before = await top(page, email);
+  answer.resolve();
+  const message = page.getByRole("status").filter({ hasText: "Konto 40 ist jetzt Admin." });
+  await expect(message).toBeVisible();
+  return { before, message };
+};
+
+test("an open menu stays where it is when the message comes, and its button is free after Escape", async ({
+  page,
+}, testInfo) => {
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  const email = "x30@example.org";
+  const { before, message } = await openMenuBeforeDone(page, email);
+  await expect(page.getByRole("menu")).toBeVisible();
+  expect(await top(page, email)).toBeCloseTo(before, 0);
+  await page.keyboard.press("Escape");
+  const button = accountMenu(page, email);
+  await expect(button).toBeFocused();
+  await expect
+    .poll(async () => ((await button.boundingBox())?.y ?? 0) - boxEnd(await message.boundingBox()))
+    .toBeGreaterThanOrEqual(0);
+});
+
+test("a failure right after a success takes its message away, and the next success the failure", async ({
+  page,
+}, testInfo) => {
+  await openFiftyAccounts(page, credentialsFor(testInfo).email);
+  await page.route("**/api/admin/accounts/x48/role", (route) => route.fulfill({ status: 500, json: {} }));
+  const done = page.getByRole("status").filter({ hasText: "Konto 49 ist" });
+  const failed = accountRow(page, "x48@example.org").getByRole("alert");
+  await act(page, LAST, "Zum Admin machen");
+  await expect(done).toHaveText("Konto 49 ist jetzt Admin.");
+  await act(page, "x48@example.org", "Zum Admin machen");
+  await expect(failed).toBeInViewport({ ratio: 1 });
+  await expect(done).toHaveCount(0);
+  await expect(accountMenu(page, "x48@example.org")).toBeFocused();
+  await act(page, LAST, "Admin-Rolle entziehen");
+  await expect(done).toHaveText("Konto 49 ist kein Admin mehr.");
+  await expect(failed).toHaveCount(0);
 });
 
 test("that an account is deleted comes only once the dialog is closed, and is in view", async ({
