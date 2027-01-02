@@ -125,6 +125,28 @@ type CommandConstants = PivotConstants &
   Pick<CellWindow["Asc"], "CT_DataField" | "c_oAscSelectionDialogType" | "c_oAscError">;
 
 /**
+ * Führt `change` aus und `then`, sobald die Änderung da ist. Zu zweit fragt die Engine dafür erst nach der Sperre des
+ * Blatts und kehrt vorher zurück, sobald die eigene mit dem Speichern weg ist (cell/api.js _changePivotWithLockExt).
+ */
+const onceGranted = (api: CellEngineApi, change: () => void, then: () => void): void => {
+  const { collaborativeEditing: editing } = api;
+  if (!editing) return;
+  const { lock } = editing;
+  editing.lock = (wanted, answer) => {
+    editing.lock = lock;
+    return lock.call(editing, wanted, (isGranted) => {
+      answer?.(isGranted);
+      if (isGranted) then();
+    });
+  };
+  try {
+    change();
+  } finally {
+    editing.lock = lock;
+  }
+};
+
+/**
  * `changed` reads the table again: the engine changes it without a selection change, which is
  * what the state follows otherwise. `valueName` names a value in the interface's language.
  */
@@ -135,11 +157,20 @@ export const createPivotCommands = (
   valueName: EngineTexts["pivotValueName"],
 ): PivotCommands => {
   const current = () => api.asc_getCellInfo().asc_getPivotTableInfo();
-  const withPivot = (change: (pivot: EnginePivotTable) => void) => {
+  const withPivot = (
+    change: (pivot: EnginePivotTable) => void,
+    then: (pivot: EnginePivotTable) => void = () => {},
+  ) => {
     const pivot = current();
     if (!pivot) return;
-    change(pivot);
-    changed();
+    onceGranted(
+      api,
+      () => change(pivot),
+      () => {
+        then(pivot);
+        changed();
+      },
+    );
   };
   const sheetNames = () =>
     Array.from({ length: api.asc_getWorksheetsCount() }, (_, index) => api.asc_getWorksheetName(index));
@@ -177,8 +208,7 @@ export const createPivotCommands = (
       withPivot((pivot) => {
         if (on) pivot.asc_addField(api, field);
         else pivot.asc_removeField(api, field);
-        nameValues(pivot);
-      }),
+      }, nameValues),
     move: (item, to) =>
       withPivot((pivot) => {
         const dataIndex = item.value?.index;
@@ -186,8 +216,7 @@ export const createPivotCommands = (
         else if (to === "columns") pivot.asc_moveToColField(api, item.field, dataIndex);
         else if (to === "filters") pivot.asc_moveToPageField(api, item.field, dataIndex);
         else pivot.asc_moveToDataField(api, item.field, dataIndex);
-        nameValues(pivot);
-      }),
+      }, nameValues),
     setSummary: (item, summary) =>
       withPivot((pivot) => {
         const value = item.value && pivot.asc_getDataFields()?.[item.value.index];
