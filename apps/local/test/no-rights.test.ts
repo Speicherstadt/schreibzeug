@@ -1,4 +1,4 @@
-import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { apiErrorSchema, folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
@@ -106,6 +106,17 @@ it("says that the folder itself must not be read, in the list and under recent f
   await allow(local.root, 0);
   expect(await refusal(local.request("/api/nodes?parent=root"))).toEqual([403, "folder_unreadable"]);
   expect(await refusal(local.request("/api/recent"))).toEqual([403, "folder_unreadable"]);
+});
+
+it("does not say that of a folder with only a link to a place that must not be read", async () => {
+  const [folder, closedFolder] = [join(local.root, "Offen"), join(local.root, "Zu")];
+  await mkdir(folder);
+  await mkdir(closedFolder);
+  await writeFile(join(closedFolder, "a.md"), "x");
+  await symlink(join(closedFolder, "a.md"), join(folder, "Link.md"));
+  const id = await idOf("Offen");
+  await allow(closedFolder, 0);
+  expect((await listing(id)).children).toEqual([]);
 });
 
 it("finds and lists the other files when a folder among them must not be read", async () => {

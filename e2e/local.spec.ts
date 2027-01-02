@@ -163,6 +163,35 @@ test.describe("files on this computer", () => {
     });
   });
 
+  test("a new file from the menu of an open one does not go elsewhere when the folder is read-only", async ({
+    page,
+  }, testInfo) => {
+    const name = folderName(testInfo.title);
+    await mkdir(join(E2E_LOCAL_ROOT, name), { recursive: true });
+    await writeFile(join(E2E_LOCAL_ROOT, name, "Notiz.txt"), "x");
+    await openOwnFolder(page, name);
+    await page.getByRole("link", { name: "Notiz.txt", exact: true }).click();
+    // Wie oben: nur der Ordner ist schreibgeschützt, der oberste nicht.
+    await page.route("**/api/files/blank", (route) =>
+      route.request().postDataJSON().parentId === null
+        ? route.continue()
+        : route.fulfill({
+            status: 403,
+            json: { error: { kind: "forbidden", code: "folder_read_only", message: "x" } },
+          }),
+    );
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Neues Dokument", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Neues Dokument" });
+    const fileName = `${name.slice(0, 20)} neu ${testInfo.retry}`;
+    await dialog.getByRole("textbox").fill(fileName);
+    await dialog.getByRole("textbox").press("Enter");
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Der Ordner ist schreibgeschützt. Du darfst darin nichts ändern.",
+    );
+    expect(existsSync(join(E2E_LOCAL_ROOT, `${fileName}.docx`))).toBe(false);
+  });
+
   test("renames a file on disk", async ({ page }, testInfo) => {
     const name = folderName(testInfo.title);
     await mkdir(join(E2E_LOCAL_ROOT, name), { recursive: true });

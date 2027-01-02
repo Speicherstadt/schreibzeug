@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { apiErrorSchema, folderListingSchema } from "@schreibzeug/files-api";
+import { apiErrorSchema, folderListingSchema, ifMatchHeader } from "@schreibzeug/files-api";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Local, startLocal } from "./harness";
 
@@ -98,4 +98,42 @@ it.each(["EPERM", "EACCES", "EBUSY"])(
 it("says that a folder is gone instead of showing it empty", async () => {
   vi.mocked(fs.readdir).mockRejectedValue(systemError("ENOENT"));
   expect(await refusal(local.request("/api/nodes?parent=root"))).toEqual([404, "not_found"]);
+});
+
+// So lehnt Windows das Lesen ab, wenn ein Programm die Datei ohne Lesefreigabe offen hält.
+it("says that another program has the file open when it cannot be read", async () => {
+  const over = { "if-match": ifMatchHeader("0".repeat(64)) };
+  vi.mocked(fs.readFile).mockRejectedValue(systemError("EBUSY"));
+  vi.mocked(fs.open).mockRejectedValue(systemError("EBUSY"));
+  vi.mocked(fs.copyFile).mockRejectedValue(systemError("EBUSY"));
+  const inUse = [403, "file_in_use"];
+  expect(await refusal(local.request(`/api/files/${id}/content`))).toEqual(inUse);
+  expect(
+    await refusal(local.request(`/api/files/${id}/content`, { method: "PUT", body: "neu", headers: over })),
+  ).toEqual(inUse);
+  expect(await refusal(copy())).toEqual(inUse);
+});
+
+// Ein Ordner, in dem man anlegen, aber nichts löschen oder umbenennen darf, etwa auf einem Netzlaufwerk.
+it("leaves no more than the one file it could not remove", async () => {
+  vi.mocked(fs.rename).mockRejectedValue(systemError("EPERM"));
+  vi.mocked(fs.rm).mockRejectedValue(systemError("EPERM"));
+  expect(await refusal(save())).toEqual([403, "entry_locked"]);
+  expect(await readdir(local.root)).toHaveLength(2);
+});
+
+// Auf macOS bekommt die Kopie einer geschützten Datei deren Schutz mit und lässt sich nicht umbenennen.
+it("copies without renaming", async () => {
+  vi.mocked(fs.rename).mockRejectedValue(systemError("EPERM"));
+  expect((await copy()).status).toBe(201);
+  expect(await readdir(local.root)).toEqual(expect.arrayContaining(["a (Kopie).md", "a.md"]));
+});
+
+it("says that the folder is gone when something is to go into it", async () => {
+  await rm(local.root, { recursive: true });
+  expect(await refusal(blank())).toEqual([404, "not_found"]);
+  expect(await refusal(local.json("/api/folders", "POST", { parentId: null, name: "Neu" }))).toEqual([
+    404,
+    "not_found",
+  ]);
 });
