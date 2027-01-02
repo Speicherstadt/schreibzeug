@@ -40,8 +40,8 @@ export type Ended = Pick<Session, "baseVersion" | "key" | "cuts" | "struck"> & {
  * Kennung, die er bis dahin hatte. Ist es leer, kann es gekürzt sein, und wer vorher ging, hält das
  * Zurückgenommene. Eine abgelehnte Kopie ist es nie (save-lock.ts `refused`). Wer nur ansah und beim Streichen
  * schon keine Leitung mehr hatte, zählt hier noch mit: Ihn hält `struck` auf, das die nächste Sitzung erbt, solange
- * der Server läuft. Nur bei leerem Protokoll: Sonst beginnt sie an einer neuen Version, und sein Editor öffnet
- * ohnehin neu (editor-core collab.ts `restarted`).
+ * der Server läuft. Nur bei leerem Protokoll: Sonst beginnt sie an einer neuen Version, und der Kanal seines
+ * Editors endet, bevor der sich wieder anmeldet (editor-core collab.ts `restarted`).
  */
 export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
   const { refused } = session.saveLock;

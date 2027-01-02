@@ -61,8 +61,8 @@ Otherwise it answers with error 4004, and the document has to be reopened.
 The same goes for a copy that may still hold someone else's change that has been taken back since (`struck.ts`), also
 in the next session: only those who left after the last change to the log, an undo included, have the copy the next
 one goes on from (`restart.ts` `endedOf`). If the log ended up empty, the next session also inherits what was cut, for
-a viewer whose line was dead by then without the relay knowing; otherwise it starts at a newer version, and their page
-opens that one.
+a viewer whose line was dead by then without the relay knowing; otherwise it starts at a newer version, and their channel
+closes before the engine can come back (below).
 
 If the relay has started a new session at a different version, or the channel has given up, the channel closes and
 tells the engine that the reconnection failed. If the engine is still loading, the app opens the new version by itself
