@@ -104,6 +104,32 @@ describe("undoing after someone cut cells and pasted them on another sheet", () 
     expect(chart.row).toBe(4);
   });
 
+  const A5B5 = { ...A5, c2: 1 };
+  const cutBoth = { nSheetId: "1", oData: { from: A5B5, to: { ...B6, c2: 2 }, sheetIdTo: "2" } };
+
+  /** Sonst überschreibt das Zurückschieben leerer Zellen, was inzwischen an ihrem alten Platz steht. */
+  it.each([
+    {
+      what: "cells moved there before",
+      oData: { from: A5B5, to: { r1: 0, c1: 0, r2: 0, c2: 1 }, sheetIdTo: "1" },
+    },
+    { what: "a split merge", oData: { from: null, to: A5B5 } },
+    { what: "a sort", oData: { bbox: A5B5 } },
+  ])("drops $what when all its cells are gone", ({ oData }) => {
+    const undone = { nSheetId: "1", oData, row: 4 };
+    expect(openSheetEditor()("UndoRedoWoorksheet", undone, cutBoth)).toBe(false);
+  });
+
+  it("keeps a sort that reaches beyond them", () => {
+    const undone = { nSheetId: "1", oData: { bbox: { ...A5B5, r2: 9 } }, row: 4 };
+    expect(openSheetEditor()("UndoRedoWoorksheet", undone, cutBoth)).toBe(true);
+  });
+
+  it("keeps a comment on the whole workbook: it names no sheet and the first cell", () => {
+    const undone = { nSheetId: null, oData: { nRow: 4, nCol: 0 }, row: 4 };
+    expect(openSheetEditor()("UndoRedoComment", undone, moveTo("2"))).toBe(true);
+  });
+
   it("still follows cells moved on their own sheet", () => {
     const undone = cell(4, 0);
     expect(openSheetEditor()("UndoRedoCell", undone, moveTo("1"))).toBe(true);
