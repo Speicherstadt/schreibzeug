@@ -68,6 +68,8 @@ const TAX_NUMBER = /Steuer(?:-?nummer|-?Nr\.?)\s*:?\s*(\d[\d/ ]{7,}\d)/i;
 const IBAN = /IBAN\s*:?\s*([A-Z]{2}\d{2}(?:\s?[A-Z\d]){11,30})/i;
 const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+/** Was neben einer Anschrift sagt, dass es die des Verkäufers ist. */
+const SELLER_DETAILS = [EMAIL, VAT_ID, TAX_NUMBER, IBAN];
 const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(.+)$/;
 const STREET = /^\D.*\s\d+\s?[a-z]?(?:\s?-\s?\d+)?$/i;
 
@@ -164,27 +166,61 @@ const addressInBlock = (lines: Line[]): FoundAddress | undefined => {
   };
 };
 
+/** Ob in den Zeilen die Anschrift des Verkäufers steht, auch unter anderem Text wie im Informationsblock. */
+const isSellers = (lines: Line[], seller: FoundAddress | undefined): boolean => {
+  const found = addressInBlock(lines);
+  return (
+    seller !== undefined &&
+    found?.postcode === seller.postcode &&
+    found?.street === seller.street &&
+    lines.some(({ text }) => text.trim() === seller.name)
+  );
+};
+
+/**
+ * Die Anschrift in einem Textfeld, das am ersten Textblock hängt oder davor, etwa am Absatz mit der Rechnungsnummer.
+ * Nur wenn es eine einzige ist, denn wessen Anschrift es ist, sagt die Stelle nicht. Eine mit Überschrift
+ * („Leistungsort:“) zählt nicht. Ist der Verkäufer unbekannt, kann es auch seine sein: Dann zählt keine mit E-Mail,
+ * Steuernummer oder Konto, und keine, wenn im Text noch eine steht.
+ */
+const addressInBoxes = (lines: Line[], sellers: (FoundAddress | undefined)[]): FoundAddress | undefined => {
+  const text = lines.filter(({ box }) => box === undefined);
+  const lastOfBlock = blocksIn(text)[0]?.at(-1);
+  const next = lastOfBlock && text[text.indexOf(lastOfBlock) + 1];
+  const boxes = (next ? lines.slice(0, lines.indexOf(next)) : lines).filter(({ box }) => box !== undefined);
+  const unknown = sellers.every((one) => one === undefined);
+  const counts = (block: Line[]) =>
+    !block[0]?.text.trim().endsWith(":") &&
+    !sellers.some((one) => isSellers(block, one)) &&
+    !(unknown && block.some((line) => SELLER_DETAILS.some((pattern) => pattern.test(line.text))));
+  const found = blocksIn(boxes)
+    .filter(counts)
+    .flatMap((block) => addressInBlock(block) ?? []);
+  const open = unknown && blocksIn(text).some((block) => addressInBlock(block));
+  return found.length === 1 && !open ? found[0] : undefined;
+};
+
 /**
  * The address field: the first block of text after the sender's line, auch wenn an einer seiner Zeilen ein Textfeld
  * hängt. Eine Anschrift in einem Textfeld davor geht vor, außer es ist die der Absenderzeile: Sie steht oft auch im
  * Informationsblock (DIN 5008). Ohne Absenderzeile ist offen, wessen Anschrift danach käme; dann zählt nur der
- * erste Block.
+ * erste Block. Steht dort keine Anschrift, zählt die in einem Textfeld daran (`addressInBoxes`); `seller` ist der
+ * Verkäufer, auch wenn er nur in Kopf- oder Fußzeile steht.
  */
-const addressField = (lines: Line[]): FoundAddress => {
+const addressField = (lines: Line[], seller: FoundAddress | undefined): FoundAddress => {
   const start = lines.findIndex(({ text }) => addressInLine(text) !== undefined) + 1;
   const sender = addressInLine(lines[start - 1]?.text ?? "");
   const rest = lines.slice(start);
   const last = rest.filter(({ box }) => box === undefined)[FIELD_LINES - 1];
   const after = last ? rest.slice(0, rest.indexOf(last) + 1) : rest;
-  if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? {};
+  const beside = () => addressInBoxes(rest, [sender, seller]) ?? {};
+  if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? beside();
   const field = blocksIn(after.filter(({ box }) => box === undefined))[0] ?? [];
   const before = field[0] ? after.slice(0, after.indexOf(field[0])) : after;
-  const inBox = first(blocksIn(before.filter(({ box }) => box !== undefined)), (block) => {
-    const found = addressInBlock(block);
-    const same = found?.postcode === sender.postcode && found?.street === sender.street;
-    return same && block.some(({ text }) => text.trim() === sender.name) ? undefined : found;
-  });
-  return inBox ?? addressInBlock(field) ?? {};
+  const inBox = first(blocksIn(before.filter(({ box }) => box !== undefined)), (block) =>
+    isSellers(block, sender) ? undefined : addressInBlock(block),
+  );
+  return inBox ?? addressInBlock(field) ?? beside();
 };
 
 const emptyParty = (): DraftParty => ({ name: "", street: "", postcode: "", city: "", country: "DE" });
@@ -267,7 +303,7 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       serviceTo,
       currency: "EUR",
       seller,
-      buyer: party(emptyParty(), addressField(bodyLines)),
+      buyer: party(emptyParty(), addressField(bodyLines, sellerFound)),
       lines,
       taxMode: smallBusiness ? "small-business" : "regular",
     },

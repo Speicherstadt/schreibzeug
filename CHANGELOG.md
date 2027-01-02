@@ -121,6 +121,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Word files with text boxes**: Claude and the e-invoice dialog now read the text beside a text box, for example an
   invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
   text in the box could come twice.
+- **E-invoices, address in a text box**: the dialog also finds the buyer when the text box with the address sits at
+  the paragraph with the invoice number.
 
 **Upgrading:**
 

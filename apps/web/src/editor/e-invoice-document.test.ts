@@ -174,4 +174,76 @@ describe("an invoice read from a .docx with text boxes", () => {
     const { seller } = await draftOf(top, p(), buyer, "<w:p/>".repeat(9));
     expect(seller).toMatchObject({ name: "Muster GmbH", city: "Hamburg" });
   });
+
+  describe("at a paragraph with text", () => {
+    const customer = box("Kunde AG", "Marktweg 5", "80331 München");
+    const letter = p() + p(r("Sehr geehrte Damen und Herren,")) + p();
+    const heading = (...boxes: string[]) => p(...boxes, r("Rechnung Nr. 4711")) + letter;
+    const withHeader = async (body: string, header: string) => {
+      const { docxContent, draftFromDocument } = await loadEinvoiceWriter();
+      const part = (content: string) => strToU8(`<w:document ${W}><w:body>${content}</w:body></w:document>`);
+      const parts = { "word/document.xml": part(body), "word/header1.xml": part(header) };
+      return draftFromDocument(docxContent(zipSync(parts))).draft;
+    };
+
+    it.each([
+      ["with the sender's line above", p(r(sender)), ""],
+      ["with the sender's line in the page header", "", p(r(sender))],
+      ["without a sender's line", "", ""],
+      ["after a box with the details", p(details), ""],
+    ])("finds the buyer %s, and the invoice number", async (_, above, header) => {
+      const draft = await withHeader(above + heading(customer), header);
+      expect(draft.buyer).toMatchObject({ name: "Kunde AG", street: "Marktweg 5", city: "München" });
+      expect(draft.number).toBe("4711");
+    });
+
+    it.each([
+      ["above", p(r(sender)), ""],
+      ["in the page header", "", p(r(sender))],
+    ])(
+      "does not take the seller's address for the buyer, with the sender's line %s",
+      async (_, above, header) => {
+        expect((await withHeader(above + heading(box(...own)), header)).buyer.name).toBe("");
+        expect((await withHeader(above + heading(box(...own), customer), header)).buyer.name).toBe(
+          "Kunde AG",
+        );
+      },
+    );
+
+    it("leaves the buyer open when two addresses could be it", async () => {
+      const site = box("Baustelle Nord", "Weg 3", "22222 Ort");
+      expect((await draftOf(heading(box(...own), customer))).buyer.name).toBe("");
+      expect((await draftOf(p(r(sender)), heading(customer, site))).buyer.name).toBe("");
+    });
+
+    it("leaves the buyer open when the box can be the seller's, whom nothing else names", async () => {
+      const field = p(r("Kunde AG")) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
+      expect((await draftOf(heading(box(...own)), field)).buyer.name).toBe("");
+      expect((await draftOf(heading(box(...own, "post@muster.example")))).buyer.name).toBe("");
+      expect((await draftOf(heading(box(...own, "USt-IdNr.: DE123456789")))).buyer.name).toBe("");
+    });
+
+    it("does not take an address further down in the text for the buyer", async () => {
+      const further = heading() + p(r("Kunde AG")) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
+      expect((await draftOf(further)).buyer.name).toBe("");
+    });
+
+    it("does not take an address with a label for the buyer", async () => {
+      const site = box("Leistungsort:", "Baustelle Nord", "Weg 3", "22222 Ort");
+      expect((await draftOf(p(r(sender)), heading(site))).buyer.name).toBe("");
+      expect((await draftOf(p(r(sender)), heading(site, customer))).buyer.name).toBe("Kunde AG");
+    });
+
+    it("keeps the buyer of the address field when another address is in a box beside it", async () => {
+      const site = box("Baustelle Nord", "Weg 3", "22222 Ort");
+      const field = p(r("Kunde AG"), site) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
+      expect((await draftOf(p(r(sender)), field)).buyer.name).toBe("Kunde AG");
+    });
+
+    it("does not take a box further down for the buyer", async () => {
+      const further = p(r("Betreff")) + p() + p(r("Leistung"), customer) + p();
+      expect((await draftOf(p(r(sender)), further)).buyer.name).toBe("");
+      expect((await draftOf(further)).buyer.name).toBe("");
+    });
+  });
 });
