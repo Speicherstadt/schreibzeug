@@ -13,6 +13,8 @@ describe("an invoice with a very long line", () => {
   it.each([
     ["a word", "a".repeat(LENGTH)],
     ["a gap", `a${gap}b`],
+    // JavaScriptCore sucht anders, sobald eine Zeile ein Zeichen außerhalb von Latin-1 hat.
+    ["a gap after a euro sign, below a due date", `zahlbar bis auf Weiteres\n1,00 €${gap}b`],
     ["a gap after the date's label", `Rechnungsdatum${gap}offen`],
     ["a gap after the date of service's label", `Leistungsdatum${gap}offen`],
     ["a gap after the VAT ID's label", `USt-IdNr.${gap}-`],
