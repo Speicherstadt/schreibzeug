@@ -389,7 +389,9 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   ThemeLoader?: { ThemesUrlAbs: string };
   /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
   sync_StartAction(type: number, id: number): void;
-  sync_EndAction(type: number, id: number): void;
+  sync_EndAction(type: number, id: number, restriction?: number): void;
+  /** common/apiBase.js: ob eine Aktion läuft, die das Bearbeiten sperrt, wie „Verbindung weg“. */
+  isActionWithRestriction(): boolean;
   asc_CloseFile?(): void;
   onDocumentContentReady(): void;
 }
@@ -604,7 +606,8 @@ export interface EngineWindow extends Window {
     asc_CColor: EngineColorConstructor;
     /** common/commonDefines.js */
     c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
-    c_oAscAsyncActionType: { BlockInteraction: number };
+    c_oAscAsyncActionType: { BlockInteraction: number; Information: number };
+    c_oAscRestrictionType: { View: number };
   };
   AscFonts: FallbackFontWindow["AscFonts"] & {
     g_fonts_streams: FontStream[];

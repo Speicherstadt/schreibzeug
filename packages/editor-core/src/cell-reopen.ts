@@ -54,7 +54,17 @@ export type ReopeningApi = {
   controller: EventsController;
   /** common/editorscommon.js: ob die Engine selbst auf Maus und Fenster hört. */
   frameManager: { isInitFrameManager: boolean };
+  /** common/apiBase.js: ob eine Aktion läuft, die das Bearbeiten sperrt, wie „Verbindung weg“. */
+  isActionWithRestriction(): boolean;
+  sync_EndAction(type: number, id: number, restriction?: number): void;
   wb: RetiringView & { getWorksheet(): SheetPlace };
+};
+
+/** common/commonDefines.js */
+type ActionConstants = {
+  c_oAscAsyncActionType: { Information: number };
+  c_oAscAsyncAction: { Disconnect: number };
+  c_oAscRestrictionType: { View: number };
 };
 
 /** common/editorscommon.js CDocumentUrls */
@@ -121,6 +131,9 @@ const retireView = (view: RetiringView): void => {
   view.externalSelectionController.wb = null;
 };
 
+/** cell/view/EventsController.js `_createScrollBars`; die Ecke entsteht jedes Mal neu, auch wenn es sie schon gibt. */
+const SCROLLBAR_IDS = ["ws-v-scrollbar", "ws-h-scrollbar", "ws-scrollbar-corner"];
+
 /**
  * Der Controller bleibt und bekommt mit `init` die neue Ansicht. Auf Maus und Fenster hört er schon; noch einmal, und
  * jeder Klick zählte doppelt. Die alten Rollbalken gehen erst jetzt, wie in der Versionsgeschichte (cell/api.js, beim
@@ -129,7 +142,7 @@ const retireView = (view: RetiringView): void => {
 const takeNextView = ({ controller, frameManager }: ReopeningApi, page: Document): void => {
   const { init } = controller;
   controller.init = (...args) => {
-    for (const id of ["ws-v-scrollbar", "ws-h-scrollbar"]) page.getElementById(id)?.remove();
+    for (const id of SCROLLBAR_IDS) page.getElementById(id)?.remove();
     controller.vsbApi = null;
     controller.hsbApi = null;
     const { isInitFrameManager } = frameManager;
@@ -224,15 +237,32 @@ export const followCuts = (
   };
 };
 
+/**
+ * Bricht die neue Verbindung vor der Anmeldung ab, sagt die Engine „Verbindung weg“. Beenden würde sie das nur, wenn sie
+ * sich schon einmal angemeldet hatte (common/docscoapi.js `_onAuth`), und neu geöffnet tut sie es zum ersten Mal.
+ */
+const endDisconnect = (api: ReopeningApi, Asc: ActionConstants): void => {
+  if (!api.isActionWithRestriction()) return;
+  const { c_oAscAsyncActionType: type, c_oAscAsyncAction: action, c_oAscRestrictionType: restriction } = Asc;
+  api.sync_EndAction(type.Information, action.Disconnect, restriction.View);
+};
+
 /** Richtet es für eine Tabelle ein, die jemand nur ansieht. Ohne andere kürzt niemand etwas. */
 export const reopenAfterCuts = (
-  win: Timers & Pick<Window, "document"> & { AscCommon: { g_oDocumentUrls: ImageUrls } },
-  api: ReopeningApi & { asc_registerCallback(name: "asc_onDocumentContentReady", opened: () => void): void },
+  win: Timers &
+    Pick<Window, "document"> & { Asc: ActionConstants; AscCommon: { g_oDocumentUrls: ImageUrls } },
+  api: ReopeningApi & {
+    asc_registerCallback(
+      name: "asc_onDocumentContentReady" | "asc_onAuthParticipantsChanged",
+      told: () => void,
+    ): void;
+  },
   store: { get(): { session: { seen: number }; comments: readonly { id: string }[] } },
   dispatch: (event: { type: "commentsRemoved"; ids: string[] }) => void,
 ): void => {
   const urls = win.AscCommon.g_oDocumentUrls;
   const cuts = followCuts(api, { win, urls, length: () => store.get().session.seen });
+  api.asc_registerCallback("asc_onAuthParticipantsChanged", () => endDisconnect(api, win.Asc));
   api.asc_registerCallback("asc_onDocumentContentReady", () => {
     cuts.opened();
     const there = commentIdsOf(api);

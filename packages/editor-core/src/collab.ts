@@ -176,6 +176,7 @@ export const joinSession = (
         socket.onclose = null;
         socket.close();
         open = false;
+        attempt = 0;
         pending.length = 0;
         connect();
       },
@@ -235,6 +236,8 @@ export const joinSession = (
           end();
           return;
         }
+        // Der erste Versuch nach `rejoin`: Die Engine hält sich noch für verbunden, und niemand sähe, dass es hakt.
+        if (!wasOpen && attempt === 0) listener?.lost();
         // Hat sie inzwischen neu angefangen (`rejoin`), gibt es schon eine andere.
         const lost = socket;
         setTimer(() => {
