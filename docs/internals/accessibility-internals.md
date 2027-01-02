@@ -42,7 +42,9 @@ For developers and auditors. The short version is under [Accessibility](https://
   [ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) with manual activation has it: left and right,
   Home and End go along the tabs, Enter or Space switches to the sheet (`src/sheets/sheet-tabs.tsx`).
 
-  If someone else deletes the sheet whose tab has the focus, it goes to the tab of the sheet in view.
+  If someone else deletes the sheet whose tab has the focus, it goes to the tab of the sheet in view. If its rename
+  dialog is open, the message that replaces the form has the focus, not the button: the next space typed would close it
+  unread.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet tabs, the
   comments or the mail merge bar** the focus is back in the document, so typing goes on there, also once the comments
   are closed.

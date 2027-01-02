@@ -177,6 +177,23 @@ describe("a copy the relay has sent away", () => {
     const cut = read([{ type: "schreibzeug:saved", index: -1, length: 12, cuts: 1 }], stored);
     expect(autosaveDelay(cut, false)).toBeNull();
   });
+
+  it("does not count what is saved in another session at the same version, only its own save", () => {
+    const inSession = (key: string, start: SessionProgress) =>
+      readProgress(
+        start,
+        JSON.stringify({ type: "schreibzeug:session", baseVersion: 1, key }),
+        false,
+        "opened with",
+      );
+    const saved = { type: "schreibzeug:saved", index: 13, length: 13, cuts: 0 };
+    // Nach einem Abriss ist es meist dieselbe: Was dort gespeichert ist, zählt weiter.
+    expect(isAhead(read([refused, saved], inSession("opened with", typed)))).toBe(false);
+    // Die eigene verfiel ungespeichert, ihre Änderungen stehen nur noch hier.
+    const other = read([saved, refused, saved], inSession("another", typed));
+    expect(isOwnAhead({ ...other, ownUpTo: 6 })).toBe(true);
+    expect(isAhead(ownSaveStored(other, { seen: 6 }))).toBe(false);
+  });
 });
 
 /*

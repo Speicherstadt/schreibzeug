@@ -68,6 +68,10 @@ const start = () => {
     },
   };
   const asked: ((result: Answer) => void)[] = [];
+  /** Zellen, deren fremder Wert angekommen, aber noch nicht im Blatt ist. */
+  const waiting = new Set<string>();
+  /** Antworten, wie die Engine sie bekam: Nach einem Ja trägt sie die Sperre als eigene ein. */
+  const registered: object[] = [];
   /** Der Wert kommt ins Blatt, solange die Zelle noch offen ist (cell/view/CellEditorView.js `close`). */
   const cellEditor = {
     isOpened: false,
@@ -80,16 +84,22 @@ const start = () => {
   const workbook: EditedWorkbook = {
     cellEditor,
     _onEditCell: () => {
+      workbook.collaborativeEditing.m_arrCheckLocks = [{ range: place.range }];
       workbook.collaborativeEditing.onEndCheckLock((isGranted: boolean) => {
         if (!isGranted) cellEditor.isOpened = false;
       });
       cellEditor.isOpened = true;
     },
     collaborativeEditing: {
+      m_arrCheckLocks: [],
+      getLockIntersection: (wanted) => waiting.has((wanted as { range: string }).range) && {},
       onEndCheckLock: (callback) => {
         asked.push((result) => workbook.collaborativeEditing.onCallbackAskLock(result, callback));
       },
-      onCallbackAskLock: (result, callback) => callback?.(!result.error),
+      onCallbackAskLock: (result, callback) => {
+        registered.push(result);
+        callback?.(!result.error);
+      },
     },
   };
   takeBackRefusedCells(workbook, history);
@@ -105,7 +115,20 @@ const start = () => {
     place.range = next;
   };
   const values = () => (history.Points as Step[]).slice(0, history.Index + 1).map(({ value }) => value);
-  return { seen, steps, history, place, cellEditor, workbook, open, enter, values };
+  return {
+    seen,
+    steps,
+    history,
+    place,
+    cellEditor,
+    workbook,
+    waiting,
+    registered,
+    asked,
+    open,
+    enter,
+    values,
+  };
 };
 
 describe("takeBackRefusedCells", () => {
@@ -301,5 +324,52 @@ describe("takeBackRefusedCells", () => {
     const answers: boolean[] = [];
     sheet.workbook.collaborativeEditing.onCallbackAskLock(REFUSED, (isGranted) => answers.push(isGranted));
     expect(answers).toEqual([false]);
+  });
+
+  describe("das Ja kommt erst nach dem Wert der anderen Person (#783)", () => {
+    const GRANTED = { lock: {} };
+
+    it("nimmt den eigenen Wert zurück wie nach einer Absage und lässt die nächste Zelle offen", () => {
+      const sheet = start();
+      const answer = sheet.open("A1");
+      sheet.enter("A2");
+      sheet.waiting.add("A1");
+      sheet.open("A2");
+      answer(GRANTED);
+      expect(sheet.values()).toEqual(["alt"]);
+      expect(sheet.cellEditor.isOpened).toBe(true);
+    });
+
+    it("schließt die Zelle, die noch offen ist", () => {
+      const sheet = start();
+      const answer = sheet.open("A1");
+      sheet.waiting.add("A1");
+      answer(GRANTED);
+      expect(sheet.cellEditor.isOpened).toBe(false);
+    });
+
+    it("sagt auch anderen Änderungen ab, etwa Entf, und die Engine hält die Sperre nicht für ihre", () => {
+      const sheet = start();
+      const editing = sheet.workbook.collaborativeEditing;
+      const answers: boolean[] = [];
+      editing.m_arrCheckLocks = [{ range: "B1" }, { range: "A1" }];
+      editing.onEndCheckLock((isGranted) => answers.push(isGranted));
+      // Die Engine fragt inzwischen nach einer anderen Zelle und verwendet dafür dieselbe Liste.
+      editing.m_arrCheckLocks.splice(0, 2, { range: "C1" });
+      sheet.waiting.add("A1");
+      sheet.asked.at(-1)?.(GRANTED);
+      expect(answers).toEqual([false]);
+      // Mit einer eigenen Sperre auf ein Diagramm ließe sie den nächsten Versuch zu, obwohl die fremde Änderung wartet.
+      expect(sheet.registered).toEqual([{ error: expect.any(String) }]);
+    });
+
+    it("lässt Werte in Zellen stehen, in denen nichts wartet", () => {
+      const sheet = start();
+      const answer = sheet.open("A1");
+      sheet.enter("A2");
+      sheet.waiting.add("C7");
+      answer(GRANTED);
+      expect(sheet.values()).toEqual(["alt", "A1"]);
+    });
   });
 });

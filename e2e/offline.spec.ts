@@ -22,6 +22,10 @@ import { test } from "./test";
 
 const UNREACHABLE = "Der Server ist nicht erreichbar.";
 
+// Nach einer gescheiterten Änderung holt die App die Liste neu, manchmal erst, wenn der Test schon endet. Sonst
+// scheitert der ganze Lauf an dieser Anfrage, obwohl jeder Test besteht.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 type Start = { page: Page; browser: Browser; baseURL: string | undefined; id: string; ben: string };
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();

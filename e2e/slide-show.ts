@@ -14,3 +14,9 @@ export const shownSlide = async (page: Page): Promise<number | null> => {
     return show?.Mode ? show.SlideNum : null;
   });
 };
+
+/** Ein Browser, der kein Vollbild gibt: Die Vorführung füllt dann die Fläche des Editors. */
+export const refuseFullScreen = (page: Page) =>
+  page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
+  });

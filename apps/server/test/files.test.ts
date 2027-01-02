@@ -471,6 +471,7 @@ describe("a save from a shared session", () => {
   const relayedServer = async () => {
     const stored: Array<[string, number, SessionSave]> = [];
     const begun: string[] = [];
+    const replaced: Array<[string, number, SessionSave | null]> = [];
     // The relay's session started at version 1.
     const hub = {
       begin: (id: string, save: SessionSave) => {
@@ -479,6 +480,11 @@ describe("a save from a shared session", () => {
       },
       stored: (...args: [string, number, SessionSave]) => stored.push(args),
       abandon: () => {},
+      mayReplace: (id: string) => {
+        begun.push(id);
+        return true;
+      },
+      replaced: (...args: [string, number, SessionSave | null]) => replaced.push(args),
       session: () => undefined,
     } as unknown as Hub;
     const upgradeWebSocket = (() => () => new Response(null, { status: 426 })) as unknown as UpgradeWebSocket;
@@ -496,11 +502,11 @@ describe("a save from a shared session", () => {
       await relayed.app.request("/api/files", { method: "POST", body: form, headers: { cookie: anna } }),
       201,
     );
-    return { relayed, put, file, stored, anna, begun };
+    return { relayed, put, file, stored, replaced, anna, begun };
   };
 
   it("tells the relay which version holds how much of the session's log", async () => {
-    const { relayed, put, file, stored, anna } = await relayedServer();
+    const { relayed, put, file, stored, replaced, anna } = await relayedServer();
     try {
       const session = await relayed.app.request("/api/auth/get-session", { headers: { cookie: anna } });
       const account = ((await session.json()) as { user: { id: string } }).user.id;
@@ -512,6 +518,10 @@ describe("a save from a shared session", () => {
       expect(stored).toEqual([
         [file.id, 2, { baseVersion: 1, index: 7, key, account }],
         [file.id, 5, { baseVersion: 1, index: 8, account }],
+      ]);
+      expect(replaced).toEqual([
+        [file.id, 3, null],
+        [file.id, 4, null],
       ]);
     } finally {
       await relayed.stop();

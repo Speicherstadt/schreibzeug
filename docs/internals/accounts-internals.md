@@ -295,6 +295,15 @@ reset a password, [Managing accounts](#managing-accounts)) and `/sign/:token` (a
 [PDFs](pdf-signatures.md#signatures-from-others)) sits under a route that first reads the session and sends everyone without a
 session to `/login?redirect=…` (`src/router.tsx`).
 
+The app keeps who is signed in for as long as it is open. In an editor nobody reads it, and without a network “Back”
+would otherwise lead nowhere after five minutes, when TanStack Query forgets what nobody uses. After five minutes it
+asks again before it opens a page, because someone else may have signed in in another tab. If no answer comes, the old
+one still counts until the server answers a query again (`src/main.tsx`), in an editor until it is left, so that the
+open document stays; the server checks every request itself. If there is no answer yet and none comes, or the server
+answers with an error, `src/page-failure.tsx` says why and offers another try, and tries by itself once the network is
+back. The same page stands in for one that breaks or misses a part, as after an update of the server; there the button
+reloads, once the server answers.
+
 A `401` on a later query or mutation of TanStack Query does the same, and the sign-in leads back to the page that was
 open (`src/main.tsx`). It comes at once, without waiting for a query's retries; only the editor waits for them,
 because signing in in another tab lets a retry succeed. After signing out or in again in the same tab, a late `401`

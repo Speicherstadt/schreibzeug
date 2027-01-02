@@ -119,9 +119,15 @@ test("without an answer a mail merge says that the server cannot be reached", as
   );
 });
 
+/** Ohne Netz, und der Browser hat die Schriften auch nicht im Zwischenspeicher; sonst gelänge das PDF (pdf-fonts.spec.ts). */
+const goOfflineWithoutFonts = async (page: Page) => {
+  await page.route("**/fonts/**", (route) => route.abort("internetdisconnected"));
+  await goOffline(page);
+};
+
 test("without a network a PDF says that the server cannot be reached", async ({ page }, testInfo) => {
   await open(page, testInfo, "hello.docx");
-  await goOffline(page);
+  await goOfflineWithoutFonts(page);
   await choose(page, "Datei", "Als PDF herunterladen");
   await expect(headerNotice(page)).toHaveText(`Das PDF konnte nicht erstellt werden: ${UNREACHABLE}`);
 });
@@ -133,7 +139,7 @@ test("without a network an e-invoice says that the server cannot be reached", as
     .getByRole("group", { name: "Rechnungssteller" })
     .getByLabel("E-Mail")
     .fill("rechnung@lagertechnik-weber.example");
-  await goOffline(page);
+  await goOfflineWithoutFonts(page);
   await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
   await expect(dialog.getByText("Die E-Rechnung konnte nicht erstellt werden")).toHaveText(
     `Die E-Rechnung konnte nicht erstellt werden: ${UNREACHABLE}`,

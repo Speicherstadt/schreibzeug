@@ -2,8 +2,8 @@ import { createStore } from "@schreibzeug/editor-core";
 
 /**
  * Die ID der Person, die zuletzt angemeldet war (router.tsx), für Meldungen und Arbeit, die ihre Seite überdauern.
- * Nicht aus dem Zwischenspeicher der Sitzung: Der vergisst sie nach fünf Minuten ohne Seitenwechsel. Läuft die Sitzung
- * ab, bleibt es diese Person; meldet sie sich selbst ab, niemand.
+ * Nicht aus dem Zwischenspeicher der Sitzung: Dort steht niemand mehr, sobald ein 401 sie beendet (main.tsx). Hier
+ * bleibt es dann diese Person; meldet sie sich selbst ab, niemand.
  */
 export const lastPerson = createStore<string | null>(null);
 
