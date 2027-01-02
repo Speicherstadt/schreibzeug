@@ -1126,6 +1126,7 @@
   "search_bar_replace_with": "Ersetzen durch",
   "search_bar_replace_all": "Alle ersetzen",
   "sheet_view_csv_notice": "CSV-Datei: Gespeichert werden nur die Werte des ersten Blatts, ohne Formatierung und Formeln.",
+  "sheet_view_undo_refused": "Nicht rückgängig gemacht: In einer der Zellen schreibt gerade jemand anderes. Versuche es noch einmal, wenn die Person fertig ist.",
   "sheet_view_download_csv": "Als CSV herunterladen",
   "sheet_view_context_menu": "Kontextmenü",
   "slide_view_present": "Präsentieren",

@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { useUser } from "../account/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
-import { isBehindDialog } from "../ui/return-focus";
+import { isBehindDialog, useOnceUncovered } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { useShown } from "../ui/use-shown";
 import { keepMissed, takeMissed, useHasMissed } from "./missed-failures";
@@ -20,20 +20,6 @@ type Leaving = { id: string; next: readonly string[] };
 
 const focusRow = (body: HTMLElement | null, id: string, options?: FocusOptions) =>
   body?.querySelector(`tr[data-id="${id}"]`)?.querySelector<HTMLElement>("a, button")?.focus(options);
-
-/** Holt nach, was hinter einem modalen Dialog niemand hört: `act` läuft, sobald keiner mehr offen ist. */
-const useOnceUncovered = (waiting: boolean, act: () => void) =>
-  useEffect(() => {
-    if (!waiting) return;
-    const check = () => {
-      if (!isBehindDialog()) act();
-    };
-    // Bei jedem Rendern: Ging der Dialog mit seiner Zeile, ist er weg, ohne dass ein `close` kommt.
-    check();
-    // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
-    document.addEventListener("close", check, true);
-    return () => document.removeEventListener("close", check, true);
-  });
 
 /** Die Zeilen, die gleich gehen: Nimmt eine den Fokus mit, geht er zur nächsten. */
 const useLeavingRows = (

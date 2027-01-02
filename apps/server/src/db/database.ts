@@ -28,8 +28,9 @@ export type Connection = { db: Database; close: () => void };
 export const connect = (path: string): Connection => {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const sqlite = new SQLite(path, { create: true, strict: true });
+  // The timeout first: switching to WAL already needs the lock, which a server that is just stopping may still hold.
   sqlite.exec(
-    "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;",
+    "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;",
   );
   let open = true;
   const close = () => {
