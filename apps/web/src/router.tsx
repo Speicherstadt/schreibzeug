@@ -71,12 +71,23 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
   }
 };
 
+/** So lange gilt die Antwort, wer angemeldet ist. */
+const SESSION_MS = 5 * 60_000;
+
 /**
- * Wer angemeldet ist, oder `null`. Ist die Antwort schon älter, öffnet sich die Seite trotzdem gleich, und die App fragt
- * nebenher nach: In einem anderen Tab kann sich inzwischen jemand anderes angemeldet haben.
+ * Wer angemeldet ist, oder `null`. Danach fragt die App neu, bevor sie die Seite öffnet: In einem anderen Tab kann sich
+ * jemand anderes angemeldet haben, und die Seite nennt sonst den falschen Namen und hebt Text für die falsche Person
+ * auf. Kommt keine Antwort, gilt die alte weiter; der Server prüft ohnehin jede Anfrage selbst.
  */
-const whoIsSignedIn = ({ queryClient, account }: RouterContext) =>
-  queryClient.ensureQueryData({ ...account.session, revalidateIfStale: true });
+const whoIsSignedIn = async ({ queryClient, account: { session } }: RouterContext) => {
+  const known = queryClient.getQueryData(session.queryKey);
+  try {
+    return await queryClient.fetchQuery({ ...session, staleTime: SESSION_MS });
+  } catch (error) {
+    if (known !== undefined) return known;
+    throw error;
+  }
+};
 
 /** Eine Adresse, zu der es keine Seite gibt. */
 const NotFound = () => {

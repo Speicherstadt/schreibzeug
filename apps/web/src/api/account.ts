@@ -49,11 +49,15 @@ export const accountMessage = (error: AuthError): string =>
   (error.status === 403 && error.message) ||
   m.account_failed();
 
-/** Warum sich nicht sagen lässt, wer angemeldet ist. Danach fragt die App selbst: Es gibt nichts, was die Person änderte. */
-const sessionFailure = (error: AuthError): Error =>
-  ownFailure(
-    error.status >= 500 ? m.client_unexpected_reply({ status: String(error.status) }) : accountMessage(error),
-  );
+/** Der Server, oder wer für ihn antwortet, etwa die Anmeldeseite eines WLANs, sagt nichts Brauchbares. */
+const unexpected = (status: number): Error =>
+  ownFailure(m.client_unexpected_reply({ status: String(status) }));
+
+/** Warum sich nicht sagen lässt, wer angemeldet ist. */
+const sessionFailure = (error: AuthError): Error => {
+  const reason = accountMessage(error);
+  return reason === m.account_failed() ? unexpected(error.status) : ownFailure(reason);
+};
 
 /** Wirft bei einer gescheiterten Konto-Anfrage die Meldung zum Anzeigen, Better Auths Code als `cause`. */
 const fail = (error: AuthError): never => {
@@ -123,6 +127,7 @@ export const createAccount = (baseUrl: string) => {
       const { data, error } = await client.getSession();
       if (error) throw sessionFailure(error);
       if (!data) return null;
+      if (!data.user) throw unexpected(200);
       const { id, name, email } = data.user;
       return { id, name, email };
     },
@@ -132,6 +137,7 @@ export const createAccount = (baseUrl: string) => {
     gcTime: Number.POSITIVE_INFINITY,
     // Ohne Netz scheitert sie gleich, statt ohne ein Wort zu warten.
     networkMode: "always",
+    refetchOnReconnect: true,
   });
 
   /** Ob das Konto ein eigenes Passwort hat oder sich nur über den anderen Dienst anmeldet. */

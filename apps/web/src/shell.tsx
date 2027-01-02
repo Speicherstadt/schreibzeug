@@ -21,6 +21,7 @@ import { usePrefetchEngine } from "./editor/prefetch-engine";
 import { useEmbed } from "./embed/bridge";
 import { PageStatus } from "./files/page-status";
 import { SearchField } from "./files/search-field";
+import { InShell } from "./page-failure";
 import { m } from "./paraglide/messages";
 import { LowSpaceNotice } from "./storage/low-space-notice";
 import { StorageMeter } from "./storage/storage-meter";
@@ -276,7 +277,9 @@ export const Shell = () => {
           {!local && <SearchField />}
           <LowSpaceNotice />
           <PageStatus>
-            <Outlet />
+            <InShell value>
+              <Outlet />
+            </InShell>
           </PageStatus>
         </div>
       </main>
