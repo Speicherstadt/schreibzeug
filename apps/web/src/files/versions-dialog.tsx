@@ -55,7 +55,10 @@ const VersionList = ({ file, onClose, beforeRestore, onRestored }: Omit<Versions
   const stillShown = useShown();
   const restore = useFileMutation(async (number: number) => {
     const isReady = (await beforeRestore?.()) ?? true;
-    return isReady ? commands.restoreVersion(file.id, number) : null;
+    if (isReady) return commands.restoreVersion(file.id, number);
+    // Gleich, nicht erst mit den neuen Listen: Über diesem Dialog steht schon der, der fragt.
+    if (stillShown.current) onClose();
+    return null;
   });
   const client = useQueryClient();
   const keep = useMutation({

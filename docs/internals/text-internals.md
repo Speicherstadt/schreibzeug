@@ -118,7 +118,8 @@ WebSocket route); that isn't part of it yet.
 
 Before a version is restored from the editor, it saves what is still open, so that text is a version of its own. If
 someone else saved the file, the question above comes instead, and if the save fails, the list of versions says so; in
-both cases nothing is restored (`beforeRestore` in `apps/web/src/editor/text-page.tsx`).
+both cases nothing is restored. Whoever closes the list and types on while it runs is asked as well, and keeps the text
+(`apps/web/src/editor/use-restore.ts`).
 
 Versions, restoring, sharing, links, copies and renaming work as for any other
 file ([Files](https://schreibzeug.app/files.html)).

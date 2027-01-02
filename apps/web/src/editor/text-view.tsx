@@ -9,7 +9,15 @@ import {
   type TextEditorState,
   type TextForm,
 } from "@schreibzeug/text-editor";
-import { type Ref, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useDeferredValue,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { downloadBytes } from "../lib/download";
 import type { UnsavedText } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
@@ -38,8 +46,8 @@ export type TextViewProps = {
   name: string;
   markdown: boolean;
   readOnly: boolean;
-  /** Speichert, was offen ist, für etwas außerhalb, das den Text gleich ersetzt. */
-  saveText: Ref<() => Promise<SaveOutcome>>;
+  /** Speichert, was offen ist: von hier, und für das, was den Text gleich ersetzt (use-restore.ts). */
+  saveText: RefObject<(() => Promise<SaveOutcome>) | null>;
   /** Stores the bytes as the newest version, made over the one with that SHA-256. */
   onStore: (bytes: Uint8Array, over: string) => Promise<unknown>;
   fileActions: FileActions;
@@ -165,14 +173,13 @@ export const TextView = ({
 }: TextViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useViewMode(markdown);
-  const saveRef = useRef<() => void>(() => {});
   const { editor, state, text, revision } = useTextEditor(container, {
     text: file.text,
     stored: file.unsaved?.stored,
     markdown,
     readOnly,
     mode,
-    onSave: () => saveRef.current(),
+    onSave: () => void saveText.current?.(),
   });
   const saving = useTextSave({
     editor,
@@ -183,7 +190,6 @@ export const TextView = ({
     readOnly,
     store: onStore,
   });
-  saveRef.current = () => void saving.save();
   useImperativeHandle(saveText, () => saving.save);
   const discard = useUnsavedText(editor, file.form, saving, { onOpened, onSignedOut });
   const [notice, notify] = useTextNotice(file);
