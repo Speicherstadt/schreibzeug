@@ -6,6 +6,7 @@ const ROW_HEIGHT = 2;
 const SORT = 3;
 const REMOVE_CELL = 4;
 const REMOVE_ROWS = 11;
+const MOVE_RANGE = 18;
 const OTHER = 3;
 /** Ihre Änderung ist schon da, nur der Eintrag noch nicht weg. */
 const OTHER_DONE = 4;
@@ -22,13 +23,36 @@ const shifted = (row: number, { nActionType, oData: { from, to } }: Moved): numb
   if (nActionType !== REMOVE_ROWS || row < from) return row;
   return row > to && row - (to - from + 1);
 };
+type MovedCells = { nActionType: number; oData: { from: Area; to: Area } };
+/** Rückt den Platz nach, gleich auf welchem Blatt `to` liegt. */
+const moveWith = (area: Area, { oData: { from, to } }: MovedCells): void => {
+  if (area.r1 < from.r1 || area.r2 > from.r2 || area.c1 < from.c1 || area.c2 > from.c2) return;
+  const [down, right] = [to.r1 - from.r1, to.c1 - from.c1];
+  Object.assign(area, {
+    r1: area.r1 + down,
+    r2: area.r2 + down,
+    c1: area.c1 + right,
+    c2: area.c2 + right,
+  });
+};
+const isMovedCells = (other: Moved | MovedCells): other is MovedCells => other.nActionType === MOVE_RANGE;
 const SHEET = {
-  CommuteRelatedCell: (place: Place, other: Moved) => {
+  CommuteRelatedCell: (place: Place, other: Moved | MovedCells) => {
+    if (isMovedCells(other)) {
+      const area = { r1: place.nRow, c1: place.nCol, r2: place.nRow, c2: place.nCol };
+      moveWith(area, other);
+      Object.assign(place, { nRow: area.r1, nCol: area.c1 });
+      return true;
+    }
     const row = shifted(place.nRow, other);
     if (row !== false) place.nRow = row;
     return row !== false;
   },
-  CommuteRelatedRange: (area: Area, other: Moved) => {
+  CommuteRelatedRange: (area: Area, other: Moved | MovedCells) => {
+    if (isMovedCells(other)) {
+      moveWith(area, other);
+      return true;
+    }
     const rows = [shifted(area.r1, other), shifted(area.r2, other)] as const;
     if (rows[0] !== false && rows[1] !== false) Object.assign(area, { r1: rows[0], r2: rows[1] });
     return rows[0] !== false && rows[1] !== false;
@@ -76,7 +100,7 @@ const start = (own: object[], locks: ReturnType<typeof locked>[], later: object[
       historyitem_Worksheet_ShiftCellsRight: 15,
       historyitem_Worksheet_ShiftCellsTop: 16,
       historyitem_Worksheet_ShiftCellsBottom: 17,
-      historyitem_Worksheet_MoveRange: 18,
+      historyitem_Worksheet_MoveRange: MOVE_RANGE,
     },
   } as unknown as LockedUndoWindow;
   const onRefused = vi.fn();
@@ -120,6 +144,31 @@ describe("refuseLockedUndo", () => {
     start([cell(4, 1)], [locked(4, 1)], [rows(ADD_ROWS, 1)]).expectUndone();
     // Die Zeile ist wieder weg: Was zurückgenommen ist, zählt nicht.
     start([cell(4, 1)], [locked(4, 1)], [rows(ADD_ROWS, 1, 1, true)]).expectRefused();
+  });
+
+  it("lässt die Zelle, wo sie ist, wenn jemand auf einem anderen Blatt eine Zeile einfügt", () => {
+    const elsewhere = { ...rows(ADD_ROWS, 1), nSheetId: "2" };
+    start([cell(4, 1)], [locked(4, 1)], [elsewhere]).expectRefused();
+    start([cell(4, 1)], [locked(5, 1)], [elsewhere]).expectUndone();
+    const sort = change(SHEET, SORT, { bbox: { r1: 1, c1: 0, r2: 6, c2: 3 } });
+    start([sort], [locked(1, 1)], [elsewhere]).expectRefused();
+    start([sort], [locked(7, 1)], [elsewhere]).expectUndone();
+  });
+
+  it("überlässt es der Engine, wenn jemand die Zellen auf ein anderes Blatt verschoben hat", () => {
+    const moveTo = (sheetIdTo: string) => {
+      const from = { r1: 4, c1: 1, r2: 5, c2: 1 };
+      return change(SHEET, MOVE_RANGE, { from, to: { r1: 7, c1: 2, r2: 8, c2: 2 }, sheetIdTo });
+    };
+    const sort = change(SHEET, SORT, { bbox: { r1: 4, c1: 1, r2: 5, c2: 1 } });
+    for (const own of [cell(4, 1), sort]) {
+      start([own], [locked(7, 2)], [moveTo("2")]).expectUndone();
+      // Auf demselben Blatt wandern sie mit.
+      start([own], [locked(7, 2)], [moveTo("1")]).expectRefused();
+    }
+    // Erst nachgerückt, dann weg: Es zählt, wo sie beim Verschieben lag.
+    start([cell(3, 1)], [locked(7, 2)], [rows(ADD_ROWS, 1), moveTo("2")]).expectUndone();
+    start([cell(6, 1)], [locked(6, 1)], [moveTo("2")]).expectRefused();
   });
 
   it("rechnet nur mit dem um, was Zellen verschiebt: Nach einem großen Einfügen stünde der Editor sonst still", () => {
