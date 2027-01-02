@@ -1,7 +1,7 @@
 import { draftProblems, hasAllNumbers, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
 import { useEffect, useId, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
-import { Button, WRAPPING } from "../ui/button";
+import { Button, TOUCH_SIZE, WRAPPING } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import {
   draftFromForm,
@@ -146,7 +146,7 @@ const EInvoiceForm = ({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" className={TOUCH_SIZE} onClick={onClose}>
             {m.common_cancel()}
           </Button>
           <Button variant="primary" className={WRAPPING} onClick={() => void create()} busy={busy}>
