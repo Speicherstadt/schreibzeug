@@ -13,6 +13,9 @@ type TextDraft = UnsavedText & { userId: string; fileId: string; name: string };
 
 const KEY = "schreibzeug.text-drafts";
 
+/** Die Seite, die der Weg zum anderen Dienst verlässt. */
+const PAGE = { stop: () => window.stop(), reload: () => window.location.reload() };
+
 /**
  * Der Browser kann den Speicher verweigern (privates Fenster, gesperrter Frame, voll); dann ist es `null`.
  * Als `function`, weil i18n.test.ts `<T>(` für JSX hielte.
@@ -32,7 +35,7 @@ function attempt<T>(use: () => T): T | null {
  */
 export const createTextDrafts = (
   storage: () => Storage = () => sessionStorage,
-  stopLeaving: () => void = () => window.stop(),
+  page: { stop: () => void; reload: () => void } = PAGE,
 ) => {
   const drafts = new Map<string, TextDraft>();
   const listeners = new Set<() => void>();
@@ -43,8 +46,16 @@ export const createTextDrafts = (
   /** Solange die Frage offen ist, ob das Fenster zugehen darf (`hold`). */
   const question: { answered: Promise<void> | null } = { answered: null };
 
-  /** Geht den Weg, auf dem die Seite schon ist, noch einmal: Bis der andere Dienst antwortet, steht sie noch da. */
-  const way: { again: (() => Promise<void>) | null } = { again: null };
+  /** Beginnt den Weg, auf dem die Seite schon ist, von vorn: Bis der andere Dienst antwortet, steht sie noch da. */
+  const way: { again: (() => void) | null } = { again: null };
+
+  /**
+   * Mit „Zurück“ zeigt der Browser die Seite womöglich so, wie sie ging, noch auf dem Weg. Neu geladen fängt die
+   * Anmeldung von vorn an, und der Text wartet weiter.
+   */
+  const onShow = ({ persisted }: PageTransitionEvent) => {
+    if (persisted) page.reload();
+  };
 
   /** Was für den Weg über einen anderen Dienst abgelegt ist. */
   const stored = () => attempt(() => storage().getItem(KEY));
@@ -110,20 +121,19 @@ export const createTextDrafts = (
     hold: () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       question.answered = promise;
-      if (way.again) stopLeaving();
+      if (way.again) page.stop();
       return () => {
         question.answered = null;
         resolve();
-        // Scheitert er jetzt, wartet der Text wieder hier, und das Formular daneben geht noch.
-        way.again?.().catch(() => {});
+        way.again?.();
         way.again = null;
       };
     },
     /**
      * Für einen Weg, der die Seite verlässt und zu ihr zurückführt; scheitert er, bleibt alles hier. `prepare` fragt
-     * nach ihm und ergibt, was ihn geht.
+     * nach ihm und ergibt, was ihn geht. Endet nur mit einem Fehler: Sonst ist die Seite fort.
      */
-    across: async (prepare: () => Promise<() => void>) => {
+    across: async (prepare: () => Promise<() => void>): Promise<never> => {
       way.again = null;
       if (drafts.size > 0) {
         const isStored = attempt(() => {
@@ -135,18 +145,23 @@ export const createTextDrafts = (
           changed();
         }
       }
-      const leave = async () => {
-        try {
-          const go = await prepare();
-          await question.answered;
-          way.again = leave;
-          go();
-        } catch (error) {
-          pickUp();
-          throw error;
-        }
+      const leave = async (): Promise<never> => {
+        const go = await prepare();
+        await question.answered;
+        const again = new Promise<void>((resolve) => {
+          way.again = resolve;
+        });
+        window.addEventListener("pageshow", onShow);
+        go();
+        await again;
+        return leave();
       };
-      await leave();
+      try {
+        return await leave();
+      } catch (error) {
+        pickUp();
+        throw error;
+      }
     },
   };
 };

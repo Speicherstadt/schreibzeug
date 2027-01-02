@@ -113,13 +113,12 @@ export const LoginPage = ({
         );
       const target = redirect?.startsWith("/") ? redirect : "/";
       if (connect) {
-        await textDrafts.across(() =>
+        return await textDrafts.across(() =>
           account.linkProvider({
             callbackURL: target,
             errorCallbackURL: `/login?redirect=${encodeURIComponent(target)}`,
           }),
         );
-        return;
       }
       // Everything the ended session loaded or still asks for: someone else may sign in now, and its late
       // 401 would open the sign-in again (main.tsx). Removing a query cancels it too;

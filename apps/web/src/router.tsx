@@ -66,9 +66,8 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
       }),
     );
   } catch {
-    return;
+    // Dann zeigt die Seite die Anmeldung.
   }
-  await new Promise<never>(() => {});
 };
 
 /** Eine Adresse, zu der es keine Seite gibt. */
