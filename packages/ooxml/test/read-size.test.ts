@@ -30,6 +30,12 @@ describe("a part of a .docx", () => {
     isLinear(blocksOf, row);
   });
 
+  it("takes linear time for tables inside tables", slow, () => {
+    const open = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>abcdefghij</w:t></w:r></w:p>";
+    const nested = (n: number) => open.repeat(n) + "</w:tc></w:tr></w:tbl>".repeat(n);
+    expect(growth(blocksOf, nested, 4_000)).toBeLessThan(30);
+  });
+
   const style = '<w:style w:type="paragraph" w:styleId="a">';
   it.each<Case>([
     ["styles without an end", style],
@@ -74,6 +80,16 @@ describe("a workbook", () => {
     ["xl/worksheets/sheet1.xml", "values without an end", "<v>", "<row><c>", "</c></row>"],
   ])("takes linear time for %s with %s", slow, (part, ...row) => {
     isLinear(reading(part), row);
+  });
+
+  it("takes linear time for many cells with the same long text", slow, () => {
+    const many = (n: number) =>
+      pack({
+        "xl/workbook.xml": sheet,
+        "xl/sharedStrings.xml": `<si><t>${" ".repeat(20 * n)}x</t></si>`,
+        "xl/worksheets/sheet1.xml": '<row><c r="A1" t="s"><v>0</v></c></row>'.repeat(n),
+      });
+    expect(growth(xlsxSheets, many, 1_000)).toBeLessThan(30);
   });
 
   it("takes linear time for many sheets and as many relationships", slow, () => {
