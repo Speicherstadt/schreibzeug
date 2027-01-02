@@ -37,6 +37,9 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
     for (const listener of listeners) listener();
   };
 
+  /** Solange die Frage offen ist, ob das Fenster zugehen darf (`hold`). */
+  const question: { answered: Promise<void> | null } = { answered: null };
+
   /** Was für den Weg über einen anderen Dienst abgelegt ist. */
   const stored = () => attempt(() => storage().getItem(KEY));
   const parsed = (text: string) => attempt(() => JSON.parse(text) as TextDraft[]) ?? [];
@@ -92,8 +95,23 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    /** Für einen Weg, der die Seite verlässt und zu ihr zurückführt; scheitert er, bleibt alles hier. */
-    across: async (leave: () => Promise<void>) => {
+    /**
+     * Hält den Weg aus der Seite auf, bis das Ergebnis gerufen wird. Ginge sie, während die Person noch gefragt
+     * wird, bekäme die Desktop-App keine Antwort mehr und schlösse das Fenster.
+     */
+    hold: () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      question.answered = promise;
+      return () => {
+        question.answered = null;
+        resolve();
+      };
+    },
+    /**
+     * Für einen Weg, der die Seite verlässt und zu ihr zurückführt; scheitert er, bleibt alles hier. `prepare` fragt
+     * nach ihm und ergibt, was ihn geht.
+     */
+    across: async (prepare: () => Promise<() => void>) => {
       if (drafts.size > 0) {
         const isStored = attempt(() => {
           storage().setItem(KEY, JSON.stringify([...drafts.values()]));
@@ -105,7 +123,9 @@ export const createTextDrafts = (storage: () => Storage = () => sessionStorage) 
         }
       }
       try {
-        await leave();
+        const go = await prepare();
+        await question.answered;
+        go();
       } catch (error) {
         pickUp();
         throw error;

@@ -53,7 +53,7 @@ it("lässt nach dem Abmelden keinen ungespeicherten Text für die nächste Perso
   await act(async () => signOut.run());
   expect(router.state.location.pathname).toBe("/login");
   // Die nächste Person geht über Kontext und bricht dort ab.
-  await textDrafts.across(async () => {});
+  await textDrafts.across(async () => () => {});
   expect(JSON.stringify({ ...sessionStorage })).not.toContain("nur für Anna");
   expect(textDrafts.isWaiting()).toBe(false);
   await act(async () => root.unmount());

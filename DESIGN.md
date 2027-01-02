@@ -135,7 +135,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   (`editor/leave-dialog.tsx`). Diese Rückfrage kommt nur, wenn das Speichern beim Verlassen nicht gelingt, und in der
   Desktop-App, solange ungespeicherter Text auf die Anmeldung wartet (`account/waiting-text.tsx`).
   Hauptknopf ist sonst die Aktion, um die es geht („Endgültig löschen“). Kommt die Frage dagegen ungebeten und
-  verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`).
+  verlöre die Aktion Eingaben, ist es „Abbrechen“, die Aktion dann `outline` (`primary: "cancel"`). Ihr Text lässt sich
+  nicht markieren: Ein Mausklick nähme sonst dem Feld dahinter die Schreibmarke (`keepsCaret` in `ui/dialog.tsx`).
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).

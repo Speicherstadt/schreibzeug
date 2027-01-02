@@ -51,6 +51,7 @@ export const ConfirmDialog = ({
       title={asked?.title ?? ""}
       describedBy={textId}
       wide={wide}
+      keepsCaret={isCancelPrimary}
       onClose={onCancel}
     >
       {asked && (

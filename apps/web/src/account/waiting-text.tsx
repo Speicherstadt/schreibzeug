@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { answerMayClose, inDesktopApp } from "../desktop";
 import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
@@ -6,6 +6,22 @@ import { ConfirmDialog } from "../ui/confirm-dialog";
 
 /** So lange gilt „Bleiben“ für alle, die gerade fragen: das Fenster und das Ende der App (use-save-before-close.ts). */
 const STAYS_MS = 1_000;
+
+/** Ob der Dialog offen ist. Solange geht die Seite nicht zum anderen Dienst (lib/text-drafts.ts `hold`). */
+const useQuestion = () => {
+  const [isAsking, setIsAsking] = useState(false);
+  const release = useRef<(() => void) | null>(null);
+  const ask = useCallback(() => {
+    release.current ??= textDrafts.hold();
+    setIsAsking(true);
+  }, []);
+  const close = useCallback(() => {
+    release.current?.();
+    release.current = null;
+    setIsAsking(false);
+  }, []);
+  return { isAsking, ask, close };
+};
 
 /**
  * Hält das Fenster, solange ungespeicherter Text auf die Anmeldung wartet (lib/text-drafts.ts): auf der
@@ -16,7 +32,7 @@ const STAYS_MS = 1_000;
 export const WaitingText = () => {
   const isInWindow = useSyncExternalStore(textDrafts.subscribe, textDrafts.isInWindow);
   const name = useSyncExternalStore(textDrafts.subscribe, textDrafts.fileName);
-  const [isAsking, setIsAsking] = useState(false);
+  const { isAsking, ask, close } = useQuestion();
   const stayedAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -30,20 +46,20 @@ export const WaitingText = () => {
       ? answerMayClose(() => {
           if (!textDrafts.isInWindow()) return true;
           if (stayedAt.current !== null && performance.now() - stayedAt.current <= STAYS_MS) return "stays";
-          setIsAsking(true);
+          ask();
           return "asking";
         })
       : undefined;
     return () => {
       window.removeEventListener("beforeunload", warn);
       stopAnswering?.();
-      setIsAsking(false);
+      close();
     };
-  }, [isInWindow]);
+  }, [isInWindow, ask, close]);
 
   const stay = () => {
     stayedAt.current = performance.now();
-    setIsAsking(false);
+    close();
   };
   return (
     <ConfirmDialog

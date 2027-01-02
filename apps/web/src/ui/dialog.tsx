@@ -20,6 +20,12 @@ export type DialogProps = {
    * einen bekommt, steht in DESIGN.md, „Bausteine“.
    */
   describedBy?: string | undefined;
+  /**
+   * Für eine Frage, die ungebeten über ein Feld kommt: Ein Mausklick im Dialog lässt die Schreibmarke dort. Nähme er
+   * sie mit, hätte das Feld danach in Chromium den Ring, aber keine Taste käme an, auch nicht nach `blur()` und
+   * `focus()`. Dafür lässt sich der Text im Dialog nicht markieren.
+   */
+  keepsCaret?: boolean;
   children: ReactNode;
 };
 
@@ -27,17 +33,6 @@ const widths = {
   normal: "w-[min(26rem,calc(100%-2rem))]",
   wide: "w-[min(32rem,calc(100%-2rem))]",
   large: "w-[min(56rem,calc(100%-2rem))] max-h-[calc(100vh-2rem)] overflow-y-auto",
-};
-
-/**
- * Vor dem Schließen: Der Browser gibt den Fokus danach an das Feld zurück, das ihn vorher hatte. Nach einem
- * Mausklick im Dialog ließe Chromium die Schreibmarke aber dort: Das Feld hätte den Ring und nähme keine Taste an.
- * Ohne Auswahl kommt sie mit. `blur()` und `focus()` danach täten es auch, aber ein Feld zu verlassen hat Folgen:
- * Der Dateiname benennt dann um (editor/file-title.tsx).
- */
-const releaseCaret = (behind: Element | null) => {
-  if (behind instanceof HTMLInputElement || behind instanceof HTMLTextAreaElement)
-    document.getSelection()?.removeAllRanges();
 };
 
 /**
@@ -54,22 +49,16 @@ export const Dialog = ({
   large = false,
   locked = false,
   describedBy,
+  keepsCaret = false,
   children,
 }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
-  const behind = useRef<Element | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) {
-      behind.current = document.activeElement;
-      dialog.showModal();
-    }
-    if (!open && dialog.open) {
-      releaseCaret(behind.current);
-      dialog.close();
-    }
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
   }, [open]);
   useReturnFocus(open);
 
@@ -84,13 +73,12 @@ export const Dialog = ({
       closedby={locked ? "none" : undefined}
       onCancel={(event) => {
         if (locked) event.preventDefault();
-        else releaseCaret(behind.current);
       }}
       onClose={onClose}
       onClick={(event) => {
         if (event.target === ref.current && !locked) onClose();
       }}
-      className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
+      className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} ${keepsCaret ? "select-none" : ""} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
     >
       {open && (
         // Lange Dateinamen ohne Leerstelle brechen um, in Titel und Text.
