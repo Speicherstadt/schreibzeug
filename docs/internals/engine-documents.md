@@ -432,10 +432,23 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
 
   If x2t still stops although every picture loaded, at a damaged one for instance, the pages are drawn once more
   without these names, so the PDF comes with black areas; if that fails too, the first error is told;
-- the fonts the document was drawn with, in `m_sFontDir`: the font files the engine loaded (`AscCommon.g_font_loader`,
+- the fonts loaded for the document, in `m_sFontDir`: the font files the engine loaded (`AscCommon.g_font_loader`,
   status 0), fetched again from its font folder (the browser has them in its cache) and with the obfuscation of their
   first 32 bytes undone, the way the engine does when loading (`common/Drawings/Externals.js`, `guidOdttf`);
   `src/print.ts`.
+
+  The font for special characters (`ASCW3`) is built into the engine (`checkAllFonts` there), which never asks the
+  server for it. So it comes from the engine's memory (`AscFonts.getFontStream`): the browser does not have it in its
+  cache, and after an update the server no longer has it under the old address.
+
+  x2t drops the characters of a font it lacks without a word. So if one the engine opened to measure or draw
+  (`asc_marker` in `AscFonts.g_fonts_streams`) does not arrive, there is no PDF, and the message says what the server
+  answered (for `index.html` instead of a font, only that the editor failed); the next try asks for all of them again.
+  The engine also loads fonts the document never uses, such as every style of a family; the PDF is made without those.
+
+  For a [PDF made a PDF/A](pdf-editor.md#pdfa) every font counts, even if the PDF brings its own: another module draws
+  its pages (`pdf/src/engine/drawingfile.js`) and does not mark what it opens, and pages nobody has looked at are not
+  drawn yet.
 
 “Download as PDF/A” asks x2t for the same PDF as PDF/A-2 (`m_bIsPDFA` in the job;
 `X2tConverter/src/cextracttools.h` → `PdfFile.cpp` `CreatePdf(isPDFA)`): XMP metadata with

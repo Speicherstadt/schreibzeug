@@ -1,9 +1,9 @@
-import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
-import { collectErrors, openAs, openDocument, openOwnFolder, upload } from "./app";
+import { openAs } from "./app";
 import { canUndo, slowLine } from "./comments-together";
 import { engineFrame } from "./engine-failure";
 import { formulaBar, goTo } from "./sheet";
+import { addingTogether, addSheet, expectSheetsLocked, openAlone, saveEvery, tabs } from "./sheets-together";
 import { test } from "./test";
 
 /**
@@ -12,10 +12,7 @@ import { test } from "./test";
  * cell/model/CollaborativeEditing.js getLockIntersection). Was er dann tut, soll trotzdem bei beiden ankommen.
  */
 
-const tabs = (page: Page) => page.getByRole("tab");
 const nameField = (page: Page) => page.getByRole("textbox", { name: "Name des Blatts" });
-
-const addSheet = (page: Page) => page.getByRole("button", { name: "Blatt hinzufügen" }).click();
 
 const renameShown = async (page: Page, name: string) => {
   await page.getByRole("tab", { selected: true }).dblclick();
@@ -26,38 +23,6 @@ const renameShown = async (page: Page, name: string) => {
 const deleteShown = async (page: Page) => {
   await page.getByRole("button", { name: "Blatt bearbeiten" }).click();
   await page.getByRole("menuitem", { name: "Löschen" }).click();
-};
-
-/** Bis die Engine dieser Person weiß, dass jemand anderes ein Blatt gesperrt hält. */
-const expectSheetsLocked = async (page: Page) => {
-  const engine = await engineFrame(page);
-  const isLocked = () =>
-    engine.evaluate(() => {
-      type Api = { asc_isWorkbookLocked(): boolean };
-      return (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_isWorkbookLocked();
-    });
-  await expect.poll(isLocked).toBe(true);
-};
-
-const openAlone = async (anna: Page, testInfo: TestInfo) => {
-  await openOwnFolder(anna, testInfo);
-  await upload(anna, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
-  await openDocument(anna, "preise.xlsx", collectErrors(anna));
-  await expect(tabs(anna)).toHaveCount(2);
-};
-
-/** Ben ist da, und Annas neues Blatt ist noch nicht gespeichert; `release` lässt ihr Speichern durch. */
-const addingTogether = async (anna: Page, browser: Browser, testInfo: TestInfo) => {
-  const line = await slowLine(anna, ["getLock"]);
-  await openAlone(anna, testInfo);
-  const { page: ben } = await openAs(browser, anna.url(), testInfo);
-  await expect(tabs(ben)).toHaveCount(2);
-  await canUndo(anna);
-  line.hold();
-  await addSheet(anna);
-  await expect(tabs(anna)).toHaveCount(3);
-  await expectSheetsLocked(ben);
-  return { ben, release: line.release };
 };
 
 const expectSameTabs = async (anna: Page, ben: Page, count: number) => {
@@ -192,13 +157,7 @@ test("a deletion meets the sheet shown while the font for another person's chang
     await route.continue();
   });
   // Annas Blatt und die Schrift darin kommen in einer Änderung an.
-  const engine = await engineFrame(anna);
-  const saveEvery = (seconds: number) =>
-    engine.evaluate((gap) => {
-      type Api = { asc_setAutoSaveGap(seconds: number): void };
-      (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_setAutoSaveGap(gap);
-    }, seconds);
-  await saveEvery(0);
+  await saveEvery(anna, 0);
   await addSheet(anna);
   await expect(tabs(anna)).toHaveCount(3);
   await goTo(anna, "B2");
@@ -206,7 +165,7 @@ test("a deletion meets the sheet shown while the font for another person's chang
   await anna.keyboard.press("Enter");
   await goTo(anna, "B2");
   await expect(formulaBar(anna)).toHaveValue("漢字");
-  await saveEvery(1);
+  await saveEvery(anna, 1);
   await asked;
   await expect(tabs(ben)).toHaveCount(2);
   await deleteShown(ben);
@@ -259,4 +218,53 @@ test("when another person keeps the sheets locked, the editor says so and keeps 
   await expectSameTabs(anna, ben, 3);
   await expect(tabs(ben).filter({ hasText: "Ausgaben" })).toHaveCount(0);
   await ben.context().close();
+});
+
+/** Anna hat „Umbenennen“ für „Notizen“ offen und schon etwas getippt; Ben ist auch da (#747). */
+const renamingTogether = async (anna: Page, browser: Browser, testInfo: TestInfo) => {
+  await openAlone(anna, testInfo);
+  const { page: ben } = await openAs(browser, anna.url(), testInfo);
+  await tabs(anna).last().click();
+  await expect(tabs(anna).last()).toHaveAttribute("aria-selected", "true");
+  await tabs(anna).last().dblclick();
+  await nameField(anna).fill("Ausg");
+  await tabs(ben).last().click();
+  await expect(tabs(ben).last()).toHaveAttribute("aria-selected", "true");
+  return ben;
+};
+
+test("renaming a sheet that another person deletes meanwhile renames no other one and says so", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const ben = await renamingTogether(anna, browser, testInfo);
+  await deleteShown(ben);
+  const message = anna.getByRole("dialog").getByRole("status");
+  await expect(message).toHaveText("Nicht umbenannt: Dieses Blatt wurde inzwischen gelöscht.");
+  // Wer weitertippt, schließt die Meldung nicht ungelesen und schreibt nicht in eine Zelle.
+  await anna.keyboard.type("aben 2026");
+  await anna.keyboard.press("Enter");
+  await expect(message).toBeFocused();
+  await anna.getByRole("dialog").getByRole("button", { name: "Schließen" }).click();
+  await expect(anna.getByRole("dialog")).toHaveCount(0);
+  await expect(formulaBar(anna)).toHaveValue("Artikel");
+  for (const page of [anna, ben]) await expect.poll(() => tabs(page).allTextContents()).toEqual(["Preise"]);
+});
+
+test("renaming a sheet meets it although another person has renamed and moved it meanwhile", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const ben = await renamingTogether(anna, browser, testInfo);
+  await renameShown(ben, "Kosten");
+  await expect(tabs(anna).filter({ hasText: "Kosten" })).toHaveCount(1);
+  await tabs(ben).first().click();
+  await expect(tabs(ben).first()).toHaveAttribute("aria-selected", "true");
+  await addSheet(ben);
+  await expect(tabs(anna)).toHaveCount(3);
+  await expect(nameField(anna)).toHaveValue("Ausg");
+  await anna.keyboard.type("aben");
+  await anna.keyboard.press("Enter");
+  for (const page of [anna, ben])
+    await expect.poll(() => tabs(page).allTextContents()).toEqual(["Preise", "Tabelle1", "Ausgaben"]);
 });

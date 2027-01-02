@@ -35,6 +35,10 @@ export const isApiFailure = (value: unknown): value is ApiFailure =>
 export const isLost = (error: Error): boolean =>
   !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
 
+/** Jemand anderes hat gespeichert, seit entstand, was hier gespeichert werden sollte. */
+export const isChangedSince = (error: unknown): boolean =>
+  isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";
+
 type Reply = {
   ok: boolean;
   status: number;
@@ -114,6 +118,7 @@ const UNANSWERED = new RegExp(
     "Load failed",
     "error loading",
     "Importing a module",
+    "Unable to preload CSS",
     "x2t\\.wasm could not be loaded",
     "WebAssembly compilation aborted: Network error",
   ].join("|")})`,
@@ -123,7 +128,7 @@ const UNANSWERED = new RegExp(
  * Eine Anfrage ohne Antwort, kein Programmfehler. Nur am Text erkannt: Ein Fehler aus dem Rahmen der Engine ist hier
  * keine Instanz von `TypeError`, und aus einem Worker (x2t, Tesseract) kommt nur der Text.
  */
-const isUnanswered = (error: unknown): boolean => UNANSWERED.test(reasonOf(error));
+export const isUnanswered = (error: unknown): boolean => UNANSWERED.test(reasonOf(error));
 
 /** Der Status, wenn der Server x2t oder Tesseract statt einer Datei etwas anderes schickte; er steht nur im Text. */
 const ANSWERED =

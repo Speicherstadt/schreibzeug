@@ -7,6 +7,16 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Signing, recognizing text and restoring while others have the file open**: the new version now stays the newest, and
+  everyone who is connected gets it with a note. Before, the next automatic save of someone else replaced it, for
+  example a digitally signed PDF by one without the signature. If someone else has changed the PDF meanwhile, signing and
+  text recognition now say so instead of saving without the change. A signed PDF that was changed can be signed again
+  without everyone closing it first. Over the API, saving without a session and restoring answer 409 `not_all_saved`
+  while someone's change is not saved yet: try again after a few seconds.
+  Rows an assistant adds (`append_rows`) no longer replace what someone saved meanwhile: the assistant is told and can try
+  again.
+- **Old tabs**: a copy from a tab that lost its connection no longer replaces a version that came from elsewhere since,
+  nor text that others had saved before the shared session ran out after an hour.
 - **Signature requests, reason for declining**: whoever asked for the signature now sees the reason, in the list of
   requests and in the API (`declineReason`). The dialog to decline says who can read it. Reasons given before this
   version stay hidden, because the dialog did not say so then.
@@ -32,6 +42,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   view ([collaboration](https://schreibzeug.app/collaboration.html#names-over-the-cursors)).
 - **Joining an open file**: the server takes your id and name from your account only and ignores everything else an
   editor sends about its user.
+- **Without the server or a network**: after more than five minutes in a document, "Back" now leads to the folder.
+  Before, the document stayed open without a word, or an English error page took the place of the app. If a page
+  cannot open, it now says why, with a button to try again, and tries by itself once the network is back. If a part of
+  the app is missing, as after an update of the server, the button reloads it.
 - **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file
@@ -40,10 +54,20 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Spreadsheets, two people in one cell**: if someone else has just finished a cell and you type in it before you see
+  their value, both of you now see theirs, and so does the file. Before, you kept seeing different values, and the
+  saved file could hold either.
+- **Spreadsheets, inserting or deleting rows and columns together**: a cell that someone else opened at the same moment
+  without changing it no longer stays locked for you. Before, what you typed there next was dropped without a word.
 - **Spreadsheets, sheets with several people**: adding, renaming or deleting a sheet while someone else's new sheet is
   still being saved now waits for it and then works for everyone. Before, it was lost without a word. If it takes
   longer than ten seconds, the editor says so, and the name you typed stays in the dialog. It also says so if the file
   protects its sheets against renaming and deleting.
+- **Spreadsheets, pivot tables with several people**: creating one while someone else has the spreadsheet open closes
+  the dialog again. Before, the dialog said the range needed headings although the table was there, and another click
+  made a second one.
+- **Spreadsheets, renaming a sheet that someone else deletes**: the dialog now says that the sheet has been deleted.
+  Before, it jumped to another sheet, and "Rename" changed that one.
 - **Desktop app, closing and changing the folder**: what you typed last is in the file when you close a window, quit
   the app or show another folder, on macOS also by opening a file from the system. Before, what you had typed since the
   last save was lost without a warning. If saving fails, or if text still waits for you to sign in again, the window asks
@@ -79,6 +103,11 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   and the server go on working meanwhile. In the browser this needs HTTPS.
 - **Certificate files with very many iterations**: a PKCS#12 file (.p12, .pfx) that asks for more than 1,000,000
   iterations to derive its key is now refused. Export it again with fewer, for example with the default of OpenSSL.
+- **Damaged and unusual files**: reading an Office file or the signatures of a PDF, over MCP, for mail merge or for an
+  e-invoice, now takes time in proportion to its size, also if many parts of it have no end or a line is very long. A
+  file whose zip archive names the same content many times, or more than 65,535 parts, counts as damaged. Over MCP,
+  lists are indented by at most eight levels, as in Word, and empty rows of a sheet are left out. A PDF that names far
+  more objects than it holds is not signed.
 - **Documentation in German**: the home page, the overview and "Hosted or with a partner" are now in German too,
   at [schreibzeug.app/de/](https://schreibzeug.app/de/).
 - **Opening a folder**: its name stands above the list at once when you open it from a list, the path or the
@@ -125,6 +154,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Word files with text boxes**: Claude and the e-invoice dialog now read the text beside a text box, for example an
   invoice number, and the text in the box once. Before, the text beside it was missing without a word, and the
   text in the box could come twice.
+- **E-invoices, address in a text box**: the dialog also finds the buyer when the text box with the address sits at
+  the paragraph with the invoice number, if the letter names the seller and the dialog finds no other address in it.
 
 **Upgrading:**
 
@@ -135,6 +166,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   Check whether your privacy notice covers that
   ([what to name](https://schreibzeug.app/server-setup.html#signing-privacy)). The log holds IP addresses only
   with `SCHREIBZEUG_SIGNING_LOG_IP=true` ([what it does](https://schreibzeug.app/server-setup.html#signing-log-ip)).
+- **No more empty PDFs**: if the server answers with an error for the fonts of a PDF, for instance while it restarts
+  behind a proxy, the editor now says so and makes no PDF. Before, text was missing in it without a word, often all of
+  it. This goes for downloading as PDF and PDF/A, printing, the archive, e-invoices and assistants (`export_pdf`). The
+  next try loads the fonts again. Without a network a PDF now works if the browser still has the fonts of its text.
 
 ## 0.1.41 – 2026-12-26
 

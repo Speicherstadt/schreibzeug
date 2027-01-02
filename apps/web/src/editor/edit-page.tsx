@@ -1,7 +1,7 @@
 import type { FileNode, SessionSave } from "@schreibzeug/files-api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
@@ -64,14 +64,26 @@ export const EditPage = ({ fileId, version }: { fileId: string; version?: number
 const SessionPage = ({ fileId, node }: { fileId: string; node: FileNode }) => {
   const [generation, setGeneration] = useState(0);
   const opened = useSessionFile(fileId, generation);
-  // The newest version, in place of what the editor shows: after a restored one, or a lost right.
-  const reopen = useCallback(() => setGeneration((current) => current + 1), []);
+  /** Die Version, für die der Editor schon neu geöffnet hat, weil das Relay sie nannte. */
+  const openedFor = useRef(0);
+  // The newest version, in place of what the editor shows: after a restored one, or a lost right. Nennt das Relay
+  // `stored` vor der Antwort auf das eigene Speichern, ist sie dann schon offen.
+  const reopen = useCallback((stored?: FileNode) => {
+    if (!stored || (stored.version ?? 0) > openedFor.current) setGeneration((current) => current + 1);
+  }, []);
   const [notice, notify] = useNotice(10_000);
 
   const reopenToView = useCallback(() => {
     notify(m.edit_page_only_viewing());
     reopen();
   }, [notify, reopen]);
+
+  const replacedBy = opened.status === "ready" ? opened.replacedBy : undefined;
+  const reopenReplaced = useCallback(() => {
+    openedFor.current = replacedBy ?? 0;
+    notify(m.edit_page_replaced());
+    reopen();
+  }, [replacedBy, notify, reopen]);
 
   return (
     <>
@@ -87,6 +99,7 @@ const SessionPage = ({ fileId, node }: { fileId: string; node: FileNode }) => {
           noAccess={opened.noAccess}
           onRestored={reopen}
           onOnlyViewing={!opened.file.readOnly && node.role === "view" ? reopenToView : undefined}
+          onReplaced={replacedBy === undefined ? undefined : reopenReplaced}
         />
       )}
     </>
@@ -98,12 +111,16 @@ type OpenedPageProps = {
   file: OpenedFile & { parentId: string | null; owned: boolean };
   node: FileNode | undefined;
   noAccess: boolean;
-  onRestored: () => void;
+  /** Öffnet die neueste Version; mit der, die gerade gespeichert ist, nur, wenn sie noch nicht offen ist. */
+  onRestored: (stored?: FileNode) => void;
   /** Die Person darf die Datei, die zum Bearbeiten offen ist, nur noch ansehen: öffnet sie so neu. */
   onOnlyViewing: (() => void) | undefined;
+  /** Jemand hat eine andere Version an die Stelle der offenen gesetzt: öffnet die. */
+  onReplaced: (() => void) | undefined;
 };
 
-const OpenedPage = ({ fileId, file, node, noAccess, onRestored, onOnlyViewing }: OpenedPageProps) => {
+const OpenedPage = (props: OpenedPageProps) => {
+  const { fileId, file, node, noAccess, onRestored, onOnlyViewing, onReplaced } = props;
   const { commands } = useFiles();
   const queryClient = useQueryClient();
   const store = useCallback(
@@ -137,16 +154,14 @@ const OpenedPage = ({ fileId, file, node, noAccess, onRestored, onOnlyViewing }:
         fileId={fileId}
         name={node?.name ?? file.name}
         onSave={store}
-        fileActions={noAccess ? withoutAccess(page.actions) : { ...page.actions, onOnlyViewing }}
+        fileActions={noAccess ? withoutAccess(page.actions) : { ...page.actions, onOnlyViewing, onReplaced }}
         onRename={page.onRename}
         onCreateFile={createFile}
         folderId={file.owned ? file.parentId : null}
-        onReplace={async (bytes, over) => {
-          if (over) {
-            await commands.saveOver(fileId, bytes, over);
-            void refreshFiles(queryClient);
-          } else await store(bytes);
-          onRestored();
+        onReplace={async (bytes, from) => {
+          const stored = await commands.replace(fileId, bytes, from);
+          void refreshFiles(queryClient);
+          return () => onRestored(stored);
         }}
       />
       {page.dialogs}

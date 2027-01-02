@@ -7,6 +7,7 @@
  */
 import type { EngineTexts } from "./engine-texts";
 import type { CellEngineApi, CellWindow, EngineCellInfo, EnginePivotTable } from "./engine-types";
+import { type SheetOutcome, withSheetLock } from "./sheet-lock";
 
 /** Where a field of the source sits in the table: Excel's four areas. */
 export type PivotArea = "filters" | "columns" | "rows" | "values";
@@ -97,14 +98,11 @@ export const readPivot = (
   return { fields: names.map((name, index) => ({ index, name, used: used.has(index) })), items };
 };
 
-/** Why no pivot table could be made from the range. */
-export type PivotFailure = "invalidRange";
-
 export type PivotCommands = {
   /** The range a new pivot table would take: the table around the active cell ("Preise!$A$1:$D$4"). */
   sourceRange: () => string;
-  /** A pivot table of the range on a new sheet; or why there is none. */
-  insert: (source: string) => PivotFailure | null;
+  /** A pivot table of the range on a new sheet; `invalid` when the range is none. `signal` gives up waiting. */
+  insert: (source: string, signal?: AbortSignal) => Promise<SheetOutcome>;
   /** Puts a column of the source into the table (numbers to the values, others to the rows), or out. */
   toggleField: (field: number, on: boolean) => void;
   /** Moves a field to another area. */
@@ -159,13 +157,21 @@ export const createPivotCommands = (
   };
   return {
     sourceRange: () => api.asc_getAddPivotTableOptions()?.asc_getRange() ?? "",
-    insert: (source) => {
-      const check = api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.PivotTableData, source, false);
-      if (check === Asc.c_oAscError.ID.DataRangeError) return "invalidRange";
-      const pivot = api.asc_insertPivotNewWorksheet(source, newSheetName(sheetNames()));
-      if (!pivot) return "invalidRange";
-      changed();
-      return null;
+    insert: async (source, signal) => {
+      const outcome = await withSheetLock(
+        api,
+        () => {
+          // Die volle Prüfung sieht auch nach den Überschriften, wie die Engine gleich selbst; sie sagte es nur über
+          // `asc_onError` (common/editorscommon.js checkDataRange, cell/api.js asc_insertPivotNewWorksheet).
+          const check = api.asc_checkDataRange(Asc.c_oAscSelectionDialogType.PivotTableData, source, true);
+          if (check !== Asc.c_oAscError.ID.No) return "invalid";
+          api.asc_insertPivotNewWorksheet(source, newSheetName(sheetNames()));
+          return undefined;
+        },
+        { signal },
+      );
+      if (outcome === "done") changed();
+      return outcome;
     },
     toggleField: (field, on) =>
       withPivot((pivot) => {

@@ -205,6 +205,37 @@ describe("signPdf and checkSignatures", () => {
     expect(checks.every((check) => !check.intact && check.reason === null)).toBe(true);
   });
 
+  it("reads dictionaries with many strings without an end in linear time, and none of them counts", async () => {
+    const gap = "<00>";
+    const reasons = `${"/Reason(".repeat(40_000)}>>`;
+    const ranges = (gapStart: number, size: number) =>
+      `/ByteRange [0 ${gapStart} ${gapStart + gap.length} ${size - gapStart - gap.length}]`.padEnd(60);
+    const head = "%PDF-1.7\n<<";
+    const gapStart = head.length + MAX_SIGNATURES * 60;
+    const size = gapStart + gap.length + reasons.length;
+    const pdf = new TextEncoder().encode(
+      head + ranges(gapStart, size).repeat(MAX_SIGNATURES) + gap + reasons,
+    );
+    const started = performance.now();
+    const checks = await checkSignatures(pdf);
+    // Linear sind es Millisekunden, quadratisch Minuten.
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(checks.map(({ reason }) => reason)).toEqual(Array(MAX_SIGNATURES).fill(null));
+  });
+
+  // Ein Backslash vor einem Zeilenende setzt die Zeichenkette fort (ISO 32000-1, 7.3.4.2).
+  it.each([
+    ["LF", "\n"],
+    ["CR", "\r"],
+    ["CR LF", "\r\n"],
+  ])("reads a reason that goes on in the next line, after %s", async (_, end) => {
+    const head = `%PDF-1.7\n<</Reason(Auftrag \\${end}best\\344tigt \\(1\\) C:\\\\${end}D)`;
+    const range = `/ByteRange [0 ${head.length + 60} ${head.length + 64} 2]`.padEnd(60);
+    const pdf = new TextEncoder().encode(`${head}${range}<00>>>`);
+    const [check] = await checkSignatures(pdf);
+    expect(check?.reason?.replace(/\r\n?/g, "\n")).toBe("Auftrag bestätigt (1) C:\\\nD");
+  });
+
   it("refuses a ByteRange that reaches beyond the file", async () => {
     const pdf = await signed();
     // The last length as nines of the same width: the range now ends past the end of the file.

@@ -5,7 +5,7 @@ import {
   PDFCrossRefSection,
   PDFCrossRefStream,
   PDFDict,
-  PDFDocument,
+  type PDFDocument,
   PDFHexString,
   PDFName,
   PDFNumber,
@@ -17,6 +17,7 @@ import {
   PDFTrailerDict,
 } from "pdf-lib";
 import { latin1 } from "./bytes";
+import { loadPdf } from "./load";
 import { refuse } from "./refusal";
 import {
   checkAgainstCrossReferences,
@@ -89,7 +90,7 @@ const checkSize = (size: number) => {
 export const openForUpdate = async (pdf: Uint8Array): Promise<OpenedForUpdate> => {
   // Geladen wird auch ein verschlüsseltes PDF, damit es eine eigene Meldung bekommt: pdf-lib kann es
   // weder entschlüsseln noch verschlüsselt schreiben.
-  const doc = await PDFDocument.load(pdf, { updateMetadata: false, ignoreEncryption: true });
+  const doc = await loadPdf(pdf);
   if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.", "encrypted");
   const previous = previousSection(pdf, doc.context);
   checkEntryPoints(pdf);

@@ -23,13 +23,24 @@ export type SignatureCheck = {
 };
 
 /**
+ * Ohne die Backslashs vor einem Zeilenende und das Zeilenende selbst (ISO 32000-1, 7.3.4.2). pdf-lib ließe von CR LF das
+ * LF stehen.
+ */
+const withoutLineContinuations = (literal: string): string =>
+  literal.replace(/\\(\r\n|[\s\S])/g, (sequence, next: string) => (/^[\r\n]/.test(next) ? "" : sequence));
+
+/**
  * The text of a string in the signature dictionary's text, e.g. /Reason: a literal string with
- * its escapes, or a hex string as signPdf writes them (ISO 32000-1 7.3.4).
+ * its escapes, or a hex string as signPdf writes them (ISO 32000-1 7.3.4). Eine ohne schließende Klammer reicht bis
+ * zum Schluss und zählt nicht; sonst suchte jede weitere den ganzen Rest noch einmal ab.
  */
 const dictionaryString = (dictionary: string, key: string): string | null => {
-  const match = new RegExp(`/${key}\\s*(?:\\(((?:\\\\.|[^\\\\)])*)\\)|<([0-9A-Fa-f\\s]*)>)`).exec(dictionary);
-  const [, literal, hex] = match ?? [];
-  if (literal !== undefined) return PDFString.of(literal).decodeText();
+  const match = new RegExp(
+    `/${key}\\s*(?:\\(([^\\\\)]*(?:\\\\[\\s\\S][^\\\\)]*)*)(\\)|\\\\?$)|<([0-9A-Fa-f\\s]*)>)`,
+  ).exec(dictionary);
+  const [, literal, end, hex] = match ?? [];
+  if (literal !== undefined && end === ")")
+    return PDFString.of(withoutLineContinuations(literal)).decodeText();
   if (hex !== undefined) return PDFHexString.of(hex.replace(/\s/g, "")).decodeText();
   return null;
 };

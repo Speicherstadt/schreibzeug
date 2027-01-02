@@ -1,13 +1,12 @@
 import { mkdir, stat } from "node:fs/promises";
 import { createBunWebSocket } from "@hono/bun";
 import { createBlobStore } from "@schreibzeug/server/blobs";
-import { createHub } from "@schreibzeug/server/collab/hub";
 import { diskSpace } from "@schreibzeug/server/disk";
 import { securityHeaders } from "@schreibzeug/server/security-headers";
 import { shutDown, stopSignal } from "@schreibzeug/server/shutdown";
 import { webRoutes } from "@schreibzeug/server/web";
 import { Hono } from "hono";
-import { createLocalApp, ownerAccess } from "./app";
+import { createLocalApp, localHub } from "./app";
 import { readConfig } from "./config";
 import { createFolder } from "./folder";
 import { tokenGate } from "./gate";
@@ -34,7 +33,7 @@ await mkdir(cacheDir, { recursive: true });
 
 const folder = createFolder({ root, ids: createIds(), trash: createTrash() });
 const user = { id: "local", name: userName };
-const hub = createHub({ access: ownerAccess(folder) });
+const hub = localHub(folder);
 const { upgradeWebSocket, websocket } = createBunWebSocket();
 const app = createLocalApp({
   folder,

@@ -169,6 +169,8 @@ describe("failureHere", () => {
       "Failed to fetch dynamically imported module: https://example.org/a.js",
       "error loading dynamically imported module: https://example.org/a.js",
       "Importing a module script failed.",
+      // So sagt es Vite, wenn zu einem Modul nur die Stile fehlen.
+      "Unable to preload CSS for /assets/text-page-BqX1.css",
     ];
     // Aus einem Worker kommt nur der Text, als Zeichenkette oder in einem neuen `Error`.
     const fromWorkers = [

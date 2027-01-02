@@ -1,10 +1,11 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
 import { useEffect, useState } from "react";
-import { messageOf } from "../api/client";
+import { isChangedSince, messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { inEditor } from "./in-editor";
 import { createRecognizer, loadPdfOcr, makeSearchable, OCR_DPI, type OcrStep } from "./ocr";
 import { OcrDialog } from "./ocr-dialog";
+import type { ReplaceWith } from "./use-document-save";
 
 /** Whether every page of the PDF is only an image, checked once it is open (pdf-lib loads then). */
 const useScanned = (bytes: Uint8Array): boolean => {
@@ -31,7 +32,7 @@ type UseOcr = {
   bytes: Uint8Array;
   readOnly: boolean;
   /** Stores the PDF as the newest version and opens it (the edit page). */
-  onReplace: ((bytes: Uint8Array) => Promise<void>) | undefined;
+  onReplace: ReplaceWith | undefined;
   /** The PDF is digitally signed: a text layer would break the signature. */
   signed: boolean;
 };
@@ -48,18 +49,20 @@ export const useOcr = ({ editor, bytes, readOnly, onReplace, signed }: UseOcr) =
     if (!editor || !onReplace) return m.use_ocr_unavailable();
     if (signed) return m.use_ocr_signed();
     try {
+      const copy = await inEditor(() => editor.save());
       const result = await inEditor(async () =>
         makeSearchable({
-          pdf: (await editor.save()).bytes,
+          pdf: copy.bytes,
           render: (page) => editor.pages.render(page, OCR_DPI),
           recognizer: createRecognizer,
           onStep,
         }),
       );
       if (!result.ok) return result.error;
-      await onReplace(result.pdf);
+      await onReplace(result.pdf, { session: copy.session }, copy);
       return null;
     } catch (error) {
+      if (isChangedSince(error)) return m.use_ocr_changed();
       return m.use_ocr_failed({ error: messageOf(error) });
     }
   };

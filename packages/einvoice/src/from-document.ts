@@ -45,30 +45,42 @@ const first = <I, T>(items: I[], read: (item: I) => T | undefined): T | undefine
 const after = (pattern: RegExp) => (text: string) => real(pattern.exec(text)?.[1]);
 
 /**
- * Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. Der
- * Leerraum nach dem Doppelpunkt zählt nur mit ihm, sonst dauert die Suche in langen Lücken zu lange.
+ * Ein Doppelpunkt und der Leerraum darum. Der dahinter zählt nur mit ihm, sonst dauert die Suche in langen Lücken zu
+ * lange.
  */
-const NUMBER = /Rechnungs(?:-?nummer|nr\.?|-Nr\.?)\s*(?::\s*)?([^\s·|,;\d]{0,20}\d[^\s·|,;]*)/i;
-const NUMBER_IN_HEADING = /^Rechnung\s+(?:Nr\.?\s*)?([A-Z0-9][\w\-/]*\d[\w\-/]*)\s*$/i;
-const dateAfter = (label: string) => new RegExp(`${label}\\s*:?\\s*${DATE_PATTERN.source}`, "i");
-const SERVICE = new RegExp(
-  `(?:Leistungs(?:zeitraum|datum)|Lieferdatum|Lieferzeitraum)\\s*:?\\s*${DATE_PATTERN.source}(?:\\s*(?:-|–|bis)\\s*${DATE_PATTERN.source})?`,
+const COLON = "\\s*(?::\\s*)?";
+/** Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. */
+const NUMBER = new RegExp(
+  `Rechnungs(?:-?nummer|nr\\.?|-Nr\\.?)${COLON}([^\\s·|,;\\d]{0,20}\\d[^\\s·|,;]*)`,
   "i",
 );
-// "bis" after a date ends a period ("01.10.2026 bis 20.10.2026"), it is no due date.
+const NUMBER_IN_HEADING = /^Rechnung\s+(?:Nr\.?\s*)?(?=[A-Z0-9][\w\-/]*\d)([\w\-/]+)\s*$/i;
+const dateAfter = (label: string) => new RegExp(`${label}${COLON}${DATE_PATTERN.source}`, "i");
+const SERVICE = new RegExp(
+  `(?:Leistungs(?:zeitraum|datum)|Lieferdatum|Lieferzeitraum)${COLON}${DATE_PATTERN.source}(?:\\s*(?:-|–|bis)\\s*${DATE_PATTERN.source})?`,
+  "i",
+);
+// "bis" after a date ends a period ("01.10.2026 bis 20.10.2026"), it is no due date. Was davor steht, wird erst hinter
+// dem "bis" geprüft, sonst dauert die Suche in langen Lücken zu lange.
 const DUE = new RegExp(
-  `(?:(?<![\\d.]\\s*)bis\\s+(?:zum\\s+)?|fällig\\s+(?:am\\s+)?|zahlbar\\s+bis\\s+(?:zum\\s+)?)${DATE_PATTERN.source}`,
+  `(?:bis(?<![\\d.]\\s*bis)\\s+(?:zum\\s+)?|fällig\\s+(?:am\\s+)?|zahlbar\\s+bis\\s+(?:zum\\s+)?)${DATE_PATTERN.source}`,
   "i",
 );
 const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
 const TOTAL = /Rechnungsbetrag|Gesamt-?betrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
 /** After a space only digits go on ("DE 123 456 789"), so the next word is not taken along. */
-const VAT_ID = /USt-?Id(?:\.|-)?(?:Nr\.?)?\s*:?\s*([A-Z]{2}\s?[\dA-Z]+(?:\s\d[\dA-Z]*)*)/i;
-const TAX_NUMBER = /Steuer(?:-?nummer|-?Nr\.?)\s*:?\s*(\d[\d/ ]{7,}\d)/i;
-const IBAN = /IBAN\s*:?\s*([A-Z]{2}\d{2}(?:\s?[A-Z\d]){11,30})/i;
-const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
-const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(.+)$/;
+const VAT_ID = new RegExp(
+  `USt-?Id(?:\\.|-)?(?:Nr\\.?)?${COLON}([A-Z]{2}\\s?[\\dA-Z]+(?:\\s\\d[\\dA-Z]*)*)`,
+  "i",
+);
+const TAX_NUMBER = new RegExp(`Steuer(?:-?nummer|-?Nr\\.?)${COLON}(\\d[\\d/ ]{7,}\\d)`, "i");
+const IBAN = new RegExp(`IBAN${COLON}([A-Z]{2}\\d{2}(?:\\s?[A-Z\\d]){11,30})`, "i");
+const BIC = new RegExp(`BIC${COLON}([A-Z]{6}[A-Z\\d]{2}(?:[A-Z\\d]{3})?)\\b`, "i");
+/** Nur vom Anfang eines Worts an, sonst suchte jeder Buchstabe eines langen noch einmal nach dem "@". */
+const EMAIL = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(\S.*)$/;
+/** Eine Postleitzahl vor einem Ort, irgendwo in der Zeile: fünf Ziffern oder vier (Österreich, Schweiz, Luxemburg). */
+const POSTCODE = /(?<![\d.])\d{4,5}(?=\s+\p{Lu})/gu;
 const STREET = /^\D.*\s\d+\s?[a-z]?(?:\s?-\s?\d+)?$/i;
 
 /** The VAT ID formats with a fixed length, as the European Commission's VIES lists them. */
@@ -115,7 +127,7 @@ type FoundAddress = {
 /** "Firma · Straße 1 · 12345 Ort" → the parts of a one-line address. */
 const addressInLine = (line: string): FoundAddress | undefined => {
   const parts = line
-    .split(/\s*[·•|,]\s*/)
+    .split(/[·•|,]/)
     .map((part) => part.trim())
     .filter(Boolean);
   const place = parts.findIndex((part) => POSTCODE_CITY.test(part));
@@ -165,18 +177,52 @@ const addressInBlock = (lines: Line[]): FoundAddress | undefined => {
 };
 
 /**
+ * Der Empfänger in einem Textfeld am Absatz mit der Rechnungsnummer, wenn `lines` damit beginnt. Die Stelle sagt
+ * nicht, wessen Anschrift es ist. Darum muss der Verkäufer bekannt sein (`sender` oder eine solche Zeile in Kopf- oder
+ * Fußzeile), und die Anschrift steht allein im Textfeld, in drei Zeilen. Nennt der Brief noch eine Postleitzahl, die
+ * nicht die des Verkäufers ist, bleibt der Empfänger offen.
+ */
+const addressAtNumber = (
+  lines: Line[],
+  document: DocumentText,
+  sender: FoundAddress | undefined,
+): FoundAddress | undefined => {
+  const number = lines.findIndex(({ text, box }) => box === undefined && text.trim() !== "");
+  const heading = lines[number]?.text ?? "";
+  if (!NUMBER.test(heading) && !NUMBER_IN_HEADING.test(heading)) return undefined;
+  const letterhead = [...linesOf(document.headers), ...linesOf(document.footers)].map((text) =>
+    addressInLine(text.replace(/\s+/g, " ")),
+  );
+  const sellers = [sender, ...letterhead].filter((one) => one !== undefined);
+  const sellersPostcodes = new Set(sellers.map((seller) => seller.postcode));
+  const [postcode, ...others] = linesOf(document.body)
+    .flatMap((text) => text.match(POSTCODE) ?? [])
+    .filter((found) => !sellersPostcodes.has(found));
+  if (sellers.length === 0 || !postcode || others.length > 0) return undefined;
+  const next = lines.findIndex(({ box }, index) => index > number && box === undefined);
+  const blocks = blocksIn(next < 0 ? lines : lines.slice(0, next));
+  const block = blocks.find((one) => addressInBlock(one)?.postcode === postcode) ?? [];
+  const isAlone = blocks.filter(([line]) => line?.box === block[0]?.box).length === 1;
+  const found = addressInBlock(block);
+  const isComplete = block.length === 3 && found?.street === block[1]?.text.trim();
+  if (!isComplete || !isAlone || found?.name?.includes(":")) return undefined;
+  return sellers.some(({ name }) => name === found?.name) ? undefined : found;
+};
+
+/**
  * The address field: the first block of text after the sender's line, auch wenn an einer seiner Zeilen ein Textfeld
  * hängt. Eine Anschrift in einem Textfeld davor geht vor, außer es ist die der Absenderzeile: Sie steht oft auch im
  * Informationsblock (DIN 5008). Ohne Absenderzeile ist offen, wessen Anschrift danach käme; dann zählt nur der
- * erste Block.
+ * erste Block. Steht dort keine Anschrift, kann sie am Absatz mit der Rechnungsnummer hängen (`addressAtNumber`).
  */
-const addressField = (lines: Line[]): FoundAddress => {
+const addressField = (lines: Line[], document: DocumentText): FoundAddress => {
   const start = lines.findIndex(({ text }) => addressInLine(text) !== undefined) + 1;
   const sender = addressInLine(lines[start - 1]?.text ?? "");
   const rest = lines.slice(start);
   const last = rest.filter(({ box }) => box === undefined)[FIELD_LINES - 1];
   const after = last ? rest.slice(0, rest.indexOf(last) + 1) : rest;
-  if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? {};
+  const atNumber = () => addressAtNumber(rest, document, sender) ?? {};
+  if (!sender) return addressInBlock(blocksIn(after)[0] ?? []) ?? atNumber();
   const field = blocksIn(after.filter(({ box }) => box === undefined))[0] ?? [];
   const before = field[0] ? after.slice(0, after.indexOf(field[0])) : after;
   const inBox = first(blocksIn(before.filter(({ box }) => box !== undefined)), (block) => {
@@ -184,7 +230,7 @@ const addressField = (lines: Line[]): FoundAddress => {
     const same = found?.postcode === sender.postcode && found?.street === sender.street;
     return same && block.some(({ text }) => text.trim() === sender.name) ? undefined : found;
   });
-  return inBox ?? addressInBlock(field) ?? {};
+  return inBox ?? addressInBlock(field) ?? atNumber();
 };
 
 const emptyParty = (): DraftParty => ({ name: "", street: "", postcode: "", city: "", country: "DE" });
@@ -196,6 +242,16 @@ const party = <T extends DraftParty>(base: T, found: FoundAddress | undefined): 
   postcode: real(found?.postcode) ?? base.postcode,
   city: real(found?.city) ?? base.city,
 });
+
+/** Der letzte Betrag in der letzten Zeile, die eine Summe nennt. */
+const statedTotalIn = (texts: string[]): Cents | undefined => {
+  const line = texts.filter((text) => TOTAL.test(text)).at(-1) ?? "";
+  // Auch eine Zahl ohne Cent passt ganz, sonst suchte jede ihrer Ziffern noch einmal nach dem Komma.
+  return [...line.matchAll(/-?\d[\d.\s]*(,\d{2})?/g)]
+    .filter(([, cents]) => cents !== undefined)
+    .map(([amount]) => parseMoney(amount))
+    .at(-1);
+};
 
 /** The invoice the document's text describes, as far as it can be read. */
 export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
@@ -243,11 +299,6 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       return linesFromTable(rows.slice(1), { ...columns, rate, gross, isGross }, taxRate);
     }) ?? [];
 
-  const totalLine = all.filter((text) => TOTAL.test(text)).at(-1);
-  const statedTotal = totalLine
-    ? [...totalLine.matchAll(/-?\d[\d.\s]*,\d{2}/g)].map((match) => parseMoney(match[0])).at(-1)
-    : undefined;
-
   const sellerFound = first(sellerLines, addressInLine);
   const seller: DraftSeller = {
     ...party({ ...emptyParty() }, sellerFound),
@@ -267,10 +318,10 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
       serviceTo,
       currency: "EUR",
       seller,
-      buyer: party(emptyParty(), addressField(bodyLines)),
+      buyer: party(emptyParty(), addressField(bodyLines, document)),
       lines,
       taxMode: smallBusiness ? "small-business" : "regular",
     },
-    statedTotal,
+    statedTotal: statedTotalIn(all),
   };
 };

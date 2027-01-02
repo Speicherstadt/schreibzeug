@@ -108,7 +108,7 @@ export const tableTrailerAt = (pdf: Uint8Array, offset: number): number =>
 const streamEntries = (stream: PDFRawStream): [number, Entry][] => {
   const { dict } = stream;
   const widths = (dict.lookupMaybe(PDFName.of("W"), PDFArray)?.asArray() ?? []).map((w) =>
-    w instanceof PDFNumber ? w.asNumber() : 0,
+    w instanceof PDFNumber ? Math.max(0, w.asNumber()) : 0,
   );
   const size = numberIn(dict, "Size") ?? 0;
   const index = (
@@ -116,7 +116,9 @@ const streamEntries = (stream: PDFRawStream): [number, Entry][] => {
   ).map((n) => (n instanceof PDFNumber ? n.asNumber() : 0));
   const data = decodePDFRawStream(stream).decode();
   const [w0 = 1, w1 = 0, w2 = 0] = widths;
+  // Was nicht ganz in den Daten steht, ist 0. So zählt /W nie mehr Bytes, als da sind.
   const field = (at: number, width: number) => {
+    if (at + width > data.length) return 0;
     let value = 0;
     for (let i = 0; i < width; i++) value = value * 256 + (data[at + i] ?? 0);
     return value;
@@ -336,6 +338,8 @@ export const checkAgainstCrossReferences = (
       reached.add(ref);
     }
     for (const [ref] of context.enumerateIndirectObjects()) if (!reached.has(ref)) context.delete(ref);
+    // Ohne Katalog hat das PDF für einen Leser keine Seiten.
+    if (!context.lookup(context.trailerInfo.Root)) refuse(MISMATCH, "xref_mismatch");
   } catch (error) {
     if (isRefusal(error)) throw error;
     refuse(MISMATCH, "xref_mismatch");

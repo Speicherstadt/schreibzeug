@@ -135,8 +135,9 @@ const isLeftBehind = (session: Session, { member, index, key, cuts }: SessionSav
   if (indexUser === undefined && key !== undefined) return true;
   if (participants.some((participant) => participant.indexUser === indexUser)) return false;
   const needed = participants.some(({ view }) => !view) ? changes.length : savedIndex;
-  // Seit der Kopie ist das Protokoll gekürzt (saved-log.ts `cuts`): Ihre Länge sagt nicht, was ihr fehlt.
-  return cuts !== undefined && cuts !== session.cuts ? needed > 0 : index < needed;
+  // Seit der Kopie ist das Protokoll gekürzt (saved-log.ts `cuts`): Ihre Länge sagt nicht, was ihr fehlt. Auch eine
+  // Version, die Gestrichenes hält (`savedIndex` -1), hält etwas.
+  return cuts !== undefined && cuts !== session.cuts ? needed !== 0 : index < needed;
 };
 
 /** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */

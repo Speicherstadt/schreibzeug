@@ -39,7 +39,8 @@ In a text document, each person's name stays above their cursor, in their color.
 no name labels.
 
 In a spreadsheet, a cell belongs to whoever starts typing in it first. If someone else was faster,
-your cell closes and your text is dropped.
+your cell closes and your text is dropped. The same goes if they have already finished, but their value has not reached
+you yet.
 
 A cell you are still typing in is not saved on its own: leave it, or press **Save** (Ctrl+S).
 
@@ -60,7 +61,11 @@ The editor saves on its own, a few seconds after every change, and every save is
 **Before you leave,** the app saves what is open. If that fails or takes longer than ten seconds, it asks
 whether to stay. Closing the tab cannot wait; there the browser asks.
 
-**A version saved from outside** the running session, such as a restore or an upload, wins over changes
+**A new version from elsewhere**, such as a signed PDF, recognized text or a restored version, opens for everyone who
+is connected, with a note. What you had typed but not sent yet stays in your tab, and the editor says to download a copy.
+
+**Restoring or uploading** waits until everyone's changes are saved: try again after a few seconds. If that does not
+help, open the file and save it. If nobody who may edit has the file open any more, the new version wins over changes
 that were still waiting.
 
 ## Lost the connection? { #losing-the-connection }
@@ -99,7 +104,7 @@ Before the server restarts, for an update for example, the open editors save at 
 - **Very long sessions:** after 100,000 changes or 64 MiB the editor turns view-only. Download a copy and have everyone close the file.
 - **Cut and paste** are dropped while the editor makes you wait, and in a paragraph someone else is changing. So are bold and other commands.
 - **Same paragraph, same moment:** if two people start typing there at once, the copies can differ until the page is reloaded.
-- **Sheets in a spreadsheet:** while someone else adds, renames or deletes one, or writes in the sheet you rename or delete, your change waits for up to ten seconds. If it did not work, the editor says so.
+- **Sheets in a spreadsheet:** while someone else adds, renames or deletes one (a new pivot table adds one, too), or writes in the sheet you rename or delete, your change waits for up to ten seconds. If it did not work, the editor says so.
 - **A very fast cell entry** can, in rare cases, leave two people with different values in one cell.
 - **A broken connection at the wrong moment** can, rarely, leave copies that differ, or insert a change twice. Nobody is told.
 - **Track changes:** text you type while the editor waits for someone else's paragraph can get lost. It can also be deleted with a paragraph someone removes.
