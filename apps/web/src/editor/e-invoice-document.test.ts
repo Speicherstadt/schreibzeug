@@ -182,10 +182,14 @@ describe("an invoice read from a .docx with text boxes", () => {
     const above = p(r(sender));
     const letter = p() + p(r("Sehr geehrte Damen und Herren,")) + p();
     const heading = (...boxes: string[]) => p(...boxes, r("Rechnung Nr. 4711")) + letter;
-    const withHeader = async (body: string, header: string) => {
+    const withHeader = async (body: string, header: string, footer = "") => {
       const { docxContent, draftFromDocument } = await loadEinvoiceWriter();
       const part = (content: string) => strToU8(`<w:document ${W}><w:body>${content}</w:body></w:document>`);
-      const parts = { "word/document.xml": part(body), "word/header1.xml": part(header) };
+      const parts = {
+        "word/document.xml": part(body),
+        "word/header1.xml": part(header),
+        "word/footer1.xml": part(footer),
+      };
       return draftFromDocument(docxContent(zipSync(parts))).draft;
     };
 
@@ -258,6 +262,31 @@ describe("an invoice read from a .docx with text boxes", () => {
     it("keeps the buyer of the address field when another address is in a box beside it", async () => {
       const beside = p(r("Kunde AG"), box(...site)) + p(r("Marktweg 5")) + p(r("80331 München")) + p();
       expect((await draftOf(above, beside)).buyer.name).toBe("Kunde AG");
+    });
+
+    it.each([
+      ["a line", above],
+      [
+        "a table with a line break in a cell",
+        `<w:tbl><w:tr>${text("Muster GmbH")}${text("Hauptstraße 1")}${cell("<w:t>20095 Hamburg</w:t><w:br/><w:t>Tel. 040 1234</w:t>")}</w:tr></w:tbl>`,
+      ],
+    ])("knows the seller from %s in the page footer", async (_, footer) => {
+      expect((await withHeader(heading(customer), "", footer)).buyer.name).toBe("Kunde AG");
+    });
+
+    it.each([
+      [
+        "in one cell of a table",
+        `<w:tbl><w:tr>${text("Kunde AG</w:t><w:br/><w:t>1010 Wien")}</w:tr></w:tbl>`,
+      ],
+      ["in an indented line", p(r("Kunde AG")) + p(r("   1010 Wien"))],
+    ])("leaves the buyer open when the letter has an address from abroad %s", async (_, other) => {
+      expect((await draftOf(above, heading(box(...site)), other)).buyer.name).toBe("");
+    });
+
+    it("does not take the end of a longer number for a postcode", async () => {
+      const draft = await draftOf(above, heading(customer), p(r("Kundennr. 1234567 Kunde AG")));
+      expect(draft.buyer.name).toBe("Kunde AG");
     });
 
     it("does not take a box at another paragraph for the buyer", async () => {
