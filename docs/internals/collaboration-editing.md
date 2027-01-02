@@ -437,4 +437,5 @@ spreadsheet two things went wrong there, and `undo-again.ts` corrects them:
 - It rewrote the rows and columns of others with a wrong sign and their height instead of the step's. Even the content
   of one deleted row could come back over the next one.
 
-If someone has deleted cells of a step, the engine undoes nothing of it. What it had rewritten until then is put back.
+If someone has deleted cells of a step, or moved cells that lie only partly in its rows, nothing of it is undone, and what
+had been rewritten until then is put back. The engine looked for a cell among several deleted rows only in the first one.
