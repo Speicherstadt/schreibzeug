@@ -44,6 +44,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   the app still ends within about ten seconds.
   The last words can still be missing then, if you quit from the Dock on macOS, or if the computer shuts
   down ([desktop app](https://schreibzeug.app/desktop.html#files-on-this-computer)).
+- **Desktop app on Linux, servers on your network**: connecting to a server on your network or on this computer no longer
+  asks for "http://tauri.localhost". Before, the app said that no server answers if you chose "Block" or did not answer
+  within eight seconds.
 - **Desktop app, without the first window**: if you closed it and another window is still open, "Choose folder…" and
   "Connect to server…" open it again. Before, choosing a folder ended the app, and "Connect to server…" did nothing.
 - **Signature requests, log and audit report**: a request now has a log of who opened the link, signed or declined,

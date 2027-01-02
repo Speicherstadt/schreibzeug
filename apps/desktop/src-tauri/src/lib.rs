@@ -8,6 +8,8 @@ mod asking;
 mod downloads;
 mod ending;
 mod local;
+#[cfg(target_os = "linux")]
+mod local_network;
 mod opened;
 mod opening;
 mod rounds;
@@ -344,11 +346,13 @@ pub fn run() {
             opening::take_opened
         ])
         .setup(|app| {
-            windows::open_window(
+            let _window = windows::open_window(
                 app.handle(),
                 MAIN_WINDOW,
                 WebviewUrl::App("index.html".into()),
             )?;
+            #[cfg(target_os = "linux")]
+            local_network::allow_for_start_page(&_window)?;
             #[cfg(target_os = "macos")]
             {
                 app.handle()

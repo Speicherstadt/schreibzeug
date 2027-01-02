@@ -3495,6 +3495,7 @@ dependencies = [
 name = "schreibzeug-desktop"
 version = "0.1.44"
 dependencies = [
+ "cef",
  "getrandom 0.4.4",
  "serde",
  "serde_json",

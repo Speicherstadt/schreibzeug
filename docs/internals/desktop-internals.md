@@ -79,6 +79,14 @@ Chromium, as CEF builds it, talks to Google on its own: Secure DNS probes, sign-
 model, network time and component updates. The app turns all of that off (`runtime()` in `src-tauri/src/lib.rs`); a
 net log of the app (`--log-net-log`) then shows only requests to the app's own pages and server.
 
+Chromium asks before a page reaches the local network or this computer
+([Local Network Access](https://wicg.github.io/local-network-access/)), and the start page does that when it checks
+whether a server answers. Until someone answers, and for good after “Block”, the start page would say that no server
+answers there. So the app grants it (`src-tauri/src/local_network.rs`), to the start page only: a server's page must
+not reach the local network unasked. WebView2 on Windows has the same check, still switched off
+([release notes](https://learn.microsoft.com/microsoft-edge/webview2/release-notes/sdk/1-0-4392-prerelease)); once it is
+on, Windows needs the same. macOS uses WebKit.
+
 In the Linux packages the bundler moves the app's binary to `/usr/share/Schreibzeug/` and leaves the local server in
 `/usr/bin/`; the app looks in both places (`local.rs`).
 

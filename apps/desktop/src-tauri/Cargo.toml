@@ -31,6 +31,8 @@ uuid = { version = "1", features = ["v5"] }
 # Depending on tauri-runtime-cef is also what makes tauri-build and the CLI ship CEF.
 [target.'cfg(target_os = "linux")'.dependencies]
 tauri-runtime-cef = "=3.0.0-alpha.8"
+# CEF itself, which the runtime does not pass on: the same version, for local_network.rs.
+cef = { version = "=156.6.1", default-features = false }
 # The folder dialog through the XDG desktop portal (the desktop's own dialog), not GTK 3.
 tauri-plugin-dialog = { version = "=3.0.0-alpha.4", default-features = false, features = ["xdg-portal"] }
 
