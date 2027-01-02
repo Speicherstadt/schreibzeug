@@ -427,3 +427,8 @@ someone joins. The cut came only with the next save, too late for the other pers
 In a spreadsheet the engine also cut the log a second time after someone joined, down to where the person had started
 alone (`cell/model/History.js` `RemovePointsByDeleteIndex` keeps `SavedIndex`). Whoever came next opened the file
 without it. `own-changes.ts` clears that index, as a text document does itself.
+
+Undoing in a spreadsheet, the engine moves each of the person's own changes to where its cells are now, going through
+every later change (`cell/model/UndoRedo.js` `CommuteRelated`). It did not compare the sheets: after a row was inserted
+on another sheet, undo wrote the old value one row too low. `undo-sheets.ts` skips changes on other sheets there.
+Formulas that point to another sheet still follow, because the engine adjusts them before that and separately.
