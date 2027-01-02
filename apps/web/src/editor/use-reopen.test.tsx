@@ -64,6 +64,17 @@ describe("Neu öffnen, wenn neben dem Dokument nichts Angefangenes steht", () =>
     expect(await openPage(document.createElement("textarea"))).toHaveBeenCalledTimes(1);
   });
 
+  it("wartet, solange das Vollbild einer Vorführung steht, auch bevor sie läuft", async () => {
+    const screen: { element: Element | null } = { element: document.body };
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => screen.element });
+    const reopen = await openPage(document.createElement("p"));
+    expect(reopen).not.toHaveBeenCalled();
+    screen.element = null;
+    vi.advanceTimersByTime(1_000);
+    expect(reopen).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(document, "fullscreenElement");
+  });
+
   it("wartet auf einen offenen Dialog", async () => {
     const dialog = document.createElement("dialog");
     dialog.setAttribute("open", "");

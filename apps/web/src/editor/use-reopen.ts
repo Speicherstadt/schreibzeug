@@ -14,10 +14,11 @@ export const useReopen = (reopen: (() => void) | undefined, isHeldBack: boolean)
 };
 
 /**
- * Ein offener Dialog, ein Feld, in das jemand gerade tippt (der Dateiname, die Suche), oder ein Textfeld neben dem
+ * Das Vollbild einer Vorführung, auch bevor sie läuft, ein offener Dialog, ein Feld, in das jemand gerade tippt (der Dateiname, die Suche), oder ein Textfeld neben dem
  * Dokument mit Angefangenem, etwa ein Kommentar.
  */
 const isInUse = (): boolean =>
+  Boolean(document.fullscreenElement) ||
   document.querySelector("dialog[open], input:focus:not([type=checkbox], [type=radio])") !== null ||
   [...document.querySelectorAll("textarea")].some(({ value }) => value.trim() !== "");
 
