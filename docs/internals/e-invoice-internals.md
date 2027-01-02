@@ -24,12 +24,12 @@ For developers, and for anyone who wants to know why a field stayed empty. For u
    number counts, also in a text box before it or in an empty paragraph right below. This needs all of the following,
    otherwise the buyer stays empty:
     - The paragraph has one line and is the first text, after the sender line if the body has one.
-    - The text box holds only the name, perhaps a person or department (“Frau …”, “z. Hd. …”), the street and the
+    - The text box holds only the name, perhaps people or departments (“Frau …”, “z. Hd. …”), the street and the
       place, and perhaps the sender line: no label (“Lieferanschrift”), no other details.
-    - The name isn't the seller's, and no other line of the body, its text boxes and tables looks like the place of an
-      address, except the seller's: five digits and a capitalized word, or a foreign postcode at the start of a line
-      below a street. An address is the seller's if its street and postcode are in the page header, the footer or the
-      sender line.
+    - The name isn't the seller's, and no line of the body, its text boxes and tables but that paragraph looks like
+      the place of another address: five digits and a capitalized word, or a foreign postcode with a street before it.
+    - An address is the seller's if its street and postcode are in the page header, the footer or the sender line. If
+      the header or footer names a place, the sender line counts only if its postcode is there, too.
 
    A template's placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
    (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”, “10 %”), stays empty for the dialog, with these exceptions:

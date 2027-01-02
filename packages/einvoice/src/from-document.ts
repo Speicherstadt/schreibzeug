@@ -72,8 +72,10 @@ const POSTCODE_CITY = /^(?:D-)?(\d{5})\s+(.+)$/;
 const STREET = /^\D.*\s\d+\s?[a-z]?(?:\s?-\s?\d+)?$/i;
 /** Postleitzahl und Ort irgendwo in der Zeile, auch hinter „PLZ/Ort:“ oder in einer Anschrift in einer Zeile. */
 const PLACE = /(?<![\d.,/])\d{5}\s+\p{Lu}/u;
-/** Ein Ort im Ausland; er zählt nur unter einer Straße, sonst wäre auch „1000 Flyer“ einer. */
-const PLACE_ABROAD = /^(?:[A-Z]{1,3}[- ])?\d[\d-]{3,6}\s+\p{Lu}/u;
+/** Ein Ort im Ausland; er zählt nur mit einer Straße davor, sonst wäre auch „1000 Flyer“ einer. */
+const PLACE_ABROAD = /(?:^|,\s)(?:[A-Z]{1,3}[- ])?(?:\d[\d-]{3,7}|\d{3} \d{2})\s+\p{Lu}/u;
+/** Wie `STREET`, auch „Ring 12/3“ und vor einem Komma. */
+const STREET_ABROAD = /^\D.*\s\d+[a-z]?(?:\s?[/-]\s?\d+[a-z]?)*(?:$|,)/i;
 /** Was zwischen Name und Straße stehen kann. Steht dort anderes, ist die erste Zeile vielleicht nicht der Name. */
 const ATTENTION = /^(?:Herrn?|Frau|z\.\s?Hd\.|zu Händen|c\/o|Abt\.|Abteilung|Buchhaltung)(?:\s|$)/i;
 /** Was sagt, dass in einem Textfeld nicht nur Name und Anschrift des Empfängers stehen. */
@@ -195,7 +197,7 @@ const sellerIn = (document: DocumentText, sender: string | undefined) => {
   const texts = isSender ? [...letterhead, sender] : letterhead;
   const postcodes = new Set(postcodesIn(texts));
   const parts = new Set(
-    texts.flatMap((text) => text.split(/[·•|,;:\n]|\s[–/-]\s|\s{2,}|\s(?=\d{5}\s)/)).map(squeezed),
+    texts.flatMap((text) => text.split(/[·•∙●▪*|,;:\n]|\s[–/-]\s|\s{2,}|\s(?=\d{5}\s)/)).map(squeezed),
   );
   return {
     isName: (name: string) => parts.has(squeezed(name)),
@@ -217,11 +219,11 @@ const othersPlaces = (document: DocumentText, lines: Line[], seller: Seller): Li
   const inOrder = (all: Line[]) =>
     all.filter((line, index) => {
       const text = line.text.trim();
-      const isPlace = PLACE.test(text);
-      if (!isPlace && !PLACE_ABROAD.test(text)) return false;
-      const before = all.slice(Math.max(0, index - 3), index).map((one) => one.text.trim());
-      const street = addressInOneLine(text)?.street ?? before.reverse().find((one) => STREET.test(one));
-      return (isPlace || street !== undefined) && !seller.isPlace(street, text);
+      const before = () => all.slice(Math.max(0, index - 3), index).map((one) => one.text.trim());
+      if (!PLACE.test(text))
+        return PLACE_ABROAD.test(text) && [...before(), text].some((one) => STREET_ABROAD.test(one));
+      const street = addressInOneLine(text)?.street ?? before().findLast((one) => STREET.test(one));
+      return !seller.isPlace(street, text);
     });
   return [...inOrder(lines), ...inOrder(cells)];
 };

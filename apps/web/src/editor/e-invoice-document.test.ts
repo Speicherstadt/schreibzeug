@@ -232,6 +232,13 @@ describe("an invoice read from a .docx with text boxes", () => {
       ["with a label before the postcode", heading(box(...site)) + field.replace("80331", "PLZ/Ort: 80331")],
       ["from Poland", heading(box(...site)) + field.replace("80331 München", "00-001 Warszawa")],
       [
+        "in one line, from abroad",
+        heading(box(...site)) + p(r("Rechnung an: Wiener Kunde, Ring 1, 1010 Wien")),
+      ],
+      ["from Austria, with a door", heading(box(...site)) + table("Wiener Kunde", "Ring 12/3", "1060 Wien")],
+      ["from Prague", heading(box(...site)) + field.replace("80331 München", "110 00 Praha")],
+      ["from Lisbon", heading(box(...site)) + field.replace("80331 München", "1000-001 Lisboa")],
+      [
         "in one line with dashes",
         heading(box(...site)) + p(r("Rechnung an Kunde AG – Marktweg 5 – 80331 München")),
       ],
@@ -270,6 +277,8 @@ describe("an invoice read from a .docx with text boxes", () => {
       const lines = own.map((line) => p(r(line))).join("");
       expect((await withHeader(heading(box(...own)), lines)).buyer.name).toBe("");
       expect((await withHeader(heading(box(...own)), table(...own))).buyer.name).toBe("");
+      const dots = p(r("Muster GmbH ∙ Hauptstraße 1 ∙ 20095 Hamburg"));
+      expect((await withHeader(heading(box(...own)), dots)).buyer.name).toBe("");
       expect((await withHeader(heading(box(...own), customer), lines)).buyer.name).toBe("Kunde AG");
     });
 
