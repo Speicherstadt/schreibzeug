@@ -260,6 +260,9 @@ test.describe("text files", () => {
     const address = page.url();
     await expect(dialog).toBeFocused();
     await typeOn(page);
+    // Nach einem Blick aufs Blatt geht es weiter.
+    await pauseTyping(page);
+    await typeOn(page);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeEnabled();
     expect(page.url()).toBe(address);

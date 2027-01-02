@@ -46,6 +46,21 @@ describe("Dialog, der von selbst kommt", () => {
     expect(press(2_000 + 702, { key: "Enter" })).toBe(true);
   });
 
+  it("hält ein Zeichen auch nach einer Pause für Tippen: Beim Abtippen sieht man zwischendurch aufs Blatt", async () => {
+    await show(true);
+    const typed = ["2", "5", "Tab", "2", "Tab", "7", "Enter"];
+    expect(typed.map((key, n) => press(5_000 + n * 400, { key }))).toEqual(Array(7).fill(false));
+  });
+
+  it("zählt Einfügen mit Strg+V zum Tippen, Funktions- und Umschalttasten nicht", async () => {
+    await show(true);
+    expect(press(400, { key: "v", ctrlKey: true })).toBe(true);
+    expect(press(800, { key: "Tab" })).toBe(false);
+    expect(press(1_000, { key: "F5" })).toBe(true);
+    expect(press(1_400, { key: "Shift" })).toBe(true);
+    expect(press(1_501, { key: "Tab", shiftKey: true })).toBe(true);
+  });
+
   it("lässt Tastenkürzel durch und nimmt nach einem Klick sofort Tasten an", async () => {
     await show(true);
     expect(press(100, { key: "r", ctrlKey: true })).toBe(true);

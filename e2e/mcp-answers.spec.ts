@@ -8,6 +8,7 @@ import {
   expectEditorReady,
   openFileId,
   openOwnFolder,
+  pauseTyping,
   signIn,
   storedDocx,
   storedXml,
@@ -66,6 +67,9 @@ test("typing on does not answer the question for consent, and goes on in the fie
   const dialog = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
   await expect(dialog).toBeFocused();
   await expect(dialog).toHaveAccessibleDescription(/möchte „hello\.docx“ ändern/);
+  await typeOn(page);
+  // Nach einem Blick aufs Blatt geht es weiter.
+  await pauseTyping(page);
   await typeOn(page);
   await expect(dialog).toBeVisible();
 
