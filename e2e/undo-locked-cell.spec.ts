@@ -65,7 +65,7 @@ const startTyping = async (ben: Page, cell: string, text: string) => {
   await ben.waitForTimeout(1_000);
 };
 
-const notice = (page: Page) => page.getByText("Nicht zurückgenommen");
+const notice = (page: Page) => page.getByText("Nicht rückgängig gemacht");
 const stored = async (page: Page, cell: string) => {
   const xml = partXml(await storedDocx(page, openFileId(page)), "xl/worksheets/sheet1.xml");
   return new RegExp(`<c r="${cell}"[^>]*><v>([^<]*)</v>`).exec(xml)?.[1];
@@ -121,4 +121,51 @@ test("undo of several cells waits as a whole for the one someone else is typing 
   await undo(anna);
   await expectCell([anna, ben], "F2", "1");
   await expectCell([anna, ben], "F4", "3");
+});
+
+/** Was die Engine beim Zurücknehmen umrechnet, darf eine Absage nicht schon verändern. */
+test("a formula comes back right after undo was refused and a row was inserted above", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const ben = await openForTwo(anna, browser, testInfo);
+  await write(anna, "F5", "=D7*2");
+  await write(anna, "F5", "7");
+  await ben.bringToFront();
+  await goTo(ben, "A2");
+  await ben.keyboard.press("Shift+F10");
+  await ben.getByRole("menuitem", { name: "Zeile einfügen", exact: true }).click();
+  await canUndo(ben);
+  await expectCell([anna, ben], "F6", "7");
+
+  await startTyping(ben, "F6", "8");
+  for (const _ of [1, 2]) {
+    await undo(anna);
+    await expect(notice(anna)).toBeVisible();
+    await canUndo(anna);
+  }
+  await ben.bringToFront();
+  await ben.keyboard.press("Escape");
+  await canUndo(ben);
+  await undo(anna);
+  await expectCell([anna, ben], "F6", "=D8*2");
+});
+
+test("undo of sorting waits for someone who is typing into one of the sorted cells", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  const ben = await openForTwo(anna, browser, testInfo);
+  await anna.bringToFront();
+  await goTo(anna, "D2:D7");
+  await anna.getByRole("button", { name: /^Sortieren/ }).click();
+  await anna.getByRole("menuitem", { name: /^Aufsteigend/ }).click();
+  await canUndo(anna);
+  await expectCell([ben], "D2", "300");
+  await startTyping(ben, "D4", "8");
+  await undo(anna);
+  await expect(notice(anna)).toBeVisible();
+  await expectCell([anna], "D2", "300");
+  await ben.bringToFront();
+  await ben.keyboard.press("Escape");
 });
