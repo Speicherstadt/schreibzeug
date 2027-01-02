@@ -57,6 +57,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   most, and then closes the database. Before, it hung as long as a document was open, until Docker killed it after ten
   seconds. The status line says "Server startet neu …" until the editor is connected again. Without Compose, stop the
   container with `docker stop`, not `docker rm -f` ([updates](https://schreibzeug.app/backups.html#updating)).
+- **Server start**: if the database is still locked for a moment, for example by the old server after a restart, the new
+  one now waits for up to five seconds. Before, it stopped at once with "database is locked".
 - **Spreadsheets, two people in one cell**: if someone else has just finished a cell and you type in it before you see
   their value, both of you now see theirs, and so does the file. Before, you kept seeing different values, and the
   saved file could hold either.
