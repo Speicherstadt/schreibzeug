@@ -64,7 +64,7 @@ export const EmbedBridge = () => {
             queryClient.clear();
             return router.navigate({ to: "/login" });
           })
-          // Erst jetzt: Ein offener Editor gab seinen Text eben noch ab (wie account/use-sign-out.ts).
+          // Erst jetzt: Ein offener Editor gab seinen Text eben noch ab (editor/use-unsaved-text.ts).
           .then(textDrafts.forget);
       }
     };

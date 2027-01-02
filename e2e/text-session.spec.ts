@@ -221,6 +221,8 @@ test("Kontext keeps the mark while text waits for the sign-in in its frame, unti
   await expect(content).toHaveText("nur hier");
   await expect(frame.getByTestId("editor-status")).toHaveText("Gespeichert");
   await expect.poll(async () => (await marks()).at(-1)).toBe(false);
+  const untilSaved = (await marks()).slice(typed);
+  expect(untilSaved.slice(0, untilSaved.lastIndexOf(true))).not.toContain(false);
 
   // Meldet Kontext ab, wartet nichts mehr: wie beim eigenen Abmelden (use-sign-out.ts).
   await page.route("**/api/files/*/content*", (route) =>
