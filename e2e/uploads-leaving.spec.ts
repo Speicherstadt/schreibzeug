@@ -148,3 +148,52 @@ test("a file that can no longer be read was not uploaded, not perhaps", async ({
   await expect(alert(page)).not.toContainText("vielleicht schon");
   await expect(row(page, "eins.txt")).toBeVisible();
 });
+
+/** Fragt wie die Desktop-App vor dem Schließen (asking.rs); ohne Antwort schließt sie. */
+const mayClose = (page: Page) =>
+  page.evaluate(() => (window as { schreibzeugMayClose?: () => unknown }).schreibzeugMayClose?.() ?? true);
+const asDesktopApp = (page: Page) =>
+  page.addInitScript(() => Object.assign(window, { schreibzeugDesktop: true }));
+
+test("closing the desktop app's window anyway stops the upload, without a message", async ({
+  page,
+}, testInfo) => {
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const uploads = await holdUploads(page);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/files")) sent.push(request.url());
+  });
+  await choose(page, "eins.txt", "drei.txt");
+  await uploads.asked;
+  expect(await mayClose(page)).toBe("asking");
+  const stopped = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/api/files"));
+  await page.getByRole("button", { name: "Trotzdem schließen" }).click();
+  await stopped;
+  await expect.poll(() => mayClose(page)).toBe(true);
+  await expect(page.getByText(/hochgeladen …/)).toHaveCount(0);
+  await expect(alert(page)).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+});
+
+test("the desktop app asks for a failure no list has shown, but not after signing out", async ({
+  page,
+}, testInfo) => {
+  await asDesktopApp(page);
+  await openOwnFolder(page, testInfo);
+  const uploads = await holdUploads(page);
+  await choose(page, "zwei.txt");
+  await uploads.asked;
+  await page.getByRole("link", { name: "Einstellungen", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Einstellungen");
+  uploads.release();
+  await expect.poll(() => asksBeforeLeaving(page)).toBe(false);
+  expect(await mayClose(page)).toBe("asking");
+  await expect(page.getByRole("dialog")).toContainText("zwei.txt: Gestört.");
+  await page.getByRole("button", { name: "Bleiben" }).click();
+  await page.getByRole("button", { name: "Abmelden", exact: true }).click();
+  await expect(page.getByLabel("E-Mail")).toBeVisible();
+  // So lange gilt „Bleiben“ noch (desktop.ts ANSWER_MS).
+  await expect.poll(() => mayClose(page)).toBe(true);
+});
