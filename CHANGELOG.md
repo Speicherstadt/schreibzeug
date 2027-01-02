@@ -33,7 +33,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   editor sends about its user.
 - **Without the server or a network**: after more than five minutes in a document, "Back" now leads to the folder.
   Before, the document stayed open without a word, or an English error page took the place of the app. If a page
-  cannot open, it now says why, with a button to try again, and tries by itself once the network is back.
+  cannot open, it now says why, with a button to try again, and tries by itself once the network is back. If a part of
+  the app is missing, as after an update of the server, the button reloads it.
 - **Messages when something fails in the editor**: saving, PDF, mail merge, signing, e-invoice and text recognition now
   say in plain words whether the server cannot be reached or something went wrong in the editor. Before, they showed
   technical text such as "Failed to fetch". "Select recipients" also says when the spreadsheet is damaged or the file

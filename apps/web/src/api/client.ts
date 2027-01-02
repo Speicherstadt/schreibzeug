@@ -114,6 +114,7 @@ const UNANSWERED = new RegExp(
     "Load failed",
     "error loading",
     "Importing a module",
+    "Unable to preload CSS",
     "x2t\\.wasm could not be loaded",
     "WebAssembly compilation aborted: Network error",
   ].join("|")})`,

@@ -27,7 +27,7 @@ const onNetworkChange = (changed: () => void) => onlineManager.subscribe(changed
 
 const reasonFor = (error: unknown) => messageOf(failureHere(error, m.page_failure_broken()));
 
-/** Der Server hat schon geantwortet: Dann fehlt ein Teil der App, etwa nach einem Update, oder sie hat einen Fehler. */
+/** Warum sich eine Seite nicht öffnet, obwohl der Server antwortet (`isBroken`). */
 const brokenReason = (error: unknown) =>
   isUnanswered(error) ? m.page_failure_incomplete() : reasonFor(error);
 
@@ -39,7 +39,12 @@ const useRetry = (error: unknown) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { session } = useAccount();
-  const [isBroken] = useState(() => queryClient.getQueryData(session.queryKey) !== undefined);
+  // Scheiterte nicht die Frage, wer angemeldet ist, fehlt ein Teil der App, etwa nach einem Update, oder sie hat einen
+  // Fehler. Ist die Antwort schon bekannt, hält auch eine gescheiterte neue Frage keine Seite auf (router.tsx).
+  const [isBroken] = useState(() => {
+    const asked = queryClient.getQueryState(session.queryKey);
+    return asked?.data !== undefined || asked?.status !== "error";
+  });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(() => ({
     reason: isBroken ? brokenReason(error) : reasonFor(error),
