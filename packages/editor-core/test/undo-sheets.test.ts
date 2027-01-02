@@ -79,3 +79,34 @@ describe.each([
     expect(undone.row).toBe(5);
   });
 });
+
+/** Ausschneiden und auf einem anderen Blatt einfügen: Das Ziel steht nur in `sheetIdTo` (cell/model/Workbook.js `_moveCells`). */
+describe("undoing after someone cut cells and pasted them on another sheet", () => {
+  const A5 = { r1: 4, c1: 0, r2: 4, c2: 0 };
+  const B6 = { r1: 5, c1: 1, r2: 5, c2: 1 };
+  const moveTo = (sheetIdTo: string) => ({ nSheetId: "1", oData: { from: A5, to: B6, sheetIdTo } });
+  const cell = (nRow: number, nCol: number) => ({ nSheetId: "1", oData: { nRow, nCol }, row: nRow });
+
+  it("drops the change of a cell that is gone, instead of writing into another one on its old sheet", () => {
+    const undone = cell(4, 0);
+    expect(openSheetEditor()("UndoRedoCell", undone, moveTo("2"))).toBe(false);
+    expect(undone.row).toBe(4);
+  });
+
+  it.each([cell(3, 0), cell(5, 0), cell(4, 1)])("leaves a cell beside them where it is (%o)", (undone) => {
+    expect(openSheetEditor()("UndoRedoCell", undone, moveTo("2"))).toBe(true);
+    expect(undone.row).toBe(undone.oData.nRow);
+  });
+
+  it("leaves what is no cell where it is, such as a chart", () => {
+    const chart = { nSheetId: null, oClass: { Class: { worksheet: { Id: "1" } } }, row: 4 };
+    expect(openSheetEditor()("CChangesDrawingsObjectNoId", chart, moveTo("2"))).toBe(true);
+    expect(chart.row).toBe(4);
+  });
+
+  it("still follows cells moved on their own sheet", () => {
+    const undone = cell(4, 0);
+    expect(openSheetEditor()("UndoRedoCell", undone, moveTo("1"))).toBe(true);
+    expect(undone.row).toBe(5);
+  });
+});
