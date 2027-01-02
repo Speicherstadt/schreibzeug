@@ -257,6 +257,11 @@ The check is the engine's own, so it also refuses what does not contradict: a va
 or a row inserted while someone else's new row is on its way. The relay refuses both as well while the other person still
 holds the lock.
 
+One question is left out: for cells cut from one sheet and pasted on another, the engine passes `true` instead of a
+function when it asks for the source (`cell/view/WorksheetView.js` `moveRangeHandle`) and ignores the answer. If a change
+of someone else waits there, or they are still writing there, the cells move anyway, and both can keep
+seeing different values.
+
 Text documents and presentations have no such check. Tried with the same order of messages (typing, bold, alignment,
 font size; moving, typing in and deleting a shape), both copies ended up the same.
 

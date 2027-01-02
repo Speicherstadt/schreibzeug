@@ -319,6 +319,14 @@ describe("takeBackRefusedCells", () => {
     expect(sheet.values()).toEqual(["alt"]);
   });
 
+  it("lässt die Engine fragen, wenn sie statt einer Funktion `true` übergibt: Ausschneiden auf ein anderes Blatt", () => {
+    const sheet = start();
+    const { collaborativeEditing } = sheet.workbook;
+    // cell/view/WorksheetView.js `moveRangeHandle`
+    collaborativeEditing.onEndCheckLock(true as unknown as () => void);
+    expect(sheet.asked).toHaveLength(1);
+  });
+
   it("lässt andere Fragen nach Sperren, wie sie sind", () => {
     const sheet = start();
     const answers: boolean[] = [];
