@@ -23,7 +23,7 @@ import { useListStatus } from "./page-status";
 import { shortName, type TableContext } from "./table-notice";
 import { TemplateDialog } from "./template-dialog";
 import { fileNameFor } from "./templates";
-import { useUpload } from "./use-upload";
+import { type UploadFailure, useUpload } from "./use-upload";
 
 type Creating = "folder" | "template" | BlankFormat | null;
 
@@ -89,14 +89,20 @@ const Breadcrumb = ({
 );
 
 /** The uploads the server refused, each with why, until they are dismissed. */
-const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss: () => void }) => (
+const UploadFailures = ({
+  failures,
+  onDismiss,
+}: {
+  failures: readonly UploadFailure[];
+  onDismiss: () => void;
+}) => (
   <div
     role="alert"
     className="flex items-start justify-between gap-3 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]"
   >
     <ul className="m-0 list-none p-0">
-      {failures.map((failure) => (
-        <li key={failure}>{failure}</li>
+      {failures.map(({ id, text }) => (
+        <li key={id}>{text}</li>
       ))}
     </ul>
     <Button variant="ghost" onClick={onDismiss}>
@@ -247,10 +253,10 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const listing = useQuery(queries.folder(folderId));
   const [creating, setCreating] = useState<Creating>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const { upload, state, dragging, dropZone, dismiss } = useUpload(folderId);
+  const { upload, running, failures, dragging, dropZone, dismiss } = useUpload(folderId);
   const messages = useRef<TableContext>(null);
 
-  const uploading = useFolderStatus(listing, state.running);
+  const uploading = useFolderStatus(listing, running);
 
   const title = useFolderTitle(folderId);
   const role = listing.data?.folder?.role ?? "owner";
@@ -315,7 +321,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         )}
 
         {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
-        {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
+        {failures.length > 0 && <UploadFailures failures={failures} onDismiss={dismiss} />}
 
         <ListFailure query={listing} loading={m.folder_page_loading()} />
         {listing.data && (

@@ -27,6 +27,7 @@ import { searchTermOf } from "./files/search";
 import { SearchPage } from "./files/search-page";
 import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
+import { UploadsHold } from "./files/uploads-hold";
 import { versionParamOf } from "./files/version-view";
 import { textDrafts } from "./lib/text-drafts";
 import { m } from "./paraglide/messages";
@@ -87,6 +88,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
       <EmbedBridge />
       <Outlet />
       <WaitingText />
+      <UploadsHold />
     </>
   ),
   notFoundComponent: NotFound,

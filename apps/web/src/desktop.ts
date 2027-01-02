@@ -24,7 +24,10 @@ export const runDesktopCommand = (command: DesktopCommand): void =>
  */
 export type MayClose = boolean | "slow" | "asking" | "stays";
 
-/** Was das Fenster gerade halten kann: der offene Editor und Text, der auf die Anmeldung wartet. */
+/** So lange gilt „Bleiben“ für alle, die gerade fragen: das Fenster und das Ende der App (use-save-before-close.ts). */
+export const STAYS_MS = 1_000;
+
+/** Was das Fenster gerade halten kann: der offene Editor, Text, der auf die Anmeldung wartet, und was hochlädt. */
 const holding = new Set<() => MayClose>();
 
 /** Frei ist das Fenster erst, wenn es niemand mehr hält; sonst gilt die erste andere Antwort. */

@@ -22,7 +22,8 @@ Your files live in folders on the server, or in a folder on your computer with t
 - **Several at once:** [select them](#selection), or drag them onto a folder.
 - **A copy** goes into your own files if you may not add to the folder.
 - **Offline,** actions fail at once and are not sent later.
-- **Uploads** are limited to 512 MB unless the server [sets another size](installation.md#settings-server).
+- **Uploads** go on while you look at another folder or work in a file, but not once the tab or window is closed; it
+  asks first. They are limited to 512 MB unless the server [sets another size](installation.md#settings-server).
 - **Share** is a button of its own for the owner ([Sharing](accounts.md#sharing)).
 
 Names are unique per folder, regardless of upper and lower case. They may not contain `/ \ : * ? " < > |`.

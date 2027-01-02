@@ -206,7 +206,12 @@ If one of these, a move, a renaming, a new folder or file, or an action for seve
 left, the alert shows above the list that is open then, or above the next one if none is, for example in the editor
 (`missed-failures.ts`). It takes no focus, waits until an open dialog is closed, and joins an alert that already stands
 there. Only the person who started the action sees it, and reloading the page drops it. What succeeded after leaving is
-not said; a download still arrives. Uploads and versions are not part of this.
+not said; a download still arrives. Versions are not part of this.
+
+An upload goes on when its folder is left. What is still on its way is kept outside the page (`uploads.ts`): back in the
+folder it says again how many files are left, and what failed meanwhile is reported as above. As long as anything is
+being uploaded, the browser asks before the tab closes or reloads, on every page; the desktop app shows a dialog
+(`uploads-hold.tsx`).
 
 Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
 failed *Empty trash*, on the trash page as a whole, as long as that page is still open. A failed move or renaming says so in its dialog.

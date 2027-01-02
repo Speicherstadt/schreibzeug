@@ -50,6 +50,7 @@ in these cases:
   wait for that and ends after about ten seconds.
 - **You are signed out of a server with unsaved text in a text file:** the window asks, too. If you stay and sign in
   again, [the text is back](text.md#saving).
+- **Files are still being uploaded to a server:** the window asks, too. Once all have arrived, it closes by itself.
 - **A window no longer answers:** the app goes on without it, after about ten seconds if it ends, otherwise after 20.
 - **macOS:** quit with Cmd+Q. If you quit from the Dock, or the computer shuts down, the app cannot ask.
 

@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { answerMayClose, inDesktopApp } from "../desktop";
+import { answerMayClose, inDesktopApp, STAYS_MS } from "../desktop";
 import { textDrafts } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
-
-/** So lange gilt „Bleiben“ für alle, die gerade fragen: das Fenster und das Ende der App (use-save-before-close.ts). */
-const STAYS_MS = 1_000;
 
 /**
  * Ob der Dialog offen ist. Solange geht die Seite nicht zum anderen Dienst (lib/text-drafts.ts `hold`), und danach
