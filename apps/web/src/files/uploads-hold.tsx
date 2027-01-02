@@ -36,6 +36,8 @@ export const UploadsHold = () => {
   const hasMissed = useHasMissed();
   const [isAsking, setIsAsking] = useState(false);
   const stayedAt = useRef<number | null>(null);
+  /** Nach „Bleiben“ antwortet die Seite noch kurz, auch wenn inzwischen alles da ist: Alle, die fragen, sollen es erfahren. */
+  const [isStaying, setIsStaying] = useState(false);
 
   /** Was die angemeldete Person noch nicht gelesen hat; ohne Anmeldung niemandem gezeigt. */
   const unread = () => {
@@ -49,7 +51,16 @@ export const UploadsHold = () => {
     setIsAsking(true);
     return "asking";
   };
-  useEffect(() => (inDesktopApp() ? answerMayClose(() => mayClose.current()) : undefined), []);
+  const isAnswering = isHeld || hasMissed || isStaying;
+  useEffect(
+    () => (isAnswering && inDesktopApp() ? answerMayClose(() => mayClose.current()) : undefined),
+    [isAnswering],
+  );
+  useEffect(() => {
+    if (!isStaying) return;
+    const timer = setTimeout(() => setIsStaying(false), ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [isStaying]);
 
   useEffect(() => {
     if (!isHeld) return;
@@ -73,6 +84,7 @@ export const UploadsHold = () => {
       onCancel={() => {
         if (!isAsking || isOver) return;
         stayedAt.current = performance.now();
+        setIsStaying(true);
         setIsAsking(false);
       }}
       onConfirm={() => {

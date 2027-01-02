@@ -22,7 +22,8 @@ const start = () =>
     run = startUploads("anna", null, 1);
   });
 const ask = async () => {
-  const answer = desktop.schreibzeugMayClose?.();
+  // Ohne Antwort schließt das Fenster (asking.rs).
+  const answer = desktop.schreibzeugMayClose?.() ?? true;
   await act(async () => {});
   return answer;
 };
@@ -114,4 +115,11 @@ it("asks for a failure nobody has read yet, but tells nobody else of it", async 
   expect(await ask()).toBe("asking");
   await click(m.uploads_hold_leave());
   expect(await ask()).toBe(true);
+});
+
+it("tells the end of the app about “Bleiben”, too, even if everything has arrived since", async () => {
+  await ask();
+  await click(m.leave_dialog_stay());
+  await act(async () => run.end());
+  expect(await ask()).toBe("stays");
 });
