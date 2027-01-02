@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { PDFXRefStreamParser } from "pdf-lib";
+import { describe, expect, it, vi } from "vitest";
 import { addInkSignature, shownPages } from "../src";
 
 /* Ein Querverweis-Stream nennt, wie viele Einträge er hat (ISO 32000-1, 7.5.8.2); gelesen werden nur die, die da sind. */
@@ -10,13 +11,22 @@ const OBJECTS = [
   "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>",
 ];
 
-/** Ein PDF mit Querverweis-Stream für seine vier Objekte, der `named` nennt (/Size oder /Index). */
-const pdfNaming = (named: string): Uint8Array => {
-  const bodies = OBJECTS.map((body, at) => `${at + 1} 0 obj\n${body}\nendobj\n`);
-  const offsets = bodies.map((_, at) => 9 + bodies.slice(0, at).join("").length);
+const W = "/W [1 2 1]";
+/**
+ * Ein PDF mit Querverweis-Stream für seine vier Objekte, der `named` nennt (/Size oder /Index). `more`: so viele weitere
+ * ohne Daten davor.
+ */
+const pdfNaming = (named: string, more: string[] = []): Uint8Array => {
+  const empty = more.map(
+    (entries) => `<< /Type /XRef ${entries} /Root 1 0 R /Length 0 >>\nstream\n\nendstream`,
+  );
+  const bodies = [...OBJECTS, ...empty].map(
+    (body, at) => `${at < 3 ? at + 1 : at + 2} 0 obj\n${body}\nendobj\n`,
+  );
+  const offsets = OBJECTS.map((_, at) => 9 + bodies.slice(0, at).join("").length);
   const xref = 9 + bodies.join("").length;
   const rows = [[0, 0, 0, 0], ...[...offsets, xref].map((at) => [1, at >> 8, at & 255, 0])].flat();
-  const head = `4 0 obj\n<< /Type /XRef /W [1 2 1] ${named} /Root 1 0 R /Length ${rows.length} >>\nstream\n`;
+  const head = `4 0 obj\n<< /Type /XRef ${W} ${named} /Root 1 0 R /Length ${rows.length} >>\nstream\n`;
   return ascii(
     `%PDF-1.7\n${bodies.join("")}${head}${String.fromCharCode(...rows)}\nendstream\nendobj\nstartxref\n${xref}\n%%EOF\n`,
   );
@@ -34,6 +44,14 @@ const draw = (pdf: Uint8Array) =>
   });
 const A4 = { ok: true, value: [{ width: 595, height: 842, rotation: 0 }] };
 
+// load.ts setzt an dieser Stelle in pdf-lib an. Heißt sie nach einem Update anders, soll es hier auffallen.
+it("gives pdf-lib no entries of a cross-reference stream to make objects for", async () => {
+  const parse = vi.spyOn(PDFXRefStreamParser.prototype, "parseIntoContext");
+  expect(await shownPages(pdfNaming("/Size 5"))).toEqual(A4);
+  expect(parse.mock.results).toEqual([{ type: "return", value: [] }]);
+  parse.mockRestore();
+});
+
 describe("a PDF whose cross-reference stream names more objects than it holds", () => {
   it.each(["/Size 5", "/Size 6", "/Size 5000", "/Size 900000 /Index [0 5]"])(
     "is read and changed with %s",
@@ -44,16 +62,22 @@ describe("a PDF whose cross-reference stream names more objects than it holds", 
     },
   );
 
-  it.each(["/Size 1000000", "/Size 5 /Index [0 1000000]", "/Size 5 /Index [0 1000000 0 -1000000]"])(
-    "is refused with %s, before an object is made for each",
-    async (named) => {
-      const pdf = pdfNaming(named);
-      const started = performance.now();
-      const refused = { ok: false, code: "too_many_objects" };
-      expect(await shownPages(pdf)).toMatchObject(refused);
-      expect(await draw(pdf)).toMatchObject(refused);
-      // Sonst waren es mehrere Sekunden.
-      expect(performance.now() - started).toBeLessThan(1_000);
-    },
-  );
+  it.each<[string, string[]?]>([
+    ["/Size 1000000"],
+    ["/Size 3000000"],
+    ["/Size 5 /Index [0 1000000]"],
+    ["/Size 5 /Index [0 5 1000 3000000]"],
+    ["/Size 5 /Index [0 1000000 0 -1000000]"],
+    ["/Size 5", ["/W [0 0 0] /Size 5 /Index [0 1000000]"]],
+    ["/Size 5", ["/W [0.0001 0 0] /Size 1000000"]],
+    ["/Size 5", Array<string>(400).fill("/W [1 2 1] /Size 9000")],
+  ])("is refused with %s, before an object is made for each (%#)", async (named, more) => {
+    const pdf = pdfNaming(named, more);
+    const started = performance.now();
+    const refused = { ok: false, code: "too_many_objects" };
+    expect(await shownPages(pdf)).toMatchObject(refused);
+    expect(await draw(pdf)).toMatchObject(refused);
+    // Sonst waren es mehrere Sekunden.
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

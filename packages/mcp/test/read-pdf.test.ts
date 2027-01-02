@@ -1,3 +1,4 @@
+import { PDFXRefStreamParser } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import { readPdf } from "../src/tools/read";
 import { FILE_ID, reading } from "./reading";
@@ -16,8 +17,17 @@ const pdf = (size: number) => {
 };
 
 describe("read_pdf", () => {
+  // pdf-sign (load.ts) setzt in pdf-lib an. Lädt die E-Rechnung eine zweite pdf-lib, gilt es für die nicht.
+  it("looks for an e-invoice with the same pdf-lib as the signatures, without entries to make objects for", async () => {
+    const parse = vi.spyOn(PDFXRefStreamParser.prototype, "parseIntoContext");
+    expect(await readPdf.run(reading("Brief.pdf", pdf(5)), { id: FILE_ID, offset: 0 })).toMatchObject({
+      ok: true,
+    });
+    expect(parse.mock.results).toEqual([{ type: "return", value: [] }]);
+    parse.mockRestore();
+  });
+
   it("reads a PDF that names far more objects than it holds as quickly as any other", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const read = (size: number) => readPdf.run(reading("Brief.pdf", pdf(size)), { id: FILE_ID, offset: 0 });
     // pdf.js lädt beim ersten Mal seinen Worker.
     const usual = await read(5);
