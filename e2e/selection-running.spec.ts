@@ -60,6 +60,14 @@ const pickUp = async (page: Page, name: string) => {
   await expect(row(page, name)).toHaveClass(/opacity-60/);
 };
 
+const dropOn = async (page: Page, name: string) => {
+  const at = await row(page, name).boundingBox();
+  if (!at) throw new Error(`No row ${name}.`);
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 6 });
+  await expect(row(page, name)).toHaveAttribute("data-drop", "ready");
+  await page.mouse.up();
+};
+
 const moveToTarget = async (page: Page) => {
   await bar(page).getByRole("button", { name: "Verschieben" }).click();
   const dialog = page.getByRole("dialog", { name: "2 Einträge verschieben" });
@@ -176,14 +184,59 @@ test.describe("when the list changes meanwhile", () => {
     await expect(row(page, "Zwei")).toHaveCount(0);
 
     const changes = changesOf(page);
-    const target = await row(page, "Ziel").boundingBox();
-    if (!target) throw new Error("No row Ziel.");
-    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 6 });
-    await expect(row(page, "Ziel")).toHaveAttribute("data-drop", "ready");
-    await page.mouse.up();
+    await dropOn(page, "Ziel");
     await expect(status(page)).toHaveText("„Eins“ nach „Ziel“ verschoben");
     expect(changes.filter((change) => change.endsWith(zwei))).toEqual([]);
   });
+
+  test("the rest of the selection still goes when the row in hand leaves", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    for (const name of ["Ziel", "Eins", "Zwei"]) await createFolder(page, name);
+    const eins = await idOf(page, "Eins");
+    await box(page, "Eins").check();
+    await box(page, "Zwei").check();
+    const arrive = await holdUpload(page);
+    await pickUp(page, "Eins");
+    await elsewhere(page, `${eins}/trash`, "POST");
+    await arrive();
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await dropOn(page, "Ziel");
+    await expect(status(page)).toHaveText("„Zwei“ nach „Ziel“ verschoben");
+  });
+
+  test("dragging is over after letting go, also when the row in hand left", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    for (const name of ["Eins", "Zwei"]) await createFolder(page, name);
+    const eins = await idOf(page, "Eins");
+    await box(page, "Eins").check();
+    await box(page, "Zwei").check();
+    const arrive = await holdUpload(page);
+    await pickUp(page, "Eins");
+    await elsewhere(page, `${eins}/trash`, "POST");
+    await arrive();
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei")).toHaveClass(/opacity-60/);
+    await page.mouse.move(600, 850);
+    await page.mouse.up();
+    await page.mouse.move(620, 840, { steps: 3 });
+    await expect(row(page, "Zwei")).not.toHaveClass(/opacity-60/);
+  });
+});
+
+test("dragged rows go in the order on the screen, and so does the focus", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  for (const name of ["Ziel", "A", "B", "C", "D", "E"]) await createFolder(page, name);
+  const head = page.getByRole("columnheader", { name: "Name" });
+  await head.getByRole("button").click();
+  await expect(head).toHaveAttribute("aria-sort", "descending");
+  const ids = [await idOf(page, "D"), await idOf(page, "B")];
+  await box(page, "D").check();
+  await box(page, "B").check();
+  const changes = changesOf(page);
+  await row(page, "B").dragTo(row(page, "Ziel"));
+  await expect(row(page, "B")).toHaveCount(0);
+  expect(changes).toEqual(ids.map((id) => `PATCH /api/nodes/${id}`));
+  await expect(row(page, "A").getByRole("link", { name: "A", exact: true })).toBeFocused();
 });
 
 test("a selected folder is no target for the selection", async ({ page }, testInfo) => {
