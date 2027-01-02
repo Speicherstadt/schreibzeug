@@ -102,7 +102,9 @@ test("the signing page says in plain words why the PDF does not open (#774)", as
   const guest = await guestPage(browser, baseURL);
   await guest.context().route("**/frame/editor/pdf/**", (route) => route.abort());
   await guest.goto(`/sign/${request.signers[0]?.token}`);
-  await expect(guest.getByTestId("signing-document")).toHaveText("Der Server ist nicht erreichbar.");
+  await expect(guest.getByTestId("signing-document")).toHaveText(
+    "Das PDF ließ sich nicht öffnen. Der Server ist nicht erreichbar. Lade die Seite später neu.",
+  );
   await expect(guest.getByTestId("signing-document")).toHaveRole("alert");
 });
 
