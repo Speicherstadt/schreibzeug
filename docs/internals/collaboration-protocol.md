@@ -97,15 +97,24 @@ Only then does everyone waiting get the log (`src/collab/joining.ts`).
 - If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
   first editor's leaving would let them in, and they would get the log.
 
-One gap is left, only when a connection breaks at the wrong moment. Nobody is told, and the copies differ: the first
-editor's answer is lost on its way. The engine has already forgotten what it was taking back (`word/Editor/History.js`
-`RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex` (seen in a text document): the second
-editor gets the log with the undone change in it.
-
 Whoever is away while the log is cut is refused when they come back
 ([Losing the connection](collaboration-saving.md#losing-the-connection)), viewers too. The engine names only the time of
 the last change of someone else it has, so the relay gives every change of a session a time of its own, also within one
-save (`struck.ts` `nextTime`); DocsCoServer gives all changes of a save the same one.
+save (`struck.ts` `nextTime`); DocsCoServer gives all changes of a save the same one. A viewer who was there for the cut
+and then loses the connection is refused as well, because the relay does not see whether their engine still got it.
+
+Two gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
+
+- The first editor's answer is lost on its way.
+
+  The engine has already forgotten what it was taking back (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and,
+  once it is back, answers without a `deleteIndex` (seen in a text document): the second editor gets the log with the
+  undone change in it.
+- The server restarts before an editor hears that it was refused, or before the relay notices that a viewer's line was
+  dead when the log was cut.
+
+  If the cut left nothing of anyone else in the log, they get back in with the undone change: the relay keeps the
+  refusal and what was cut only in memory (`save-lock.ts` `refused`, `struck`).
 
 ## The engine side
 

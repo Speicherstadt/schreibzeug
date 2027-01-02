@@ -77,15 +77,19 @@ export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {
   /** Was die Engine jeder Verbindung bekam, auch über ihre früheren Verbindungen und von vor einem Neustart. */
   const received = new Map<string, Message[][]>();
   /** Die Zeit der letzten fremden Änderung, die sie bekam, wie die Engine sie sich merkt (docscoapi.js _updateChanges). */
-  const lastOtherTime = (id: string, user: HubUser): number | undefined =>
-    (received.get(id) ?? [])
-      .flat()
-      .flatMap(({ type, changes }) =>
-        type === "authChanges" || type === "saveChanges"
-          ? (changes as Array<{ time: number; useridoriginal: string }>)
-          : [],
-      )
-      .findLast(({ useridoriginal }) => useridoriginal !== user.id)?.time;
+  const lastOtherTime = (id: string, user: HubUser): number => {
+    const heard = (received.get(id) ?? []).flat();
+    const { indexUser } = heard.find(({ type }) => type === "auth") ?? {};
+    return (
+      heard
+        .flatMap(({ type, changes }) =>
+          type === "authChanges" || type === "saveChanges"
+            ? (changes as Array<{ time: number; user: string }>)
+            : [],
+        )
+        .findLast((change) => change.user !== `${user.id}${indexUser}`)?.time ?? -1
+    );
+  };
 
   /** Eine Verbindung ohne `auth`: was sie bekommt, steht in `messages`. */
   const open = async (fileId: string, user: HubUser) => {
@@ -111,7 +115,7 @@ export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {
       type: "auth",
       user: { id: user.id },
       sessionId,
-      lastOtherSaveTime: lastOtherTime(sessionId, user) ?? NOW,
+      lastOtherSaveTime: lastOtherTime(sessionId, user),
       ...extra,
     });
     letIn(hub, fileId);
