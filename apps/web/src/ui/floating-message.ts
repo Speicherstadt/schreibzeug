@@ -61,8 +61,9 @@ export const useFloatingMessage = (
     onFocus();
     uncoverFocus(area, box);
     // Ging damit das Menü zu, das die Zeile eben noch hielt. Andere Tasten nicht: Wer scrollt, käme nicht weg.
+    // Erst im nächsten Bild: Die Leertaste klickt nach dem `keyup`, das Menü ist hier noch offen.
     const onKey = ({ key }: KeyboardEvent) => {
-      if (["Escape", "Enter", " "].includes(key)) uncoverFocus(area, box);
+      if (["Escape", "Enter", " "].includes(key)) requestAnimationFrame(() => uncoverFocus(area, box));
     };
     document.addEventListener("focusin", onFocus);
     area.addEventListener("keyup", onKey);
