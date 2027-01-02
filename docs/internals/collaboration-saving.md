@@ -58,13 +58,13 @@ that the editor's rule refuses ends the restore (“Restore error. Locks not che
 
 Otherwise it answers with error 4004, and the document has to be reopened.
 
-The `auth` that lets the engine back in names all locks, but the engine only adds what it reads there
-(`common/docscoapi.js` `_onGetLock`). A lock freed during the break would stay until the page is reloaded, so the
-stand-in for the socket sends the engine a `releaseLock` for it right after (`packages/editor-core/src/freed-locks.ts`).
-
 The same goes for a copy that may still hold someone else's change that has been taken back since (`struck.ts`), also
 in the next session: only those who left after the last change to the log, an undo included, have the copy the next
 one goes on from (`restart.ts` `endedOf`).
+
+The `auth` that lets the engine back in names all locks, but the engine only adds what it reads there
+(`common/docscoapi.js` `_onGetLock`). A lock freed during the break would stay until the page is reloaded, so the
+stand-in for the socket sends the engine a `releaseLock` for it right after (`packages/editor-core/src/freed-locks.ts`).
 
 If the relay has started a new session at a different version, or the channel has given up, the channel closes and
 tells the engine that the reconnection failed. If the engine is still loading, the app opens the new version by itself
