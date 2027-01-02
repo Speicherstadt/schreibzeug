@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
+import { collectErrors, createFile, hold, openFileId, openOwnFolder, row, storedDocx } from "./app";
 import { violations } from "./axe";
 
 /** The text editor's content, where typing goes. */
@@ -270,6 +270,55 @@ test.describe("text files", () => {
       expect(room).toBeGreaterThanOrEqual(4);
     }
     expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+
+  test("the new version replaces the text only once it is there, and a failure says so in the question", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    await page.route("**/api/files/*/content*", (route) => route.abort());
+    const reload = dialog.getByRole("button", { name: "Verwerfen und neu laden" });
+    await reload.click();
+    await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+    await expect(reload).toBeFocused();
+    await expect(text(page)).toHaveText("AnfangVon hier");
+
+    // Noch einmal: Die Kopie geht weiter, und das Laden auch.
+    await page.unroute("**/api/files/*/content*");
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)");
+    expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier");
+  });
+
+  test("the new version loads at the second try", async ({ page }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    await page.route("**/api/files/*/content*", (route) => route.abort(), { times: 1 });
+    const reload = dialog.getByRole("button", { name: "Verwerfen und neu laden" });
+    await reload.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await reload.click();
+    await expect(text(page)).toHaveText("Von nebenan");
+    await expect(dialog).toBeHidden();
+    await expectSaved(page);
+  });
+
+  test("closing the question while the new version loads keeps the text, and what is typed then", async ({
+    page,
+  }, testInfo) => {
+    const dialog = await askedAboutConflict(page, testInfo);
+    const release = await hold(page, "**/api/files/*/content*");
+    await dialog.getByRole("button", { name: "Verwerfen und neu laden" }).click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" weiter");
+    const answered = page.waitForResponse((response) => response.url().includes("/content"));
+    await release();
+    await (await answered).finished();
+    // Die Antwort ist da, und die Seite hatte Zeit, sie zu zeigen.
+    await page.evaluate(() => new Promise((drawn) => setTimeout(drawn, 500)));
+    await expect(text(page)).toHaveText("AnfangVon hier weiter");
   });
 
   test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {
