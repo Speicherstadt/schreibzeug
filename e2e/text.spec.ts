@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
+import { collectErrors, createFile, hold, openFileId, openOwnFolder, row, storedDocx } from "./app";
 import { violations } from "./axe";
 
 /** The text editor's content, where typing goes. */
@@ -337,6 +337,33 @@ test.describe("text files", () => {
     expect(await stored(page, fileId)).toBe("Eins\n");
     const before = await page.request.get(`/api/files/${fileId}/content?version=3`);
     expect(await before.text()).toBe("Eins\nZwei und drei");
+  });
+
+  test("what is typed while a version is being restored stays, and the question comes", async ({
+    page,
+  }, testInfo) => {
+    await savedNote(page, testInfo);
+    const release = await hold(page, "**/versions/1/restore");
+    await restoreFirst(page);
+    await page.keyboard.press("Escape");
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und drei");
+    const restored = page.waitForResponse((response) => response.url().endsWith("/restore"));
+    await release();
+    await restored;
+    await expect(page.getByRole("dialog", { name: "Inzwischen geändert" })).toBeVisible();
+    await expect(text(page)).toHaveText("EinsZwei und drei");
+  });
+
+  test("restoring a version without anything open saves nothing before", async ({ page }, testInfo) => {
+    await savedNote(page, testInfo);
+    const saves: string[] = [];
+    page.on("request", (request) => request.method() === "PUT" && saves.push(request.url()));
+    await restoreFirst(page);
+    await expect(text(page)).toHaveText("Eins");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(saves).toEqual([]);
   });
 
   test("a version is not restored over text that someone else's save keeps from being saved", async ({
