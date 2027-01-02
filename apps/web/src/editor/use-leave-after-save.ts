@@ -224,12 +224,16 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
     latest.current?.onStay?.();
     stayed.onStay?.();
   }, [end]);
-  const leave = useCallback(async () => {
+  const goOn = useCallback(async () => {
     const go = attempt.current?.go;
     end();
     await returning.current;
     go?.();
   }, [end]);
+  const leave = useCallback(() => {
+    latest.current?.onDiscard?.();
+    void goOn();
+  }, [goOn]);
 
   const start = useCallback(
     async (own: Attempt) => {
@@ -255,11 +259,11 @@ export const useLeaveAfterSave = (source: LeaveSource | null, saving: boolean): 
         end();
         latest.current?.onStay?.();
         own.onSaved();
-      } else if (outcome === "stored") void leave();
+      } else if (outcome === "stored") void goOn();
       else if (outcome === "asked") stay();
       else setQuestion("failed");
     },
-    [saved, end, leave, stay, setQuestion],
+    [saved, end, goOn, stay, setQuestion],
   );
   const isOpen = useCallback(() => isSaving.current || Boolean(latest.current?.isUnsaved()), [isSaving]);
   const request = useCallback(
