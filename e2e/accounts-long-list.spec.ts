@@ -134,6 +134,25 @@ for (const size of [
     }
   });
 
+  test(`going back with the keyboard leads to no button under the message (${size.width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size);
+    await openFiftyAccounts(page, credentialsFor(testInfo).email);
+    const email = "x30@example.org";
+    await accountRow(page, email).evaluate((row) => row.scrollIntoView({ block: "start" }));
+    await act(page, email, "Zum Admin machen");
+    const message = page.getByRole("status").filter({ hasText: "ist jetzt Admin." });
+    await expect(message).toBeVisible();
+    for (const before of ["x29@example.org", "x28@example.org", "x27@example.org"]) {
+      await page.keyboard.press("Shift+Tab");
+      const button = accountRow(page, before).getByRole("button");
+      await expect(button).toBeFocused();
+      const [over, focused] = [await message.boundingBox(), await button.boundingBox()];
+      expect(focused?.y, before).toBeGreaterThanOrEqual(boxEnd(over));
+    }
+  });
+
   test(`what failed at the last of fifty accounts is in view at its row (${size.width} px)`, async ({
     page,
   }, testInfo) => {
